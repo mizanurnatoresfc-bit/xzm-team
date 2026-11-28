@@ -110,6 +110,17 @@ Format:
 - PR #178 (sidebar personal rows) — merged।
 - Supabase edge functions `nodi-ai`, `nodi-route-plan`, `osm-fetch-places` — deployed & tested by owner।
 
+## EM-02 — HR Removal & Employee Management (Backend) — 2026-11-29
+
+- **Environment:** local PostgreSQL 16 (throwaway cluster), `scripts/test-db.sh` — every migration in order, then all SQL tests. Production/staging: SELECT-only catalog reads, no write.
+- **Baseline (before change):** 98 files, 2,879 assertions, 0 failing.
+- **After:** 99 files, **2,927 assertions, 0 failing**. New file `99zzz…_em02_employee_management.sql` = 45 assertions: position category/constraint; Staff/Manager denied (layouts, sheets, `hr_export_rows`, `hr_sheet_people`, `can_company_format()`); Zonal/admin/Super allowed; request forms stay readable; `employee_mgmt_access()` for Staff, Manager, Zonal, Super, no-profile and visitor; staff login reads only its own employee row; prospects for own hub / other hub / other zone / no hub, nonexistent hub refused, destination manager reads but cannot change, referrer's own manager unchanged; role label, `EM-` default, message cleanup; 15 lifecycle functions and 23 downstream tables still present; core functions not callable around the gate; Manager can still list own hub and file an exit request.
+- **Existing tests changed (3 files):** `70_zonal_management` (message text), `99e_formats_zonal` and `99zzz…_company_sheets` — Manager-reads-company-layout assertions replaced by denial plus Zonal equivalents (Owner rule: no Company Format for Staff/Manager). No assertion deleted without replacement.
+- **Idempotency:** migration re-run on an already-migrated DB — no error, EM-02 test still 45/45.
+- **Prod-shape rehearsal:** fresh DB, all earlier migrations, production's 12 position codes inserted, then EM-02 applied → 6 official (ASSISTANTMAN, ASSTMANAGER, DATAENTRY, HUBCC, MANAGER, ZONALMANAGER) / 6 staff, matching §4.4 of the audit.
+- **Not tested (stated, not claimed):** signed-in staging/production roles, Android device, frontend (untouched), `npm run test:nav` (no web change). Apply to staging/production NOT performed — Owner approval required.
+- **Outcome:** PASS (backend, local). Release blocked on Owner approval and the role-baseline decision.
+
 ## EM-01 — Employee Management read-only evidence
 
 - Baseline `7fd9edd69683cc49c0292d3765f1b2ecb953cb3f`; live web manifest matched `7fd9edd696`; website APK manifest advertised 1.208 (208).

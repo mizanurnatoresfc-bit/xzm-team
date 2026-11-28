@@ -271,7 +271,7 @@ select tests.throws(format('select public.zm_workforce_plan(%L, current_date - 7
                     'hub manager cannot run workforce planning', '42501');
 select tests.login(tests.id('zonal_b'));
 select tests.ok(tests.row_count('select 1 from public.workforce_recommendations') = 0, 'recommendations of zone A are hidden from zone B');
-select tests.ok((select i ->> 'kind' = 'add_riders' and i ->> 'summary' like '%HR and management decide%'
+select tests.ok((select i ->> 'kind' = 'add_riders' and i ->> 'summary' like '%Zonal management decides%'
                  from jsonb_array_elements(public.zm_workforce_plan(tests.id('zone_b'), current_date - 7, current_date - 1) -> 'items') i),
                 'no spare hub in the zone: extra riders are suggested for a human decision');
 

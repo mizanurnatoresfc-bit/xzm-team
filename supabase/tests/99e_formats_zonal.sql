@@ -55,11 +55,16 @@ select tests.logout();
 select tests.ok(exists (select 1 from public.audit_logs where action = 'export' and table_name = 'employees'),
   'exporting private details is written to the audit log');
 
+-- EM-02: company-format export is a zonal-management capability; a hub manager has none.
 select tests.login(tests.id('hub_mgr'));
+select tests.throws($$select public.hr_export_rows(array['employee_code','nid_number'])$$,
+  'a hub manager cannot export through a company format (EM-02)', '42501');
+select tests.logout();
+select tests.login(tests.id('zonal_a'));
 select tests.ok((public.hr_export_rows(array['employee_code','nid_number']) -> 0 ->> 'nid_number') is null,
-  'hub manager gets no NID even when the column is asked for');
-select tests.ok((select count(*) from jsonb_array_elements(public.hr_export_rows(array['full_name'])) x) = 2,
-  'hub manager only exports their own hub');
+  'zonal manager gets no NID without the NID right, even when the column is asked for');
+select tests.ok((select count(*) from jsonb_array_elements(public.hr_export_rows(array['full_name'])) x) = 3,
+  'zonal manager only exports their own zone');
 
 -- ---------- hub-wise summary ----------
 select tests.login(tests.id('zonal_a'));

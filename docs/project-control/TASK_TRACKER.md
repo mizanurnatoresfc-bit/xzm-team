@@ -94,11 +94,38 @@
 
 | Planned task | Status | Owner / scope |
 |---|---|---|
-| EM-02 | PROPOSED | ChatGPT — permission, position, route, and compatibility contract |
-| EM-03 | PROPOSED | Claude — Mobile First pages and HR navigation cleanup |
+| EM-02 | REVIEW | Claude (Owner instruction 2026-11-29) — backend: category, Company Format gate, access contract, prospect target hub; see entry below |
+| EM-03 | PROPOSED (inputs ready after EM-02) | Claude — Mobile First pages and HR navigation cleanup |
 | EM-04 | PROPOSED | ChatGPT backend / Claude UI — lifecycle and target-hub referral |
 | EM-05 | PROPOSED | Claude UI / ChatGPT access review — Company Format and field collection |
 | EM-06 | PROPOSED | ChatGPT independent QA / Owner release decision — live and Android acceptance |
+
+### EM-02 — HR Removal & Employee Management Restructure (Backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management (ex-HR) |
+| Category | DS — Database & Security |
+| Requirement | Remove HR as a separate department; move needed HR functions under Employee Management; Staff/Official classification; Staff self profile; Manager ×2 and Zonal ×2 employee pages' backend; keep "আমার লোক" for all hubs; keep Add New / Active / Inactive / Transfer / Delete; safe DB/RPC/RLS/permission migration; keep attendance, routes, Data Entry, sorting, accounts connected. |
+| Business Objective | One employee-management surface under Zonal Management; Company Format only for zonal management. |
+| Priority | P1 |
+| Assigned AI | Claude (per Owner EM-02 instruction 2026-11-29; EM-01 had planned ChatGPT) |
+| Dependencies | EM-01 (PR #241) |
+| Current Status | **REVIEW** (draft PR; backend only, no frontend change) |
+| Acceptance Criteria | (a) no HR table/RPC/permission removed; (b) `positions.employee_category`; (c) Staff/Manager cannot read or export company formats; (d) `employee_mgmt_access()` contract; (e) prospect `target_hub_id`; (f) full SQL suite green; (g) migration idempotent and applied to a prod-shaped rehearsal DB; (h) no production write. |
+| Test Evidence | [TEST_REPORT § EM-02](TEST_REPORT.md#em-02--hr-removal--employee-management-backend--2026-11-29); [audit](audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md). 99 files, 2,927 assertions, 0 failing (baseline 98 / 2,879). |
+| Owner Approval | ⏳ pending — migration apply to staging/production requires explicit approval |
+| Commit / PR Link | branch `claude/hr-removal-employee-restructure-1xrw3x` (draft PR) |
+| GitHub Issue # | — |
+| Deployment Status | NOT DEPLOYED (no staging/production write) |
+| Blockers | Production role baseline drift (`manager`, `zonal_manager` lack `hr.employee.view` etc.) — Owner decision; Hub CC category assumption. |
+| Next Action | Review → Owner approves staging apply → signed-in role tests → EM-03. |
+
+### EM-03 — Frontend Integration (PREPARED, not started)
+| Field | Value |
+|---|---|
+| Status | **PROPOSED → READY after EM-02 merge** |
+| Inputs ready | `employee_mgmt_access()`, `positions.employee_category` embed filter, `target_hub_id`, Company Format denial behaviour; handoff list in audit §5. |
+| Scope | Mobile-first Staff self / Manager ×2 / Zonal ×2 pages; remove "এইচআর" labels, `/app/hr/*` menu entries and aliases (keep redirects with query/hash); no Company Format for Staff/Manager. Coordinate with ChatGPT Work's Mobile UI/UX and open PRs #194 #222 #224 #226. |
 
 ### DE-01 — Data Entry inventory and main integration
 | Field | Value |

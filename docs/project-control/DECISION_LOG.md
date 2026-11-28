@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-11-29 — D-013: EM-02 keeps `hr.*` keys and `hr_*` functions as internal compatibility; HR disappears at the surface
+
+- **Decision:** Remove HR as a department, role label, request-number prefix and user-visible message, but do not rename or drop `hr.*` permissions, `hr_*` RPCs, tables or `system_settings` keys. Company Format becomes zonal-only through one new permission `hr.company_format.view` and one helper `private.can_company_format()`. Staff/Official comes from `positions.employee_category`, never from a role name. One access-contract RPC (`employee_mgmt_access`) replaces front-end permission guessing.
+- **Rationale:** hundreds of RLS policies, RPCs and downstream modules (attendance, routes, Data Entry, sorting, accounts) key on these names; renaming adds risk without user benefit. Rules 2 and 4 forbid losing or dropping unverified objects.
+- **Impact:** EM-03 does the UI/route/menu rename. Production role baseline drift (Manager/Zonal lack `hr.employee.view` etc.) is surfaced, not silently patched — Owner decision.
+
+---
+
 ## 2026-11-27 (late night) — D-012: XZM-006A + XZM-006B scope docs (docs + read-only verification)
 
 - **Decision:** Open the XZM-006A and XZM-006B audit docs under new PR `docs/xzm-006ab-critical-backup-recovery` with Owner-executable procedures and three read-only verification signals:

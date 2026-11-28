@@ -4,6 +4,12 @@
 
 ---
 
+## 2026-11-29 — EM-02 HR Removal & Employee Management restructure (backend)
+
+- Migration `20261129000100_em02_employee_management.sql`: `positions.employee_category` (staff/official), `hr.company_format.view` + gate on company layouts and `hr_export_rows` / `hr_sheet_people` (Staff and Manager lose access; Zonal/admin roles keep it), `employee_mgmt_access()` contract for the five surfaces, `referral_prospects.target_hub_id` (আমার লোক for any hub), HR label removed from the role name, new request numbers (`EM-`) and six user-visible messages.
+- Nothing dropped: `hr_*` functions, `hr.*` permission keys, tables and history stay as internal compatibility. Existing tests updated only where Manager access to company layouts was asserted (now denied by Owner rule).
+- No frontend, APK or production change. See [EM-02 audit](audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md).
+
 ## 2026-11-29 — EM-01 Employee Management Master Audit
 
 - Recorded employee surface and dependency inventory, production/staging catalog comparison, live web and APK metadata, conflict pointers, and planned EM-02–06.

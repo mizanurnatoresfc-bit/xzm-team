@@ -98,6 +98,9 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 
 - **DE-01 — REVIEW** — Integrated main at `6831f29` into [draft PR #207](https://github.com/mizanurnatoresfc-bit/xzm-team/pull/207). Clean integration preserved the 21 Data Entry paths and current main behavior. See the [inventory](audits/DE-01_DATA_ENTRY_INVENTORY.md) and [test evidence](TEST_REPORT.md#de-01--data-entry-integration--2026-11-28). Hosted DEMO sign-in, staging scheduler and Android-device evidence remain separate release work.
 
+- **EM-02 REVIEW (Backend only)** — Draft PR on `claude/hr-removal-employee-restructure-1xrw3x`. HR removed from role label / request numbers / messages; `hr.*` keys and `hr_*` RPCs kept as internal compatibility (D-013). `positions.employee_category`, `hr.company_format.view` (Staff/Manager have no Company Format), `employee_mgmt_access()`, `referral_prospects.target_hub_id`. Local SQL suite 99 files / 2,927 assertions green; **nothing applied to staging or production**. Production role baseline drift (Manager/Zonal lack `hr.employee.view` etc.) needs an Owner decision before the new pages can show data. Details: `audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md`. Frontend untouched to avoid conflict with ChatGPT Work's Mobile UI/UX.
+- **EM-03 PREPARED** — Frontend integration inputs are listed in EM-02 audit §5 (start with `employee_mgmt_access`; filter lists by `positions.employee_category`; no `can('hr.…')` guessing; keep redirects for old routes).
+
 - **XZM-003** IN_PROGRESS — connection verification (Figma/Subframe pending).
 - **XZM-004** REVIEW — central docs seed PR #211.
 - **XZM-004R** REVIEW — this consolidation PR.
@@ -130,7 +133,8 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 
 - ChatGPT: Independent Review of XZM-004R, XZM-006, XZM-007A/B-3, XZM-007A/B-4 on this PR (second review after XZM-004R Review-Response corrections of 2026-11-27).
 - Owner: approval decision after ChatGPT review.
-- Claude: hold on implementation until approved Task ID lands.
+- Claude: hold on implementation until approved Task ID lands. EM-02 is delivered for review; EM-03 starts only after EM-02 review + Owner approval of the staging apply.
+- Owner: decide EM-02 §6 (Hub CC category, production role baseline) and approve staging apply; no production release without approval.
 
 ## 10. Secrets Policy
 

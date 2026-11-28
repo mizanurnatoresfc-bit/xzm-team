@@ -163,3 +163,24 @@ The worker closes the duty with `data_entry_shift_action(..., 'complete_duty', {
 - 2026-11-28 — R2.A (PR #232): add `data_entry_staff_week(p_days)` for ChatGPT's staff-dashboard charts; document the full Phase 1 shift-popup / extra-duty / zonal-override surface so the frontend branch doesn't rebuild existing RPCs.
 - 2026-11-28 — R2.B (PR #TBD): equal-distribution mode shipped — `data_entry_distribution_mode_set(p_hub, p_mode)`, new column `private.data_entry_target_hubs.distribution_mode`, `data_entry_target_snapshot` rewritten to honour mode and to expose `fair_equal_share_parcels`, `under_assigned`, `protected_from_negative_eval`. Snapshot rule key is now `smart_or_equal_v1`.
 - 2026-11-28 — Attendance Sync bug fix (Natore Shorting Centre): (A) `private.data_entry_target_snapshot` now treats `public.attendance_self_marks` (any status — no manager approval required) and any submitted `private.data_entry_shift_reports` as attendance evidence; owner-set evening availability still wins. Snapshot `rule` bumped to `smart_or_equal_v1_attsync`, no other field shape change. (B) `public.data_entry_shift_control` falls back to a live snapshot when no cached run exists, so setup hubs (enabled=false) and never-refreshed days still show real attendance. (C) New triggers `de_refresh_on_self_mark` (on `public.attendance_self_marks`) and `de_refresh_on_shift_report` (on `private.data_entry_shift_reports`) auto-refresh cached snapshots for every enabled hub the member belongs to.
+
+---
+
+# Employee Management (EM-02) contract
+
+## `public.employee_mgmt_access() → jsonb` (authenticated; 42501 for visitors)
+
+```json
+{ "employee_id": "uuid|null", "view": "staff|manager|zonal", "categories": ["staff","official"],
+  "pages": { "staff_self": bool, "manager_staff": bool, "manager_official": bool, "zonal_staff": bool, "zonal_official": bool },
+  "scope": { "global": bool, "zone_ids": [uuid], "hub_ids": [uuid], "hubs": [{"id","zone_id","code","name"}] },
+  "can": { "view_list","see_sensitive","edit_profile","request_new","request_exit","decide_requests","add_new_direct","issue_id",
+           "change_status","transfer","delete_wrong_entry","bring_people","company_format","export_list": bool } }
+```
+Each `can` flag mirrors the gate of the function doing the work (`hr_staff_join_request`, `hr_staff_leave_request`, `hr_request_decide`, `hr_approve_application`, `hr_change_status`, `hr_transfer_employee`, `hr_remove_wrong_entry`, …); the server still enforces per row.
+
+## Other EM-02 surfaces
+- `positions.employee_category` `'staff'|'official'` — filter lists with `employees?select=*,positions!inner(employee_category)&positions.employee_category=eq.official`.
+- `hr_export_rows`, `hr_sheet_people`, tables `employee_formats`, `company_sheets` → 42501 / 0 rows unless `can.company_format`.
+- `referral_prospects.target_hub_id` (nullable; 22023 `Choose an active hub for this person.`).
+- New requests are numbered `EM-00001…`; old `HR-…` numbers remain valid.
