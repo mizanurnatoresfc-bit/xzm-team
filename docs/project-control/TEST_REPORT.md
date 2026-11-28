@@ -110,6 +110,15 @@ Format:
 - PR #178 (sidebar personal rows) — merged।
 - Supabase edge functions `nodi-ai`, `nodi-route-plan`, `osm-fetch-places` — deployed & tested by owner।
 
+## EM-04 — Company Format & Employee Actions (backend) — 2026-11-29
+
+- **Local:** PostgreSQL 16, `scripts/test-db.sh`: **101 files, 3,027 assertions, 0 failing** (EM-02A: 100 / 2,979). New `…_em04_company_format_actions.sql` = 48 assertions: Format Only before/after state comparison across 17 tables/counts (nothing changed, no account, no notification); Add New format only creates no applicant; Company Format closed to rider, Manager and an approver without the right (RPC, direct tables, record files, register); zone isolation on layouts, sheets, staff sheet and register; NID stays out without the right; another zonal manager's profile not returned; real transfer / status change / request approval leave register rows and a record file; `hr_join_form` own hub / other hub / other zone / rider.
+- **Changed older test:** `99r_manpower_register` — another zone's hub manager now gets `42501` instead of an empty register (Company Format rule).
+- **CI:** PR #244 `database` check green.
+- **Staging / DEMO:** NOT done. The staging `apply_migration` call timed out waiting for a confirmation; state unknown.
+- **Not tested:** frontend, Android, Excel/Text/PDF output (client side, #243), production.
+- **Outcome:** PASS (local + CI). Staging verification pending.
+
 ## EM-02A — Permission Fix & Staging Verification — 2026-11-29
 
 - **Local:** `scripts/test-db.sh` on PostgreSQL 16 — **100 files, 2,971 assertions, 0 failing** (EM-02: 99 / 2,927). New `…_em02a_employee_permissions.sql` = 44 assertions: role floors and "nothing extra"; Manager own-hub only (own-hub exit + new-staff requests allowed; other hub, other zone, direct status/transfer/delete/ID issue/decide all refused); Zonal own-zone (decide Manager requests, Active/Inactive, Transfer in zone, Add New, Delete allowed; other zone refused both ways); Staff reads only its own row and cannot act; আমার লোক (zone hubs, other-hub person waits then Zonal approves, prospect for another zone's hub); the migration run on a production-style `manager` role gains exactly 5 and is idempotent.

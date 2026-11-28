@@ -184,3 +184,17 @@ Each `can` flag mirrors the gate of the function doing the work (`hr_staff_join_
 - `hr_export_rows`, `hr_sheet_people`, tables `employee_formats`, `company_sheets` → 42501 / 0 rows unless `can.company_format`.
 - `referral_prospects.target_hub_id` (nullable; 22023 `Choose an active hub for this person.`).
 - New requests are numbered `EM-00001…`; old `HR-…` numbers remain valid.
+
+---
+
+# Company Format & Employee Actions (EM-04)
+
+## `public.hr_join_form(p_hub uuid) → jsonb`
+`{ "columns": [ {"field","label","label_bn"} ] }` — the boxes of the new-staff request form for a hub (the zone's staff format). Needs `hr.request.create` or `hr.application.create` at that hub (42501 otherwise; P0002 unknown hub). Shows no layout name or id. Use it instead of reading `employee_formats` (closed to Staff and Manager since EM-02).
+
+## Company Format surfaces (Company Format holders only; Zonal scope)
+`hr_sheet_people`, `hr_export_rows`, `hr_change_register` → 42501; `company_sheets`, `employee_formats` (own zone + company-wide), `hr_record_files` → 0 rows. Sensitive columns stay blank without `hr.employee_sensitive.view`; another zonal manager's profile is never returned (profile-privacy rule).
+
+## Format Only (no write) — allowed calls
+`company_sheets` / `hr_request_formats` / `hubs` select, `hr_sheet_people`, `hr_export_rows`, `hr_change_register`, `hr_join_form`. Never: `hr_request_submit`, `hr_request_update`, `hr_staff_join_request`, `hr_staff_leave_request`, `hr_start_application`, `hr_change_status`, `hr_transfer_employee`, `hr_remove_wrong_entry`, `hr_request_decide`. Proved by a before/after database comparison in the EM-04 test.
+
