@@ -140,6 +140,25 @@
 | Blockers | Owner production approval. (Hub CC = Official confirmed by Owner 2026-11-29.) |
 | Next Action | Review PR #242 → Owner approval → apply both migrations to production → sign-in check → EM-03. |
 
+### EM-04 — Company Format & Employee Action Management (backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Company Format |
+| Category | DS — Database & Security |
+| Requirement | Zonal manager makes a real change, a company format, or both (A / B / C) for Add New, Active, Inactive, Transfer; reuse existing formats and RPCs; Format Only changes nothing; Company Format zonal-only; zone isolation. |
+| Business Objective | Mobile-easy company files without touching employee records unless asked. |
+| Priority | P1 |
+| Assigned AI | Claude (backend + contract); frontend with ChatGPT Work (EM-03) |
+| Dependencies | PR #242 (EM-02/02A); PR #243 (frontend) |
+| Current Status | **REVIEW (WIP)** — PR #244 (draft) |
+| Acceptance Criteria | (a) no new write path for Format Only, proven by state comparison; (b) Company Format closed to Staff/Manager on RPC, RLS and direct table reads; (c) zone isolation; (d) Manager's new-staff form keeps its boxes; (e) staging apply + DEMO sessions; (f) docs and contract. |
+| Test Evidence | [Audit](audits/EM-04_COMPANY_FORMAT_ACTIONS.md); local suite 101 files / 3,027 assertions, 0 failing; CI green on PR #244. Staging not yet verified. |
+| Owner Approval | Design of the Manager page approved 2026-11-29. Staging apply/production: pending. |
+| Commit / PR Link | PR #244, branch `claude/em-04-company-format-actions` |
+| Deployment Status | Not deployed. Staging apply unconfirmed (tool timed out waiting for a confirmation). |
+| Blockers | Supabase confirmation on staging apply; company sample files for Active/Inactive layouts; frontend adoption of `hr_join_form`. |
+| Next Action | Verify staging state read-only → apply → DEMO sessions → finish docs → Owner review. |
+
 ### EM-03 — Frontend Integration (PREPARED, not started)
 | Field | Value |
 |---|---|

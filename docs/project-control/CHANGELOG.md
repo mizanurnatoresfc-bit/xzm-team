@@ -4,6 +4,11 @@
 
 ---
 
+## 2026-11-29 — EM-04 Company Format & Employee Actions (backend, WIP)
+
+- Migration `20261129000300`: `hr_join_form(hub)` (fixes the Manager's new-staff form after EM-02), zone-aware `employee_formats` read, `hr_record_files` and `hr_change_register` limited to Company Format holders, profile-privacy rule applied to company files.
+- Format Only proven read-only by a before/after state comparison. Contract for A / B / C in [EM-04 audit](audits/EM-04_COMPANY_FORMAT_ACTIONS.md). Approved Manager page design recorded for EM-03. Not applied to staging or production.
+
 ## 2026-11-29 — EM-02A Permission fix & staging verification
 
 - Addendum: Zonal Manager also gets `hr.request.create` (sets a hub's "লোক লাগবে" himself); `mp_submit` hub check fixed so a login without a hub-bearing employee row can no longer ask for any hub (found by test; present on production, fixed on staging only).
