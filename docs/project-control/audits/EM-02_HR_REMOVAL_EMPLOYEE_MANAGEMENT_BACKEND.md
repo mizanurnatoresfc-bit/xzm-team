@@ -36,7 +36,7 @@ Migration: `supabase/migrations/20261129000100_em02_employee_management.sql` (ad
 
 ## ৪. Production পূর্বশর্ত (পর্যবেক্ষণ, read-only, ২৯ নভেম্বর)
 
-1. **Role baseline drift:** production-এ role `manager` (৯ জন) permission ১০টি — `hr.employee.view`, `hr.request.create`, `hr.application.create` নেই; `zonal_manager` (১ জন) ৬টি — `hr.employee.view`, `hr.transfer.edit`, `hr.request.approve` ইত্যাদি নেই। রিপোতে seed-এ `hub_manager`/`zonal_manager`-এর ২২/২৬টি `hr.*` আছে। অর্থাৎ নতুন পেজের Backend কোড তৈরি, কিন্তু production-এ Manager/Zonal পেজ ডেটা দেখাবে না যতক্ষণ না role baseline মেলানো হয় (R-003/XZM-006C-এর পরিসর)। **এই PR-এ কোনো grant প্রসারিত করা হয়নি** — মালিকের সিদ্ধান্ত লাগবে (নিচে §৬)।
+1. **Role baseline drift:** production-এ role `manager` (৯ জন) permission ১০টি — `hr.employee.view`, `hr.request.create`, `hr.application.create` নেই; `zonal_manager` (১ জন) ৬টি — `hr.employee.view`, `hr.transfer.edit`, `hr.request.approve` ইত্যাদি নেই। রিপোতে seed-এ `hub_manager`/`zonal_manager`-এর ২২/২৬টি `hr.*` আছে। অর্থাৎ নতুন পেজের Backend কোড তৈরি, কিন্তু production-এ Manager/Zonal পেজ ডেটা দেখাবে না যতক্ষণ না role baseline মেলানো হয় (R-003/XZM-006C-এর পরিসর)। **EM-02-এ কোনো grant প্রসারিত করা হয়নি; EM-02A (`20261129000200`) add-only permission floor দিয়ে এটি ঠিক করে** — [EM-02A audit](EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md)। Production-এ প্রয়োগ Owner অনুমোদনের অপেক্ষায়।
 2. **Zonal Company Format:** migration `zonal_manager` রোলে `hr.company_format.view` যোগ করে, তাই বর্তমান Zonal ব্যবহারকারী Company Format হারান না।
 3. Migration-এর সব নির্ভরশীল object production-এ আছে (যাচাই): `hr_export_rows`, `hr_sheet_people`, `private.has_permission_anywhere`, `private.hub_zone`, `private.prospect_guard`, policy `formats_read/company_sheets_read/prospects_read`, `hubs.status`, `positions.level`। না থাকলে migration transaction-এ থেমে যায়, আংশিক প্রয়োগ হয় না।
 4. Production পদ (১২টি, কর্মী ১১৮): staff ৯৭ (Commission Rider ৫১, Sorting+Loader ৩২, Auto Driver ৬, Driver ৩, Helper ৩, Security Guard ২), official ২১ (Manager ৮, Data Entry ৭, Assistant Manager ৫, Hub CC ১)। কোনো পদ অশ্রেণিভুক্ত নেই।
@@ -53,7 +53,7 @@ Migration: `supabase/migrations/20261129000100_em02_employee_management.sql` (ad
 ## ৬. মালিকের সিদ্ধান্ত বাকি
 
 1. **Hub CC = Official?** অনুমান (Data Entry-র মতো অফিস-ডেস্ক পদ)। ভুল হলে একটি `update positions set employee_category='staff' where code='HUBCC'`।
-2. Production-এ `manager`/`zonal_manager` রোলে কোন `hr.*` baseline দেওয়া হবে (§৪.১) — আলাদা, পর্যালোচিত grant স্ক্রিপ্ট হিসেবে।
+2. ~~Production role baseline~~ — EM-02A-তে প্রস্তাবিত ও staging-এ যাচাইকৃত; production প্রয়োগে Owner অনুমোদন লাগবে।
 3. অবশিষ্ট ইংরেজি অভ্যন্তরীণ কমেন্ট/audit `module='hr'` ও `system_settings` key (`hr.*`) নাম রাখা হবে কিনা — ব্যবহারকারীর চোখে পড়ে না, বদলালে migration ঝুঁকি।
 
 ## ৭. Rollout ও Rollback

@@ -94,7 +94,7 @@
 
 | Planned task | Status | Owner / scope |
 |---|---|---|
-| EM-02 | REVIEW | Claude (Owner instruction 2026-11-29) — backend: category, Company Format gate, access contract, prospect target hub; see entry below |
+| EM-02 | REVIEW (+ EM-02A) | Claude (Owner instruction 2026-11-29) — backend: category, Company Format gate, access contract, prospect target hub, permission floor; staging verified; see entries below |
 | EM-03 | PROPOSED (inputs ready after EM-02) | Claude — Mobile First pages and HR navigation cleanup |
 | EM-04 | PROPOSED | ChatGPT backend / Claude UI — lifecycle and target-hub referral |
 | EM-05 | PROPOSED | Claude UI / ChatGPT access review — Company Format and field collection |
@@ -116,15 +116,35 @@
 | Owner Approval | ⏳ pending — migration apply to staging/production requires explicit approval |
 | Commit / PR Link | branch `claude/hr-removal-employee-restructure-1xrw3x` (draft PR) |
 | GitHub Issue # | — |
-| Deployment Status | NOT DEPLOYED (no staging/production write) |
-| Blockers | Production role baseline drift (`manager`, `zonal_manager` lack `hr.employee.view` etc.) — Owner decision; Hub CC category assumption. |
+| Deployment Status | Staging applied (see EM-02A); production NOT deployed |
+| Blockers | Hub CC category assumption. (Role baseline drift is addressed by EM-02A's add-only permission floor; production apply needs approval.) |
 | Next Action | Review → Owner approves staging apply → signed-in role tests → EM-03. |
+
+### EM-02A — Permission Fix & Staging Verification
+| Field | Value |
+|---|---|
+| Module | Employee Management (ex-HR) |
+| Category | DS — Database & Security |
+| Requirement | Verify and safely correct Manager / Zonal Manager employee permissions (Manager = own hub, Zonal = own zone); keep আমার লোক for all hubs; keep Staff and Manager out of Company Format; no unnecessary permission; migrate on staging and test with DEMO Staff, Manager, Zonal; confirm existing functions. |
+| Business Objective | The new Employee Management pages can show data and act, with exactly the rights each role needs. |
+| Priority | P1 |
+| Assigned AI | Claude (Owner instruction 2026-11-29) |
+| Dependencies | EM-02 (PR #242) |
+| Current Status | **REVIEW** (PR #242 updated; staging applied and verified; production NOT touched) |
+| Acceptance Criteria | (a) add-only role floor with per-permission justification; (b) fail-closed Company Format check; (c) staging migration applied; (d) DEMO Staff/Manager/Zonal tests incl. cross-hub and cross-zone denials; (e) existing module connections checked; (f) SQL suite green. |
+| Test Evidence | [Audit](audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md); [TEST_REPORT § EM-02A](TEST_REPORT.md#em-02a--permission-fix--staging-verification--2026-11-29). Local 100 files / 2,971 assertions, 0 failing. Staging versions `20261129035334`, `20261129035344`. |
+| Owner Approval | Staging apply/test: instructed 2026-11-29. Production apply: ⏳ pending, explicit approval required. |
+| Commit / PR Link | PR #242 (branch `claude/hr-removal-employee-restructure-1xrw3x`) |
+| GitHub Issue # | — |
+| Deployment Status | STAGING (`xzm-team-staging`) only. Production: not deployed. |
+| Blockers | Owner production approval; Hub CC = Official confirmation. |
+| Next Action | Review PR #242 → Owner approval → apply both migrations to production → sign-in check → EM-03. |
 
 ### EM-03 — Frontend Integration (PREPARED, not started)
 | Field | Value |
 |---|---|
 | Status | **PROPOSED → READY after EM-02 merge** |
-| Inputs ready | `employee_mgmt_access()`, `positions.employee_category` embed filter, `target_hub_id`, Company Format denial behaviour; handoff list in audit §5. |
+| Inputs ready (verified on staging with DEMO roles) | `employee_mgmt_access()`, `positions.employee_category` embed filter, `target_hub_id`, Company Format denial behaviour; handoff list in audit §5. |
 | Scope | Mobile-first Staff self / Manager ×2 / Zonal ×2 pages; remove "এইচআর" labels, `/app/hr/*` menu entries and aliases (keep redirects with query/hash); no Company Format for Staff/Manager. Coordinate with ChatGPT Work's Mobile UI/UX and open PRs #194 #222 #224 #226. |
 
 ### DE-01 — Data Entry inventory and main integration

@@ -4,6 +4,11 @@
 
 ---
 
+## 2026-11-29 — EM-02A Permission fix & staging verification
+
+- Migration `20261129000200_em02a_employee_permissions.sql` (add-only): Manager (`hub_manager`, `manager`) +5 employee permissions for own-hub control; Zonal Manager +12 for own-zone control (Add New, Active/Inactive, Transfer, Delete, request decisions, আমার লোক approval, Company Format). Staff none. Migration aborts if a Staff/Rider/Manager role holds a Company Format permission.
+- Applied to **staging only** with EM-02; verified with DEMO Staff, Manager and Zonal sessions. Production untouched. See [EM-02A audit](audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md).
+
 ## 2026-11-29 — EM-02 HR Removal & Employee Management restructure (backend)
 
 - Migration `20261129000100_em02_employee_management.sql`: `positions.employee_category` (staff/official), `hr.company_format.view` + gate on company layouts and `hr_export_rows` / `hr_sheet_people` (Staff and Manager lose access; Zonal/admin roles keep it), `employee_mgmt_access()` contract for the five surfaces, `referral_prospects.target_hub_id` (আমার লোক for any hub), HR label removed from the role name, new request numbers (`EM-`) and six user-visible messages.
