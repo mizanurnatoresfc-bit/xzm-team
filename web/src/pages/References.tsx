@@ -1,4 +1,4 @@
-// রেফারেন্স তালিকা — যে কেউ লোক যোগ, বদল বা সরানোর অনুরোধ দেয়; HR অনুমোদন দিলে তালিকায় দেখায়, তার আগে "অপেক্ষায়"।
+// রেফারেন্স তালিকা — যে কেউ লোক যোগ, বদল বা সরানোর অনুরোধ দেয়; ম্যানেজারের অনুমোদন দিলে তালিকায় দেখায়, তার আগে "অপেক্ষায়"।
 import { askReason } from '../components/ask'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -56,7 +56,7 @@ export function References() {
         : { name: f.name, position: f.position, phone: f.phone, hub: f.hub || null, hubName: f.hubName || (o.names.hub[f.hub] ?? ''), zone: f.zone || null, note: f.note }
       if (f.id) await refs.edit(f.id, input); else await refs.add(input)
       setF(null); await data.reload()
-      toast(approver ? 'অনুরোধ জমা হয়েছে — অনুমোদন ট্যাবে আছে' : 'অনুরোধ জমা হয়েছে — এইচআর অনুমোদন দিলে তালিকায় দেখাবে')
+      toast(approver ? 'অনুরোধ জমা হয়েছে — অনুমোদন ট্যাবে আছে' : 'অনুরোধ জমা হয়েছে — কর্মী ব্যবস্থাপনা অনুমোদন দিলে তালিকায় দেখাবে')
     } catch (e) { setErr(refFriendly(e)) } finally { setBusy(false) }
   }
   async function remove(r: RefRow) {
@@ -78,14 +78,14 @@ export function References() {
     <span className="rf-av">{r.name.slice(0, 1)}</span>
     <div className="rf-t"><b>{r.name}</b><span className="muted small">{[r.position, r.hub_name].filter(Boolean).join(' · ') || '—'}</span>
       {r.phone && <Contact phone={r.phone} />}
-      {r.pending_action && <span className="rf-wait"><Icon name="clock" size={12} /> {ACTION_BN[r.pending_action]} — HR অনুমোদনের অপেক্ষায়
+      {r.pending_action && <span className="rf-wait"><Icon name="clock" size={12} /> {ACTION_BN[r.pending_action]} — ম্যানেজারের অনুমোদনের অপেক্ষায়
         {r.pending_action === 'edit' && r.pending_data && <> · নতুন: {[r.pending_data.name, r.pending_data.position, r.pending_data.phone, r.pending_data.hub_name].filter(Boolean).join(' · ')}</>}
         {r.pending_note && <> · {r.pending_note}</>}</span>}
     </div>
     {children}
   </article>
 
-  return <AppShell title="রেফারেন্স তালিকা" subtitle="যে কেউ নাম যোগ করতে পারেন — HR অনুমোদন দিলে সবাই দেখবেন">{node}
+  return <AppShell title="রেফারেন্স তালিকা" subtitle="যে কেউ নাম যোগ করতে পারেন — ম্যানেজারের অনুমোদন দিলে সবাই দেখবেন">{node}
     <div className="rq-tabs">
       <button type="button" className={`rq-tab${tab === 'list' ? ' on' : ''}`} onClick={() => setTab('list')}><Icon name="users" size={16} />তালিকা <b className="rf-n">{listed.length}</b></button>
       <button type="button" className={`rq-tab${tab === 'mine' ? ' on' : ''}`} onClick={() => setTab('mine')}><Icon name="clock" size={16} />আমার অনুরোধ{mine.some(r => r.pending_action) && <b className="rf-n warn">{mine.filter(r => r.pending_action).length}</b>}</button>
@@ -163,9 +163,9 @@ export function References() {
             <Field label="নাম্বার"><input inputMode="tel" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} placeholder="01XXXXXXXXX" /></Field>
             <Field label="হাবের নাম" hint="তালিকায় না থাকলে নিজে লিখুন"><input value={f.hubName} onChange={e => setF({ ...f, hubName: e.target.value })} /></Field>
             <datalist id="rf-posts">{o.data?.positions.map(p => <option key={p.id} value={p.name_bn || p.name} />)}</datalist></>}
-        <Field label="নোট (ঐচ্ছিক)" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="HR-কে কিছু বলার থাকলে" /></Field>
+        <Field label="নোট (ঐচ্ছিক)" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="অনুমোদনকারীকে কিছু বলার থাকলে" /></Field>
       </div>
-      <p className="muted small"><Icon name="clock" size={12} /> এইচআর অনুমোদন দিলে তবেই তালিকায় সবাই দেখবেন; ততক্ষণ "আমার অনুরোধ"-এ অপেক্ষায় থাকবে।</p>
+      <p className="muted small"><Icon name="clock" size={12} /> কর্মী ব্যবস্থাপনা অনুমোদন দিলে তবেই তালিকায় সবাই দেখবেন; ততক্ষণ "আমার অনুরোধ"-এ অপেক্ষায় থাকবে।</p>
       {err && <p className="da-error">{err}</p>}
     </Modal>}
   </AppShell>

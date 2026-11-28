@@ -100,7 +100,7 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 
 - **EM-02 REVIEW (Backend only)** — Draft PR on `claude/hr-removal-employee-restructure-1xrw3x`. HR removed from role label / request numbers / messages; `hr.*` keys and `hr_*` RPCs kept as internal compatibility (D-013). `positions.employee_category`, `hr.company_format.view` (Staff/Manager have no Company Format), `employee_mgmt_access()`, `referral_prospects.target_hub_id`. Local SQL suite 99 files / 2,927 assertions green; **nothing applied to staging or production**. Production role baseline drift (Manager/Zonal lack `hr.employee.view` etc.) is fixed by the EM-02A permission floor, which still has to be applied to production with Owner approval before the new pages show data there. Details: `audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md`. Frontend untouched to avoid conflict with ChatGPT Work's Mobile UI/UX.
 - **EM-02A REVIEW** — PR #242 updated. Add-only permission floor (`20261129000200_em02a_employee_permissions.sql`): Manager (own hub) gets 5 employee permissions, Zonal (own zone) gets 12 (one, Company Format, already via EM-02) incl. `hr.application.approve` and `hr.employee.archive`; Staff gets none; Company Format stays closed to Staff/Manager (fail-closed check in the migration). Both EM-02 migrations **applied to staging only** (`20261129035334`, `20261129035344`) and verified with DEMO Staff/Manager/Zonal sessions (cross-hub and cross-zone denials, lifecycle, আমার লোক, Company Format, 107/116 existing-module checks ok, 9 failures unrelated: no-grant tables + staging lacks DE-V2 R2.A). Test data was rolled back. **Production untouched**; apply needs explicit Owner approval. Evidence: `audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md`.
-- **EM-03 PREPARED** — Frontend integration inputs are listed in EM-02 audit §5 (start with `employee_mgmt_access`; filter lists by `positions.employee_category`; no `can('hr.…')` guessing; keep redirects for old routes).
+- **EM-03 REVIEW** — Mobile employee pages are stacked on PR #242 at `12432d430` in `em-03-mobile-employee-management`. The existing employee operations use the EM-02 scope and action flags. Use `TEST_REPORT.md` for the mobile and staging evidence. The shared AppShell, ZonalFiles and project-control docs still require overlap review against #194, #222, #224 and #226 before merging.
 
 - **XZM-003** IN_PROGRESS — connection verification (Figma/Subframe pending).
 - **XZM-004** REVIEW — central docs seed PR #211.
@@ -123,7 +123,7 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 - Read-only baseline `7fd9edd696` and implementation sequence EM-02–06 are recorded in the [master audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md).
 - Ownership follows section 2. Resolve overlap with #194 (ZonalFiles/AppShell), #226 (guards/docs), #224 (duties) and #222 (navigation/HubOps) before the relevant phase. DE-V2 #239/#240 stays with its current owner.
 - Staff self profile, Manager own-hub Staff/Official, Zonal assigned-zone Staff/Official. Keep employee identity and downstream links. Company formats require zonal access; output does not apply lifecycle changes.
-- Production/staging position-menu parity and signed-in role/device acceptance are open. EM-02–06 remain proposed.
+- Production/staging position-menu parity and signed-in role/device acceptance are open. EM-04–06 acceptance work remains tracked separately.
 
 ## 8. Current Blockers
 
@@ -134,7 +134,7 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 
 - ChatGPT: Independent Review of XZM-004R, XZM-006, XZM-007A/B-3, XZM-007A/B-4 on this PR (second review after XZM-004R Review-Response corrections of 2026-11-27).
 - Owner: approval decision after ChatGPT review.
-- Claude: hold on implementation until approved Task ID lands. EM-02 is delivered for review; EM-03 starts only after EM-02 review + Owner approval of the staging apply.
+- Claude: #242 remains the backend branch. EM-03 frontend changes are in the separate stacked branch. Coordinate shared files before either branch is merged.
 - Owner: confirm Hub CC = Official and approve the production apply of the two EM-02 migrations (staging already verified); no production release without approval.
 
 ## 10. Secrets Policy

@@ -103,7 +103,7 @@ export function ProfileGaps() {
           <td data-l="হাব">{g.hub_id ? o.names.hub[g.hub_id] ?? g.hub_name : '—'}</td>
           <td data-l="পূর্ণ"><Badge tone={g.missing.length === 0 ? 'ok' : pct(g) >= 70 ? 'warn' : 'bad'}>{bn(pct(g))}%</Badge></td>
           <td data-l="যা বাকি">{g.missing.length ? <span className="pg-miss">{g.missing.map(k => <span key={k}>{label(k)}</span>)}</span> : <span className="muted">—</span>}</td>
-          <td className="no-print"><Link className="btn-ghost pg-go" to={`/app/hr/employees/${g.employee_id}`}>{g.missing.length ? 'পূরণ করুন' : 'দেখুন'}</Link></td>
+          <td className="no-print"><Link className="btn-ghost pg-go" to={`/app/employee/profile/${g.employee_id}`}>{g.missing.length ? 'পূরণ করুন' : 'দেখুন'}</Link></td>
         </tr>)}
           {!d.loading && rows.length === 0 && <tr><td colSpan={7} className="muted">{onlyOpen ? 'এখানে সবার প্রোফাইল সম্পূর্ণ।' : 'কেউ নেই।'}</td></tr>}</tbody>
       </table></div>

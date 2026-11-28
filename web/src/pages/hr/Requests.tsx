@@ -14,6 +14,7 @@ import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
 import { NewApplication, useOrg } from './common'
 import { PersonPicker, type RefPerson } from '../../components/PersonPicker'
 import { StaffDesk } from './StaffDesk'
+import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { CompanySheets } from './CompanySheets'
 
 type Tab = 'new' | 'list' | 'report' | 'sheets' | 'settings'
@@ -26,20 +27,20 @@ export function Requests() {
   const [sp, setSp] = useSearchParams()
   const canOthers = can('hr.request.create')
   const canDecide = can('hr.request.approve')
-  const canConfig = can('hr.request.configure')
-  // The company's own Excel layouts, filled from the requests: for everyone who handles other people's requests.
-  const canSheets = canOthers || canDecide || canConfig || can('hr.request.view')
+  const access = useEmployeeManagement()
+  const canSheets = access.data?.can.company_format === true
+  const canConfig = canSheets && can('hr.request.configure')
   const tab = (sp.get('tab') as Tab) || (sp.get('id') ? 'list' : 'new')
   const setTab = (t: Tab) => { const n = new URLSearchParams(sp); n.set('tab', t); n.delete('id'); setSp(n, { replace: true }) }
   // Staff who act only for themselves get a plain desk instead of the format picker.
   const tabs: Array<[Tab, string, string]> = [['new', canOthers ? 'নতুন রিকুয়েস্ট' : 'আবেদন করুন', canOthers ? 'plus' : 'grid'], ['list', canDecide ? 'অনুমোদন প্যানেল' : canOthers ? 'আমার রিকুয়েস্ট' : 'আমার আবেদন', 'check'],
     ['report', 'রিপোর্ট', 'chart'], ...(canSheets ? [['sheets', 'কোম্পানি শিট', 'xls'] as [Tab, string, string]] : []), ...(canConfig ? [['settings', 'ফরম্যাট সেটিং', 'gear'] as [Tab, string, string]] : [])]
-  return <AppShell title={canOthers ? 'এইচআর ও অপারেশন রিকুয়েস্ট' : 'আমার আবেদন ও আমার লোক'} subtitle={canOthers ? 'হাব → স্টাফ → ফরম্যাট বাছুন; আগের তথ্য নিজে বসে যায়' : 'আমার প্রোফাইল, আমার লোক আর অফিসে আবেদন'}>
+  return <AppShell title={canOthers ? 'কর্মী ব্যবস্থাপনা ও অপারেশন রিকুয়েস্ট' : 'আমার আবেদন ও আমার লোক'} subtitle={canOthers ? 'হাব → স্টাফ → ফরম্যাট বাছুন; আগের তথ্য নিজে বসে যায়' : 'আমার প্রোফাইল, আমার লোক আর অফিসে আবেদন'}>
     <div className="rq-tabs">{tabs.map(([k, l, ic]) => <button key={k} type="button" className={`rq-tab${tab === k ? ' on' : ''}`} onClick={() => setTab(k)}><Icon name={ic} size={16} />{l}</button>)}</div>
     {tab === 'new' && <NewRequest onDone={id => { const n = new URLSearchParams(); n.set('tab', 'list'); n.set('id', id); setSp(n) }} />}
     {tab === 'list' && <RequestList openId={sp.get('id')} onOpen={id => { const n = new URLSearchParams(sp); if (id) n.set('id', id); else n.delete('id'); setSp(n, { replace: true }) }} />}
     {tab === 'report' && <Report />}
-    {tab === 'sheets' && canSheets && <CompanySheets />}
+    {tab === 'sheets' && (canSheets ? <CompanySheets /> : <p role="status">{access.loading ? 'লোড হচ্ছে…' : 'Company Format ব্যবহারের অনুমতি নেই।'}</p>)}
     {tab === 'settings' && canConfig && <Settings />}
   </AppShell>
 }
@@ -132,7 +133,7 @@ function NewRequest({ onDone }: { onDone: (id: string) => void }) {
 
   if (base.error) return <p className="da-error">{hrFriendly(base.error)}</p>
   if (!base.data) return <p className="muted">লোড হচ্ছে…</p>
-  if (!canOthers && !me) return <section className="panel"><p className="notice">আপনার লগইনের সাথে কোনো কর্মী প্রোফাইল যুক্ত নেই। এইচআর-কে বলুন।</p></section>
+  if (!canOthers && !me) return <section className="panel"><p className="notice">আপনার লগইনের সাথে কোনো কর্মী প্রোফাইল যুক্ত নেই। দায়িত্বপ্রাপ্ত ম্যানেজারকে বলুন।</p></section>
   if (!canOthers && me) return <StaffDesk me={me} formats={formats} onSent={onDone} />
 
   const kindOf = (f: ReqFormat) => KINDS[f.kind] ?? KINDS.custom
@@ -255,7 +256,7 @@ function RequestList({ openId, onOpen }: { openId: string | null; onOpen: (id: s
         {canDecide && <label className={`chip-toggle${mine ? ' on' : ''}`}><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} /> শুধু আমার পাঠানো</label>}
       </div>
       {!d ? <p className="muted">লোড হচ্ছে…</p> :
-        <DataTable title="HR রিকুয়েস্ট" file="hr-requests" rows={rows} rowKey={r => r.id} onRowClick={r => onOpen(r.id)}
+        <DataTable title="কর্মীর আবেদন" file="hr-requests" rows={rows} rowKey={r => r.id} onRowClick={r => onOpen(r.id)}
           empty={<p className="muted">এখানে কোনো রিকুয়েস্ট নেই।</p>}
           cols={[
             { key: 'no', label: 'নং', value: r => r.request_no, render: r => <strong className="mono sm">{r.request_no}</strong> },
@@ -356,7 +357,7 @@ function RequestDetail({ r, format, people, hubName, onClose, onChanged }: { r: 
         <button className={act === 'rejected' || act === 'cancel' ? 'danger' : ''} disabled={busy || ((act === 'rejected' || act === 'cancel') && !note.trim())} onClick={() => void go()}>{busy ? '…' : 'নিশ্চিত করুন'}</button></div>
     </div>}
     {newApp && <NewApplication prefill={{ name: r.data.full_name, mobile: r.data.mobile, hub: r.hub_id ?? '', position: r.data.position }}
-      onClose={() => setNewApp(false)} onDone={id => { setNewApp(false); setResult('আইডি আবেদন শুরু হয়েছে'); nav(`/app/hr/employees/${id}`) }} />}
+      onClose={() => setNewApp(false)} onDone={id => { setNewApp(false); setResult('আইডি আবেদন শুরু হয়েছে'); nav(`/app/employee/profile/${id}`) }} />}
   </Modal>
 }
 

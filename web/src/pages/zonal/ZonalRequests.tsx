@@ -50,11 +50,11 @@ export function ZonalRequests() {
     setAct(null); setFile(rec ?? null); toast(m); if (focus) setSp({}); void box.reload()
   }
 
-  return <AppShell title={L('এইচআর অনুরোধ', 'HR requests')}
+  return <AppShell title={L('কর্মী ব্যবস্থাপনা অনুরোধ', 'Employee requests')}
     subtitle={L('হাব থেকে আসা অনুরোধ। অনুমোদন করলে আইডি চালু / বন্ধ / বদলি সাথে সাথে হয়ে যায় আর কোম্পানির ফরম্যাটে ফাইল তৈরি হয়।',
       'Requests from the hubs. Approving does the change at once and writes the file in the company format.')}
     actions={<><Link to="/app/staff/list" className="btn-ghost">{L('সক্রিয় স্টাফ', 'Active staff')}</Link>
-      <Link to="/app/zonal/hr-records" className="btn-ghost"><Icon name="xls" size={16} />{L('HR রেকর্ড', 'HR records')}</Link></>}>
+      <Link to="/app/employee/records" className="btn-ghost"><Icon name="xls" size={16} />{L('কর্মী রেকর্ড', 'Employee records')}</Link></>}>
     {node}
     <section className="da-filters panel no-print">
       {(o.data?.zones.length ?? 0) > 1 && <Field label={L('এরিয়া', 'Area')}><select value={zone} onChange={e => setZone(e.target.value)}>

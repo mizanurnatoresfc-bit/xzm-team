@@ -124,7 +124,7 @@ export function Dashboard() {
     </Panel> : null
       case 'hr_pending': return d?.hr_pending ? <Panel code="hr_pending">
       <div className="da-stats">
-        <Row to="/app/zonal/requests" icon="form" label={L('এইচআর অনুরোধ', 'HR requests')} value={d.hr_pending.applications} />
+        <Row to="/app/zonal/requests" icon="form" label={L('কর্মী ব্যবস্থাপনা অনুরোধ', 'Employee requests')} value={d.hr_pending.applications} />
         <Row to="/app/staff/list" icon="wallet" label={L('বেতনের প্রস্তাব', 'Salary proposals')} value={d.hr_pending.salary} />
         <Row to="/app/staff/list" icon="shield" label={L('ডকুমেন্ট যাচাই', 'Documents to verify')} value={d.hr_pending.documents} />
       </div>

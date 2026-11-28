@@ -115,7 +115,7 @@ export function importFriendly(err: unknown): string {
   if (/Required column "hub"/.test(m)) return 'হাবের কলাম বেছে দিন (হাব নাম বা হাব কোড)'
   if (/Required column "(.+)"/.test(m)) return `দরকারি কলাম বাছাই হয়নি: ${m.match(/"(.+)"/)?.[1]}`
   if (/same field/.test(m)) return 'দুটো কলাম একই ঘরে দেওয়া হয়েছে'
-  if (/uploader cannot verify/.test(m)) return 'যিনি আপলোড করেছেন তিনি নিজে যাচাই করতে পারবেন না — অন্য একজন এইচআর যাচাই করবেন'
+  if (/uploader cannot verify/.test(m)) return 'যিনি আপলোড করেছেন তিনি নিজে যাচাই করতে পারবেন না — অন্য একজন কর্মী ব্যবস্থাপনা যাচাই করবেন'
   if (/row\(s\) have errors/.test(m)) return 'কিছু সারিতে ভুল আছে — ভুল সারি বাদ দিয়ে সেভ করতে টিক দিন'
   if (/Choose the zone/.test(m)) return 'নতুন হাবগুলো কোন জোনে যাবে বেছে নিন'
   if (/Not authorised to create hubs/.test(m)) return 'এই জোনে হাব বানানোর অনুমতি নেই'

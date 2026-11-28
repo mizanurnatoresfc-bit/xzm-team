@@ -136,9 +136,9 @@ export function HubOpsPanel() {
   }
   async function hrResign(r: Row) {
     if (!r.employee_id) return
-    const reason = await askReason(L(`${r.person_name} — এইচআর রেকর্ডেও "চাকরি ছেড়েছেন" করবেন?`, `Also mark ${r.person_name} resigned in HR?`), { initial: r.reason ?? '', ok: L('চাকরি ছেড়েছেন করুন', 'Mark resigned') })
+    const reason = await askReason(L(`${r.person_name} — কর্মী ব্যবস্থাপনা রেকর্ডেও "চাকরি ছেড়েছেন" করবেন?`, `Also mark ${r.person_name} resigned in the employee register?`), { initial: r.reason ?? '', ok: L('চাকরি ছেড়েছেন করুন', 'Mark resigned') })
     if (!reason?.trim()) return
-    try { await hubOps.hrResign(r.employee_id, date, reason.trim()); toast(L('এইচআর রেকর্ডে চাকরি ছেড়েছেন করা হলো', 'Marked resigned in HR')); await q.reload() }
+    try { await hubOps.hrResign(r.employee_id, date, reason.trim()); toast(L('কর্মী ব্যবস্থাপনা রেকর্ডে চাকরি ছেড়েছেন করা হলো', 'Marked resigned in the employee register')); await q.reload() }
     catch (e) { setErr(hubOpsFriendly(e)) }
   }
 
@@ -220,10 +220,10 @@ export function HubOpsPanel() {
           <button type="button" className="secondary sm" disabled={!counts.none} onClick={allPresent}><Icon name="checkall" size={15} />{L('বাকি সবাই উপস্থিত', 'Rest are present')}</button>
           <button type="button" className="secondary sm" onClick={fromRegister}><Icon name="cal" size={15} />{L('হাজিরা খাতা ও ছুটির আবেদন থেকে নিন', 'Take from register & leave')}</button>
         </div>}
-        {!live.length && <p className="muted">{L('এই হাবের এইচআর তালিকায় কেউ নেই। "লোক যোগ" দিয়ে যোগ করুন।', 'Nobody on this hub in HR. Use "Add person".')}</p>}
+        {!live.length && <p className="muted">{L('এই হাবের কর্মী ব্যবস্থাপনা তালিকায় কেউ নেই। "লোক যোগ" দিয়ে যোগ করুন।', 'Nobody on this hub in the employee register. Use "Add person".')}</p>}
 
         {notInReport.length > 0 && <div className="hop-note">
-          <span>{L(`এইচআর-এ আছেন কিন্তু এই রিপোর্টে নেই: ${notInReport.map(x => x.person_name).join(', ')}`, `In HR but not in this report: ${notInReport.map(x => x.person_name).join(', ')}`)}</span>
+          <span>{L(`কর্মী ব্যবস্থাপনা-এ আছেন কিন্তু এই রিপোর্টে নেই: ${notInReport.map(x => x.person_name).join(', ')}`, `In HR but not in this report: ${notInReport.map(x => x.person_name).join(', ')}`)}</span>
           {canWrite && <button type="button" className="secondary sm" onClick={() => addRoster(notInReport)}>{L('রিপোর্টে যোগ করুন', 'Add to report')}</button>}</div>}
 
         {groups.map(g => {
@@ -239,7 +239,7 @@ export function HubOpsPanel() {
         })}
 
         {p.left_before.length > 0 && <details className="hop-left">
-          <summary>{L(`আগের রিপোর্টে চাকরি ছেড়েছেন (${n(p.left_before.length)} জন) — এইচআর-এ এখনো সক্রিয়`, `Resigned in an earlier report (${p.left_before.length}) — still active in HR`)}</summary>
+          <summary>{L(`আগের রিপোর্টে চাকরি ছেড়েছেন (${n(p.left_before.length)} জন) — কর্মী ব্যবস্থাপনা-এ এখনো সক্রিয়`, `Resigned in an earlier report (${p.left_before.length}) — still active in the employee register`)}</summary>
           {p.left_before.map(x => <div key={x.employee_id} className="hop-left-row"><span>{x.person_name} <span className="muted small">{[x.employee_code, x.position, x.hints?.last ? dmy(x.hints.last.date) : null].filter(Boolean).join(' · ')}</span></span>
             {canWrite && <button type="button" className="secondary sm" onClick={() => addRoster([{ ...(x as Person), id: null, attendance: null, employment: 'active', reason: null, remarks: null, mobile: null, position_id: null, in_hr: true }])}>{L('আবার যোগ', 'Add back')}</button>}</div>)}
         </details>}
@@ -283,11 +283,11 @@ function PersonRow({ r, canWrite, canHr, saved, onChange, onHrResign }: { r: Row
       <b>{r.person_name}</b>
       <span className="muted small">{[r.employee_code ? `#${r.employee_code}` : null, r.position].filter(Boolean).join(' · ')}</span>
       <span className="hop-tags">
-        {!r.in_hr && <Badge tone="warn">{L('এইচআর-এ নেই', 'Not in HR')}</Badge>}
+        {!r.in_hr && <Badge tone="warn">{L('কর্মী ব্যবস্থাপনা-এ নেই', 'Not in the employee register')}</Badge>}
         {h?.register && <Badge tone="neutral">{L('হাজিরা খাতা', 'Register')}: {L(({ present: 'উপস্থিত', late: 'দেরি', half_day: 'অর্ধদিন', absent: 'অনুপস্থিত', leave: 'ছুটি', holiday: 'ছুটির দিন', weekly_off: 'সাপ্তাহিক ছুটি' } as Record<string, string>)[h.register] ?? h.register, h.register)}</Badge>}
         {h?.leave && <Badge tone="info">{L('ছুটির আবেদন', 'Leave application')}: {h.leave.status === 'approved' ? L('অনুমোদিত', 'approved') : L('অপেক্ষায়', 'pending')}</Badge>}
         {h?.last && h.last.employment !== 'active' && <Badge tone={JOB[h.last.employment][2]}>{L('আগের রিপোর্টে', 'Earlier')}: {L(JOB[h.last.employment][0], JOB[h.last.employment][1])}</Badge>}
-        {r.employment === 'resigned' && r.hr_status === 'active' && <Badge tone="warn">{L('এইচআর-এ এখনো সক্রিয়', 'Still active in HR')}</Badge>}
+        {r.employment === 'resigned' && r.hr_status === 'active' && <Badge tone="warn">{L('কর্মী ব্যবস্থাপনা-এ এখনো সক্রিয়', 'Still active in the employee register')}</Badge>}
         {r.joining_date && h?.last == null && <span className="muted small">{L('যোগদান', 'Joined')} {dmy(r.joining_date)}</span>}
       </span>
     </div>
@@ -303,7 +303,7 @@ function PersonRow({ r, canWrite, canHr, saved, onChange, onHrResign }: { r: Row
         <Icon name="note" size={14} />{r.reason || r.remarks ? L('কারণ/মন্তব্য আছে', 'Has a note') : L('কারণ/মন্তব্য', 'Reason/remarks')}</button>
       {canWrite && !r.in_hr && !r.id && <button type="button" className="hop-more" onClick={() => onChange({ removed: true })}><Icon name="x" size={14} />{L('সরান', 'Remove')}</button>}
       {canWrite && r.id && !r.in_hr && <button type="button" className="hop-more" onClick={async () => { if (await askConfirm(L('রিপোর্ট থেকে সরাবেন?', 'Remove from the report?'), { ok: L('সরান', 'Remove'), danger: true })) onChange({ removed: true }) }}><Icon name="x" size={14} />{L('সরান', 'Remove')}</button>}
-      {canHr && saved && r.employment === 'resigned' && r.in_hr && r.hr_status === 'active' && <button type="button" className="hop-more" onClick={onHrResign}><Icon name="userx" size={14} />{L('এইচআর-এও চাকরি ছেড়েছেন করুন', 'Also resign in HR')}</button>}
+      {canHr && saved && r.employment === 'resigned' && r.in_hr && r.hr_status === 'active' && <button type="button" className="hop-more" onClick={onHrResign}><Icon name="userx" size={14} />{L('কর্মী ব্যবস্থাপনা-এও চাকরি ছেড়েছেন করুন', 'Also resign in the employee register')}</button>}
     </div>
     {r.open && <div className="hop-why">
       <input value={r.reason ?? ''} disabled={!canWrite} maxLength={500} onChange={e => onChange({ reason: e.target.value })}
@@ -313,7 +313,7 @@ function PersonRow({ r, canWrite, canHr, saved, onChange, onHrResign }: { r: Row
   </div>
 }
 
-/** Add someone: a person of the zone from HR (never a second record), or — only when not in HR yet — by name. */
+/** Add someone: a person of the zone from the employee register (never a second record), or — only when not in the employee register yet — by name. */
 function AddPerson({ zone, groups, positions, taken, lang, onClose, onAdd }: {
   zone: string; groups: Group[]; positions: Array<{ id: string; code: string; name: string; name_bn: string | null }>; taken: string[]; lang: string
   onClose: () => void; onAdd: (p: Person) => void }) {
@@ -348,10 +348,10 @@ function AddPerson({ zone, groups, positions, taken, lang, onClose, onAdd }: {
           <Icon name="user" size={16} /><span>{f.person_name}<small className="muted"> {[f.employee_code ? `#${f.employee_code}` : null, f.position, f.hub_name].filter(Boolean).join(' · ')}</small></span>
           {already ? <Badge tone="neutral">{L('আছেন', 'Listed')}</Badge> : <Icon name="plus" size={16} />}</button>
       })}</div>}
-      <p className="muted small">{L('এইচআর-এ এখনো নেই এমন নতুন কেউ?', 'Someone new who is not in HR yet?')} <button type="button" className="secondary sm" onClick={() => setManual(true)}>{L('নাম লিখে যোগ করুন', 'Add by name')}</button></p>
+      <p className="muted small">{L('কর্মী ব্যবস্থাপনা-এ এখনো নেই এমন নতুন কেউ?', 'Someone new who is not in the employee register yet?')} <button type="button" className="secondary sm" onClick={() => setManual(true)}>{L('নাম লিখে যোগ করুন', 'Add by name')}</button></p>
     </> : <>
-      <p className="muted small">{L('শুধু এই রিপোর্টে নাম থাকবে, এইচআর-এ নতুন রেকর্ড হবে না। নাম বা মোবাইল এইচআর-এ থাকলে সিস্টেম আটকে দেবে — তখন খুঁজে বেছে নিন। আইডি খোলার কাজ এইচআর আবেদনে।',
-        'Only this report gets the name; no HR record is made. A name or mobile already in HR is refused — search and pick instead. IDs are opened through the HR application.')}</p>
+      <p className="muted small">{L('শুধু এই রিপোর্টে নাম থাকবে, কর্মী ব্যবস্থাপনা-এ নতুন রেকর্ড হবে না। নাম বা মোবাইল কর্মী ব্যবস্থাপনা-এ থাকলে সিস্টেম আটকে দেবে — তখন খুঁজে বেছে নিন। আইডি খোলার কাজ কর্মী ব্যবস্থাপনা আবেদনে।',
+        'Only this report gets the name; no Employee record is made. A name or mobile already in the employee register is refused — search and pick instead. IDs are opened through the Employee application.')}</p>
       <div className="hr-form" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <Field label={L('নাম', 'Name')} wide required><input autoFocus value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label={L('মোবাইল (ইচ্ছা হলে)', 'Mobile (optional)')}><input inputMode="tel" value={mobile} onChange={e => setMobile(e.target.value)} placeholder="01XXXXXXXXX" /></Field>

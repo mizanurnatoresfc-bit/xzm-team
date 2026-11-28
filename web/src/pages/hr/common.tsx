@@ -4,7 +4,7 @@ import { BD_MOBILE, cleanMobile, duplicates, firstError, rules } from '../../lib
 import { applyMask, masks } from '../../lib/mask'
 import { DraftBar, Stepper, focusFirst, focusFirstInvalid, useConfirm, useDraft, useSteps } from '../../components/forms'
 import { Badge, Field, Modal, useLoad } from '../accounts/ui'
-import { EMP_STATUS, hr, hrFriendly, hubLabel, nameMap, org, type EmployeeStatus, type Position, type WorkFocus } from '../../lib/hr'
+import { EMP_STATUS, hr, hrFriendly, hubLabel, nameMap, org, type EmployeeCategory, type EmployeeStatus, type Position, type WorkFocus } from '../../lib/hr'
 import { usePrefs } from '../../lib/prefs'
 
 /** Hubs, zones, departments and positions the user can see, plus id -> name maps. */
@@ -42,13 +42,14 @@ export { BD_MOBILE } from '../../lib/validate'
 /** First step of a new Employee ID application: the basics, in two short steps (person → work), then a check before it is opened.
  *  Typing is saved as a draft on this device, so a closed box or a lost network does not lose it. */
 const NEW_APP_STEPS = ['ব্যক্তি', 'কাজ'] as const
-export function NewApplication({ onClose, onDone, prefill }: { onClose: () => void; onDone: (id: string) => void
+export function NewApplication({ onClose, onDone, prefill, category, hubIds, initialHub }: { onClose: () => void; onDone: (id: string) => void
+  category?: EmployeeCategory; hubIds?: string[]; initialHub?: string
   prefill?: { name?: string; mobile?: string; hub?: string; position?: string } }) {
   const o = useOrg()
-  // A form opened from an HR request already has its answers, so it does not keep a draft.
-  const draft = useDraft(prefill ? null : 'hr.new-application', { name: prefill?.name ?? '', mobile: cleanMobile(prefill?.mobile ?? ''), hub: prefill?.hub ?? '', department: '', position: '' })
+  // A form opened from an Employee request already has its answers, so it does not keep a draft.
+  const draft = useDraft(prefill ? null : category ? `employee.new-application.${category}` : 'hr.new-application', { name: prefill?.name ?? '', mobile: cleanMobile(prefill?.mobile ?? ''), hub: prefill?.hub ?? initialHub ?? '', department: '', position: '' })
   const f = draft.value, setF = draft.setValue
-  // A position given by name (from an HR request) is matched to the list once it loads.
+  // A position given by name (from an Employee request) is matched to the list once it loads.
   useEffect(() => {
     const want = (prefill?.position ?? '').trim().toLowerCase()
     if (!want || f.position || !o.data) return
@@ -56,7 +57,8 @@ export function NewApplication({ onClose, onDone, prefill }: { onClose: () => vo
     if (p) setF(v => ({ ...v, position: p.id, department: p.department_id }))
   }, [o.data, prefill?.position, f.position, setF])
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
-  const positions = (o.data?.positions ?? []).filter(p => !f.department || p.department_id === f.department)
+  const positions = (o.data?.positions ?? []).filter(p => (!category || p.employee_category === category) && (!f.department || p.department_id === f.department))
+  const hubs = (o.data?.hubs ?? []).filter(h => !hubIds || hubIds.includes(h.id))
   const [tried, setTried] = useState<boolean[]>([false, false])
   const dups = useDuplicates(f.mobile, duplicates.employeeByMobile, v => BD_MOBILE.test(cleanMobile(v)))
   const steps = useSteps(NEW_APP_STEPS.length)
@@ -70,8 +72,8 @@ export function NewApplication({ onClose, onDone, prefill }: { onClose: () => vo
   const errors = {
     name: f.name.trim() ? null : 'পূর্ণ নাম দিন',
     mobile: firstError(f.mobile, mobileRules) ?? (dups.length ? 'এই নম্বরে আগে থেকেই কর্মী আছেন' : null),
-    hub: f.hub ? null : 'হাব বেছে নিন',
-    position: f.position || !positions.length ? null : 'পদবি বেছে নিন',
+    hub: f.hub && (!hubIds || hubIds.includes(f.hub)) ? null : 'হাব বেছে নিন',
+    position: (category ? positions.some(p => p.id === f.position) : f.position || !positions.length) ? null : 'পদবি বেছে নিন',
   }
   const stepOk = (i: number) => (i === 0 ? [errors.name, errors.mobile] : [errors.hub, errors.position]).every(x => !x)
   const show = (i: number) => tried[i]
@@ -110,7 +112,7 @@ export function NewApplication({ onClose, onDone, prefill }: { onClose: () => vo
       {steps.step === 1 && <>
         <p className="muted small">কোন হাবে, কোন পদে কাজ করবেন।</p>
         <div className="hr-form" style={{ gridTemplateColumns: '1fr' }}>
-          <Field label="হাব" required float error={show(1) ? errors.hub : null}><Combo value={f.hub} onChange={v => setF({ ...f, hub: v })} placeholder="হাবের নাম বা নম্বর লিখে খুঁজুন" options={(o.data?.hubs ?? []).map(h => ({ value: h.id, label: h.name }))} /></Field>
+          <Field label="হাব" required float error={show(1) ? errors.hub : null}><Combo value={f.hub} onChange={v => setF({ ...f, hub: v })} placeholder="হাবের নাম বা নম্বর লিখে খুঁজুন" options={hubs.map(h => ({ value: h.id, label: h.name }))} /></Field>
           <Field label="বিভাগ" float><select value={f.department} onChange={e => setF({ ...f, department: e.target.value, position: '' })}><option value="">—</option>
             {o.data?.departments.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></Field>
           <Field label="পদবি" required float error={show(1) ? errors.position : null}><select value={f.position} onChange={e => setF({ ...f, position: e.target.value })}><option value="">—</option>

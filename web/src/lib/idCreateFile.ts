@@ -1,5 +1,5 @@
 // The company's "New Admin & Rider ID Creat Information" sheet, filled from the staff records.
-// The layout lives with the other company sheets (HR requests → কোম্পানি শিট), so when the company
+// The layout lives with the other company sheets (Employee requests → কোম্পানি শিট), so when the company
 // changes its columns it is changed there, not in code. The layout below is only the fallback for
 // a database that has no such sheet yet.
 import { buildSheet, companySheets, downloadSheet, type CompanySheet, type SheetCol } from './companySheet'

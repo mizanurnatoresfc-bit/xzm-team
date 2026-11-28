@@ -37,13 +37,13 @@ export function SummaryView({ s, linkDate }: { s: Summary; linkDate?: boolean })
       <Stat icon="box" label={L('মোট পার্সেল', 'Total parcels')} value={num(z.total_parcels)} />
       <Stat icon="truck" label={L('মোট পিকআপ', 'Total pickups')} value={num(z.total_pickups)} />
       <Stat icon="users" label={L('কর্মী (শেষ রিপোর্টে)', 'Staff (latest report)')} value={n(z.staff_latest)}
-        sub={L(`এইচআর তালিকায় এখন ${n(z.roster)}`, `${z.roster} in HR now`)} />
+        sub={L(`কর্মী ব্যবস্থাপনা তালিকায় এখন ${n(z.roster)}`, `${z.roster} in the employee register now`)} />
       <Stat icon="check" tone="ok" label={single ? L('উপস্থিত', 'Present') : L('উপস্থিত (জন-দিন)', 'Present (person-days)')} value={n(z.att.present)} />
       <Stat icon="userx" tone={z.att.absent ? 'bad' : undefined} label={L('অনুপস্থিত', 'Absent')} value={n(z.att.absent)} />
       <Stat icon="log" label={L('ছুটি — আবেদন করেছে', 'Leave — applied')} value={n(z.att.leave_applied)} />
       <Stat icon="alert" tone={z.att.leave_not_applied ? 'warn' : undefined} label={L('ছুটি — আবেদন করেনি', 'Leave — not applied')} value={n(z.att.leave_not_applied)} />
       <Stat icon="clock" tone={z.att.not_marked ? 'warn' : undefined} label={L('হাজিরা দেওয়া হয়নি', 'Not marked')} value={n(z.att.not_marked)} />
-      <Stat icon="userplus" label={L('নতুন কর্মী', 'New employees')} value={n(z.new)} sub={z.not_in_hr ? L(`এইচআর-এ নেই ${n(z.not_in_hr)}`, `${z.not_in_hr} not in HR`) : undefined} />
+      <Stat icon="userplus" label={L('নতুন কর্মী', 'New employees')} value={n(z.new)} sub={z.not_in_hr ? L(`কর্মী ব্যবস্থাপনা-এ নেই ${n(z.not_in_hr)}`, `${z.not_in_hr} not in the employee register`) : undefined} />
       <Stat icon="out" tone={z.resigned ? 'bad' : undefined} label={L('চাকরি ছেড়েছেন', 'Resigned')} value={n(z.resigned)} />
     </div>
 
@@ -67,7 +67,7 @@ export function SummaryView({ s, linkDate }: { s: Summary; linkDate?: boolean })
               : <span>{n(h.submitted + h.reviewed)}/{n(h.expected)}{h.missing_dates.length ? <Badge tone="bad">{L(`${n(h.missing_dates.length)} দিন নেই`, `${h.missing_dates.length} missing`)}</Badge> : null}</span> },
           { key: 'parcels', label: L('পার্সেল', 'Parcels'), value: h => h.total_parcels, render: h => num(h.total_parcels) },
           { key: 'pickups', label: L('পিকআপ', 'Pickups'), value: h => h.total_pickups, render: h => num(h.total_pickups) },
-          { key: 'staff', label: L('কর্মী', 'Staff'), value: h => h.staff_latest, render: h => <span>{n(h.staff_latest)}<span className="sec">{L(`এইচআর ${n(h.roster)}`, `HR ${h.roster}`)}</span></span> },
+          { key: 'staff', label: L('কর্মী', 'Staff'), value: h => h.staff_latest, render: h => <span>{n(h.staff_latest)}<span className="sec">{L(`কর্মী ব্যবস্থাপনা ${n(h.roster)}`, `HR ${h.roster}`)}</span></span> },
           { key: 'present', label: L('উপস্থিত', 'Present'), value: h => h.att.present, render: h => n(h.att.present) },
           { key: 'absent', label: L('অনুপস্থিত', 'Absent'), value: h => h.att.absent, render: h => n(h.att.absent) },
           { key: 'la', label: L('ছুটি (আবেদন)', 'Leave (applied)'), value: h => h.att.leave_applied, render: h => n(h.att.leave_applied) },
@@ -99,7 +99,7 @@ export function SummaryView({ s, linkDate }: { s: Summary; linkDate?: boolean })
         cols={[
           { key: 'name', label: L('নাম', 'Name'), primary: true, value: p => p.person_name,
             render: p => <><strong>{p.person_name}</strong><span className="sec">{[p.employee_code ? `#${p.employee_code}` : null, p.position, groupLabel(s.groups, p.group_key, L)].filter(Boolean).join(' · ')}
-              {!p.in_hr && ` · ${L('এইচআর-এ নেই', 'not in HR')}`}</span></> },
+              {!p.in_hr && ` · ${L('কর্মী ব্যবস্থাপনা-এ নেই', 'not in the employee register')}`}</span></> },
           { key: 'hub', label: L('হাব', 'Hub'), value: p => p.hub_name },
           { key: 'present', label: L('উপস্থিত', 'Present'), value: p => p.present, render: p => n(p.present) },
           { key: 'absent', label: L('অনুপস্থিত', 'Absent'), value: p => p.absent, render: p => p.absent ? <span title={dates(p.absent_dates)}>{n(p.absent)}</span> : '0' },

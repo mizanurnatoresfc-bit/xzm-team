@@ -5,11 +5,13 @@ import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
 import { usePrefs } from '../../lib/prefs'
 import { extraFriendly, fields, makeCode, parseOptions, referrals, TYPE_LABEL, type CField, type PCol } from '../../lib/extra'
 import { useOrg } from './common'
+import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { Formats } from './Formats'
 
 /** Company policy screen: extra profile fields and extra columns for the "people in hand" list,
  *  for the whole company (Head Office) or one zone (Zonal Manager). */
 export function FieldSettings() {
+  const companyFormat = useEmployeeManagement().data?.can.company_format === true
   const { can, grants } = useAuth()
   const { L, lang } = usePrefs()
   const o = useOrg()
@@ -33,7 +35,7 @@ export function FieldSettings() {
     <div className="row" style={{ marginBottom: 12, display: 'flex', gap: 8 }}>
       {can('hr.profile_field.configure') && <button className={tab === 'fields' ? '' : 'secondary'} onClick={() => setTab('fields')}>{L('প্রোফাইলের ঘর', 'Profile fields')}</button>}
       {can('hr.referral.configure') && <button className={tab === 'columns' ? '' : 'secondary'} onClick={() => setTab('columns')}>{L('হাতে থাকা লোকের কলাম', 'People-in-hand columns')}</button>}
-      {can('hr.profile_field.configure') && <button className={tab === 'formats' ? '' : 'secondary'} onClick={() => setTab('formats')}>{L('এক্সপোর্ট / ইমপোর্ট ফরম্যাট', 'Export / import formats')}</button>}
+      {companyFormat && can('hr.profile_field.configure') && <button className={tab === 'formats' ? '' : 'secondary'} onClick={() => setTab('formats')}>{L('এক্সপোর্ট / ইমপোর্ট ফরম্যাট', 'Export / import formats')}</button>}
     </div>
     {data.error ? <p className="da-error">{extraFriendly(data.error)}</p> : null}
 
@@ -48,7 +50,7 @@ export function FieldSettings() {
               <td>{TYPE_LABEL[f.field_type] ? L(...TYPE_LABEL[f.field_type]) : f.field_type}</td>
               <td>{f.zone_id ? <Badge tone="info">{zoneName(f.zone_id)}</Badge> : zoneName(null)}</td>
               <td>{f.is_required ? L('হ্যাঁ', 'Yes') : L('না', 'No')}</td>
-              <td className="small">{f.view_permission === 'hr.employee_sensitive.view' ? L('শুধু এইচআর (গোপন)', 'HR only (private)') : L('যিনি কর্মীকে দেখতে পারেন', 'Anyone who can see the employee')}</td>
+              <td className="small">{f.view_permission === 'hr.employee_sensitive.view' ? L('শুধু কর্মী ব্যবস্থাপনা (গোপন)', 'Employee administrators only (private)') : L('যিনি কর্মীকে দেখতে পারেন', 'Anyone who can see the employee')}</td>
               <td style={{ textAlign: 'right' }}>{(f.zone_id ? can('hr.profile_field.configure') : global('hr.profile_field.configure')) && <button className="secondary sm" onClick={() => setArchive({ kind: 'field', id: f.id, label: lbl(f) })}>{L('সরান', 'Remove')}</button>}</td>
             </tr>)}</tbody></table></div></div>)}
     </section>}
@@ -64,7 +66,7 @@ export function FieldSettings() {
             <td style={{ textAlign: 'right' }}>{(c.zone_id ? can('hr.referral.configure') : global('hr.referral.configure')) && <button className="secondary sm" onClick={() => setArchive({ kind: 'column', id: c.id, label: lbl(c) })}>{L('সরান', 'Remove')}</button>}</td></tr>)}</tbody></table></div>}
     </section>}
 
-    {tab === 'formats' && <Formats toast={toast} />}
+    {tab === 'formats' && companyFormat && <Formats toast={toast} />}
 
     {addF && data.data && <NewItem kind="field" sections={data.data.s} canGlobal={global('hr.profile_field.configure')} zones={o.data?.zones ?? []}
       onClose={() => setAddF(false)} onDone={() => { setAddF(false); toast(L('নতুন ঘর যোগ হয়েছে', 'Field added')); void data.reload() }} />}
@@ -132,7 +134,7 @@ function NewItem({ kind, sections, canGlobal, zones, onClose, onDone }: { kind: 
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} disabled={!!f.zone} checked={!f.zone && f.required} onChange={e => setF({ ...f, required: e.target.checked })} />
           {L('বাধ্যতামূলক (আইডি আবেদনে লাগবে)', 'Required (needed for ID application)')}{f.zone ? <span className="muted small"> — {L('এরিয়াের ঘর ঐচ্ছিক', 'zone fields are optional')}</span> : null}</label>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={f.privateField} onChange={e => setF({ ...f, privateField: e.target.checked })} />
-          {L('গোপন — শুধু এইচআর (এনআইডি দেখার অনুমতি যাঁদের) দেখবে', 'Private — only HR with sensitive-data access')}</label>
+          {L('গোপন — শুধু কর্মী ব্যবস্থাপনা (এনআইডি দেখার অনুমতি যাঁদের) দেখবে', 'Private — only employee administrators with sensitive-data access')}</label>
       </>}
     </div>
     {err && <p className="da-error">{err}</p>}

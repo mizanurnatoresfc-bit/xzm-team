@@ -110,6 +110,14 @@ Format:
 - PR #178 (sidebar personal rows) — merged।
 - Supabase edge functions `nodi-ai`, `nodi-route-plan`, `osm-fetch-places` — deployed & tested by owner।
 
+## EM-03 — Mobile Employee Management — 2026-11-29 (Asia/Dhaka)
+
+- Built against PR #242 head `12432d430`. TypeScript and the production-mode web bundle passed with test environment values. Navigation 17/17, route module 22/22, route plan and offline check-in suites passed. The navigation regression covers legacy menu entries, category-only entries, direct routes and profile links.
+- Staging DEMO Hub read-only database probe under the authenticated role context of the Staff, Hub Manager and Zonal Manager fixtures passed. Verified employee category contract, scoped employee visibility, both category pages for Manager and Zonal, zonal lifecycle flags, another hub in the referral directory and denied Company Format for Staff and Manager.
+- Playwright, 390 × 844 touch viewport, intercepted DEMO responses: all three roles passed page-width, role-specific category navigation and Company Format gating. Manager and Zonal verified both card lists, category filters and query/hash retention on a legacy link. Staff direct category access was denied.
+- Connected mobile browser and physical Android sign-in, lifecycle submits and PDF print/share require acceptance on the EM-03 frontend with staging. Browser PDF uses the system print dialog. The referral picker uses the existing linked-zone directory and hubs otherwise visible to the account.
+- No production deployment, native build or database migration is included.
+
 ## EM-02A — Permission Fix & Staging Verification — 2026-11-29
 
 - **Local:** `scripts/test-db.sh` on PostgreSQL 16 — **100 files, 2,971 assertions, 0 failing** (EM-02: 99 / 2,927). New `…_em02a_employee_permissions.sql` = 44 assertions: role floors and "nothing extra"; Manager own-hub only (own-hub exit + new-staff requests allowed; other hub, other zone, direct status/transfer/delete/ID issue/decide all refused); Zonal own-zone (decide Manager requests, Active/Inactive, Transfer in zone, Add New, Delete allowed; other zone refused both ways); Staff reads only its own row and cannot act; আমার লোক (zone hubs, other-hub person waits then Zonal approves, prospect for another zone's hub); the migration run on a production-style `manager` role gains exactly 5 and is idempotent.
