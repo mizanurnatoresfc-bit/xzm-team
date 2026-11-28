@@ -21,7 +21,7 @@ select tests.ok((select bool_and(exists (select 1 from public.role_permissions r
                   where r.code = 'hub_manager'), 'Manager role holds the five employee permissions it needs');
 select tests.ok((select bool_and(exists (select 1 from public.role_permissions rp join public.permissions p on p.id = rp.permission_id
                                           where rp.role_id = r.id and p.code = c))
-                   from public.roles r, unnest(array['hr.employee.view','hr.request.view','hr.request.approve','hr.application.create','hr.application.view',
+                   from public.roles r, unnest(array['hr.employee.view','hr.request.view','hr.request.approve','hr.request.create','hr.application.create','hr.application.view',
                         'hr.application.approve','hr.status.edit','hr.transfer.edit','hr.employee.archive','hr.referral.view','hr.referral.edit','hr.company_format.view']) c
                   where r.code = 'zonal_manager'), 'Zonal role holds what Add New, Active/Inactive, Transfer, Delete and approvals need');
 select tests.ok(not exists (select 1 from public.role_permissions rp join public.roles r on r.id = rp.role_id join public.permissions p on p.id = rp.permission_id
@@ -105,6 +105,24 @@ select tests.ok((select referred_by_employee_id = tests.id('a1_staff') from publ
 select tests.login(tests.id('a1_login'));
 insert into public.referral_prospects (referrer_id, full_name, mobile, target_hub_id) values (tests.id('a1_staff'), 'For Other Zone', '01712345690', tests.id('hub_b1'));
 select tests.ok((select count(*) = 1 from public.referral_prospects), 'and a person in hand can be meant for a hub of any zone');
+select tests.logout();
+
+-- ---------- 5b. "লোক লাগবে": the Manager asks, the Zonal Manager decides or sets it himself ----------
+select tests.login(tests.id('hub_mgr'));
+insert into t select 'mp_mgr', public.mp_submit(tests.id('hub_a1'), tests.id('pos_rider'), 3, 'Volume grew');
+select tests.throws(format($$select public.mp_submit(%L, %L, 2, 'Not my hub')$$, tests.id('hub_a2'), tests.id('pos_rider')), 'a Manager cannot ask for people for another hub', '42501');
+select tests.throws(format($$select public.mp_decide(%L, 'approved')$$, (select v from t where k = 'mp_mgr')), 'and cannot approve his own ask', '42501');
+select tests.ok((select status = 'submitted' and needed = 3 from public.manpower_requests where id = (select v from t where k = 'mp_mgr')), 'the ask waits for the Zonal Manager');
+select tests.logout();
+select tests.login(tests.id('zonal_a'));
+select tests.ok(public.mp_decide((select v from t where k = 'mp_mgr'), 'approved') >= 0, 'the Zonal Manager approves a Manager''s ask');
+-- the Zonal Manager sets a need for a hub by himself: position + number
+insert into t select 'mp_zonal', public.mp_submit(tests.id('hub_a2'), tests.id('pos_rider'), 2, 'Planned expansion');
+select tests.ok(public.mp_decide((select v from t where k = 'mp_zonal'), 'approved') >= 0, 'and sets one for any hub of the zone himself');
+select tests.ok((select sum(needed) = 5 from public.hr_hub_post_matrix(tests.id('zone_a')) where position_id = tests.id('pos_rider')), 'both needs show beside the headcount until filled');
+select tests.throws(format($$select public.mp_submit(%L, %L, 1, 'Other zone')$$, tests.id('hub_b1'), tests.id('pos_rider')), 'but not for a hub of another zone', '42501');
+select public.mp_close((select v from t where k = 'mp_zonal'), 'filled', 2, 'Hired');
+select tests.ok((select sum(needed) = 3 from public.hr_hub_post_matrix(tests.id('zone_a')) where position_id = tests.id('pos_rider')), 'a filled need leaves the matrix');
 select tests.logout();
 
 -- ---------- 6. the permission migration is safe on a production-shaped role ----------

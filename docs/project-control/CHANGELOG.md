@@ -6,6 +6,8 @@
 
 ## 2026-11-29 — EM-02A Permission fix & staging verification
 
+- Addendum: Zonal Manager also gets `hr.request.create` (sets a hub's "লোক লাগবে" himself); `mp_submit` hub check fixed so a login without a hub-bearing employee row can no longer ask for any hub (found by test; present on production, fixed on staging only).
+
 - Migration `20261129000200_em02a_employee_permissions.sql` (add-only): Manager (`hub_manager`, `manager`) +5 employee permissions for own-hub control; Zonal Manager +12 for own-zone control (Add New, Active/Inactive, Transfer, Delete, request decisions, আমার লোক approval, Company Format). Staff none. Migration aborts if a Staff/Rider/Manager role holds a Company Format permission.
 - Applied to **staging only** with EM-02; verified with DEMO Staff, Manager and Zonal sessions. Production untouched. See [EM-02A audit](audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md).
 

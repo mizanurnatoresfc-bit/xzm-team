@@ -12,6 +12,7 @@
 --   Manager                                    needed by
 --     hr.employee.view                         the Staff / Official lists of the own hub (RLS employees_read)
 --     hr.request.view                          the hub's waiting requests (RLS hr_requests_read)
+--     (the Manager asks for people — mp_submit — for the own hub without any extra right: the check is "my hub")
 --     hr.request.create                        "new staff" and "left the job" requests (hr_staff_join_request, hr_staff_leave_request)
 --     hr.application.create                    "new staff" request (second gate of hr_staff_join_request) and the ID form
 --     hr.referral.view                         people other staff proposed for this hub (আমার লোক, referral_prospects.target_hub_id)
@@ -24,6 +25,7 @@
 --     hr.transfer.edit                         Transfer (hr_transfer_employee)
 --     hr.employee.archive                      Delete wrong entry (hr_remove_wrong_entry); it still refuses anyone with work records
 --     hr.referral.view / hr.referral.edit      আমার লোক of the zone and approving "people I brought" (hr_reference_decide)
+--     hr.request.create                        "লোক লাগবে": the Zonal Manager sets a hub's needed post and number himself (mp_submit for a hub that is not his own)
 --     hr.company_format.view                   Company Format (already given by EM-02)
 --
 -- NOT given: hr.employee.edit, hr.employee.export, hr.employee_sensitive.*, hr.company_format.view to Manager/Staff,
@@ -46,6 +48,7 @@ select r.id, p.id
     ('zonal_manager', 'hr.employee.view'),
     ('zonal_manager', 'hr.request.view'),
     ('zonal_manager', 'hr.request.approve'),
+    ('zonal_manager', 'hr.request.create'),
     ('zonal_manager', 'hr.application.create'),
     ('zonal_manager', 'hr.application.view'),
     ('zonal_manager', 'hr.application.approve'),
@@ -59,6 +62,25 @@ select r.id, p.id
   join public.roles r on r.code = v.role_code
   join public.permissions p on p.code = v.perm_code
 on conflict do nothing;
+
+-- Scope fix for "লোক লাগবে" (mp_submit): the hub check was `not (my_hub = p_hub or has_permission(...))`.
+-- When the caller has no employee row, or an employee row without a hub (a Zonal Manager), `my_hub = p_hub` is NULL, the whole
+-- test is NULL, and NULL never raises: such a caller could ask for people for ANY hub. Make "not my hub" a plain false.
+-- Callers of the own hub, and anyone holding hr.request.create at that hub, pass exactly as before.
+do $$
+declare r record; v_def text; v_new text;
+begin
+  for r in select p.oid from pg_proc p
+            where p.pronamespace = 'public'::regnamespace and p.proname = 'mp_submit' loop
+    v_def := pg_get_functiondef(r.oid);
+    v_new := replace(v_def, 'if not (v_me.hub_id = p_hub or', 'if not (coalesce(v_me.hub_id = p_hub, false) or');
+    if v_new is distinct from v_def then
+      execute v_new;
+    elsif v_def not like '%coalesce(v_me.hub_id = p_hub, false)%' then
+      raise warning 'mp_submit: expected hub check not found; scope fix NOT applied';
+    end if;
+  end loop;
+end $$;
 
 -- Fail closed: Company Format must never sit on a Staff or Manager role. If it does, stop (and so roll back) rather than ship it.
 do $$
