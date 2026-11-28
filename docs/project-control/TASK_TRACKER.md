@@ -117,7 +117,7 @@
 | Commit / PR Link | branch `claude/hr-removal-employee-restructure-1xrw3x` (draft PR) |
 | GitHub Issue # | — |
 | Deployment Status | Staging applied (see EM-02A); production NOT deployed |
-| Blockers | Hub CC category assumption. (Role baseline drift is addressed by EM-02A's add-only permission floor; production apply needs approval.) |
+| Blockers | None for code. (Hub CC = Official confirmed 2026-11-29. Role baseline drift is addressed by EM-02A's add-only permission floor; production apply needs approval.) |
 | Next Action | Review → Owner approves staging apply → signed-in role tests → EM-03. |
 
 ### EM-02A — Permission Fix & Staging Verification
@@ -137,7 +137,7 @@
 | Commit / PR Link | PR #242 (branch `claude/hr-removal-employee-restructure-1xrw3x`) |
 | GitHub Issue # | — |
 | Deployment Status | STAGING (`xzm-team-staging`) only. Production: not deployed. |
-| Blockers | Owner production approval; Hub CC = Official confirmation. |
+| Blockers | Owner production approval. (Hub CC = Official confirmed by Owner 2026-11-29.) |
 | Next Action | Review PR #242 → Owner approval → apply both migrations to production → sign-in check → EM-03. |
 
 ### EM-03 — Frontend Integration (PREPARED, not started)
@@ -145,7 +145,7 @@
 |---|---|
 | Status | **PROPOSED → READY after EM-02 merge** |
 | Inputs ready (verified on staging with DEMO roles) | `employee_mgmt_access()`, `positions.employee_category` embed filter, `target_hub_id`, Company Format denial behaviour; handoff list in audit §5. |
-| Scope | Mobile-first Staff self / Manager ×2 / Zonal ×2 pages; remove "এইচআর" labels, `/app/hr/*` menu entries and aliases (keep redirects with query/hash); no Company Format for Staff/Manager. Coordinate with ChatGPT Work's Mobile UI/UX and open PRs #194 #222 #224 #226. |
+| Scope | Mobile-first Staff self / Manager ×2 / Zonal ×2 pages; **Owner notes 2026-11-29:** small employee cards show the position (পদবি); no "আমার লোক" button/menu on the Team page (it stays in the personal menu); explain/keep the "অপেক্ষমাণ আবেদন" tab (requests sent by the Manager and waiting for the Zonal Manager); remove "এইচআর" labels, `/app/hr/*` menu entries and aliases (keep redirects with query/hash); no Company Format for Staff/Manager. Coordinate with ChatGPT Work's Mobile UI/UX and open PRs #194 #222 #224 #226. |
 
 ### DE-01 — Data Entry inventory and main integration
 | Field | Value |

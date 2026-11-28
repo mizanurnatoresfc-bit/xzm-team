@@ -81,4 +81,13 @@ Baseline ৯৮ ফাইল / ২,৮৭৯ assertion → EM-02: ৯৯ / ২,�
 
 - Backend ready: `employee_mgmt_access()` (staging-এ যাচাইকৃত), `positions.employee_category`, `referral_prospects.target_hub_id`, Company Format denial, permission floor।
 - Frontend-এর জানা দরকার: Staff/Manager UI-তে `hr_export_rows`/layout call 42501/০ সারি পাবে — error handling ও বোতাম গোপন; তালিকা `positions!inner(employee_category)` দিয়ে; `can.*` flag থেকে action। বিস্তারিত EM-02 audit §5।
-- **Production-এর আগে বাকি:** (১) Owner অনুমোদন, (২) Hub CC = Official নিশ্চিত, (৩) production-এ migration দুটি প্রয়োগের পর `manager`/`zonal_manager` DEMO-ধাঁচের sign-in যাচাই, (৪) staging-এ DE-V2 R2.A+ migration অনুপস্থিত — আলাদা বিষয় (R-003)।
+- **Production-এর আগে বাকি:** (১) Owner অনুমোদন, (২) ~~Hub CC = Official নিশ্চিত~~ — নিশ্চিত হয়েছে (Owner), (৩) production-এ migration দুটি প্রয়োগের পর `manager`/`zonal_manager` DEMO-ধাঁচের sign-in যাচাই, (৪) staging-এ DE-V2 R2.A+ migration অনুপস্থিত — আলাদা বিষয় (R-003)।
+
+## ৬. Owner মন্তব্য (২০২৬-১১-২৯, Manager স্টাফ পেজের স্ক্রিনশট) ও ফল
+
+- **Hub CC = Hub Call Center = Official** — নিশ্চিত; backfill ঠিকই ছিল।
+- **স্ক্রিনশটে Official পেজে "সক্রিয় স্টাফ ০":** কারণ staging-এর DEMO পদ `DEMO-hub_manager` ডিফল্টে `staff` শ্রেণিতে ছিল (backfill শুধু প্রকৃত পদ-কোড চেনে)। Staging-এ শুধু ওই DEMO পদটি `official` করা হয়েছে (test-data ঠিক করা; production-এর `MANAGER` কোড আগে থেকেই official)। ফ্রন্টএন্ডের ত্রুটি নয়।
+- **EM-03-এর জন্য নতুন নির্দেশ (frontend, এখনই করা হয়নি — এই পর্যায়ে Frontend Redesign নিষেধ):**
+  1. ছোট ছোট কর্মী কার্ডে **পদবি** (position) থাকবে।
+  2. Team/কর্মী পেজের মেনু/শীর্ষ বোতামে **"আমার লোক" থাকবে না**; ব্যক্তিগত অংশ (নামের কার্ডের নিচে "আমার লোক দেওয়া / হাতে লোক আছে") থেকেই যাবে — ফাংশন ও ডেটা অপরিবর্তিত, শুধু এই পেজ থেকে লিংক সরবে।
+  3. "অপেক্ষমাণ আবেদন" ট্যাব/কার্ড: Manager যে অনুরোধ (নতুন স্টাফ, চাকরি ছাড়া) পাঠিয়েছেন এবং Zonal Manager এখনও নিষ্পত্তি করেননি তার তালিকা ও সংখ্যা (`hr_requests`, kind `id_create`/`id_inactive`, status `submitted`/`processing`, নিজ হাব)। নিষ্পত্তি হলে তালিকা থেকে সরে যায়, নোটিফিকেশন আসে। একই কর্মীর দ্বিতীয় অনুরোধ আটকাতে "অনুরোধ অপেক্ষমাণ" চিহ্নও এখান থেকে। বর্তমান কোডে transfer অনুরোধ এখানে দেখানো হয় না — EM-03-এ যোগ করা যায় কিনা সিদ্ধান্ত নিতে হবে।
