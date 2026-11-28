@@ -109,3 +109,9 @@ Format:
 - PR #177 (route setup OSM load + draw area) — merged, user-tested OK।
 - PR #178 (sidebar personal rows) — merged।
 - Supabase edge functions `nodi-ai`, `nodi-route-plan`, `osm-fetch-places` — deployed & tested by owner।
+
+## EM-01 — Employee Management read-only evidence
+
+- Baseline `7fd9edd69683cc49c0292d3765f1b2ecb953cb3f`; live web manifest matched `7fd9edd696`; website APK manifest advertised 1.208 (208).
+- `cd web && npm run test:nav` passed 16/16 tests. Catalog checks were SELECT-only on both environments. See [audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md).
+- Existing SQL lifecycle tests were inventoried. Authenticated live/staging role flows, SQL lifecycle execution, signed-in Android sessions and application/export behavior remain unverified.

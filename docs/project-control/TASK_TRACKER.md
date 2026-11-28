@@ -72,6 +72,34 @@
 
 ## 4. Task Records
 
+### EM-01 — Employee Management Master Audit
+| Field | Value |
+|---|---|
+| Module | Employee Management |
+| Category | AU — Audit |
+| Requirement | Read-only inventory and EM-02–06 implementation plan. |
+| Business Objective | Preserve necessary functions and consolidate mobile employee management without an HR section. |
+| Priority | P1 |
+| Assigned AI | ChatGPT Work |
+| Dependencies | main `7fd9edd696`, Supabase catalog, live web metadata, PRs #194, #222–224, #226, #239–240. |
+| Current Status | **UNDER_REVIEW** |
+| Acceptance Criteria | KEEP/MERGE/IMPROVE/REMOVE/MISSING inventory, role and lifecycle contract, format separation, release verification plan. |
+| Test Evidence | [Master audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md) and [test evidence](TEST_REPORT.md#em-01--employee-management-read-only-evidence). |
+| Owner Approval | EM-01 requested 2026-11-29 Dhaka; implementation approval pending. |
+| Commit / PR Link | EM-01 docs-only branch; audited SHA `7fd9edd696`. |
+| GitHub Issue # | — |
+| Deployment Status | N/A |
+| Blockers | Authenticated role/device acceptance and exact future company templates pending. |
+| Next Action | Review EM-01, settle overlap with #194/#226, then begin approved EM-02. |
+
+| Planned task | Status | Owner / scope |
+|---|---|---|
+| EM-02 | PROPOSED | ChatGPT — permission, position, route, and compatibility contract |
+| EM-03 | PROPOSED | Claude — Mobile First pages and HR navigation cleanup |
+| EM-04 | PROPOSED | ChatGPT backend / Claude UI — lifecycle and target-hub referral |
+| EM-05 | PROPOSED | Claude UI / ChatGPT access review — Company Format and field collection |
+| EM-06 | PROPOSED | ChatGPT independent QA / Owner release decision — live and Android acceptance |
+
 ### DE-01 — Data Entry inventory and main integration
 | Field | Value |
 |---|---|

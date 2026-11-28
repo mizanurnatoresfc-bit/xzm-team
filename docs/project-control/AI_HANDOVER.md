@@ -114,6 +114,13 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 
 - **XZM-012 REVIEW (partial)** — [Draft #219](https://github.com/mizanurnatoresfc-bit/xzm-team/pull/219). The existing user-keyed working hub now has one selector in AppShell. Attendance, hub tools, the manager staff list and hub rider routes follow that selection. Daily accounts, issues and orders require explicit selection when the working hub is ineligible. The creation forms defer hub changes and Morning Attendance serializes autosaves. Data Entry integration follows open draft #207. Browser app-mode checks use a Capacitor bridge fixture, with real WebView validation pending. See TEST_REPORT.md for module coverage and remaining checks. Open PRs #136, #153, #194, #207 and #209 touch the shell. Keep the XZM-006B backup workflow and credentials outside this change.
 
+### EM-01 Employee Management — 2026-11-29 (Dhaka)
+
+- Read-only baseline `7fd9edd696` and implementation sequence EM-02–06 are recorded in the [master audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md).
+- Ownership follows section 2. Resolve overlap with #194 (ZonalFiles/AppShell), #226 (guards/docs), #224 (duties) and #222 (navigation/HubOps) before the relevant phase. DE-V2 #239/#240 stays with its current owner.
+- Staff self profile, Manager own-hub Staff/Official, Zonal assigned-zone Staff/Official. Keep employee identity and downstream links. Company formats require zonal access; output does not apply lifecycle changes.
+- Production/staging position-menu parity and signed-in role/device acceptance are open. EM-02–06 remain proposed.
+
 ## 8. Current Blockers
 
 - ChatGPT Independent Review pending on XZM-006 and XZM-007A/B-3.

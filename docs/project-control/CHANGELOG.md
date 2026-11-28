@@ -4,6 +4,11 @@
 
 ---
 
+## 2026-11-29 — EM-01 Employee Management Master Audit
+
+- Recorded employee surface and dependency inventory, production/staging catalog comparison, live web and APK metadata, conflict pointers, and planned EM-02–06.
+- Project-control documentation only. No application, APK, or database change.
+
 ## 2026-11-28 — DE-V2-R2.C Smart/Equal distribution-mode UI toggle
 
 - `DataEntryTargets.tsx` `HubTargetSettings` gains a small mode toggle (Smart ↔ Equal) wired to the R2.B public RPC `data_entry_distribution_mode_set`. Reads the current mode from `data.latest.distribution_mode` (snapshot root), shows the human label in Bangla/English, and offers the "switch to the other" button. When the snapshot carries `fair_equal_share_parcels`, it is shown as a hint next to the toggle.
