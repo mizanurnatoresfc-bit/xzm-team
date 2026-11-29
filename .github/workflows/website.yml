@@ -38,6 +38,8 @@ jobs:
         run: npm run typecheck
       - name: Data Entry allocation unit tests
         run: npm run test:allocation
+      - name: Navigation and page permission tests
+        run: npm run test:nav
       - name: Route module tests
         run: npm run test:routes
       - name: Parcel plan tests
