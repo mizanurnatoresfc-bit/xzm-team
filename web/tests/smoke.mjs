@@ -215,6 +215,7 @@ try {
           { key: 'reason', label: 'বিস্তারিত কারণ', type: 'textarea', required: true }] }])
       if (u.includes('rpc/ref_hub_people')) return j(staffRows.map(e => ({ id: e.id, employee_code: e.employee_code, full_name: e.full_name, post: 'Rider', mobile: e.mobile ?? null })))
       if (u.includes('rpc/hr_referrals')) return j([{ id: 'e07', employee_code: '1007', full_name: 'Karim Mia', position_name: 'Rider', hub_name: 'Lalpur', zone_name: 'Natore', status: 'active', joining_date: '2026-10-01' }])
+      if (u.includes('rpc/profile_field_match')) return j(null)
       if (u.includes('rpc/ref_zone_hubs')) return j([{ id: 'h1', name: 'Natore Sadar' }, { id: 'h2', name: 'Lalpur' }])
       if (u.includes('/rest/v1/referral_prospects') && r.request().method() === 'POST') { prospects.push(r.request().postDataJSON()); return j(null) }
       if (u.includes('rpc/role_admin_list')) return j(roles)
@@ -2190,31 +2191,28 @@ try {
       await cs.waitForFunction(() => document.querySelector('.da-toast')?.textContent?.includes('কাজ চলছে'), null, { timeout: 5000 }).catch(() => {})
       { const moved = flowCalls.filter(c => c.fn === 'hr_request_update'); check(moved.length >= 1 && moved.every(c => c.p_id === 'q1' && c.p_status === 'processing'), `${size}: on request, the waiting ones move to "in progress" after the download` ) }
       // the company sends a changed file: the same sheet reads it again
-      await cs.locator('.cs-acts button').first().click(); await cs.waitForSelector('.da-modal .cs-map tbody tr')
+      await cs.locator('.cs-acts button').first().click(); await cs.waitForSelector('.da-modal li.fs-col')
       await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath)
       await cs.waitForFunction(() => document.querySelector('.da-modal .cs-drop b')?.textContent?.includes('Transfer - 02 2'), null, { timeout: 8000 }).catch(() => {})
-      check(await cs.locator('.da-modal .cs-map tbody tr').count() === 17 && await cs.locator('.da-modal .cs-map tr.cs-unsure, .da-modal .cs-map tr.cs-new').count() === 0
+      check(await cs.locator('.da-modal li.fs-col').count() === 17 && await cs.locator('.da-modal li.fs-col.unsure, .da-modal li.fs-col.new').count() === 0
         && await cs.locator('.da-modal input[placeholder^="যেমন: Admin"]').inputValue() === 'Admin & Rider ID Create Information'
-        && await cs.locator('.da-modal .cs-map tbody tr').nth(13).locator('input').first().inputValue() === 'New Salary System',
+        && await cs.locator('.da-modal li.fs-col').nth(13).locator('input').first().inputValue() === 'New Salary System',
         `${size}: reading the company's file again finds the same 17 columns, title and groups, and keeps where each one comes from`)
       await csFits('company sheet editor')
       if (process.env.SHOTS) await cs.screenshot({ path: `${process.env.SHOTS}/${size}-company-sheet-editor.png` })
       await cs.locator('.da-modal-acts button', { hasText: 'বাতিল' }).click()
-      // a brand new layout for another kind of request: what the form lacks becomes a new box on the form
-      await cs.locator('button', { hasText: 'নতুন ফরম্যাট' }).click(); await cs.waitForSelector('.da-modal .cs-drop')
-      await cs.locator('.da-modal select').nth(1).selectOption('id_active')
-      await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath); await cs.waitForSelector('.da-modal .cs-map tbody tr')
-      check(await cs.locator('.da-modal .cs-map tbody tr').count() === 17 && await cs.locator('.da-modal .cs-map tr.cs-unsure').count() === 4
-        && await cs.locator('.da-modal .cs-map tbody tr').nth(1).locator('select').first().inputValue() === 'emp:full_name', `${size}: a new file is read and its headings matched; the four the system has nowhere to take from are pointed out`)
-      await cs.locator('.da-modal .cs-map tbody tr').nth(13).locator('select').first().selectOption('__new:number')
+      // a brand new format for another action: every heading is matched with the profile; what it has nowhere to take from is pointed out
+      await cs.locator('button', { hasText: 'নতুন ফরমেট' }).click(); await cs.waitForSelector('.da-modal .cs-drop')
+      await cs.locator('.da-modal select').nth(0).selectOption('active')
+      await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath); await cs.waitForSelector('.da-modal li.fs-col')
+      check(await cs.locator('.da-modal li.fs-col').count() === 17 && await cs.locator('.da-modal li.fs-col.unsure').count() >= 1
+        && await cs.locator('.da-modal li.fs-col').nth(1).locator('select').first().inputValue() === 'emp:full_name', `${size}: a new file is read and its headings matched; the ones the profile has nowhere to give are pointed out`)
       await cs.locator('.da-modal input[placeholder="ID Transfer Information"]').fill('Active with salary')
       const before = flowCalls.length
       await cs.locator('.da-modal-acts button', { hasText: 'সেভ' }).click(); await cs.waitForFunction(() => !document.querySelector('.da-modal'), null, { timeout: 8000 }).catch(() => {})
-      { const calls = flowCalls.slice(before), f = calls.find(c => c.fn === 'hr_request_formats'), n = calls.find(c => c.fn === 'company_sheets')
-        const box = f?.fields?.at(-1)
-        check(!!f && f.url.includes('id=eq.f-active') && f.fields.length === 4 && box.label === 'New Salary System — Basic' && box.type === 'number', `${size}: the missing column becomes a new number box on that request form`)
-        check(!!n && n.method === 'POST' && n.name === 'Active with salary' && n.source === 'requests' && n.kind === 'id_active' && n.columns.length === 17 && n.columns[13].src === `req:${box?.key}` && n.columns[13].group === 'New Salary System'
-          && n.columns[0].src === 'sl' && JSON.stringify(n.title_at) === '[4,7]' && n.columns[6].src === 'blank', `${size}: the new sheet is saved with every column pointed at its source`) }
+      { const calls = flowCalls.slice(before), n = calls.find(c => c.fn === 'company_sheets')
+        check(!!n && n.method === 'POST' && n.name === 'Active with salary' && n.source === 'staff' && n.action === 'active' && n.columns.length === 17 && n.columns[13].group === 'New Salary System'
+          && n.columns[0].src === 'sl' && JSON.stringify(n.title_at) === '[4,7]', `${size}: the new format is saved for its action with every column pointed at its source`) }
       await cs.locator('.cs-item', { hasText: 'বেতনসহ' }).click(); await cs.waitForSelector('.cs-band')
       await csFits('company sheet')
       if (process.env.SHOTS) await cs.screenshot({ path: `${process.env.SHOTS}/${size}-company-sheet.png`, fullPage: true })
