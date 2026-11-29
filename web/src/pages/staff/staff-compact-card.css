@@ -1,0 +1,46 @@
+/* Compact 3-line staff card — phone only (DataTable draws it only on a phone, so the desktop layout is untouched). */
+.dv-cards.sc-list { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.sc { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 8px 10px; display: grid; gap: 5px; min-width: 0; position: relative; }
+.sc.click { cursor: pointer; }
+.sc.marked { background: var(--primary-50); border-color: var(--primary); }
+.sc-l1, .sc-l2, .sc-l3 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* line 1 */
+.sc-av { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 800; font-size: .8rem; border: 0; }
+.sc-av.t-g { background: var(--ok-bg); color: var(--ok-fg); }
+.sc-av.t-b { background: var(--info-bg); color: var(--info-fg); }
+.sc-av.t-o { background: var(--warn-bg); color: var(--warn-fg); }
+button.sc-av:hover:not(:disabled) { border: 0; }
+button.sc-av.t-g:hover:not(:disabled) { background: var(--ok-bg); color: var(--ok-fg); }
+button.sc-av.t-b:hover:not(:disabled) { background: var(--info-bg); color: var(--info-fg); }
+button.sc-av.t-o:hover:not(:disabled) { background: var(--warn-bg); color: var(--warn-fg); }
+.sc.marked .sc-av, .sc.marked button.sc-av:hover:not(:disabled) { background: var(--primary); color: var(--on-primary); }
+.sc-name { flex: 1; min-width: 0; font-size: .95rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-st { flex: none; display: inline-flex; }
+.sc-st .da-badge { min-height: 0; padding: 2px 8px !important; font-size: .72rem; line-height: 1.4; }
+.sc-more { flex: none; display: inline-flex; margin-right: -4px; }
+.sc-more.gap { width: 24px; height: 28px; }
+.sc-more .row-menu-btn { width: 28px; height: 28px; min-height: 0; padding: 0; }
+
+/* line 2 */
+.sc-l2 { padding-left: 42px; margin-top: -2px; font-size: .78rem; color: var(--muted); }
+.sc-l2 b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+.sc-noid { color: var(--warn-fg); font-weight: 700; flex: none; }
+.sc-dot { opacity: .5; flex: none; }
+.sc-hub { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* line 3 */
+.sc-l3 { gap: 6px; }
+.sc-ph { flex: none; font-size: .8rem; font-weight: 600; color: var(--text); text-decoration: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sc-role { flex: 1 1 auto; min-width: 0; display: flex; }
+.sc-role > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: var(--primary-50); color: var(--primary); font-size: .74rem; font-weight: 700; }
+.sc-role > span.none { background: var(--th, #eef2f0); color: var(--muted); }
+.sc-act { display: flex; gap: 5px; flex: none; margin-left: auto; }
+.sc-b { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 0; text-decoration: none; flex: none; cursor: pointer; }
+.sc-b:active { transform: scale(.92); }
+.sc-b.call { background: color-mix(in srgb, #16A34A 14%, var(--surface)); color: var(--primary-dark, #15803D); }
+.sc-b.wa { background: color-mix(in srgb, #128C7E 14%, var(--surface)); color: #128C7E; }
+.sc-b.edit, button.sc-b.edit:hover:not(:disabled) { background: color-mix(in srgb, var(--info-fg) 14%, var(--surface)); color: var(--info-fg); border: 0; }
+.sc-b.dis { opacity: .35; pointer-events: none; }
+:root[data-theme="dark"] .sc-b.call { color: var(--ok-fg); }
+:root[data-theme="dark"] .sc-b.wa { color: #5EEAD4; }
