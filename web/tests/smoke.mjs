@@ -533,7 +533,7 @@ try {
       // the menu's active-employee numbers (head count requests): 7 in all, 4 staff, 3 official
       if (u.includes('/rest/v1/employees') && r.request().method() === 'HEAD' && u.includes('status=eq.active')) {
         const total = u.includes('employee_category=eq.staff') ? 4 : u.includes('employee_category=eq.official') ? 3 : 7
-        return r.fulfill({ status: 200, headers: { ...cors, 'content-range': `*/${total}` }, body: '' })
+        return r.fulfill({ status: 200, headers: { ...cors, 'access-control-expose-headers': 'content-range', 'content-range': `*/${total}` }, body: '' })
       }
       if (u.includes('/rest/v1/employees') && u.includes('limit=60')) return j(staffRows.slice(0, 3))
       if (u.includes('/rest/v1/employees') && u.includes('limit=2000') && r.request().method() === 'GET' && !u.includes('profile_id=is.null')) return j(staffRows.map((e, i) => ({ ...e, zone_id: 'z1', hub_id: i >= 10 ? 'h1' : e.hub_id,
@@ -1684,18 +1684,19 @@ try {
     // A hub filter this device remembered from the list's own filter bar (before the page had its own filters)
     // must not hide staff: it once left 2 rows on screen while the page's cards said 145.
     await page.evaluate(() => { try { const all = JSON.parse(localStorage.getItem('xzm_dataview') || '{}'); all.employees = { ...all.employees, filters: { hub: ['Natore Sadar #80'] } }; localStorage.setItem('xzm_dataview', JSON.stringify(all)) } catch { /* ignore */ } })
-    await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .da-table tbody tr, .emp-board .dv-list > li'   // table on a PC, compact list on a phone
+    await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .dv-card, .emp-board .dv-list > li'   // cards on a PC, compact list on a phone
     await page.waitForSelector(staffSel, { timeout: 15000 }).catch(async e => { console.log('DEBUG-URL', page.url()); console.log('DEBUG-BODY', (await page.locator('main').first().innerText().catch(() => 'no main')).replace(/\s+/g, ' ').slice(0, 900)); throw e })
     const staffRowsShown = () => page.locator(staffSel).count()
     check(await staffRowsShown() === 12 && (await page.locator('.eb-chips').innerText()).includes('Rider'), `${size}: the staff list shows everyone with a chip per post (${await staffRowsShown()})`)
     check(await page.locator('.emp-board .dv-fbtn').count() === 0 && (await page.locator('.eb-count').innerText()).includes('১২ জনের মধ্যে ১২ জন'),
       `${size}: the staff list has one set of filters, and its heading counts what is on screen`)
-    check(await page.locator(staffSel).first().locator('.row-acts button').count() === 2, `${size}: every row has Edit and View`)
-    { const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), (async () => { await page.locator('.hr-more button').click(); await page.getByRole('menuitem', { name: /আইডি তৈরির ফাইল/ }).click() })()])
-      const sent = exported.at(-1), asked = flowCalls.findLast(c => c.fn === 'hr_sheet_people')
-      check(!!dl && /^New-Admin-Rider-ID-Creat-Information \d{4}-\d\d-\d\d\.xlsx$/.test(dl.suggestedFilename()) && sent?.p_status === 'active' && asked?.p_ids?.join() === 'e02,e01'
-        && ['nid_number', 'cf:blood_group', 'doc:nid_front', 'basic_salary'].every(f => asked.p_fields.includes(f)), `${size}: the staff page makes the company's ID Create sheet`)
-      if (dl && process.env.KEEP_ID_FILE) await dl.saveAs(process.env.KEEP_ID_FILE) }
+    check(await page.locator(staffSel).first().getByRole('button', { name: 'দেখুন' }).count() === 1 && await page.locator(staffSel).first().locator('.row-acts').count() === 1, `${size}: every row has its actions menu and a View button`)
+    // Company Format: one dialog for every format — it lists the actions and the zone's formats, nothing is hard-coded in the page
+    { await page.getByRole('button', { name: 'Company Format' }).first().click(); await page.waitForSelector('.cfd', { timeout: 8000 }).catch(() => {})
+      const acts = await page.locator('.cfd-pills .chip-toggle').count()
+      check(acts === 6 && await page.locator('.cfd-pills').innerText().then(t => ['Add New', 'Active', 'Inactive', 'Transfer'].every(x => t.includes(x))),
+        `${size}: Company Format opens one dialog with Add New, Active, Inactive, Transfer, the list and other formats`)
+      await page.locator('.da-modal-acts button, .modal-actions button').first().click().catch(() => {}); await page.waitForFunction(() => !document.querySelector('.cfd'), null, { timeout: 4000 }).catch(() => {}) }
     await page.locator('.eb-chips .chip-toggle').last().click()
     check(await staffRowsShown() === 1, `${size}: the leave chip shows who is on leave today`)
     await page.locator('.eb-chips .chip-toggle').first().click()
