@@ -857,6 +857,27 @@
 | Next Action | ChatGPT independent re-review → owner approval → merge |
 | Conflict check | XZM-014 (Fair Workload) retains its own Task ID and scope; XZM-018 is the Operation Center work. SAFE. |
 
+### HK-01D — Main Register Dashboard (follow-up to HK-01)
+| Field | Value |
+|---|---|
+| Module | `/app/registers` Landing dashboard + `hk_register_dashboard` RPC |
+| Category | UX + Hub registers |
+| Requirement | Owner directive 2026-11-29 (Bangla): "হাবের খাতার মূল Dashboard সম্পূর্ণ করো" — show 6 KPIs per খাতা for a picked date (মোট দায়িত্বপ্রাপ্ত · জমা দিয়েছে · জমা বাকি · ম্যানেজার নিজে লিখেছেন · অনুমোদন · সংশোধনে ফেরত); each number opens the staff-name list behind it; mobile-first; role permission respected; DEMO Hub tested. |
+| Business Objective | A manager opens one page and sees, at a glance, who did what on today's registers and who still owes work. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | HK-01 (shipped as PR #254). HK-02 attendance workflow is OWNED BY ChatGPT — not touched. |
+| Current Status | **REVIEW** — branch `feat/hk-01-dashboard`, open PR with one additive migration + UI; awaiting ChatGPT independent review and owner approval before production merge. |
+| Acceptance Criteria | (1) Six KPI tiles per book, Bangla labels exactly as owner spec. (2) Each tile is a button; clicking it toggles the name list. (3) Zero-count tiles are disabled, not clickable. (4) `can_view=false` books show "অনুমতি নেই" line, not KPIs. (5) RPC is `STABLE SECURITY DEFINER` and executes `private.hk_can` per book. (6) Mobile-first grid (2 columns at phone width). (7) No schema change, no touch of att_* / wf_* writing paths. (8) `npm run test:registers` and `npm run test:nav` green. |
+| Test Evidence | `web/tests/registerBooks.test.mjs` cases 12–14. See TEST_REPORT "HK-01 Dashboard" section. |
+| Owner Approval | ⏳ pending |
+| Commit / PR Link | PR (to be opened), branch `feat/hk-01-dashboard` |
+| GitHub Issue # | — |
+| Deployment Status | Not merged. Migration not applied anywhere yet. |
+| Blockers | None. |
+| Next Action | ChatGPT independent review → owner approval → merge → apply migration to staging then production. |
+| Conflict check | SAFE for HK-02: `hk_` prefix reserved for HK-01; `/app/registers` route owned by HK-01; attendance tables READ only inside the RPC, never written. |
+
 ### HK-01 — Main Register Menu & Archive (XZM-018 slice)
 | Field | Value |
 |---|---|

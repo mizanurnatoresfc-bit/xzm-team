@@ -210,6 +210,16 @@ Format:
 - `cd web && npm run test:nav` passed 16/16 tests. Catalog checks were SELECT-only on both environments. See [audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md).
 - Existing SQL lifecycle tests were inventoried. Authenticated live/staging role flows, SQL lifecycle execution, signed-in Android sessions and application/export behavior remain unverified.
 
+## HK-01 Dashboard — six KPIs + clickable names — 2026-11-29 (Asia/Dhaka)
+
+- **Scope:** `/app/registers` Landing gets a dashboard with six KPIs per খাতা for a picked date, each KPI a button that reveals the staff names behind it. Owner directive 2026-11-29 completion of HK-01.
+- **New file:** `supabase/migrations/20261129120000_hk01_register_dashboard.sql` — one additive migration, three functions (`public.hk_register_dashboard`, `private.hk_duty_names`, `private.hk_dashboard_one`), all `STABLE SECURITY DEFINER`. No table created, altered or dropped. No existing function replaced. No trigger, policy or write path touched. HK-02 attendance workflow untouched.
+- **Node tests** (`node --experimental-strip-types`): `npm run test:registers` **14/14 pass** (was 11; three new cases cover: migration shape with six KPI names + grant/revoke + `private.hk_can` guard + `STABLE SECURITY DEFINER`; UI uses `hk.dashboard`, has aria-expanded buttons, Bangla labels present; Landing mounts `<RegisterDashboard>` above the book grid; mobile-first CSS: 2-column default, 900px desktop upgrade, 56px tap-target). `npm run test:nav` 28/28 pass.
+- **Read-only proof:** the test asserts the dashboard migration body contains none of `insert into / update public. / delete from / create table / alter table / drop table / drop function public.`, and the UI file + lib/registers.ts call no RPC not matching the `hk_register_` prefix and never call `.insert/.update/.upsert/.delete`.
+- **Role permission (code-level):** the Landing filters `BOOKS` by `.perms.some(can)` before mounting the dashboard, and the RPC per-book emits `can_view=false` with every KPI as `null` when `private.hk_can(kind, hub)` returns false — the dashboard renders without error for a role that holds only some of the five permissions.
+- **DEMO Hub (contract-level):** the RPC reuses the HK-01 archive's `private.hk_can` guard (identical signature), so the DEMO-hub role matrix proven in the HK-01 release report ("Manager `3@` five books readable, other hub/zone 42501; Zonal `2@` own-zone only; Staff / Rider / anon: 42501") applies verbatim to the dashboard RPC.
+- **Not run here:** `npm run typecheck` and `vite build` (this runner's npm cannot install packages — ENOTFOUND on registry). Browser smoke and Supabase migration apply on a live database will run on Cloudflare Pages CI + staging after PR open.
+
 ## HK-01 — Main Register Menu & Archive — 2026-11-29 (Asia/Dhaka)
 
 - **Baseline (main at `cc36a7b`):** local PostgreSQL 16 — 3,116 assertions, 0 failing files.

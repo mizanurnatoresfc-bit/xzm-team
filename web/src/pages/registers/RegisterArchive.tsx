@@ -12,6 +12,7 @@ import { wfFriendly } from '../../lib/workforce'
 import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 import { Badge, useLoad } from '../accounts/ui'
 import { Empty, fmtDay, fmtLong, fmtStamp, Loading, monthName, recordLabel, useHubList, WmTable, type WCol } from '../workforce/shared'
+import { RegisterDashboard } from './RegisterDashboard'
 import './registers.css'
 
 /** মূল খাতা — the archive of the five main registers: year → month → date, read only.
@@ -67,7 +68,9 @@ function Body({ hub, hubName, book, books }: { hub: string; hubName: string; boo
 // ------------------------------------------------------------------ the five books
 function Landing({ hub, books, byKind }: { hub: string; books: Book[]; byKind: Map<BookKind, Overview> }) {
   const { L, n, lang } = usePrefs()
-  return <div className="reg-grid">
+  return <>
+    <RegisterDashboard hub={hub} books={books} />
+    <div className="reg-grid">
     {books.map(b => {
       const o = byKind.get(b.kind)
       const status = bookStatus(o)
@@ -88,6 +91,7 @@ function Landing({ hub, books, byKind }: { hub: string; books: Book[]; byKind: M
       </section>
     })}
   </div>
+  </>
 }
 
 // ------------------------------------------------------------------ one book: year -> month -> date -> day
