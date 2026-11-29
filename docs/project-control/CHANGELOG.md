@@ -4,6 +4,11 @@
 
 ---
 
+## 2026-11-29 — EM-04B Dynamic Employee Profile & Universal Company Format (backend, WIP)
+
+- Migration `20261129000400`: zone-owned, versioned company sheets (`action`, `is_default`, restore, typed `input:<key>` columns); profile boxes with Staff/Official applicability and a duplicate guard; `hr_hub_profile_save` saves any active box (it saved two hard-coded ones); Pulse data collection whose answer is stored once in the profile; role floor for zonal (profile fields, pulse) and managers (fill the own hub's profiles). No new profile or format system.
+- Suite: 102 files, 3,079 assertions. Not applied to staging (EM-04B) or production. See [EM-04B audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md).
+
 ## 2026-11-29 — EM-04 Company Format & Employee Actions (backend, WIP)
 
 - Migration `20261129000300`: `hr_join_form(hub)` (fixes the Manager's new-staff form after EM-02), zone-aware `employee_formats` read, `hr_record_files` and `hr_change_register` limited to Company Format holders, profile-privacy rule applied to company files.

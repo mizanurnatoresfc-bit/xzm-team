@@ -159,6 +159,22 @@
 | Blockers | Supabase confirmation on staging apply; company sample files for Active/Inactive layouts; frontend adoption of `hr_join_form`. |
 | Next Action | Verify staging state read-only → apply → DEMO sessions → finish docs → Owner review. |
 
+### EM-04B — Dynamic Employee Profile & Universal Company Format (backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Profile, Company Format, Data Collection |
+| Category | DS — Database & Security |
+| Requirement | One Employee Profile, many Company Formats: dynamic formats (no hardcode), dynamic profile fields (Staff/Official, no duplicates), smart data collection through Pulse, permanent vs current vs action-specific data, Universal Auto Fill; Zonal controls it from mobile; Staff/Manager never see a Company Format; adding any of this needs no code, migration or app update. |
+| Priority | P1 |
+| Assigned AI | Claude (backend + contract); frontend ChatGPT Work (EM-03) |
+| Dependencies | PR #242, #244 |
+| Current Status | **REVIEW (WIP)** — PR #245 (draft, stacked on #244) |
+| Test Evidence | [Audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md); local suite 102 files / 3,079 assertions, 0 failing. Staging: EM-04 applied; EM-04B not applied. |
+| Owner Approval | Pending (staging apply, then production) |
+| Deployment Status | Not deployed (staging: EM-04 only) |
+| Blockers | Supabase confirmation for the EM-04B staging apply (tool times out; nothing partial applied); frontend adoption. |
+| Next Action | Owner answers the Supabase prompt → apply → DEMO end-to-end → Owner review. |
+
 ### EM-03 — Frontend Integration (PREPARED, not started)
 | Field | Value |
 |---|---|

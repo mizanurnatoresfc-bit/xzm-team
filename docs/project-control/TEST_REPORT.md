@@ -110,6 +110,15 @@ Format:
 - PR #178 (sidebar personal rows) — merged।
 - Supabase edge functions `nodi-ai`, `nodi-route-plan`, `osm-fetch-places` — deployed & tested by owner।
 
+## EM-04B — Dynamic Employee Profile & Universal Company Format (backend) — 2026-11-29
+
+- **Local:** PostgreSQL 16, `scripts/test-db.sh`: **102 files, 3,079 assertions, 0 failing** (EM-04: 101 / 3,027). New `…_em04b_dynamic_profile_formats.sql` = 52 assertions: dynamic boxes (Bangla + English, several types, zone-owned), duplicates and standard fields refused (English and Bangla), `profile_field_match`; zone-owned versioned format (v1 → v2 → restore v1 as v3, no version when unchanged, cannot change owner, company-wide read-only to a zonal manager, other zone and Manager and rider see nothing); gap detection; collection to a hub / chosen people (Official excluded, already-filled skipped, other zone refused); staff popup with field type, answer stored once in the profile, no copy in the answer, later auto-fill; Manager fills own hub (not another hub, not an inapplicable box, empty never wipes, bad value refused, number stored as number); staff fill their own, not a colleague's, not a restricted box; Format Only with typed action data changes no profile value, employee, history, request, record, box, sheet, question or notification; another zone closed.
+- **Existing tests changed (3 files, fixtures only):** `40_hr_lifecycle`, `70_zonal_management`, `99c_flexible_import` made a second "Blood group" box (now a forbidden duplicate); fixture label renamed, no assertion changed.
+- **Idempotency:** the migration was applied twice to the same database without error.
+- **Staging:** EM-04 applied (`hr_join_form` present). **EM-04B NOT applied:** `apply_migration` timed out on a Supabase confirmation; state verified read-only afterwards (no partial change). DEMO end-to-end therefore NOT done.
+- **Production (read-only):** the two patch markers (`hr_hub_profile_save` loop, `custom_value_guard` clause) are present, so the patches would apply.
+- **Not tested:** frontend, Android, Excel/Text/PDF output, production.
+
 ## EM-04 — Company Format & Employee Actions (backend) — 2026-11-29
 
 - **Local:** PostgreSQL 16, `scripts/test-db.sh`: **101 files, 3,027 assertions, 0 failing** (EM-02A: 100 / 2,979). New `…_em04_company_format_actions.sql` = 48 assertions: Format Only before/after state comparison across 17 tables/counts (nothing changed, no account, no notification); Add New format only creates no applicant; Company Format closed to rider, Manager and an approver without the right (RPC, direct tables, record files, register); zone isolation on layouts, sheets, staff sheet and register; NID stays out without the right; another zonal manager's profile not returned; real transfer / status change / request approval leave register rows and a record file; `hr_join_form` own hub / other hub / other zone / rider.
