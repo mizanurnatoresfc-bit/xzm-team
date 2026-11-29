@@ -867,7 +867,7 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | HK-01 (shipped as PR #254). HK-02 attendance workflow is OWNED BY ChatGPT — not touched. |
-| Current Status | **REVIEW** — branch `feat/hk-01-dashboard`, open PR with one additive migration + UI; awaiting ChatGPT independent review and owner approval before production merge. |
+| Current Status | **RELEASED** — PR #256 squash-merged to `main`; migration `hk01_register_dashboard` applied on staging (`mbpjvqeizwjjsvnbjerb`) and production (`ndgnhvbpmtxrpplgsslz`); Cloudflare Pages deployed `xzmteam.com`. Add-only role grants applied to production: `manager` += `da.sheet.view`; `zonal_manager` += `hr.attendance.view`, `ops.staff_daily.view`, `da.sheet.view`. |
 | Acceptance Criteria | (1) Six KPI tiles per book, Bangla labels exactly as owner spec. (2) Each tile is a button; clicking it toggles the name list. (3) Zero-count tiles are disabled, not clickable. (4) `can_view=false` books show "অনুমতি নেই" line, not KPIs. (5) RPC is `STABLE SECURITY DEFINER` and executes `private.hk_can` per book. (6) Mobile-first grid (2 columns at phone width). (7) No schema change, no touch of att_* / wf_* writing paths. (8) `npm run test:registers` and `npm run test:nav` green. |
 | Test Evidence | `web/tests/registerBooks.test.mjs` cases 12–14. See TEST_REPORT "HK-01 Dashboard" section. |
 | Owner Approval | ⏳ pending |
