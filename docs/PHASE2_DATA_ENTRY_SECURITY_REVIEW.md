@@ -19,6 +19,16 @@ Checked against Production project metadata and catalog on 29 Nov 2026. Read-onl
 6. Persist immutable allocation snapshots and append-only audit events; include actor, zone, hub, date, input total, all percentages, previous allocation, suggested allocation, approval and revision.
 7. Add tests for cross-zone IDs, unauthorized roles, stale revisions, duplicate batch membership, missing percentages, absent staff, and exact parcel reconciliation.
 
+## Production menu SECURITY DEFINER functions
+
+A fresh read-only definition and trigger check found:
+
+- `public.branding()` is SECURITY DEFINER, already pins an empty search_path, and returns only `system_settings` rows where `is_public=true`. Anonymous EXECUTE appears intentional; leave unchanged.
+- `public.is_menu_admin()` is SECURITY DEFINER and currently has no fixed search_path. Its body only returns a boolean based on the caller's own `auth.uid()`, active employee position, or Super Admin role; all table references are schema-qualified. Anonymous EXECUTE is unnecessary. No caller was found in current repo SQL or database function bodies.
+- `public.log_position_menu_change()` is SECURITY DEFINER and has no fixed search_path. It is attached only to trigger `trg_pma_log` on `public.position_menu_access`; no direct caller was found. Direct EXECUTE for PUBLIC/anon/authenticated is unnecessary for the trigger's normal operation.
+
+A reviewed but unapplied candidate is `docs/sql/phase2_menu_security_hardening.sql`: pin empty search_path on both functions, revoke anon/PUBLIC from `is_menu_admin` while retaining authenticated EXECUTE, and revoke direct EXECUTE from all app roles on the trigger-only logger. Do not apply until Staging regression testing confirms menu editing and audit-trigger behavior.
+
 ## Production sidebar view — high-priority review item
 
 A read-only definition check confirms the Security Advisor warning for `public.v_user_sidebar` is substantive:
