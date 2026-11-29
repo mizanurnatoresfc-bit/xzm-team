@@ -196,7 +196,11 @@ function useShiftTiming(hub: string) {
   }, [reload])
   return { ...state, now }
 }
-function ShiftTimingCard({ timing, now, submittedSlots }: { timing: Timing; now: number; submittedSlots?: Set<number> }) {
+type SlotProgress = { done: number; total: number }
+/** Time reached and report submitted are two different facts. `submittedSlots` (staff view) or `progress`
+ *  (manager view: reports received vs. workers expected to report) say what was really submitted.
+ *  With neither, no ✓ is ever shown: the card only says the checkpoint time has been reached. */
+function ShiftTimingCard({ timing, now, submittedSlots, progress }: { timing: Timing; now: number; submittedSlots?: Set<number>; progress?: Map<number, SlotProgress> }) {
   const { L, n } = usePrefs()
   const clock = (iso: string) => n(new Date(iso).toLocaleTimeString('en-US', { timeZone: 'Asia/Dhaka', hour: 'numeric', minute: '2-digit' }))
   const span = (minutes: number) => {
@@ -258,12 +262,11 @@ function ShiftTimingCard({ timing, now, submittedSlots }: { timing: Timing; now:
       const at = Date.parse(point.at)
       const timePassed = now >= at
       const next = !timePassed && timing.checkpoints.slice(0, idx).every(p => Date.parse(p.at) <= now)
-      // Owner directive 2026-11-29 (DE-UI-01 completion): the green ✓ must only appear
-      // after the worker actually submitted that slot. If submittedSlots is provided
-      // (staff OwnShift view), require the slot to be in the set. If not provided
-      // (manager Live Control view), fall back to time-based "slot opened" semantics.
-      const submitted = submittedSlots ? submittedSlots.has(point.slot) : timePassed
-      const dueNow = submittedSlots ? (timePassed && !submitted) : false
+      // The green ✓ appears only when the report(s) for that slot were actually submitted — never from the clock alone.
+      const counts = progress?.get(point.slot)
+      const submitted = submittedSlots ? submittedSlots.has(point.slot) : !!counts && counts.total > 0 && counts.done >= counts.total
+      const partial = !submitted && !!counts && counts.done > 0
+      const dueNow = timePassed && !submitted && (submittedSlots != null || counts != null)
       const status: 'done' | 'due' | 'next' | 'soon' =
         submitted ? 'done' : dueNow ? 'due' : next ? 'next' : 'soon'
       return <li key={point.slot} className={`dst-step dst-step-${status}`} style={{ animationDelay: (idx * 80) + 'ms' }}>
@@ -274,8 +277,9 @@ function ShiftTimingCard({ timing, now, submittedSlots }: { timing: Timing; now:
             <span className="dst-step-time">{clock(point.at)}</span>
           </div>
           <span className={`dst-step-badge dst-step-badge-${status}`}>
-            {submitted ? L('জমা হয়েছে ✓', 'Submitted ✓')
-              : dueNow ? L('এখনই জমা দিন', 'Submit now')
+            {submitted ? (counts && counts.total > 1 ? L(`সবার জমা হয়েছে ✓ (${n(counts.done)}/${n(counts.total)})`, `All submitted ✓ (${n(counts.done)}/${n(counts.total)})`) : L('জমা হয়েছে ✓', 'Submitted ✓'))
+              : partial ? L(`${n(counts!.done)}/${n(counts!.total)} জমা — বাকি আছে`, `${n(counts!.done)}/${n(counts!.total)} submitted — pending`)
+              : dueNow ? (counts ? L(`সময় হয়েছে — জমা পড়েনি (${n(counts.done)}/${n(counts.total)})`, `Time reached — not submitted (${n(counts.done)}/${n(counts.total)})`) : L('এখনই জমা দিন', 'Submit now'))
               : timePassed ? L('সময় হয়েছে', 'Open now')
               : L(`${span((at - now) / 60_000)} পরে`, `in ${span((at - now) / 60_000)}`)}
           </span>
@@ -302,14 +306,14 @@ function DepartureForm({ hub, timing, onSaved }: { hub: string; timing: Timing; 
       onSave={() => set(d.day, null)} />)}
   </>
 }
-function LiveTiming({ hub, owner, onChanged }: { hub: string; owner: boolean; onChanged: () => Promise<void> }) {
+function LiveTiming({ hub, owner, onChanged, progress }: { hub: string; owner: boolean; onChanged: () => Promise<void>; progress?: Map<number, SlotProgress> }) {
   const { L } = usePrefs()
   const timing = useShiftTiming(hub)
   const { reload } = timing
   if (!timing.data) return timing.error ? <p className="da-error" role="alert">{String(timing.error)}</p> : timing.loading ? <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p> : null
   const saved = async () => { await Promise.all([reload(), onChanged()]) }
   return <>
-    <ShiftTimingCard timing={timing.data} now={timing.now} />
+    <ShiftTimingCard timing={timing.data} now={timing.now} progress={progress} />
     {owner && <details><summary>{L('গাড়ি ছাড়ার সময় সেট করুন', 'Set vehicle departure time')}</summary>
       <DepartureForm hub={hub} timing={timing.data} onSaved={saved} />
     </details>}
@@ -328,6 +332,20 @@ function OwnShiftTiming({ hub, dueSlots }: { hub: string; dueSlots: number[] }) 
     if (nowMs >= at && !dueSlots.includes(point.slot)) submitted.add(point.slot)
   }
   return <ShiftTimingCard timing={timing.data} now={timing.now} submittedSlots={submitted} />
+}
+
+/** Real submission progress per report slot for the manager's Live Control: reports received vs. workers
+ *  marked present/late/half-day. Undefined when this viewer cannot see reports (then no ✓ is shown). */
+function slotProgress(data: Shift): Map<number, SlotProgress> | undefined {
+  if (!data.can_review || !data.reports) return undefined
+  const working = new Set(data.team.filter(p => ['present', 'late', 'half_day'].includes(p.attendance ?? '')).map(p => p.id))
+  const map = new Map<number, SlotProgress>()
+  if (working.size === 0) return map   // nobody marked present yet: nothing is expected, nothing to tick
+  for (const slot of [1, 2, 3]) {
+    const done = new Set(data.reports.filter(r => r.slot === slot && working.has(r.member_id)).map(r => r.member_id)).size
+    map.set(slot, { done, total: working.size })
+  }
+  return map
 }
 
 function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; delegated: boolean }) {
@@ -365,7 +383,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
         </span>
       </div>
       <h3 className="data-entry-section-title">⏱ {L('শিফট টাইমিং', 'Shift timing')}</h3>
-      <LiveTiming hub={hub} owner={data.is_owner} onChanged={reload} />
+      <LiveTiming hub={hub} owner={data.is_owner} onChanged={reload} progress={slotProgress(data)} />
       <h3 className="data-entry-section-title">📊 {L('আজকের সংখ্যা', 'Today’s numbers')}</h3>
       <EntryMetrics metrics={[
         { label: L('সম্ভাব্য পিকআপ', 'Forecast pickups'), value: data.forecast },
