@@ -155,7 +155,10 @@ export function DataEntryAllocation() {
           <input type="number" min={0} max={100} step={0.01} value={worker.memberPercent}
             onChange={event => updateWorker(worker.id, { memberPercent: Number(event.currentTarget.value) })} />
         </label>
-        <button type="button" className="secondary" onClick={() => setWorkers(current => current.filter(item => item.id !== worker.id))}>
+        <button type="button" className="secondary" onClick={() => {
+          setWorkers(current => current.filter(item => item.id !== worker.id))
+          setReportDeltas(current => { const next = { ...current }; delete next[worker.id]; return next })
+        }}>
           {L('বাদ দিন', 'Remove')}
         </button>
         {allocation?.rows[worker.id] && <p className="data-entry-note">
