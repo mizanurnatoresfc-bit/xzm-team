@@ -48,6 +48,13 @@ The following corrections are prepared on the isolated Phase 2 branch; none have
 - The active `zonal_manager` role exists in Production, but it does not currently receive `data_entry.team.edit` through `role_permissions`. Do not assume the Zonal Manager can use existing team/target RPCs.
 - The feature-branch preview is therefore accessible only to Super Admin until the reviewed dedicated permission patch is applied. The patch remains unapplied and must not be applied before migration reconciliation and staging regression tests.
 
+### Staging-only manager-book security check — 29 Nov 2026
+- The Staging-only re-released manager-book tables currently contain 1 rules row and zero rows in entries, days, submissions, entry log, absence-photo references, or `attendance_records.source='book'`.
+- All five `wf_book_*` tables have RLS enabled. Anon has no direct SELECT/INSERT/UPDATE; authenticated has SELECT only and no direct INSERT/UPDATE. Each table has one SELECT policy.
+- The 19 `wf_mb_*` / absence-photo functions inspected use an empty search_path. Public RPCs are executable by authenticated and not anon; private helpers are not executable by either app role directly.
+- The `wf_book_rules` SELECT policy is `true` for authenticated, which may be intentional for shared format configuration but should be confirmed. This is a review note, not a confirmed vulnerability.
+- Preserve the Staging-only module release and its configuration row until its source, intended users, and page/menu wiring are reviewed.- The feature-branch preview is therefore accessible only to Super Admin until the reviewed dedicated permission patch is applied. The patch remains unapplied and must not be applied before migration reconciliation and staging regression tests.
+
 ### Trigger function EXECUTE
 - Read-only catalog inspection found three Data Entry trigger-only functions inheriting EXECUTE through PUBLIC: `private.data_entry_member_rank_zone_check()`, `private.data_entry_refresh_on_self_mark()`, and `private.data_entry_refresh_on_shift_report()`.
 - The candidate patch revokes direct EXECUTE from PUBLIC, anon, and authenticated for those trigger functions. PostgreSQL trigger invocation does not rely on an application caller having EXECUTE on the trigger function; this still requires staging regression tests before rollout.
