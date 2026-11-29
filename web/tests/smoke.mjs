@@ -185,7 +185,7 @@ try {
         const view = has('hr.employee.edit') || has('hr.request.approve') ? 'zonal' : has('hr.employee.view') ? 'manager' : 'staff'
         const on = view !== 'staff', z = view === 'zonal'
         return j({ employee_id: null, view, pages: { staff_self: true, manager_staff: view === 'manager', manager_official: view === 'manager', zonal_staff: z, zonal_official: z },
-          scope: { global: z, zone_ids: [], hubs: [{ id: 'h1', zone_id: 'z1', code: '80', name: 'Natore Sadar' }] },
+          scope: { global: z, zone_ids: [], hubs: permittedHubs.map(h => ({ id: h.id, zone_id: h.zone_id ?? 'z1', code: h.code ?? '', name: h.name })) },
           can: { view_list: on, see_sensitive: z, edit_profile: on, request_new: on, request_exit: on, decide_requests: z, add_new_direct: z, issue_id: z, change_status: z, transfer: z,
             delete_wrong_entry: z, bring_people: on, company_format: z, export_list: z, manage_formats: z, manage_fields: z, collect_data: z } })
       }
