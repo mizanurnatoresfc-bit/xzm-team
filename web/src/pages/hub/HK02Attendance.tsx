@@ -9,18 +9,18 @@
 //   - "বাইরের কোম্পানিতে ছুটির আবেদন করার তারিখ" is the existing att_day_lines.absence_app_date column;
 //     this page exposes it as a plain date input for an absent line. No new Leave system is introduced.
 // HK-01 (/app/registers) stays untouched; it reads the same att_day_sheets/att_day_lines as its source.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
 import { todayDhaka } from '../../lib/dailyAccounts'
-import { att, FINAL_OPTIONS, lineProblem, type DaySheet, type LineInput, type LineValue, type SheetPerson, type FinalStatus } from '../../lib/attSheet'
+import { att, FINAL_OPTIONS, lineProblem, type LineInput, type LineValue, type SheetPerson, type FinalStatus } from '../../lib/attSheet'
 import { useLiveLoad, wfFriendly } from '../../lib/workforce'
 import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 import { Badge, useToast } from '../accounts/ui'
-import { Loading, useHubList, fmtDay, fmtLong } from '../workforce/shared'
+import { Loading, useHubList, fmtLong } from '../workforce/shared'
 import '../registers/registers.css'
 import './hub-registers.css'
 
@@ -245,7 +245,7 @@ function toneOf(s: FinalStatus): string {
 }
 
 /** When a status changes, clear fields that no longer apply so lineProblem reflects the new choice. */
-function resetFor(s: FinalStatus, v: LineValue): Partial<LineValue> {
+function resetFor(s: FinalStatus, _v: LineValue): Partial<LineValue> {
   const base: Partial<LineValue> = { final_status: s }
   if (s !== 'late') base.late_time = null
   if (s !== 'absent') { base.absence_app_date = null; base.absence_app_ref = null; base.unauthorized = false }
