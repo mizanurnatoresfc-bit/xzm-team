@@ -168,7 +168,7 @@
 | Priority | P1 |
 | Assigned AI | Claude (backend + contract); frontend ChatGPT Work (EM-03) |
 | Dependencies | PR #242, #244 |
-| Current Status | **REVIEW (WIP)** — PR #245 (draft, stacked on #244) |
+| Current Status | **REVIEW (WIP)** — PR #246 (draft, stacked on #244) |
 | Test Evidence | [Audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md); local suite 102 files / 3,079 assertions, 0 failing. Staging: EM-04 applied; EM-04B not applied. |
 | Owner Approval | Pending (staging apply, then production) |
 | Deployment Status | Not deployed (staging: EM-04 only) |
