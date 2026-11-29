@@ -552,3 +552,33 @@
   border-bottom: 1px solid var(--border, #e2e8f0);
   padding-bottom: .3rem;
 }
+
+/* DE-UI-02: compact team roster — name, hub and rank on two lines, a ⋮ menu per person, removed staff folded away. Built for 360px. */
+.de-roster-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.de-roster-head h2 { margin: 0; }
+.de-roster-head .secondary { min-height: 36px; padding-inline: .75rem; }
+.de-roster-count { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.de-count { display: inline-flex; gap: .3rem; align-items: baseline; padding: .15rem .6rem; border-radius: 999px; background: var(--canvas, #f1f5f9); color: var(--muted, #475569); font-size: .85rem; }
+.de-count-on { background: #dcfce7; color: #15803d; }
+.de-rows { list-style: none; margin: 0; padding: 0; }
+.de-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-block: .5rem; border-top: 1px solid var(--line, #e2e8f0); }
+.de-row:first-child { border-top: 0; }
+.de-row-main { min-width: 0; flex: 1; }
+.de-row-main strong { overflow-wrap: anywhere; }
+.de-row-code { color: var(--muted, #64748b); font-size: .85rem; }
+.de-row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; color: var(--muted, #475569); font-size: .82rem; }
+.de-chip { padding: 0 .5rem; border-radius: 999px; background: #e0f2fe; color: #075985; font-size: .75rem; line-height: 1.5; }
+.de-chip-warn { background: #fef3c7; color: #92400e; }
+.de-row-removed { opacity: .85; }
+.de-row-removed .secondary { min-height: 40px; white-space: nowrap; }
+.de-kebab-wrap { position: relative; flex: none; }
+.data-entry-panel button.de-kebab { min-height: 44px; min-width: 44px; padding: 0; font-size: 1.4rem; line-height: 1; background: transparent; color: inherit; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; }
+.de-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 20; min-width: 12.5rem; max-width: calc(100vw - 2rem); display: grid; padding: .25rem; background: var(--card, #fff); border: 1px solid var(--line, #cbd5e1); border-radius: 12px; box-shadow: 0 8px 24px rgb(15 23 42 / .18); }
+.de-menu.de-menu-up { top: auto; bottom: calc(100% + 4px); }
+.data-entry-panel .de-menu button { min-height: 44px; justify-content: flex-start; text-align: start; background: transparent; color: inherit; border: 0; border-radius: 8px; padding: .5rem .75rem; box-shadow: none; }
+.data-entry-panel .de-menu button:hover, .data-entry-panel .de-menu button:focus-visible { background: var(--canvas, #f1f5f9); }
+.data-entry-panel .de-menu .de-menu-danger { color: #b91c1c; }
+.de-removed { margin-top: .75rem; border-top: 1px solid var(--line, #e2e8f0); padding-top: .5rem; }
+.de-removed summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+button.de-danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
+.de-member-form fieldset { border: 0; padding: 0; }
