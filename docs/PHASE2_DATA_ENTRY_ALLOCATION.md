@@ -10,8 +10,9 @@ Status: isolated feature-branch prototype. No production data, schema, live UI, 
 5. Yesterday's verified work and rolling seven-day average create a learning signal for suggested percentages. They never create extra parcels or override today's actual input.
 6. Report-driven per-person suggestions are shown beside the previous allocation and limited to a ±20 parcel adjustment for review.
 7. Largest-remainder integer rounding with stable ID tie-breaking ensures no parcel is lost or invented.
-8. Missing/invalid percentages, duplicate membership, or a present member without a Batch fail closed.
-9. Prototype assumption: one active Batch per employee per allocation. Multiple-Batch membership has not been confirmed.
+8. Report-driven suggestions are normalized as a zero-sum redistribution: each employee stays within ±20 parcels, no suggested allocation becomes negative, and the previous total is preserved exactly. Residual balancing is deterministic by employee ID.
+9. Missing/invalid percentages, duplicate membership, or a present member without a Batch fail closed.
+10. Prototype assumption: one active Batch per employee per allocation. Multiple-Batch membership has not been confirmed.
 
 ## Calculation
 - Basic pool = floor(actual input × Basic pool %). Split equally among present employees.
@@ -36,4 +37,4 @@ Actual input 500; Basic pool 20%; three present staff.
 - Run unit tests, typecheck, full build, and clean staging replay before production approval.
 
 ## Implementation boundary
-The pure helper web/src/lib/dataEntryAllocation.ts is not yet wired into DataEntryTargets.tsx or any RPC. This is intentional until schema, permission boundary, and approval flow are reviewed.
+The pure helper web/src/lib/dataEntryAllocation.ts is not yet wired into DataEntryTargets.tsx or any RPC. This is intentional until schema, permission boundary, and approval flow are reviewed. New Basic/Batch configuration and approval RPCs must require data_entry.allocation.manage, granted only to the zonal_manager role (plus the existing Super Admin override). The existing data_entry.team.edit permission is retained for current team workflows pending a separate business-rule review.
