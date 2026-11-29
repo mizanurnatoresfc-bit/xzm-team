@@ -56,7 +56,7 @@ The final RPC names and signatures should be frozen only after reviewing the ful
 
 ## 5. Authorization and audit requirements
 
-- Grant `data_entry.allocation.manage` only to the approved Zonal Manager role and the existing Super Admin override. Do not grant it to the `Data Entry` role by default.
+- Grant `data_entry.allocation.manage` only to the approved Zonal Manager role and the existing Super Admin override. Do not grant it to the `Data Entry` role by default. Current read-only checks show this permission does not yet exist in either project; Production grants `data_entry.team.edit` to the `data_entry` role, while Staging currently has no role mapping for that permission. The active Production `zonal_manager` role does not currently receive `data_entry.team.edit`.
 - Do not reuse `data_entry.team.edit` for allocation writes; it is currently assigned to the Data Entry role and is used by existing team/rank/target RPCs.
 - UI visibility is not authorization. Every read and write RPC must check permission and hub/zone scope.
 - Validate that every member, Batch, and hub belongs to the same active zone.
