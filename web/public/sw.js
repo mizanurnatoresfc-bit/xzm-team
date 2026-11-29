@@ -61,8 +61,8 @@ self.addEventListener('activate', event => {
       for (const f of Array.isArray(list.files) ? list.files : []) {
         if (typeof f === 'string' && /^\/assets\/[^?#]+$/.test(f) && !(await assets.match(f))) todo.push(f)
       }
-      for (let i = 0; i < todo.length; i += 6) {
-        await Promise.all(todo.slice(i, i + 6).map(async u => { try { await keep(assets, u, await fetch(u)) } catch { /* later, on first use */ } }))
+      for (let i = 0; i < todo.length; i += 12) {
+        await Promise.all(todo.slice(i, i + 12).map(async u => { try { await keep(assets, u, await fetch(u)) } catch { /* later, on first use */ } }))
       }
       await trim(assets)
     } catch { /* no list (an older build) or no internet: files are kept on first use instead */ }
