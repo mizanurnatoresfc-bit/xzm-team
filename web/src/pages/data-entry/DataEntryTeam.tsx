@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { usePrefs } from '../../lib/prefs'
 import { supabase } from '../../lib/supabase'
 import { pickRemembered, rememberZone, rememberedZone } from '../../lib/zoneHubMemory'
-import { useLoad } from '../accounts/ui'
+import { Modal, useLoad } from '../accounts/ui'
 import { DataEntryTargetSettings } from './DataEntryTargets'
 import { DataEntryShiftHub, dataEntryPages, type EntryPage } from './DataEntryShift'
 import './data-entry.css'
@@ -83,6 +83,8 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [editing, setEditing] = useState<Member | null>(null)
   const [notice, setNotice] = useState('')
+  const [removing, setRemoving] = useState<Member | null>(null)
+  const [ranking, setRanking] = useState<Member | null>(null)
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -151,37 +153,39 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
     {team.error ? <p className="da-error" role="alert">{errorText(team.error)}</p> : null}
     {team.data && <>
       <DataEntryShiftHub hubs={team.data.hubs.filter(hub => hub.available)} page="team" />
-      {(candidate || editing) && <MemberForm
-        key={editing?.id ?? candidate?.id}
-        zone={zone} member={editing} candidate={candidate} hubs={team.data.hubs}
-        onSaved={saved} onCancel={() => { setCandidate(null); setEditing(null) }}
-      />}
+      {(candidate || editing) && <Modal title={editing?.name ?? candidate?.name ?? ''} onClose={() => { setCandidate(null); setEditing(null) }} actions={null}>
+        <MemberForm
+          key={editing?.id ?? candidate?.id}
+          zone={zone} member={editing} candidate={candidate} hubs={team.data.hubs}
+          onSaved={saved} onCancel={() => { setCandidate(null); setEditing(null) }}
+        />
+      </Modal>}
+      {removing && <RemoveDialog zone={zone} member={removing} onClose={() => setRemoving(null)}
+        onDone={async () => { const name = removing.name; setRemoving(null)
+          setNotice(L(`${name}-কে ডাটা এন্ট্রির দায়িত্ব থেকে সরানো হয়েছে। অ্যাকাউন্ট, হাজিরা ও পুরোনো রিপোর্ট অক্ষত আছে।`, `${name} was removed from Data Entry duty. Their account, attendance and past reports are untouched.`))
+          await team.reload() }} />}
+      {ranking && <Modal title={ranking.name} onClose={() => setRanking(null)}
+        actions={<button type="button" className="secondary" onClick={() => setRanking(null)}>{L('বন্ধ করুন', 'Close')}</button>}>
+        {(ranks.data ?? []).some(r => r.is_active)
+          ? <RankAssign zone={zone} member={team.data.members.find(m => m.id === ranking.id) ?? ranking} ranks={(ranks.data ?? []).filter(r => r.is_active)}
+              onSaved={async () => { await team.reload() }} />
+          : <p>{L('আগে নিচের "সিনিয়র র‍্যাংক" থেকে র‍্যাংক তৈরি করুন।', 'Create ranks first from "Senior ranks" below.')}</p>}
+      </Modal>}
+      <TeamRoster members={team.data.members} hubs={team.data.hubs} loading={team.loading}
+        onRefresh={() => { setCandidate(null); setEditing(null); void team.reload() }}
+        onHubs={member => { setEditing(member); setCandidate(null); setNotice('') }}
+        onRank={member => { setRanking(member); setNotice('') }}
+        onRemove={member => { setRemoving(member); setNotice('') }}
+        onReAdd={async member => {
+          const hubIds = team.data?.hubs.filter(h => h.available).map(h => h.id) ?? []
+          if (!hubIds.includes(member.primary_hub_id)) { setEditing(member); setCandidate(null); return }   // old primary hub is gone: pick one
+          await teamRpc<string>('data_entry_team_save', { p_zone: zone, p_employee: member.employee_id, p_primary_hub: member.primary_hub_id,
+            p_additional_hubs: member.additional_hubs.filter(id => hubIds.includes(id)), p_is_active: true, p_version: member.revision })
+          setNotice(L(`${member.name}-কে আবার যোগ করা হয়েছে।`, `${member.name} was added back.`))
+          await team.reload()
+        }} />
       <RankPanel zone={zone} ranks={ranks.data ?? []} loading={ranks.loading}
         error={ranks.error} onChanged={async () => { await Promise.all([ranks.reload(), team.reload()]) }} />
-      <section className="panel data-entry-panel">
-        <h2>{L('👥 টিম সদস্য', '👥 Team members')}</h2>
-        <button type="button" className="secondary" disabled={team.loading} onClick={() => {
-          setCandidate(null)
-          setEditing(null)
-          void team.reload()
-        }}>{L('তালিকা আপডেট করুন', 'Refresh team')}</button>
-        {team.data.members.length === 0 && <p>{L('এই জোনে এখনো কোনো টিম সদস্য নেই।', 'This zone has no team members yet.')}</p>}
-        {team.data.members.map(member => <div className="data-entry-member" key={member.id}>
-          <div>
-            <strong>{member.name}</strong>{member.code && <span> · {member.code}</span>}
-            {member.rank_number != null && <span className="data-entry-rank-badge"> · {L('র‍্যাংক', 'Rank')} {member.rank_number}</span>}
-            <div>{team.data?.hubs.find(hub => hub.id === member.primary_hub_id)?.name ?? L('প্রাথমিক হাব এখন পাওয়া যাচ্ছে না', 'Primary hub unavailable')}</div>
-            <div>{member.is_active && member.eligible ? L('সক্রিয়', 'Active') : L('নিষ্ক্রিয়', 'Inactive')}</div>
-            <RankAssign zone={zone} member={member} ranks={(ranks.data ?? []).filter(r => r.is_active)}
-              onSaved={async () => { await team.reload() }} />
-          </div>
-          <button type="button" className="secondary" onClick={() => {
-            setEditing(member)
-            setCandidate(null)
-            setNotice('')
-          }}>{L('সম্পাদনা', 'Edit')}</button>
-        </div>)}
-      </section>
     </>}
   </>
 }
@@ -198,7 +202,7 @@ function MemberForm({ zone, member, candidate, hubs, onSaved, onCancel }: {
   const initialHub = member?.primary_hub_id ?? candidate?.hub_id ?? ''
   const [primary, setPrimary] = useState(hubs.some(hub => hub.id === initialHub && hub.available) ? initialHub : '')
   const [additional, setAdditional] = useState(member?.additional_hubs ?? [])
-  const [active, setActive] = useState(member ? member.is_active && member.eligible : true)
+  const active = true   // removal goes through the confirmation dialog; saving here always means "active"
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const employee = member?.employee_id ?? candidate?.id
@@ -227,16 +231,11 @@ function MemberForm({ zone, member, candidate, hubs, onSaved, onCancel }: {
     await onSaved()
   }
 
-  return <section className="panel data-entry-panel">
-    <h2>{member?.name ?? candidate?.name}</h2>
+  return <div className="de-member-form">
     <form onSubmit={submit}>
       <fieldset disabled={busy}>
-        {member && <label className="data-entry-check">
-          <input type="checkbox" checked={active} disabled={!member.eligible}
-            onChange={e => setActive(e.currentTarget.checked)} />{L('সক্রিয় সদস্য', 'Active member')}
-        </label>}
         <label className="data-entry-field">{L('প্রাথমিক হাব', 'Primary hub')}
-          <select value={primary} disabled={!active} required={active} onChange={e => {
+          <select value={primary} required onChange={e => {
             const value = e.currentTarget.value
             setPrimary(value)
             setAdditional(ids => ids.filter(id => id !== value))
@@ -245,7 +244,7 @@ function MemberForm({ zone, member, candidate, hubs, onSaved, onCancel }: {
             {available.map(hub => <option key={hub.id} value={hub.id}>{hub.name}</option>)}
           </select>
         </label>
-        <fieldset disabled={!active}>
+        <fieldset>
           <legend>{L('অতিরিক্ত হাব', 'Additional hubs')}</legend>
           {available.filter(hub => hub.id !== primary).map(hub => <label key={hub.id} className="data-entry-check">
             <input type="checkbox" checked={additional.includes(hub.id)} onChange={e => {
@@ -260,12 +259,105 @@ function MemberForm({ zone, member, candidate, hubs, onSaved, onCancel }: {
         </fieldset>
         {failure && <p className="da-error" role="alert">{failure}</p>}
         <div className="data-entry-actions">
-          <button type="submit" disabled={active && (!primary || missingAdditional)}>{L('সংরক্ষণ করুন', 'Save')}</button>
+          <button type="submit" disabled={!primary || missingAdditional || (member != null && !member.eligible)}>{member && !member.is_active ? L('আবার যোগ করুন', 'Add back') : L('সংরক্ষণ করুন', 'Save')}</button>
           <button type="button" className="secondary" onClick={onCancel}>{L('বাতিল', 'Cancel')}</button>
         </div>
       </fieldset>
     </form>
+  </div>
+}
+
+function TeamRoster({ members, hubs, loading, onRefresh, onHubs, onRank, onRemove, onReAdd }: {
+  members: Member[]; hubs: Hub[]; loading: boolean
+  onRefresh: () => void
+  onHubs: (m: Member) => void; onRank: (m: Member) => void; onRemove: (m: Member) => void
+  onReAdd: (m: Member) => Promise<void>
+}) {
+  const { L, n } = usePrefs()
+  const [menu, setMenu] = useState<string | null>(null)
+  const [menuUp, setMenuUp] = useState(false)   // open upwards when the bottom bar / screen edge would hide the menu
+  const [busy, setBusy] = useState('')
+  const [failure, setFailure] = useState('')
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    document.addEventListener('click', close); document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', key) }
+  }, [menu])
+  const active = members.filter(m => m.is_active && m.eligible)
+  const removed = members.filter(m => !(m.is_active && m.eligible))
+  const hubName = (id: string) => hubs.find(h => h.id === id)?.name ?? L('হাব পাওয়া যাচ্ছে না', 'Hub unavailable')
+  async function readd(member: Member) {
+    setBusy(member.id); setFailure('')
+    try { await onReAdd(member) } catch (e) { setFailure(errorText(e)) } finally { setBusy('') }
+  }
+  return <section className="panel data-entry-panel de-roster">
+    <div className="de-roster-head">
+      <h2>{L('👥 টিম সদস্য', '👥 Team members')}</h2>
+      <button type="button" className="secondary" disabled={loading} onClick={onRefresh}>{L('আপডেট', 'Refresh')}</button>
+    </div>
+    <p className="de-roster-count" role="status">
+      <span className="de-count de-count-on">{L('সক্রিয়', 'Active')} <b>{n(active.length)}</b></span>
+      <span className="de-count">{L('সরানো', 'Removed')} <b>{n(removed.length)}</b></span>
+    </p>
+    {failure && <p className="da-error" role="alert">{failure}</p>}
+    {members.length === 0 && <p>{L('এই জোনে এখনো কোনো টিম সদস্য নেই।', 'This zone has no team members yet.')}</p>}
+    <ul className="de-rows">{active.map(member => <li className="de-row" key={member.id}>
+      <div className="de-row-main">
+        <strong>{member.name}</strong>{member.code && <span className="de-row-code"> · {member.code}</span>}
+        <div className="de-row-sub">
+          <span>{hubName(member.primary_hub_id)}{member.additional_hubs.length > 0 && ` +${n(member.additional_hubs.length)}`}</span>
+          <span className={'de-chip' + (member.rank_number == null ? ' de-chip-warn' : '')}>
+            {member.rank_number != null ? L(`র‍্যাংক ${n(member.rank_number)}`, `Rank ${n(member.rank_number)}`) : L('র‍্যাংক নেই', 'No rank')}</span>
+        </div>
+      </div>
+      <div className="de-kebab-wrap">
+        <button type="button" className="de-kebab" aria-label={L(`${member.name}-এর অ্যাকশন`, `Actions for ${member.name}`)}
+          aria-haspopup="menu" aria-expanded={menu === member.id}
+          onClick={e => { e.stopPropagation(); setMenuUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < 260); setMenu(menu === member.id ? null : member.id) }}>⋮</button>
+        {menu === member.id && <div className={'de-menu' + (menuUp ? ' de-menu-up' : '')} role="menu" onClick={e => e.stopPropagation()}>
+          <button type="button" role="menuitem" onClick={() => { setMenu(null); onHubs(member) }}>{L('হাব পরিবর্তন', 'Change hub')}</button>
+          <button type="button" role="menuitem" onClick={() => { setMenu(null); onRank(member) }}>{L('দায়িত্ব / র‍্যাংক পরিবর্তন', 'Change duty / rank')}</button>
+          <button type="button" role="menuitem" className="de-menu-danger" onClick={() => { setMenu(null); onRemove(member) }}>{L('সরিয়ে দিন', 'Remove')}</button>
+        </div>}
+      </div>
+    </li>)}</ul>
+    {removed.length > 0 && <details className="de-removed">
+      <summary>{L('সরানো কর্মী', 'Removed staff')} ({n(removed.length)})</summary>
+      <ul className="de-rows">{removed.map(member => <li className="de-row de-row-removed" key={member.id}>
+        <div className="de-row-main">
+          <strong>{member.name}</strong>{member.code && <span className="de-row-code"> · {member.code}</span>}
+          <div className="de-row-sub"><span>{member.eligible ? hubName(member.primary_hub_id) : L('কোম্পানিতে সক্রিয় নন', 'No longer an active employee')}</span></div>
+        </div>
+        <button type="button" className="secondary" disabled={!member.eligible || busy === member.id} onClick={() => void readd(member)}>
+          {L('আবার যোগ', 'Add back')}</button>
+      </li>)}</ul>
+    </details>}
   </section>
+}
+
+function RemoveDialog({ zone, member, onClose, onDone }: { zone: string; member: Member; onClose: () => void; onDone: () => Promise<void> }) {
+  const { L } = usePrefs()
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  async function confirm() {
+    setBusy(true); setFailure('')
+    try {
+      await teamRpc<string>('data_entry_team_save', { p_zone: zone, p_employee: member.employee_id, p_primary_hub: member.primary_hub_id,
+        p_additional_hubs: member.additional_hubs, p_is_active: false, p_version: member.revision })
+      await onDone()
+    } catch (e) { setFailure(errorText(e)); setBusy(false) }
+  }
+  return <Modal title={L(`${member.name}-কে সরাবেন?`, `Remove ${member.name}?`)} onClose={busy ? () => undefined : onClose}
+    actions={<>
+      <button type="button" className="secondary" disabled={busy} onClick={onClose}>{L('বাতিল', 'Cancel')}</button>
+      <button type="button" className="de-danger" disabled={busy} onClick={() => void confirm()}>{busy ? L('সরানো হচ্ছে…', 'Removing…') : L('হ্যাঁ, সরান', 'Yes, remove')}</button>
+    </>}>
+    <p>{L('শুধু ডাটা এন্ট্রির দায়িত্ব বাতিল হবে এবং আজকের টার্গেট বাকি কর্মীদের মধ্যে নতুন করে ভাগ হবে।', 'Only the Data Entry duty is cancelled, and today’s targets are re-split among the remaining team.')}</p>
+    <p>{L('কর্মীর অ্যাকাউন্ট, হাজিরা ও পুরোনো রিপোর্ট অক্ষত থাকবে। পরে "সরানো কর্মী" থেকে আবার যোগ করা যাবে।', 'The account, attendance and past reports stay as they are. You can add them back later from "Removed staff".')}</p>
+    {failure && <p className="da-error" role="alert">{failure}</p>}
+  </Modal>
 }
 
 function RankPanel({ zone, ranks, loading, error, onChanged }: {
