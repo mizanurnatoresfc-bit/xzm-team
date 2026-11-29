@@ -204,8 +204,7 @@ begin
   return new;
 end $$;
 
-drop trigger if exists att_day_lines_app_date_guard on public.att_day_lines;
-create trigger att_day_lines_app_date_guard
+create or replace trigger att_day_lines_app_date_guard
   before insert or update of absence_app_date on public.att_day_lines
   for each row execute function private.att_line_app_date_guard();
 
