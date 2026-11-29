@@ -993,6 +993,20 @@
 | Blockers | none |
 | Next Action | Owner/Zonal Manager (signed in): on DEMO Hub, remove a worker and re-add; confirm the Live Control target splits as expected. |
 
+### DE-UI-03 — Per-hub office start for Data Entry attendance (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (shift timing, target attendance) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner: office start 10:00, pickup vehicle arrival 17:00, loading finished 23:00. The shift runs 17:00–23:00 (existing Shift start + length 360 min, settable today); 10:00 is only the start of attendance counting. Attendance given before it is not counted; present / late / half-day count, absent and leave do not. Setting is per hub. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **IN REVIEW (this PR) — migration `20261129200000_data_entry_office_start.sql` NOT yet applied to staging or production.** New nullable `private.data_entry_shift_settings.office_start` (null = no cut-off = today's behaviour, so nothing changes until a Zone Manager sets it). `private.data_entry_office_started()` helper. `public.data_entry_shift_office_start(hub, time)` — Zone Manager only, 05:00–16:00, null clears, refreshes the day's target; audited by the existing settings trigger. `data_entry_shift_timing` also returns `office_start`. `data_entry_target_snapshot` = the 20261128260000 body with three filters. Cut applies only to present/late/half_day and only to timed sources: morning submission `submitted_at`, register row `updated_at` (when the manager recorded it), self-mark `marked_at`. Not cut: leave, evening availability decided by the Zone Manager, absent/holiday rows, submitted shift reports. UI: Live Control → "অফিস শুরু ও হাজিরা গণনা" (owner only). |
+| Test Evidence | New SQL test `99zzzzzzzzzzzzzzzz_data_entry_office_start.sql` (18 assertions). Full DB suite 3222 assertions, 0 failing files (local throwaway PG16). 360px browser run on mocked RPCs (open section, set 10:00, shows "এখন: ১০:০০", clear sends null, no horizontal scroll); tsc, node tests, smoke pass. |
+| Owner Approval | Owner chose: shift 17:00–23:00 with 10:00 as attendance start only; present/late/half-day count; before 10:00 not counted; per-hub setting. **Production/staging migration needs the owner's explicit approval.** |
+| Rollback | `alter table private.data_entry_shift_settings drop column office_start;` then restore the previous bodies of `data_entry_target_snapshot` (20261128260000) and `data_entry_shift_timing` (20261128290000); drop `data_entry_shift_office_start` and `data_entry_office_started`. |
+| Next Action | Owner: approve staging + production apply; then in Live Control set 17:00 / 360 min (Schedule form) and 10:00 office start per hub. |
+
 ### Quick Release — pending work completion (2026-11-29)
 
 | Item | PR | Status | Evidence |

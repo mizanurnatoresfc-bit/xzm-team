@@ -38,7 +38,7 @@ type Own = { hubs: OwnHub[]; heads: Choice[] }
 type Action = (name: string, values: Values, date?: string) => Promise<void>
 type Timing = {
   day: string; elapsed: number; open_minutes: number; running: boolean; starts_at: string; ends_at: string
-  standing_start: string; departure: string | null; next_day: string; next_departure: string | null
+  standing_start: string; office_start?: string | null; departure: string | null; next_day: string; next_departure: string | null
   checkpoints: { slot: number; minute: number; at: string }[]
 }
 
@@ -306,6 +306,20 @@ function DepartureForm({ hub, timing, onSaved }: { hub: string; timing: Timing; 
       onSave={() => set(d.day, null)} />)}
   </>
 }
+/** Per-hub office start: attendance given before it does not count for the Data Entry target. Empty = every attendance counts. */
+function OfficeStartForm({ hub, current, onSaved }: { hub: string; current: string | null | undefined; onSaved: () => Promise<void> }) {
+  const { L, n } = usePrefs()
+  return <>
+    <p>{L('এই সময়ের আগে দেওয়া উপস্থিতি/দেরি/অর্ধদিবস আজকের টার্গেটে গোনা হবে না। ফাঁকা রাখলে সব হাজিরা গোনা হবে। শুধু এই হাবের জন্য।',
+      'Present, late and half-day attendance given before this time does not count for today’s target. Leave it empty and all attendance counts. This hub only.')}</p>
+    <p role="status"><b>{current ? L(`এখন: ${n(current)} থেকে গণনা`, `Now: counted from ${current}`) : L('এখন: বন্ধ (সব হাজিরা গোনা হয়)', 'Now: off (all attendance counts)')}</b></p>
+    <ActionForm key={current ?? 'off'} label={L('অফিস শুরু সংরক্ষণ', 'Save office start')}
+      onSave={async form => { await rpc('data_entry_shift_office_start', { p_hub: hub, p_time: fieldValue(form, 'time') || null }); await onSaved() }}>
+      <label className="data-entry-field">{L('অফিস শুরু (হাজিরা গণনা)', 'Office start (attendance counts from)')}
+        <input name="time" type="time" min="05:00" max="16:00" defaultValue={current ?? ''} /></label>
+    </ActionForm>
+  </>
+}
 function LiveTiming({ hub, owner, onChanged, progress }: { hub: string; owner: boolean; onChanged: () => Promise<void>; progress?: Map<number, SlotProgress> }) {
   const { L } = usePrefs()
   const timing = useShiftTiming(hub)
@@ -316,6 +330,9 @@ function LiveTiming({ hub, owner, onChanged, progress }: { hub: string; owner: b
     <ShiftTimingCard timing={timing.data} now={timing.now} progress={progress} />
     {owner && <details><summary>{L('গাড়ি ছাড়ার সময় সেট করুন', 'Set vehicle departure time')}</summary>
       <DepartureForm hub={hub} timing={timing.data} onSaved={saved} />
+    </details>}
+    {owner && <details><summary>{L('অফিস শুরু ও হাজিরা গণনা', 'Office start and attendance counting')}</summary>
+      <OfficeStartForm hub={hub} current={timing.data.office_start} onSaved={saved} />
     </details>}
   </>
 }

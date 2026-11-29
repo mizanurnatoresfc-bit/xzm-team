@@ -93,3 +93,7 @@ Format:
 - **Release:** merged to `main` as `f2567eb`; PR checks `website`, `database` and the Workers build were green. Cloudflare Worker deployment `347f3fbe` went live at 13:21 UTC (100%); deploy workflow run 46266821992 succeeded. Not opened signed-in by the AI — an owner check on the DEMO Hub is still advised.
 - **Code:** frontend only (`DataEntryTeam.tsx`, `data-entry.css`) plus one SQL test file. No migration, no database change, nothing applied to staging or production.
 - **Rollback:** revert the squash commit; `data_entry_team_save` is unchanged, so members removed or re-added through the new roster stay valid.
+
+## 2026-11-29 — DE-UI-03 per-hub office start (PR pending)
+- **Code + migration `20261129200000_data_entry_office_start.sql`** in the PR. **Not applied** to staging (`mbpjvqeizwjjsvnbjerb`) or production (`ndgnhvbpmtxrpplgsslz`) — waiting for the owner's approval. The new web screen needs the migration: until it is applied, saving an office start shows a database error and nothing else changes.
+- **Rollback:** see TASK_TRACKER DE-UI-03.
