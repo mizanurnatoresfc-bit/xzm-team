@@ -24,3 +24,24 @@ test('Invalid percentages, duplicate membership, and missing batch membership fa
  assert.throws(() => allocateBasicAndBatches({ totalParcels: 100, basicPoolPercent: 30, presentMembers: people, batches: [{ id: 'one', percent: 100, members: [{ id: 'a', percent: 100 }, { id: 'b', percent: 100 }] }] }))
 })
 test('Zero attendance leaves the whole actual input unassigned', () => { const result = allocateBasicAndBatches({ totalParcels: 250, basicPoolPercent: 20, presentMembers: [], batches: [] }); assert.equal(result.unassigned, 250) })
+test('Basic-only allocation supports 100 percent Basic without batch membership', () => {
+ const result = allocateBasicAndBatches({ totalParcels: 11, basicPoolPercent: 100, presentMembers: people, batches: [] })
+ assert.equal(Object.keys(result.rows).length, 3)
+ assert.equal(Object.values(result.rows).reduce((sum, row) => sum + row.total, 0), 11)
+ assert.ok(Object.values(result.rows).every(row => row.batch === 0 && row.batchId === null))
+ assert.equal(result.unassigned, 0)
+})
+test('Zero performance history returns zero weights without NaN', () => {
+ const weights = blendedPerformanceWeights({ a: 0, b: 0 }, { a: 0, b: 0 })
+ assert.deepEqual(weights, { a: 0, b: 0 })
+})
+test('Negative and non-finite performance inputs fail closed', () => {
+ assert.throws(() => blendedPerformanceWeights({ a: -1 }, {}))
+ assert.throws(() => blendedPerformanceWeights({ a: Number.NaN }, {}))
+ assert.throws(() => boundedReportDelta(Number.POSITIVE_INFINITY))
+})
+test('Large parcel totals reconcile exactly after deterministic rounding', () => {
+ const result = allocateBasicAndBatches({ totalParcels: 100003, basicPoolPercent: 17.5, presentMembers: people, batches })
+ assert.equal(Object.values(result.rows).reduce((sum, row) => sum + row.total, 0), 100003)
+ assert.equal(result.unassigned, 0)
+})
