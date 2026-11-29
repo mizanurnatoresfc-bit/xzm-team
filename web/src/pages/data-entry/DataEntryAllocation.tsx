@@ -85,11 +85,11 @@ export function DataEntryAllocation() {
       totalParcels,
       basicPoolPercent,
       presentMembers: present.map(worker => ({ id: worker.id, name: worker.name } as AllocationMember)),
-      batches: allocationBatches,
+      batches: present.length === 0 ? [] : allocationBatches,
     })
     suggestions = normalizeReportAdjustments(
       Object.fromEntries(Object.entries(allocation.rows).map(([id, row]) => [id, row.total])),
-      reportDeltas,
+      Object.fromEntries(present.map(worker => [worker.id, reportDeltas[worker.id] ?? 0])),
       20,
     )
   } catch (error) {
