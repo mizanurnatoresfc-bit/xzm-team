@@ -485,6 +485,25 @@ revoke all on function public.pulse_create(uuid, text, text, text, uuid[], uuid[
 grant execute on function public.pulse_create(uuid, text, text, text, uuid[], uuid[], date, uuid, uuid[], boolean), public.pulse_list(uuid), public.pulse_mine(),
   public.pulse_answer(uuid, text, text) to authenticated;
 
+-- The access contract (EM-02) also tells the app who may manage formats, boxes and collections, so it never guesses from permission names.
+--   manage_formats : own-zone company formats (and company-wide ones for those who hold the company-wide right)
+--   manage_fields  : profile boxes of the own zone
+--   collect_data   : ask people for profile data
+do $$
+declare r record; v_def text; v_new text;
+begin
+  for r in select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'employee_mgmt_access' loop
+    v_def := pg_get_functiondef(r.oid);
+    v_new := replace(v_def, '''company_format'',',
+      '''manage_formats'', (v_super or private.has_permission_anywhere(''hr.profile_field.configure'') or private.has_permission_anywhere(''hr.request.configure'')),'
+      || ' ''manage_fields'', (v_super or private.has_permission_anywhere(''hr.profile_field.configure'')),'
+      || ' ''collect_data'', (v_super or private.has_permission_anywhere(''zonal.pulse.manage'')),'
+      || ' ''company_format'',');
+    if v_new is distinct from v_def and v_def not like '%manage_formats%' then execute v_new;
+    elsif v_def not like '%manage_formats%' then raise warning 'employee_mgmt_access: expected key not found; manage flags NOT added'; end if;
+  end loop;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- E. What a zonal manager and a manager need for this (add-only)
 -- ---------------------------------------------------------------------

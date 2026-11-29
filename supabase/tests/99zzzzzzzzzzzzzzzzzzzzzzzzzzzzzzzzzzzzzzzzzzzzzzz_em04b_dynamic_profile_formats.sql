@@ -185,4 +185,15 @@ select tests.ok((select count(*) = 0 from public.employee_custom_field_values wh
 select tests.ok((select count(*) = 0 from public.employee_custom_fields where code = 'due_check'), 'nor even sees this zone''s box');
 select tests.throws(format($$select public.pulse_create(%L, 'Question', null, 'yes_no', '{}', '{}', null, %L)$$, tests.id('zone_b'), tests.id('due_field')), 'nor can he ask with this zone''s box', '42501');
 select tests.logout();
+-- ---------- 7. The access contract says who manages what (no guessing from permission names) ----------
+select tests.login(tests.id('zonal_a'));
+select tests.ok((select (a -> 'can' ->> 'manage_formats')::boolean and (a -> 'can' ->> 'manage_fields')::boolean and (a -> 'can' ->> 'collect_data')::boolean from public.employee_mgmt_access() a), 'a Zonal Manager may manage formats, boxes and collections');
+select tests.logout();
+select tests.login(tests.id('hub_mgr'));
+select tests.ok((select not (a -> 'can' ->> 'manage_formats')::boolean and not (a -> 'can' ->> 'manage_fields')::boolean and not (a -> 'can' ->> 'collect_data')::boolean and (a -> 'can' ->> 'edit_profile')::boolean from public.employee_mgmt_access() a), 'a Manager may not, but may fill and correct profiles');
+select tests.logout();
+select tests.login(tests.id('a1_login'));
+select tests.ok((select not (a -> 'can' ->> 'manage_formats')::boolean and not (a -> 'can' ->> 'manage_fields')::boolean and not (a -> 'can' ->> 'collect_data')::boolean and not (a -> 'can' ->> 'company_format')::boolean from public.employee_mgmt_access() a), 'a staff member may do none of it');
+select tests.logout();
+
 rollback;

@@ -1,6 +1,6 @@
 # EM-04B — Dynamic Employee Profile & Universal Company Format
 
-তারিখ ২৯ নভেম্বর ২০২৬ (Asia/Dhaka)। Branch `claude/em-04b-dynamic-profile-formats` (#244-এর ওপর stacked)। Status **REVIEW (WIP)**। Migration `20261129000400_em04b_dynamic_profile_formats.sql`, test `…_em04b_dynamic_profile_formats.sql` (৫২ assertion)। **Staging-এ EM-04 (`20261129000300`) প্রয়োগ হয়েছে; EM-04B প্রয়োগ আটকে আছে (Supabase নিশ্চিতকরণের অপেক্ষায় টাইম-আউট, কিছু আংশিক প্রয়োগ হয়নি — যাচাইকৃত)। Production-এ কিছু প্রয়োগ হয়নি।**
+তারিখ ২৯ নভেম্বর ২০২৬ (Asia/Dhaka)। Branch `claude/em-04b-dynamic-profile-formats` (#244-এর ওপর stacked), **PR #246**। Status **REVIEW — Staging-এ প্রয়োগ ও DEMO end-to-end সম্পন্ন**। Migration `20261129000400_em04b_dynamic_profile_formats.sql`, test `…_em04b_dynamic_profile_formats.sql` (৫৫ assertion)। **Owner অনুমোদন (২০২৬-১১-২৯): PR #246-এর Staging Migration। Production-এ কিছু প্রয়োগ হয়নি; Frontend ছোঁয়া হয়নি।**
 
 ## মূল নীতি: One Employee Profile — Multiple Company Formats
 তথ্য একবার প্রোফাইলে; সব বর্তমান ও ভবিষ্যতের কোম্পানি ফরমেট সেখান থেকে ভরে। নতুন ফরমেট, প্রোফাইল ঘর বা তথ্য সংগ্রহ = **শুধু ডেটা** (বিদ্যমান সারি ও ফাংশন), কোনো commit, migration, developer বা Android update ছাড়াই। (এই migration একবারই সেই সক্ষমতা বসায়।)
@@ -71,9 +71,80 @@ Format Only-র test: action-specific ইনপুটসহ তৈরির আ�
 - ফরমেট version: `company_sheet_versions` select, `company_sheet_restore`।
 - **PR #243 এখন `dirty`** (base #242-এ নতুন commit আসায় নথিতে সংঘাত); ওটি ChatGPT Work-এর branch, আমি ছুঁইনি — base merge করে সমাধান ওদের দিক থেকে।
 
-## ৭. বাকি / Blocker
-- **Staging-এ EM-04B প্রয়োগ ও DEMO end-to-end:** `apply_migration` Supabase-এর একটি নিশ্চিতকরণে আটকে (migration-এ `drop policy / index / function / constraint` আছে, যা Supabase destructive ধরে সম্ভবত)। নিশ্চিতকরণ না পেলে প্রয়োগ হবে না। অবস্থা যাচাইকৃত: EM-04 প্রয়োগ হয়েছে, EM-04B নয়, আংশিক কিছু নেই।
-- Pulse উত্তর-থেকে-প্রোফাইল সংযোগ বসেছে (এখানে নতুন scope নয়, Owner-এর নির্দেশ); কিন্তু ডকুমেন্ট/ছবি ঘর পপআপে নয়।
-- `hr_make_record_file` (অনুমোদনের স্থায়ী রেকর্ড) এখনও `employee_formats` ও নির্দিষ্ট কলাম-লেজ ব্যবহার করে — এটি অভ্যন্তরীণ আর্কাইভ, "কোম্পানি ফরমেট" নয়; কোম্পানি ফাইল সবসময় `company_sheets` থেকে।
-- Active/Inactive-এর কোম্পানি layout নমুনা এখনো আসেনি (এখন Zonal নিজেই বানাতে পারবেন, নমুনা আপলোড করে)।
-- Production: Owner অনুমোদন ছাড়া নয়। প্রয়োগে `custom_value_guard`/`hr_hub_profile_save` patch-এর পূর্বশর্ত production-এ read-only যাচাইকৃত (দুটি মার্কারই আছে)।
+## ৭. Staging প্রয়োগ ও DEMO end-to-end (Owner অনুমোদিত)
+
+**প্রয়োগ** (`xzm-team-staging`, `mbpjvqeizwjjsvnbjerb`): `em04_company_format_actions`, `em04b_dynamic_profile_formats`, `em04b_access_contract_manage_flags` — তিনটিই সফল। প্রয়োগের পর read-only যাচাই: সব ফাংশন/ট্রিগার/policy আছে, পুরোনো `pulse_create` সরেছে ও নতুনটি আছে, দুটি patch (`hr_hub_profile_save`, `custom_value_guard`) বসেছে (ফাংশনের মূল অংশ পড়ে নিশ্চিত), বিদ্যমান ৩টি শিটে `action` ও version বসেছে (ID Create → `add_new`, দুটি Transfer → `transfer`; প্রতি action-এ একটি `is_default`), ৩টি version ব্যাকফিল, অনুমতি floor বসেছে। আংশিক কিছু নেই।
+
+**পদ্ধতি:** সব পরীক্ষা আসল DEMO লগইনের সেশনে (Zonal `2@`, Manager `3@`, Staff `4@`, Rider `5@`; হাব `DEMO-HUB`, একই জোনের `DEMO-HUB-2`, অন্য জোনের `DEMO-HUB-3`) এমন `DO` ব্লকে চালানো, যা শেষে ইচ্ছাকৃত exception দিয়ে rollback হয় — যাচাই করা হয়েছে staging-এ কোনো পরীক্ষার ডেটা নেই (probe ঘর/শিট/প্রশ্ন/মান ০; শিট ৩, version ৩, ঘর ২)।
+
+| # | পরীক্ষা | ফল |
+|---|---|---|
+| 1 | Zonal: Staff-only বাংলা+ইংরেজি text ঘর; dropdown, number, date ঘর | ok ×৪ |
+| 2 | ডুপ্লিকেট: "Blood group", "Mobile Number", "জন্ম তারিখ" | 23505 ×৩ |
+| 3 | অন্য জোনের ঘর বানানো | 42501 |
+| 4 | `profile_field_match`: Mobile / রক্তের গ্রুপ / Due check / অজানা | `mobile` / `custom` / `due_check` / null |
+| 5 | সংবেদনশীল ঘর (view/edit permission সহ) বানানো | ok |
+| 6 | জোন-ফরমেট (staff source, `action=employee_list`, `input:reason` কলাম) | v1 |
+| 7 | কলাম যোগ → v2; অপরিবর্তিত সেভ → v2 থাকে; ইতিহাস ২টি; `company_sheet_restore(v1)` → v3, কলাম ৫ | ok |
+| 8 | মালিক বদল / কোম্পানি-ব্যাপী শিট বদল / নতুন কোম্পানি-ব্যাপী / অন্য জোনের শিট | 22023 / ০ সারি / 42501 / 42501 |
+| 9 | ফাঁক শনাক্ত: ডেটা না থাকা কর্মীর `cf:due_check` auto-fill-এ নেই | false |
+| 10 | হাবে সংগ্রহ (Staff-only ঘর, required): লক্ষ্য | ২ (Staff ও Rider; Official Manager বাদ) |
+| 11 | নির্বাচিত ২ জনকে জিজ্ঞাসা | ২ লক্ষ্য |
+| 12 | অন্য জোনের ব্যক্তিকে বেছে নেওয়া / ডকুমেন্ট-ছবির ঘর পপআপে | 22023 / 22023 |
+| 13 | Staff পপআপ: ঘর `due_check`, ধরন `text`, required, প্রশ্ন ২ | ok |
+| 14 | Staff উত্তর (text; dropdown label "L") → পপআপ ০ | ok → `l` (মান) |
+| 15 | Staff নিজের প্রোফাইল (সংখ্যা); ভুল সংখ্যা / সহকর্মীর / সংবেদনশীল ঘর | ok / 22023 / 42501 / 42501 |
+| 16 | Staff: কোম্পানি ফরমেট শিট/ইতিহাস/লেআউট; export / sheet-people / register | ০ / ০ / ০; 42501 ×৩ |
+| 17 | Staff: ঘর বানানো / সংগ্রহ শুরু / restore | 42501 / 42501 / P0002 |
+| 18 | Manager: শিট ও ইতিহাস | ০ / ০ |
+| 19 | Manager নিজ হাবের রাইডারের প্রোফাইল পূরণ; অন্য হাব; নিজের (Official) রেকর্ডে Staff-only ঘর; খালি মান | ok / 42501 / P0001 / ok (মোছে না) |
+| 20 | Manager: ঘর বানানো / সংগ্রহ / সংগ্রহের তালিকা / export / সংবেদনশীল ঘর | 42501 ×৫ |
+| 21 | Zonal auto fill: Staff `Cleared`, Rider `Pending 500` (Manager-এর পূরণ), dropdown `l`, সংখ্যা `number` | ok |
+| 22 | একই ঘর আবার জিজ্ঞাসা: লক্ষ্য | ০ (সবার আছে) |
+| 23 | প্রথম সংগ্রহের ফল | Staff = `profile` (প্রশ্নে মানের কপি নেই) |
+| 24 | অন্য জোনের কর্মী `SEC-DEMO-HUB-3`: কোম্পানি-ফাইলে / প্রোফাইল পূরণ | ফেরে না / 42501 |
+| 25 | সংবেদনশীল ঘর Zonal পূরণ (compensation অধিকার নেই) | 42501 |
+| 26 | **Format Only** (auto fill + `input:reason` + লেআউট পড়া): ১৪ টেবিল/গণনার MD5 আগে ও পরে | **অপরিবর্তিত** |
+| 27 | Regression: ৪ লগইন × ৩১ পরীক্ষা (হাজিরা, ছুটি, duty, রুট, sorting, cash, বেতন, issues, office, গাড়ি, ইতিহাস, অনুরোধ, রেকর্ড, referral, notifications, মেনু, গণনা ইত্যাদি) | **১২৪, ব্যর্থ ০** |
+| 28 | EM-04 পুনর্যাচাই: Manager `hr_join_form` ok, layout ০, export 42501, exit অনুরোধ ok; Zonal export ok, অনুমোদন → কর্মী `resigned`, রেকর্ড-ফাইল ০ → ১ (Manager ০) | ok |
+| 29 | Contract flags (নিচে §৮): Zonal সব `true`; Manager শুধু `edit_profile`; Staff/Rider সব `false` | ok |
+
+## ৮. Frontend-এর চূড়ান্ত RPC/API Contract
+
+সব কল authenticated; দৃশ্যমানতা ও scope সার্ভার প্রয়োগ করে; frontend অনুমতির নাম অনুমান করবে না — প্রথমে `employee_mgmt_access()`।
+
+**৮.১ প্রবেশ — `employee_mgmt_access() → jsonb`**
+`can.manage_formats` (জোনের ফরমেট বানানো/বদলানো), `can.manage_fields` (প্রোফাইল ঘর বানানো), `can.collect_data` (তথ্য সংগ্রহ), `can.company_format` (ফরমেট দেখা ও ফাইল বানানো), `can.edit_profile` (অন্যের প্রোফাইল পূরণ/সংশোধন — **নিজের প্রোফাইল সবসময় পূরণযোগ্য, flag-নির্ভর নয়**)। বাকি flag: EM-02 contract।
+
+**৮.২ ফরমেট (টেবিল সরাসরি, RLS-সুরক্ষিত)**
+- তালিকা: `company_sheets?archived_at=is.null&order=sort_order` — কোম্পানি-ব্যাপী (`zone_id` null) ও নিজ জোনের। নির্বাচন: জোনের `is_default` আগে, নইলে কোম্পানি-ব্যাপীর, `action` অনুযায়ী (`add_new|active|inactive|transfer|employee_list|custom`)। নাম-regex নয়।
+- বানানো/বদলানো: `insert/update company_sheets {zone_id, name, name_bn, source: 'staff'|'requests', kind (requests হলে), action, title, title_at, columns[], file_name, is_default}`; Zonal-এর জন্য `zone_id` = নিজ জোন (অন্য জোন/null → 42501)। কলাম `{head, group?, src, w?, type?, options?}`; `src` একটি বা `|`-এ একাধিক: `sl`, `blank`, `ref`, `emp:<field>`, `emp:cf:<code>`, `doc:<type>`, `req:<key>`, `req.no|date|status|result|note|decision|hub`, `input:<key>` (ফাইল বানানোর সময় টাইপ), `fixed:<text>` (সবশেষে)।
+- ইতিহাস: `company_sheet_versions?sheet_id=eq.<id>&order=version.desc` (`snapshot`, `note`, `created_at`); পুরোনোটি চালু: `rpc company_sheet_restore {p_sheet, p_version, p_note?} → নতুন version`।
+- Excel নমুনা আপলোড/ম্যাপিং/Preview: ক্লায়েন্টে (`sheetRead`, `guessSrc`); কলামের শিরোনাম মিলান `rpc profile_field_match {p_text} → {kind:'standard'|'custom', code, label} | null`। null হলে "প্রোফাইলে নেই" → নতুন ঘর প্রস্তাব; `standard` হলে `emp:<code>`, `custom` হলে `emp:cf:<code>`।
+- নতুন-ফর্ম ইনপুট: শিটের `input:<key>` কলামগুলো থেকে (লেবেল = কলামের `head`, `type`/`options` ঐচ্ছিক)। **Zonal-এর জন্য "➕ ফর্মে নতুন ঘর বানান" (global অনুরোধ-ফর্ম বদল) ব্যবহার নয়।**
+
+**৮.৩ ফাইল বানানো (Universal Auto Fill)**
+`rpc hr_sheet_people {p_ids uuid[], p_fields text[]} → {employee_id: {field: value}}` — `p_fields` = কলামের `emp:`/`doc:` অংশ (`cf:<code>` ঘরসহ); যে ঘরের মান নেই সেই key ফেরে না (= অনুপস্থিত তথ্য)। সংবেদনশীল ঘর অনুমতি ছাড়া ফাঁকা; অন্য জোন/অন্য Zonal ম্যানেজারের প্রোফাইল ফেরে না। সর্বোচ্চ ৫০০০ জন। Staff-ভিত্তিক তালিকা: `rpc hr_export_rows`। পরিবর্তন-রেজিস্টার (পুরোনো/নতুন হাব, কারণ): `rpc hr_change_register {p_zone, p_from, p_to}`। **Format Only-তে এর বাইরে কোনো লেখার কল নয়** (EM-04 audit §২)।
+
+**৮.৪ প্রোফাইল ঘর (Dynamic Profile)**
+- ঘর পড়া: `employee_custom_fields?archived_at=is.null` (নিজ জোন + কোম্পানি-ব্যাপী); ঘর দেখাবেন কর্মীর শ্রেণি (`positions.employee_category`) ∈ ঘরের `applies_to` হলে। ধরন: `text,textarea,number,date,dropdown,multi_select,checkbox,photo,document,signature,employee_ref,hub_ref`।
+- বানানো: `insert employee_custom_fields {section_id, code, label, label_bn, field_type, zone_id (Zonal: নিজ জোন), applies_to[], options[], validation{}, is_required (শুধু কোম্পানি-ব্যাপীতে), view_permission?, edit_permission?}`। ডুপ্লিকেট → **23505**, বার্তায় বিদ্যমান ঘরের নাম/কোড (সেটি ব্যবহার করুন)।
+- মান পড়া: `employee_custom_field_values` (RLS) বা `hr_sheet_people`। মান লেখা: **`rpc hr_hub_profile_save {p_employee, p: {<code>: "<text>"}}`** — যেকোনো সক্রিয় ঘর, সংখ্যা/তারিখ/তালিকার label→মান রূপান্তর সার্ভারে; খালি মান কিছু মোছে না; ভুল মান **22023**; অপ্রযোজ্য কর্মী **P0001**; অনুমতি নেই **42501**। কে: কর্মী নিজের, Manager নিজ হাবের (`edit_profile`), Zonal নিজ জোনের। `edit_permission`/`view_permission` যুক্ত ঘর কর্মী নিজে পূরণ করতে পারেন না। ডকুমেন্ট/ছবি/স্বাক্ষর: বিদ্যমান আপলোড পথে।
+
+**৮.৫ Smart Data Collection (Pulse)**
+- শুরু: `rpc pulse_create {p_zone, p_field uuid, p_hubs uuid[] = {}, p_positions uuid[] = {}, p_employees uuid[] = {}, p_title? , p_body?, p_closes date?, p_required bool = false} → id`। (ফাঁকা লক্ষ্য = জোনের সবাই; ফাঁকা `p_title` = ঘরের নাম।) 42501 অনুমতি/অন্য জোনের ঘর; 22023 অন্য জোনের হাব/ব্যক্তি, ডকুমেন্ট-ছবি ঘর।
+- তালিকা/ফল: `rpc pulse_list {p_zone}` (`targets`, `answered`, `field_id`, `required`), `rpc pulse_results {p_id}` (কে উত্তর দিল; `note='profile'`), বন্ধ: `rpc pulse_close {p_id}`।
+- কর্মীর পপআপ: `rpc pulse_mine() → [{id, title, body, kind:'field', required, field:{code,label,label_bn,type,options,validation}, closes_at, from}]` — ঘরের ধরন অনুযায়ী ইনপুট দেখান; উত্তর `rpc pulse_answer {p_id, p_answer: "<text>"}` → মান প্রোফাইলে একবার লেখা হয়; উত্তর না দেওয়া পর্যন্ত প্রতিবার অ্যাপ খুললে ফিরে আসে (বিদ্যমান reminder) + সৃষ্টির সময় notification। multi_select: কমা-বিভক্ত; checkbox: `true|false`।
+- সংগ্রহের লক্ষ্য থেকে বাদ: যাঁর ঘর প্রযোজ্য নয়, ও যাঁর মান আগে থেকেই আছে (একই তথ্য বারবার নয়)।
+
+**৮.৬ ত্রুটি কোড:** 42501 অনুমতি/স্কোপ; 23505 ডুপ্লিকেট ঘর/নাম; 22023 অবৈধ মান/লক্ষ্য/মালিক বদল; P0001 অপ্রযোজ্য ঘর; P0002 পাওয়া যায়নি। বাংলা বার্তা frontend-এ বসান; সার্ভারের বার্তা ইংরেজি।
+
+## ৯. Local পরীক্ষা
+১০২ ফাইল, ৩,০৮২ assertion, ০ failing (EM-04: ১০১ / ৩,০২৭)। EM-04B test ৫৫ assertion। Migration দ্বিতীয়বার চালালেও ত্রুটি নেই। Production-এ read-only: দুটি patch-মার্কার আছে, তাই প্রযোজ্য।
+
+## ১০. বাকি / Blocker
+- **Production:** Owner অনুমোদন ছাড়া নয়; প্রয়োগের আগে `manager`/`zonal_manager` রোলের grant-গুলো ও EM-04B-র ঘর-অনুমতি পর্যালোচনা।
+- **Frontend (ChatGPT Work):** উপরের §৮ অনুযায়ী UI; PR #243 `dirty` (base #242 এগিয়েছে) — ওদের দিক থেকে base merge।
+- `hr_make_record_file` (অনুমোদনের স্থায়ী রেকর্ড) অভ্যন্তরীণ আর্কাইভ, `employee_formats`-ভিত্তিক — কোম্পানি ফাইল সবসময় `company_sheets` থেকে। (এটিকেও `company_sheets`-ভিত্তিক করা আলাদা সিদ্ধান্ত, এই PR-এ নয়।)
+- Active/Inactive-এর কোম্পানি নমুনা: Zonal এখন নিজেই আপলোড করে বানাতে পারবেন (সার্ভার প্রস্তুত); কোম্পানির আসল নমুনা এখনও আসেনি।
+- Pulse-এর reminder "অ্যাপ খুললেই ফিরে আসে" + সৃষ্টির notification; আলাদা নির্ধারিত-সময়ের reminder নেই (নতুন ব্যবস্থা বানানো হয়নি)।
