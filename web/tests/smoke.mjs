@@ -1202,7 +1202,7 @@ try {
         await page.waitForFunction(() => document.querySelector('.side .ngrp[data-panel=hr] .ngh .ncount'), null, { timeout: 8000 }).catch(() => {})
         check(await page.locator('.side .ngh .ncount').count() === 1 && await txt('.side .ngrp[data-panel=hr] .ngh .ncount') === '৭'
           && await txt('.side a.nl[href="/app/staff/list/staff"] .count') === '৪' && await txt('.side a.nl[href="/app/staff/list/official"] .count') === '৩',
-          `${size}: no menu group shows a page count; Employee Management shows the active total, staff and official numbers`) }
+          `${size}: no menu group shows a page count; Employee Management shows the active total, staff and official numbers (${await page.locator('.side .ngh .ncount').count()} ${await txt('.side .ngrp[data-panel=hr] .ngh .ncount')} ${await txt('.side a.nl[href="/app/staff/list/staff"] .count')} ${await txt('.side a.nl[href="/app/staff/list/official"] .count')})`) }
       check(await page.locator('.side > a.nl[href="/app/fleet"]').count() === 1 && await page.locator('.side .ngrp a.nl[href="/app/fleet"]').count() === 0, `${size}: vehicle management sits in the main rows, not in a panel`)
       check(await page.locator('.side a.nl[href="/app/attendance"]').count() === 0, `${size}: personal attendance is not repeated in the menu`)
       const officeLinks = page.locator('.side a.nl[href^="/app/office/"]')
@@ -1438,7 +1438,7 @@ try {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-team.png` })
     check(await page.locator('.eb-chips .chip-toggle').count() >= 2, `${size}: the staff list opens from a limited menu and shows a chip per post`)
     const sideLinks = await page.locator('aside.side a[href^="/app/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))])
-    const expectedSideLinks = ['/app/staff/list', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
+    const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
     check(sideLinks.length === expectedSideLinks.length && expectedSideLinks.every(path => sideLinks.includes(path)),
       `${size}: the limited menu shows its assigned pages, hub registers and personal shortcuts (${sideLinks.join(' ')})`)
     { await page.goto(`${BASE}/app/hub/days`); await page.waitForURL(/\/app\/attendance/, { timeout: 10000 }).catch(() => {})
@@ -1685,7 +1685,7 @@ try {
     // must not hide staff: it once left 2 rows on screen while the page's cards said 145.
     await page.evaluate(() => { try { const all = JSON.parse(localStorage.getItem('xzm_dataview') || '{}'); all.employees = { ...all.employees, filters: { hub: ['Natore Sadar #80'] } }; localStorage.setItem('xzm_dataview', JSON.stringify(all)) } catch { /* ignore */ } })
     await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .da-table tbody tr, .emp-board .dv-list > li'   // table on a PC, compact list on a phone
-    await page.waitForSelector(staffSel, { timeout: 15000 }).catch(async e => { console.log('DEBUG-URL', page.url()); console.log('DEBUG-BODY', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700)); throw e })
+    await page.waitForSelector(staffSel, { timeout: 15000 }).catch(async e => { console.log('DEBUG-URL', page.url()); console.log('DEBUG-BODY', (await page.locator('main').first().innerText().catch(() => 'no main')).replace(/\s+/g, ' ').slice(0, 900)); throw e })
     const staffRowsShown = () => page.locator(staffSel).count()
     check(await staffRowsShown() === 12 && (await page.locator('.eb-chips').innerText()).includes('Rider'), `${size}: the staff list shows everyone with a chip per post (${await staffRowsShown()})`)
     check(await page.locator('.emp-board .dv-fbtn').count() === 0 && (await page.locator('.eb-count').innerText()).includes('১২ জনের মধ্যে ১২ জন'),
