@@ -1,18 +1,27 @@
 import { useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
+import { Icon } from '../../components/Icon'
 import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
 import { usePrefs } from '../../lib/prefs'
-import { extraFriendly, fields, makeCode, parseOptions, referrals, TYPE_LABEL, type CField, type PCol } from '../../lib/extra'
+import { APPLIES, extraFriendly, fields, makeCode, parseOptions, referrals, TYPE_LABEL, UPLOAD_TYPES, type AppliesTo, type CField, type PCol } from '../../lib/extra'
+import { companySheets } from '../../lib/companySheet'
+import { CollectDataDialog } from '../../components/CollectDataDialog'
+import '../../components/company-format.css'
 import { useOrg } from './common'
 import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { Formats } from './Formats'
 
+const zoneOf = (m: { scope: { zone_ids?: string[]; hubs: Array<{ zone_id: string }> } } | null | undefined) => m?.scope.zone_ids?.[0] ?? m?.scope.hubs[0]?.zone_id
+
 /** Company policy screen: extra profile fields and extra columns for the "people in hand" list,
  *  for the whole company (Head Office) or one zone (Zonal Manager). */
 export function FieldSettings() {
-  const companyFormat = useEmployeeManagement().data?.can.company_format === true
-  const { can, grants } = useAuth()
+  const mgmt = useEmployeeManagement().data
+  const companyFormat = mgmt?.can.company_format === true
+  const { can: canPerm, grants } = useAuth()
+  // the server's contract decides who manages boxes and collections; the permission name is only the fallback while it loads
+  const can = (perm: string) => (perm === 'hr.profile_field.configure' && mgmt ? mgmt.can.manage_fields === true : canPerm(perm))
   const { L, lang } = usePrefs()
   const o = useOrg()
   const { toast, node } = useToast()
@@ -22,6 +31,7 @@ export function FieldSettings() {
     return { s, f, c }
   }, [])
   const [addF, setAddF] = useState(false); const [addC, setAddC] = useState(false)
+  const [collect, setCollect] = useState<CField | null>(null)
   const [archive, setArchive] = useState<{ kind: 'field' | 'column'; id: string; label: string } | null>(null)
   const global = (perm: string) => grants.some(g => (g.is_super || g.permission_code === perm) && g.scope_type === 'global')
   const zoneName = (z: string | null) => z ? o.names.zone[z] ?? L('অন্য এরিয়া', 'Other area') : L('পুরো কোম্পানি', 'Whole company')
@@ -44,15 +54,20 @@ export function FieldSettings() {
       {!data.data?.f.length ? <p className="muted">{L('এখনো কোনো ঘর নেই। যেমন: রক্তের গ্রুপ, বাইক নম্বর, ব্যাংক হিসাব, শিক্ষাগত যোগ্যতা।', 'No fields yet. E.g. blood group, bike number, bank account, education.')}</p> :
         data.data.s.filter(s => data.data!.f.some(f => f.section_id === s.id)).map(s => <div key={s.id}>
           <h3>{lang === 'bn' && s.name_bn ? s.name_bn : s.name}</h3>
-          <div className="da-table-wrap"><table className="da-table"><thead><tr><th>{L('ঘর', 'Field')}</th><th>{L('ধরন', 'Type')}</th><th>{L('কার জন্য', 'For')}</th><th>{L('বাধ্যতামূলক', 'Required')}</th><th>{L('কে দেখবে', 'Who sees')}</th><th /></tr></thead>
-            <tbody>{data.data!.f.filter(f => f.section_id === s.id).map(f => <tr key={f.id}>
-              <td><strong>{lbl(f)}</strong>{f.options?.length ? <span className="sec">{f.options.map(x => x.label).join(', ')}</span> : null}</td>
-              <td>{TYPE_LABEL[f.field_type] ? L(...TYPE_LABEL[f.field_type]) : f.field_type}</td>
-              <td>{f.zone_id ? <Badge tone="info">{zoneName(f.zone_id)}</Badge> : zoneName(null)}</td>
-              <td>{f.is_required ? L('হ্যাঁ', 'Yes') : L('না', 'No')}</td>
-              <td className="small">{f.view_permission === 'hr.employee_sensitive.view' ? L('শুধু কর্মী ব্যবস্থাপনা (গোপন)', 'Employee administrators only (private)') : L('যিনি কর্মীকে দেখতে পারেন', 'Anyone who can see the employee')}</td>
-              <td style={{ textAlign: 'right' }}>{(f.zone_id ? can('hr.profile_field.configure') : global('hr.profile_field.configure')) && <button className="secondary sm" onClick={() => setArchive({ kind: 'field', id: f.id, label: lbl(f) })}>{L('সরান', 'Remove')}</button>}</td>
-            </tr>)}</tbody></table></div></div>)}
+          <ul className="fs-cols">{data.data!.f.filter(f => f.section_id === s.id).map(f => <li key={f.id} className="fs-col">
+            <div className="fs-col-top"><strong>{lbl(f)}</strong>
+              <span>{f.zone_id ? <Badge tone="info">{zoneName(f.zone_id)}</Badge> : <Badge tone="neutral">{zoneName(null)}</Badge>}</span></div>
+            <div className="fs-match"><Badge tone="neutral">{TYPE_LABEL[f.field_type] ? L(...TYPE_LABEL[f.field_type]) : f.field_type}</Badge>
+              {(f.applies_to?.length ? f.applies_to : ['staff', 'official']).map(a => <Badge key={a} tone="info">{L(...(APPLIES[a] ?? [a, a]))}</Badge>)}
+              <Badge tone={f.is_required ? 'warn' : 'neutral'}>{f.is_required ? L('বাধ্যতামূলক', 'Required') : L('ঐচ্ছিক', 'Optional')}</Badge>
+              {f.view_permission === 'hr.employee_sensitive.view' && <Badge tone="bad">{L('গোপন', 'Private')}</Badge>}</div>
+            {f.options?.length ? <small className="muted">{f.options.map(x => x.label).join(', ')}</small> : null}
+            <small className="muted">{f.view_permission === 'hr.employee_sensitive.view' ? L('দেখবেন: শুধু কর্মী ব্যবস্থাপনা (গোপন)', 'Seen by: employee administrators only') : L('দেখবেন: যিনি কর্মীকে দেখতে পারেন', 'Seen by anyone who can see the employee')}
+              {UPLOAD_TYPES.includes(f.field_type) ? ` · ${L('ফাইল প্রোফাইলে আপলোড হয়', 'uploaded in the profile')}` : ''}</small>
+            <div className="row-acts">
+              {mgmt?.can.collect_data && !UPLOAD_TYPES.includes(f.field_type) && !f.view_permission && !f.edit_permission && <button className="sm" onClick={() => setCollect(f)}><Icon name="bell" size={14} />{L('কর্মীদের কাছ থেকে তথ্য সংগ্রহ', 'Collect from staff')}</button>}
+              {(f.zone_id ? can('hr.profile_field.configure') : global('hr.profile_field.configure')) && <button className="secondary sm" onClick={() => setArchive({ kind: 'field', id: f.id, label: lbl(f) })}>{L('সরান', 'Remove')}</button>}</div>
+          </li>)}</ul></div>)}
     </section>}
 
     {tab === 'columns' && <section className="panel">
@@ -67,6 +82,8 @@ export function FieldSettings() {
     </section>}
 
     {tab === 'formats' && companyFormat && <Formats toast={toast} />}
+    {collect && (collect.zone_id ?? (o.data?.zones.length === 1 ? o.data.zones[0].id : zoneOf(mgmt))) && <CollectDataDialog zone={collect.zone_id ?? (o.data?.zones.length === 1 ? o.data.zones[0].id : zoneOf(mgmt)) ?? ''} field={collect}
+      onClose={() => setCollect(null)} onDone={m => { setCollect(null); toast(m) }} />}
 
     {addF && data.data && <NewItem kind="field" sections={data.data.s} canGlobal={global('hr.profile_field.configure')} zones={o.data?.zones ?? []}
       onClose={() => setAddF(false)} onDone={() => { setAddF(false); toast(L('নতুন ঘর যোগ হয়েছে', 'Field added')); void data.reload() }} />}
@@ -90,19 +107,25 @@ function NewItem({ kind, sections, canGlobal, zones, onClose, onDone }: { kind: 
   canGlobal: boolean; zones: Array<{ id: string; name: string }>; onClose: () => void; onDone: () => void }) {
   const { L, lang } = usePrefs()
   const [f, setF] = useState({ label: '', label_bn: '', type: 'text', options: '', required: false, section: sections.find(s => s.code === 'other')?.id ?? sections[0]?.id ?? '',
-    zone: canGlobal ? '' : zones[0]?.id ?? '', privateField: false, newSection: '' })
+    zone: canGlobal ? '' : zones[0]?.id ?? '', privateField: false, newSection: '', applies: ['staff', 'official'] as AppliesTo[] })
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
-  const types = kind === 'field' ? ['text', 'textarea', 'number', 'date', 'dropdown', 'multi_select', 'checkbox'] : ['text', 'number', 'date', 'dropdown']
+  const types = kind === 'field' ? ['text', 'number', 'date', 'dropdown', 'document', 'textarea', 'multi_select', 'checkbox', 'photo', 'signature'] : ['text', 'number', 'date', 'dropdown']
   async function go() {
     setErr('')
     const label = f.label.trim() || f.label_bn.trim()
     if (!label) return setErr(L('ঘরের নাম দিন', 'Enter a name'))
     const options = ['dropdown', 'multi_select'].includes(f.type) ? parseOptions(f.options) : []
     if (['dropdown', 'multi_select'].includes(f.type) && !options.length) return setErr(L('কমা দিয়ে বিকল্পগুলো লিখুন', 'List the choices, separated by commas'))
+    if (kind === 'field' && !f.applies.length) return setErr(L('স্টাফ, অফিসিয়াল — অন্তত একটা বেছে নিন', 'Choose Staff, Official or both'))
     setBusy(true)
     try {
       const code = makeCode(f.label.trim() || 'field')
       if (kind === 'field') {
+        // one box for one piece of information: if the profile already has it (standard field or box, Bangla or English), use that
+        for (const text of [f.label.trim(), f.label_bn.trim()].filter(Boolean)) {
+          const hit = await companySheets.profileMatch(text).catch(() => null)
+          if (hit) throw new Error(L(`“${hit.label}” ঘরটি প্রোফাইলে আগেই আছে — নতুন বানানোর দরকার নেই, সেটাই ব্যবহার করুন।`, `“${hit.label}” already exists in the profile — use it.`))
+        }
         let section = f.section
         if (section === '__new') {
           if (!f.newSection.trim()) throw new Error(L('নতুন অংশের নাম দিন', 'Name the new section'))
@@ -110,7 +133,7 @@ function NewItem({ kind, sections, canGlobal, zones, onClose, onDone }: { kind: 
           section = (await fields.sections()).find(s => s.name === f.newSection.trim())?.id ?? ''
         }
         await fields.create({ section_id: section, code, label, label_bn: f.label_bn.trim() || null, field_type: f.type, options, is_required: !f.zone && f.required,
-          zone_id: f.zone || null, view_permission: f.privateField ? 'hr.employee_sensitive.view' : null, sort_order: 100 })
+          zone_id: f.zone || null, view_permission: f.privateField ? 'hr.employee_sensitive.view' : null, applies_to: f.applies, sort_order: 100 })
       } else {
         await referrals.createColumn({ code, label, label_bn: f.label_bn.trim() || null, field_type: f.type, options, zone_id: f.zone || null })
       }
@@ -130,6 +153,9 @@ function NewItem({ kind, sections, canGlobal, zones, onClose, onDone }: { kind: 
       {kind === 'field' && <>
         <Field label={L('কোন অংশে', 'Section')}><select value={f.section} onChange={e => setF({ ...f, section: e.target.value })}>
           {sections.map(s => <option key={s.id} value={s.id}>{lang === 'bn' && s.name_bn ? s.name_bn : s.name}</option>)}<option value="__new">+ {L('নতুন অংশ', 'New section')}</option></select></Field>
+        <Field label={L('কার প্রোফাইলে', 'Whose profile')} hint={L('স্টাফ ও অফিসিয়াল আলাদা — যাঁর জন্য নয় তিনি ঘরটি দেখবেন না', 'Staff and Official are separate; others never see the box')}>
+          <div className="cfd-pills">{(['staff', 'official'] as AppliesTo[]).map(a => <button key={a} type="button" className={`chip-toggle${f.applies.includes(a) ? ' on' : ''}`} aria-pressed={f.applies.includes(a)}
+            onClick={() => setF({ ...f, applies: f.applies.includes(a) ? f.applies.filter(x => x !== a) : [...f.applies, a] })}>{L(...APPLIES[a])}</button>)}</div></Field>
         {f.section === '__new' && <Field label={L('নতুন অংশের নাম', 'New section name')}><input value={f.newSection} onChange={e => setF({ ...f, newSection: e.target.value })} /></Field>}
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} disabled={!!f.zone} checked={!f.zone && f.required} onChange={e => setF({ ...f, required: e.target.checked })} />
           {L('বাধ্যতামূলক (আইডি আবেদনে লাগবে)', 'Required (needed for ID application)')}{f.zone ? <span className="muted small"> — {L('এরিয়াের ঘর ঐচ্ছিক', 'zone fields are optional')}</span> : null}</label>

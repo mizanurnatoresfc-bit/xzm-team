@@ -10,22 +10,25 @@ import { Icon } from '../../components/Icon'
 import { Combo } from '../../components/inputs'
 import { refs, type HubPerson } from '../../lib/refs'
 import { useOrg } from './common'
-import { extraFriendly, fields, PROSPECT_STATUS, referrals, showValue, type CField, type Option, type PCol, type Prospect } from '../../lib/extra'
+import { appliesTo, extraFriendly, fields, PROSPECT_STATUS, referrals, showValue, UPLOAD_TYPES, type CField, type Option, type PCol, type Prospect } from '../../lib/extra'
+import { supabase } from '../../lib/supabase'
 
 /** Custom profile fields of one employee, grouped by section (company fields + this zone's fields). */
 export function ExtraFields({ employee, zoneId, self = false, onSaved }: { employee: string; zoneId: string | null; self?: boolean; onSaved?: (m: string) => void }) {
   const { can } = useAuth()
   const { L, lang } = usePrefs()
   const data = useLoad(async () => {
-    const [s, f, v] = await Promise.all([fields.sections(), fields.all(), fields.values(employee)])
-    return { s, f, v }
+    const [s, f, v, emp] = await Promise.all([fields.sections(), fields.all(), fields.values(employee), supabase.from('employees').select('positions(employee_category)').eq('id', employee).maybeSingle()])
+    const cat = (emp.data as { positions?: { employee_category?: string } | null } | null)?.positions?.employee_category ?? null
+    return { s, f: f.filter(b => appliesTo(b, cat)), v }   // a Staff box is never shown on an Official profile and the other way round
   }, [employee])
   const [edit, setEdit] = useState(false)
   if (!data.data) return null
   const vals = new Map(data.data.v.map(x => [x.field_id, x.value]))
   const visible = data.data.f.filter(f => f.is_visible && (!f.zone_id || f.zone_id === zoneId) && (self || !f.view_permission || can(f.view_permission)))
   if (!visible.length) return null
-  const editable = visible.filter(f => can(f.edit_permission ?? 'hr.employee.edit') && ['text', 'textarea', 'number', 'date', 'dropdown', 'multi_select', 'checkbox'].includes(f.field_type))
+  // own profile: every ordinary box can be filled (the server refuses boxes kept for administrators); someone else's: by permission
+  const editable = visible.filter(f => !UPLOAD_TYPES.includes(f.field_type) && (self ? !f.edit_permission && !f.view_permission : can(f.edit_permission ?? 'hr.employee.edit')) && ['text', 'textarea', 'number', 'date', 'dropdown', 'multi_select', 'checkbox'].includes(f.field_type))
   const sections = data.data.s.filter(s => visible.some(f => f.section_id === s.id))
   return <section className="panel">
     <div className="da-bar"><h2 style={{ margin: 0 }}>{L('আরও তথ্য', 'More information')}</h2>
@@ -48,14 +51,18 @@ function EditValues({ employee, list, values, onClose, onDone }: { employee: str
   async function save() {
     setErr(''); setBusy(true)
     try {
+      // one save through the profile function: it checks who may write which box and turns text into the right value
+      const p: Record<string, string> = {}
+      const lab = (x: CField, v: unknown) => x.options.find(o => o.value === v)?.label ?? String(v)
       for (const x of list) {
         let v = f[x.id]
         if (x.field_type === 'number') v = v === '' ? '' : Number(v)
         const before = values.get(x.id)
         if (JSON.stringify(v) === JSON.stringify(before) || v === '' || (Array.isArray(v) && !v.length && before === undefined)) continue
         if (x.field_type === 'number' && Number.isNaN(v)) throw new Error(L(`"${x.label_bn || x.label}" ঘরে সংখ্যা দিন`, `Enter a number for "${x.label}"`))
-        await fields.saveValue(employee, x.id, v, values.has(x.id))
+        p[x.code] = x.field_type === 'dropdown' ? lab(x, v) : x.field_type === 'multi_select' ? (v as string[]).map(o => lab(x, o)).join(', ') : x.field_type === 'checkbox' ? String(v === true) : String(v)
       }
+      if (Object.keys(p).length) { const { error } = await supabase.rpc('hr_hub_profile_save', { p_employee: employee, p }); if (error) throw error }
       onDone()
     } catch (e) { setErr(extraFriendly(e)) } finally { setBusy(false) }
   }

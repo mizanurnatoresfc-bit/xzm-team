@@ -5,6 +5,19 @@ import { supabase } from '../../lib/supabase'
 import { hrFriendly } from '../../lib/hr'
 import { BD_MOBILE, cleanMobile } from '../../lib/validate'
 import { Field, Modal, useLoad } from '../accounts/ui'
+import { BoxInput } from '../../components/BoxInput'
+import { appliesTo, fields, UPLOAD_TYPES, type CField } from '../../lib/extra'
+import { usePrefs } from '../../lib/prefs'
+
+/** A stored box value as the text the input shows (dates stay ISO, choices show their label). */
+function toInput(f: CField, v: unknown): string {
+  if (v === null || v === undefined || v === '') return ''
+  const lab = (x: unknown) => f.options?.find(o => o.value === x)?.label ?? String(x)
+  if (f.field_type === 'checkbox') return v === true || v === 'true' ? 'true' : 'false'
+  if (f.field_type === 'dropdown') return lab(v)
+  if (f.field_type === 'multi_select' && Array.isArray(v)) return v.map(lab).join(', ')
+  return String(v)
+}
 
 type Got = { full_name: string; employee_code: string | null; full_name_bn: string | null; mobile: string | null; email: string | null
   emergency_contact_name: string | null; emergency_contact_phone: string | null; alt_mobile: string | null; blood_group: string | null
@@ -20,6 +33,17 @@ export function ProfileFill({ employee, onClose, onDone }: { employee: string; o
     nid_number: '', date_of_birth: '', permanent_address: '', present_address: '', father_name: '', mother_name: '' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const { lang } = usePrefs()
+  // the dynamic profile boxes that apply to this person (Staff / Official), filled through the same save
+  const boxes = useLoad(async () => {
+    const [all, vals, emp] = await Promise.all([fields.all(), fields.values(employee), supabase.from('employees').select('positions(employee_category)').eq('id', employee).maybeSingle()])
+    const cat = (emp.data as { positions?: { employee_category?: string } | null } | null)?.positions?.employee_category ?? null
+    const have = new Map(vals.map(v => [v.field_id, v.value]))
+    const list = all.filter(b => appliesTo(b, cat))
+    return { list, initial: Object.fromEntries(list.map(b => [b.code, toInput(b, have.get(b.id))])) as Record<string, string> }
+  }, [employee])
+  const [dyn, setDyn] = useState<Record<string, string>>({})
+  useEffect(() => { if (boxes.data) setDyn(boxes.data.initial) }, [boxes.data])
   const g = got.data
   useEffect(() => { if (g) setF(x => ({ ...x, ...Object.fromEntries(PLAIN.map(k => [k, g[k] ?? ''])) })) }, [g])
   const set = (k: Key) => (e: { target: { value: string } }) => setF(x => ({ ...x, [k]: e.target.value }))
@@ -34,6 +58,11 @@ export function ProfileFill({ employee, onClose, onDone }: { employee: string; o
     for (const k of ['mobile', 'alt_mobile', 'emergency_contact_phone'] as const) if (p[k] && !BD_MOBILE.test(p[k])) return setErr('মোবাইল নম্বর ১১ সংখ্যার দিন, যেমন 01711000000')
     if (p.nid_number && !/^\d{10}$|^\d{13}$|^\d{17}$/.test(p.nid_number.replace(/\s/g, ''))) return setErr('এনআইডি নম্বর ১০, ১৩ বা ১৭ সংখ্যার হয় — মিলিয়ে দেখুন')
     if (p.nid_number) p.nid_number = p.nid_number.replace(/\s/g, '')
+    for (const b of boxes.data?.list ?? []) {
+      if (UPLOAD_TYPES.includes(b.field_type)) continue
+      const v = (dyn[b.code] ?? '').trim()
+      if (v && v !== (boxes.data?.initial[b.code] ?? '')) p[b.code] = v
+    }
     if (!Object.keys(p).length) return setErr('নতুন কিছু লেখা হয়নি')
     setBusy(true)
     try { const { error } = await supabase.rpc('hr_hub_profile_save', { p_employee: employee, p }); if (error) throw error; onDone('প্রোফাইলের তথ্য সেভ হয়েছে') }
@@ -57,6 +86,11 @@ export function ProfileFill({ employee, onClose, onDone }: { employee: string; o
         <Field label="জরুরি যোগাযোগ — নাম"><input value={f.emergency_contact_name} onChange={set('emergency_contact_name')} /></Field>
         <Field label="জরুরি যোগাযোগ — মোবাইল"><input inputMode="tel" value={f.emergency_contact_phone} onChange={set('emergency_contact_phone')} placeholder="01XXXXXXXXX" /></Field>
       </div>
+      {(boxes.data?.list.length ?? 0) > 0 && <>
+        <h3 className="rq-h3">অন্যান্য তথ্য</h3>
+        <div className="da-form">{boxes.data!.list.map(b => { const name = lang === 'bn' && b.label_bn ? b.label_bn : b.label
+          return <Field key={b.id} label={name} wide={b.field_type === 'textarea' || b.field_type === 'multi_select'} required={b.is_required}>
+            <BoxInput box={{ type: b.field_type, options: b.options }} value={dyn[b.code] ?? ''} onChange={v => setDyn(x => ({ ...x, [b.code]: v }))} lang={lang} label={name} /></Field> })}</div></>}
       <p className="muted small">ছবি, এনআইডির সামনের ও পেছনের ছবি দিতে প্রোফাইলের “ডকুমেন্ট” অংশে যান।</p>
     </>}
     {err && <p className="da-error" role="alert">{err}</p>}
