@@ -832,12 +832,12 @@ try {
       permsNow = ['hr.attendance.self', 'org.hub.view', 'hr.duty.view']
       await page.goto(`${BASE}/app/settings`); await page.waitForSelector('.font-pick')
       check(await settingsLink('/app/me/permissions').count() === 1 && await settingsLink('/app/org/hubs').count() === 0
-        && await settingsLink('/app/hr/duties').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
+        && await settingsLink('/app/employee/duties').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
         `${size}: staff Settings shows personal links and omits setup`)
       permsNow = ['hr.attendance.view', 'hr.attendance.create', 'org.hub.view', 'hr.duty.view', 'da.settings.configure']
       await page.goto(`${BASE}/app/settings`)
       await page.getByText(/পরদিন দৈনিক হাজিরা খাতা জমা|Next-day attendance register/).waitFor()
-      check(await settingsLink('/app/org/hubs').count() === 1 && await settingsLink('/app/hr/duties').count() === 1
+      check(await settingsLink('/app/org/hubs').count() === 1 && await settingsLink('/app/employee/duties').count() === 1
         && await settingsLink('/app/accounts/settings').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
         `${size}: Hub Manager sees hub setup links and read-only attendance times`)
       permsNow = ['zonal.dashboard.view', 'hr.attendance.configure', 'system.user.view', 'da.settings.configure']
@@ -1180,7 +1180,7 @@ try {
       const links = await page.locator('.side a.nl').evaluateAll(els => els.map(e => e.getAttribute('href')))
       const adminPanels = (await panels()).split(',')
       check(['accounts', 'hr', 'zone', 'admin'].every(k => adminPanels.includes(k)) && !adminPanels.includes('self') && !adminPanels.includes('hub') && new Set(adminPanels).size === adminPanels.length
-        && await inPanel('hr', 'কর্মী তালিকা') === 1 && await inPanel('admin', 'অ্যাডভান্সড রোল ও পারমিশন') === 1 && await inPanel('zone', 'রোল ও অনুমতি') === 0,
+        && await inPanel('hr', 'স্টাফ কর্মী') === 1 && await inPanel('admin', 'অ্যাডভান্সড রোল ও পারমিশন') === 1 && await inPanel('zone', 'রোল ও অনুমতি') === 0,
         `${size}: the Super Admin sees the accounts and HR groups and the zonal panel, but no staff or manager panel`)
       check(await page.locator('.side > a.nl[href="/app/fleet"]').count() === 1 && await page.locator('.side .ngrp a.nl[href="/app/fleet"]').count() === 0, `${size}: vehicle management sits in the main rows, not in a panel`)
       check(await page.locator('.side a.nl[href="/app/attendance"]').count() === 0, `${size}: personal attendance is not repeated in the menu`)
@@ -1407,10 +1407,10 @@ try {
     await page.locator('#role-pages button', { hasText: 'পাতা বাছুন' }).click(); await page.waitForSelector('.da-modal')
     await page.locator('.da-modal .da-seg button').last().click()
     // "হাজিরার দিন মেলানো" is off the menu (HIDDEN_PAGES), so it is not offered here either
-    check(await page.locator('.pg-pick label', { hasText: 'কর্মী তালিকা' }).count() === 1 && await page.locator('.pg-pick label', { hasText: 'হাজিরার দিন মেলানো' }).count() === 0, `${size}: a page taken off the menu is not offered when picking a role's pages`)
-    await page.locator('.pg-pick label', { hasText: 'কর্মী তালিকা' }).locator('input').check(); await page.locator('.pg-pick label', { hasText: 'হাজিরা খাতা' }).locator('input').check()
+    check(await page.locator('.pg-pick label', { hasText: 'স্টাফ কর্মী' }).count() === 1 && await page.locator('.pg-pick label', { hasText: 'হাজিরার দিন মেলানো' }).count() === 0, `${size}: a page taken off the menu is not offered when picking a role's pages`)
+    await page.locator('.pg-pick label', { hasText: 'স্টাফ কর্মী' }).locator('input').check(); await page.locator('.pg-pick label', { hasText: 'হাজিরা খাতা' }).locator('input').check()
     await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
-    check(flowCalls.at(-1)?.fn === 'role_menu_save' && flowCalls.at(-1)?.p_role === 'r2' && [...(flowCalls.at(-1)?.p_menu ?? [])].sort().join() === '/app/attendance,/app/staff/list', `${size}: the Super Admin picks the pages of a role (${flowCalls.at(-1)?.p_menu})`)
+    check(flowCalls.at(-1)?.fn === 'role_menu_save' && flowCalls.at(-1)?.p_role === 'r2' && [...(flowCalls.at(-1)?.p_menu ?? [])].sort().join() === '/app/attendance,/app/staff/list/staff', `${size}: the Super Admin picks the pages of a role (${flowCalls.at(-1)?.p_menu})`)
     // a list saved before the days page was hidden still names it: it stays off the strip but opens by its address
     menuNow = ['/app/staff/list', '/app/attendance', '/app/hub/days', '/app/accounts/khata']
     await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
