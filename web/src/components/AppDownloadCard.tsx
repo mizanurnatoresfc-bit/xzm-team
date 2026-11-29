@@ -1,4 +1,5 @@
-// Bottom of every dashboard: "অ্যান্ড্রয়েড অ্যাপ (APK)" — download it, or share the link (WhatsApp / copy / phone share sheet).
+// Bottom of every dashboard (footer-style compact card): app icon, name, version, one green "Download APK" button,
+// and small WhatsApp / Share / Copy-link actions.
 // The link always points at the public site, so a shared link works even when copied from inside the app.
 import { useEffect, useState } from 'react'
 import { apkInfo, type ApkInfo } from '../lib/update'
@@ -42,16 +43,24 @@ export function AppDownloadCard() {
   }
   async function copyLink() { setMsg(await copy(APK_URL) ? L('লিংক কপি হয়েছে', 'Link copied') : APK_URL) }
 
-  return <section className="panel app-dl no-print">
-    <h2><Icon name="phone" size={18} /> {L('অ্যান্ড্রয়েড অ্যাপ (APK)', 'Android app (APK)')}</h2>
-    <p className="muted small">{L('ডাউনলোড করুন নিচে — ফোনে ইনস্টল করুন। প্রথমবার Android "install unknown apps"-এর অনুমতি চাইবে।', 'Download below and install on your phone. The first time, Android asks to allow "install unknown apps".')}
-      {apk?.version ? <> {L('ভার্সন', 'Version')} <b>{apk.version}</b></> : null}</p>
-    <div className="row app-dl-row">
-      <button type="button" onClick={() => void openOut(APK_URL)}><Icon name="upload" size={16} className="ic-down" />{L('ডাউনলোড করুন', 'Download')}</button>
-      <button type="button" className="secondary" onClick={() => void openOut(`https://wa.me/?text=${encodeURIComponent(text)}`)}><Icon name="wa" size={16} />WhatsApp</button>
-      <button type="button" className="secondary" onClick={() => void share()}><Icon name="swap" size={16} />{L('শেয়ার', 'Share')}</button>
-      <button type="button" className="secondary" onClick={() => void copyLink()}><Icon name="doc" size={16} />{L('লিংক কপি', 'Copy link')}</button>
+  return <section className="apk-card no-print" aria-label={L('অ্যান্ড্রয়েড অ্যাপ (APK)', 'Android app (APK)')}>
+    <div className="apk-body">
+      <div className="apk-id">
+        <img className="apk-icon" src="/logo.svg" width={52} height={52} alt="" />
+        <div className="apk-meta">
+          <b className="apk-name">XZM TEAM</b>
+          <span className="apk-sub">{apk?.version ? <span className="apk-ver">v{String(apk.version).replace(/^v/i, '')}</span> : null}Android APK</span>
+        </div>
+      </div>
+      <div className="apk-actions">
+        <button type="button" className="apk-main" onClick={() => void openOut(APK_URL)}><Icon name="upload" size={20} className="ic-down" />Download APK</button>
+        <div className="apk-tools">
+          <button type="button" className="apk-sec" title="WhatsApp" aria-label="WhatsApp" onClick={() => void openOut(`https://wa.me/?text=${encodeURIComponent(text)}`)}><Icon name="wa" size={18} /><span className="apk-lbl">WhatsApp</span></button>
+          <button type="button" className="apk-sec" title={L('শেয়ার', 'Share')} aria-label={L('শেয়ার', 'Share')} onClick={() => void share()}><Icon name="swap" size={18} /><span className="apk-lbl">{L('শেয়ার', 'Share')}</span></button>
+          <button type="button" className="apk-sec" title={L('লিংক কপি', 'Copy link')} aria-label={L('লিংক কপি', 'Copy link')} onClick={() => void copyLink()}><Icon name="doc" size={18} /><span className="apk-lbl">{L('লিংক কপি', 'Copy link')}</span></button>
+        </div>
+      </div>
     </div>
-    {msg && <p className="da-ok small" role="status">{msg}</p>}
+    {msg && <p className="apk-toast" role="status">{msg}</p>}
   </section>
 }
