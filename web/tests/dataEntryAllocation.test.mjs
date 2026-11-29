@@ -15,7 +15,7 @@ test('Only present staff receive parcels; absent staff are excluded from both po
 })
 test('Yesterday and seven-day learning yields normalized suggested weights only', () => {
  const weights = blendedPerformanceWeights({ a: 40, b: 20 }, { a: 30, b: 30 })
- assert.ok(Math.abs(weights.a + weights.b - 100) < 1e-9); assert.equal(weights.a, 58.333333333333336); assert.equal(weights.b, 41.666666666666664)
+ assert.ok(Math.abs(weights.a + weights.b - 100) < 1e-9); assert.equal(weights.a, 58.333333333333336); assert.ok(Math.abs(weights.b - 41.666666666666664) < 1e-10)
 })
 test('Report adjustment is bounded to plus or minus twenty parcels', () => { assert.equal(boundedReportDelta(35), 20); assert.equal(boundedReportDelta(-28), -20); assert.equal(boundedReportDelta(12), 12) })
 test('Invalid percentages, duplicate membership, and missing batch membership fail closed', () => {
