@@ -710,6 +710,27 @@
 | Next Action | Owner approval → design XLSX export |
 | Conflict check | No XZM-017 elsewhere — SAFE |
 
+### XZM-018 — Operation Center Phase 1 (independent-review corrections of PR #222)
+| Field | Value |
+|---|---|
+| Module | AppShell (ROUTES group) + HubOps (OperationCenterDashboard) |
+| Category | ZM + UX |
+| Requirement | Central Operation Dashboard tab on `/app/zonal/hub-ops` (default `tab=center`), 12 KPI tiles, drill-down to existing pages, zonal manager quick-link grid. Additive, read-only; no new RPC/table. Independent-review corrections: (a) missing-data vs actual-zero, (b) preserve zone/hub/date on drill-down, (c) per-tile and per-quick-link permission check, (d) "অসম্পূর্ণ কাজ" tile opens the pending-tasks list, (e) Approval count and Approval details share the same source, (f) Hub filter, (g) zone change hides stale data. |
+| Business Objective | Zonal manager starts the day on one central page; separate Task ID from XZM-014 Fair Workload so the two don't contend. |
+| Priority | P2 |
+| Assigned AI | Claude (frontend) |
+| Dependencies | — (uses existing `hub_ops_summary` + `zm_dashboard` RPCs) |
+| Current Status | **REVIEW** (PR #222 — ChatGPT independent review corrections pushed) |
+| Acceptance Criteria | (1) Missing data shows "—", actual zero shows "০". (2) KPI and quick-link drill-downs carry `zone`, `hub`, `date` query params. (3) Every KPI tile and quick link is gated by the same permissions as its destination page. (4) "অসম্পূর্ণ কাজ" tile links to `/app/zonal?tab=tasks` (the pending-tasks list). (5) "অনুমোদনের অপেক্ষায়" tile and its drill-down both use `claims_pending + awaiting_confirmation`, destination `/app/zonal/requests`. (6) Hub filter added; picking a hub scopes KPIs to that hub. (7) Changing the zone hides stale summary (`sum.data.zone_id !== zone`) and the component is remounted via `key={zone}`. (8) `npm run test:nav`, `test:parser`, `test:routes`, `test:plan`, `test:checkin` all pass. |
+| Test Evidence | See TEST_REPORT.md section 20 (XZM-018). |
+| Owner Approval | ⏳ pending (post review-fix) |
+| Commit / PR Link | PR #222 (branch `feat/xzm-014-operation-center-phase-1`; keep branch name for history, but task ID is **XZM-018** — XZM-014 Fair Workload Task ID is intact and separate) |
+| GitHub Issue # | — |
+| Deployment Status | N/A (not yet merged) |
+| Blockers | None |
+| Next Action | ChatGPT independent re-review → owner approval → merge |
+| Conflict check | XZM-014 (Fair Workload) retains its own Task ID and scope; XZM-018 is the Operation Center work. SAFE. |
+
 ### XZM-004R — Central Documentation Recovery & Synchronization *(this task)*
 | Field | Value |
 |---|---|
@@ -755,6 +776,24 @@
 | Deployment Status | N/A (draft PR) |
 | Blockers | none |
 | Next Action | Owner review + staging apply + prod apply per DE-V2 direct-to-prod instruction. R1.5 (apply rank multiplier to target_split) follows after R1 merges. |
+
+### Quick Release — pending work completion (2026-11-29)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| Data Entry departure time | #239 | **DONE / LIVE** | squash `e73f6b8`, migration applied, DEPLOYMENT_LOG |
+| Data Entry Equal/attendance/refresh/staff panel/mode label | #240 | **DONE / LIVE** | squash `84aaebe`, 3 migrations applied |
+| Sorting staff picker UI | #132 → #248 | **DONE / LIVE** | `89738ac`; #132 closed (no merge base) |
+| PDF split headings | #195 | **DONE / LIVE** | `96e0a37` |
+| PDF Naldanga import + clean install | #198 | **DONE / LIVE** | `2698559` |
+| Hub & Rider PDFs | #199 | **IN RELEASE PR** | resolved conflict, tests green locally |
+| Operations Center Phase 1 | #222 | **IN RELEASE PR** | resolved docs conflict |
+| Role permission | #178 | **BLOCKED — Owner decision** | `inMenu()` would hide personal rows, hub registers, references and notices for roles with a page list; `main`'s smoke test expects them shown. Pick one rule, then adjust either the PR or the test. |
+| Hub Registers fix pack | #227 | **DONE / LIVE** | squash `1828408`; its 14 `wf_*` RPCs on prod equal the repo migration after whitespace/comment normalization (verified by hash); its own CI green; merged-tree `tsc`/build/unit tests pass |
+| Hub Registers workflow | #225 | **HELD — DB risk** | own CI green and 2949 DB assertions pass with main, but the migration installs row triggers on live `att_day_lines`, `att_day_sheets`, `attendance_self_marks`, `wf_daily_ops`, `wf_pending_*`, `da_rider_lines`, `da_expenses`, `da_expense_claims` that raise when a register is locked, and it adds a second lock system beside #227's `wf_register_day_lock`. Needs staging apply, a decision on one lock model, then resolve `HubRegisters.tsx`/`hub-registers.css` (kept both blocks in a trial merge). Migration not applied on prod. |
+| Master Module Control Center | #226 | **HELD — release gates open** | PR states its own open gates (no staging app tables for DEMO acceptance, backend mapping incomplete, Android device run outstanding); 12 migrations, guards 8 Nodi/route-plan RPCs and route-plan RLS in production. Docs conflicts only (`BUG_REGISTER`, `DEPLOYMENT_LOG`). |
+| Employee Management EM-01..04B | #241–#246 | PENDING | stacked draft PRs, backend WIP; EM-02 (#242) is the base |
+| System Control Center #204 | #204 | docs only | not release work |
 
 ## 6. GitHub Issues Coordination
 
