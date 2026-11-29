@@ -789,9 +789,9 @@
 | Hub & Rider PDFs | #199 | **IN RELEASE PR** | resolved conflict, tests green locally |
 | Operations Center Phase 1 | #222 | **IN RELEASE PR** | resolved docs conflict |
 | Role permission | #178 | **BLOCKED — Owner decision** | `inMenu()` would hide personal rows, hub registers, references and notices for roles with a page list; `main`'s smoke test expects them shown. Pick one rule, then adjust either the PR or the test. |
-| Hub Registers fix pack | #227 | PENDING | DB migrations already applied on prod (`hub_registers_fixes_and_duties` etc.) but repo migration `20261128120000_hub_registers_fixes.sql` must be reconciled with prod before merge |
-| Hub Registers workflow | #225 | PENDING | migration `20261128053216_hub_register_workflow.sql` not on prod; overlaps #227 files |
-| Master Module Control Center | #226 | PENDING | 27 commits, 52 files, 12 migrations, gates every module; needs staging apply and review |
+| Hub Registers fix pack | #227 | **DONE / LIVE** | squash `1828408`; its 14 `wf_*` RPCs on prod equal the repo migration after whitespace/comment normalization (verified by hash); its own CI green; merged-tree `tsc`/build/unit tests pass |
+| Hub Registers workflow | #225 | **HELD — DB risk** | own CI green and 2949 DB assertions pass with main, but the migration installs row triggers on live `att_day_lines`, `att_day_sheets`, `attendance_self_marks`, `wf_daily_ops`, `wf_pending_*`, `da_rider_lines`, `da_expenses`, `da_expense_claims` that raise when a register is locked, and it adds a second lock system beside #227's `wf_register_day_lock`. Needs staging apply, a decision on one lock model, then resolve `HubRegisters.tsx`/`hub-registers.css` (kept both blocks in a trial merge). Migration not applied on prod. |
+| Master Module Control Center | #226 | **HELD — release gates open** | PR states its own open gates (no staging app tables for DEMO acceptance, backend mapping incomplete, Android device run outstanding); 12 migrations, guards 8 Nodi/route-plan RPCs and route-plan RLS in production. Docs conflicts only (`BUG_REGISTER`, `DEPLOYMENT_LOG`). |
 | Employee Management EM-01..04B | #241–#246 | PENDING | stacked draft PRs, backend WIP; EM-02 (#242) is the base |
 | System Control Center #204 | #204 | docs only | not release work |
 

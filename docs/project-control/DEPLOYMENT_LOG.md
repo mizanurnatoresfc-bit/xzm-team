@@ -26,6 +26,13 @@ Format:
 
 ## Entries
 
+## 2026-11-29 — Quick Release — #227 Hub Registers fix pack (frontend)
+
+- **PR:** #227 squash `1828408`. Frontend only: its database part (`hub_registers_fixes_and_duties`, `_part2`, `_duty_lock`, `_fk_indexes`) was already applied on prod on 2026-11-28.
+- **Verification:** for the 14 functions in `20261128120000_hub_registers_fixes.sql`, `md5` of the whitespace/comment-stripped `pg_get_functiondef` is identical on prod and on a database built from the repo migrations. Own CI green (database, website, Workers). Merged tree: `tsc -b`, build, nav and route unit tests pass.
+- **Note:** `supabase/tests/hub_registers_fixes.sql` is not picked up by `scripts/test-db.sh` (the glob is `[1-9]*.sql`). Rename it to a `99…` prefix in a follow-up.
+- **Android:** loads live site; no APK needed. **Rollback:** revert `1828408`.
+
 ## 2026-11-29 — Quick Release (pending-work completion) — PDF Route Centre + Operations Center
 
 - **Environment:** production (Cloudflare Pages `xzm-team`, auto-deploy on push to `main`). No database change in this release.
