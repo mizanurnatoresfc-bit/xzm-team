@@ -368,7 +368,8 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
         </details>)}
       </details>
     </>}
-    {(page === 'reports' || delegated) && data.can_review && <ReportList reports={data.reports ?? []} save={save} />}
+    {page === 'reports' && <DaySummary data={data} />}
+    {(page === 'reports' || delegated) && data.can_review && <ReportList reports={data.reports ?? []} save={save} team={page === 'reports' ? data.team : undefined} />}
     {page === 'updates' && <div>{!data.updates?.length && <p>{L('এই তারিখে কোনো আপডেট নেই।', 'No updates for this date.')}</p>}
       {data.updates?.map(item => <article key={item.id} className="data-entry-record">
         <b>{item.reporter} → {item.subject}</b> · {L(...updateNames[item.kind])}
@@ -396,9 +397,52 @@ function Schedule({ settings, save }: { settings: Values; save: Action }) {
       {L('প্রকৃত পিকআপ অনুমোদনের পর রিপোর্ট দেখান', 'Prompt only after actual pickups are approved')}</label>
   </ActionForm>
 }
-function ReportList({ reports, save, empty }: { reports: Report[]; save: Action; empty?: string }) {
+function DaySummary({ data }: { data: Shift }) {
   const { L, n } = usePrefs()
-  return <div>{!reports.length && <p>{empty ?? L('এই শিফটের কোনো রিপোর্ট জমা পড়েনি।', 'No reports submitted for this shift.')}</p>}
+  const show = (v: number | null | undefined) => v == null ? '—' : n(v)
+  const reports = data.reports ?? []
+  const submitted = new Set(reports.map(r => r.member_id))
+  const verified = reports.filter(r => r.reviewed_at).length
+  const pending = reports.length - verified
+  return <section className="panel data-entry-panel" aria-label={L('দিনের সারাংশ', 'Day summary')}>
+    <h3>{L('এই তারিখের সারাংশ', 'Summary for this date')}</h3>
+    <p>{data.day} · {data.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}
+      {' · '}{L('সম্ভাব্য পিকআপ', 'Forecast pickups')} <b>{show(data.forecast)}</b>
+      {' · '}{L('প্রকৃত পিকআপ', 'Actual pickups')} <b>{show(data.actual)}</b>
+      {data.unassigned != null && <> · {L('বরাদ্দ বাকি', 'Unassigned')} <b>{show(data.unassigned)}</b></>}
+      {' · '}{L('জমা স্লট', 'Submitted slots')} <b>{n(reports.length)}</b>
+      {' · '}{L('যাচাইকৃত', 'Verified')} <b>{n(verified)}</b>
+      {pending > 0 && <> · {L('যাচাই বাকি', 'Pending review')} <b>{n(pending)}</b></>}
+    </p>
+    {data.team.length === 0 && <p>{L('এই হাবে কোনো টিম সদস্য যোগ করা হয়নি।', 'No team members assigned to this hub.')}</p>}
+    {data.team.length > 0 && <ul className="data-entry-rows">
+      {data.team.map(person => {
+        const mine = reports.filter(r => r.member_id === person.id)
+        const slots = mine.length
+        const vok = mine.filter(r => r.reviewed_at).length
+        const working = ['present','late','half_day'].includes(person.attendance ?? '')
+        return <li key={person.id}>
+          <b>{person.name}</b>
+          {' · '}{L(...(attendanceNames[person.attendance ?? 'pending'] ?? ['হাজিরা দেখা যাবে', 'Attendance available']))}
+          {' · '}{L('সম্ভাব্য', 'Forecast')} {show(person.expected)}
+          {' · '}{L('যাচাইকৃত', 'Verified')} {show(person.completed)}
+          {person.remaining != null && <> · {L('প্রকৃত কাজ বাকি', 'Actual remaining')} {show(person.remaining)}</>}
+          {' · '}{L('রিপোর্ট স্লট', 'Report slots')} <b>{n(slots)}/3</b>
+          {slots > 0 && <> · {L('যাচাই', 'Reviewed')} {n(vok)}/{n(slots)}</>}
+          {!submitted.has(person.id) && working
+            && <> · <span className="data-entry-chip data-entry-chip-pending">{L('রিপোর্ট জমা পড়েনি', 'No report submitted')}</span></>}
+        </li>
+      })}
+    </ul>}
+  </section>
+}
+function ReportList({ reports, save, empty, team }: { reports: Report[]; save: Action; empty?: string; team?: TeamRow[] }) {
+  const { L, n } = usePrefs()
+  return <div>{reports.length > 0 && team && <h3>{L('জমা রিপোর্টের বিস্তারিত', 'Submitted report details')}</h3>}
+    {!reports.length && <p>{empty ?? (team
+      ? L('এই তারিখে কোনো কর্মী কোনো রিপোর্ট জমা দেননি। উপরের সারাংশে প্রতিটি কর্মীর হাজিরা ও যাচাইকৃত কাজ দেখানো হয়েছে।',
+          'No worker submitted a report for this date. The summary above shows every worker’s attendance and verified work.')
+      : L('এই শিফটের কোনো রিপোর্ট জমা পড়েনি।', 'No reports submitted for this shift.'))}</p>}
     {reports.map(r => <article className="data-entry-record" key={r.member_id + ':' + r.slot}>
       <b>{r.name} · {L(...stages[r.slot-1])}</b>
       <p>{L('জমা এন্ট্রি', 'Reported entries')} {n(r.attempted)}

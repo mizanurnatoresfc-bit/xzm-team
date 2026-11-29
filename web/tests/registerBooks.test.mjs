@@ -113,9 +113,45 @@ test('the page is in the permission table, and the route and sidebar are wired',
 })
 
 test('read only: the archive page and its calls never write', () => {
-  const page = src('pages/registers/RegisterArchive.tsx') + src('lib/registers.ts')
+  const page = src('pages/registers/RegisterArchive.tsx') + src('pages/registers/RegisterDashboard.tsx') + src('lib/registers.ts')
   assert.doesNotMatch(page, /\.(insert|update|upsert|delete)\(/)
   assert.doesNotMatch(page, /rpc\(\s*['"](?!hk_register_)/)
   const sql = readFileSync(new URL('../../supabase/migrations/20261129100000_hk01_register_archive.sql', import.meta.url), 'utf8')
   assert.doesNotMatch(sql.replace(/--.*$/gm, ''), /\b(insert\s+into|update\s+public\.|delete\s+from|create\s+table|alter\s+table|drop\s+)/i, 'the migration writes and changes no table')
+  const dash = readFileSync(new URL('../../supabase/migrations/20261129120000_hk01_register_dashboard.sql', import.meta.url), 'utf8')
+  assert.doesNotMatch(dash.replace(/--.*$/gm, ''), /\b(insert\s+into|update\s+public\.|delete\s+from|create\s+table|alter\s+table|drop\s+table|drop\s+function\s+public\.)/i, 'the dashboard migration writes and changes no table')
+})
+
+test('HK-01 Dashboard: migration adds the public RPC with six KPIs and permission guard', () => {
+  const dash = readFileSync(new URL('../../supabase/migrations/20261129120000_hk01_register_dashboard.sql', import.meta.url), 'utf8')
+  assert.match(dash, /create or replace function public\.hk_register_dashboard\(p_hub uuid, p_date date, p_kind text default null\)/i)
+  for (const kpi of ['total_assigned','submitted','pending','manager_wrote','approved','returned']) {
+    assert.ok(dash.includes(`'${kpi}'`), `KPI ${kpi} is named in the migration`)
+  }
+  assert.match(dash, /stable security definer/i, 'the function is STABLE SECURITY DEFINER (read-only by contract)')
+  assert.match(dash, /private\.hk_can\(/, 'per-book permission guard is reused')
+  for (const k of ['delivery_cash','pickup_return','pending_return','attendance','hub_expense']) {
+    assert.ok(dash.includes(`'${k}'`), `book ${k} is handled`)
+  }
+  assert.match(dash, /grant execute on function public\.hk_register_dashboard\(uuid, date, text\) to authenticated/i)
+  assert.match(dash, /revoke all on function public\.hk_register_dashboard\(uuid, date, text\) from public, anon/i)
+})
+
+test('HK-01 Dashboard: UI uses the hk.dashboard call, renders six KPIs per book, mobile first', () => {
+  const ui = src('pages/registers/RegisterDashboard.tsx')
+  assert.match(ui, /hk\.dashboard\(hub, date\)/, 'the page calls hk.dashboard')
+  assert.match(ui, /aria-expanded=\{isOpen\}/, 'each KPI button exposes aria-expanded for click-to-see-names')
+  for (const label of ['মোট দায়িত্বপ্রাপ্ত','জমা দিয়েছে','জমা বাকি','ম্যানেজার লিখেছেন','অনুমোদন করেছেন','সংশোধনে ফেরত']) {
+    assert.ok(ui.includes(label), `Bangla KPI label present: ${label}`)
+  }
+  const css = src('pages/registers/registers.css')
+  assert.match(css, /\.hk-kpi-btn \{[^}]*min-height: 56px/, 'KPI tap target ≥ 44px (56px specified)')
+  assert.match(css, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, 'mobile default is a 2-column grid')
+  assert.match(css, /@media \(min-width: 900px\)/, 'desktop upgrade at >=900px')
+})
+
+test('HK-01 Dashboard: the archive Landing mounts the dashboard above the book grid', () => {
+  const page = src('pages/registers/RegisterArchive.tsx')
+  assert.match(page, /<RegisterDashboard hub=\{hub\} books=\{books\} \/>/, 'Landing renders the dashboard')
+  assert.match(page, /import \{ RegisterDashboard \}/)
 })
