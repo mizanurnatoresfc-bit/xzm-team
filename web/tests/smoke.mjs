@@ -1523,12 +1523,13 @@ try {
         ['/app/hub/days', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hub/late', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hr/attendance', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
-        ['/app/hub/team', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/app/hr/employees', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/app/manager/staff?tab=pending', '/app/staff/list', 'tab=pending', 'work', '/app/staff/list'],
-        ['/app/zonal/staff', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/manager/staff?tab=pending', '/app/staff/list', 'tab=pending', 'work', '/app/staff/list'],
-        ['/app/hr/employees/e01', '/app/hr/employees/e01', '', 'all', '/app/staff/list'],   // the profile page has no page grant on purpose (a referrer or draft owner opens one); the database decides what it returns
+        ['/app/hub/team', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/app/hr/employees', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/app/manager/staff?tab=pending', '/app/staff/list/staff', 'tab=pending', 'work', '/app/staff/list'],
+        ['/app/zonal/staff', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/manager/staff?tab=pending', '/app/staff/list/staff', 'tab=pending', 'work', '/app/staff/list'],
+        ['/app/hr/employees/e01', '/app/employee/profile/e01', '', 'all', '/app/staff/list'],
+        ['/app/hr/requests?id=r1', '/app/employee/requests', 'id=r1', 'all', null],   // the profile page has no page grant on purpose (a referrer or draft owner opens one); the database decides what it returns
       ]
       // the phone's tabs follow the home view a person picked (kept in the browser); a hub manager's own view is "hub"
       const setHomeView = async v => page.evaluate(x => { try { if (x) { localStorage.setItem('xzm_view', x); sessionStorage.setItem('xzm_view', x) } else { localStorage.removeItem('xzm_view'); sessionStorage.removeItem('xzm_view') } } catch { /* ignore */ } }, v)
@@ -1546,7 +1547,7 @@ try {
       }
       // notification links that did not move: still the same page, and a staff member's home tab stays on at the panel
       permsNow = ROLE.staff; await setHomeView('self')   // a staff member's home view is their own app
-      for (const ok of ['/app/staff', '/app/me', '/app/hr/requests?id=r1', '/app/notices', '/app/fleet/mine']) {
+      for (const ok of ['/app/staff', '/app/me', '/app/notices', '/app/fleet/mine']) {
         await page.goto(`${BASE}${ok}`); await settle()
         check(new URL(page.url()).pathname === ok.split('?')[0] && await page.locator('.center-screen .notice').count() === 0, `${size}: staff opens ${ok} (${new URL(page.url()).pathname})`) }
       if (phone) { await page.goto(`${BASE}/app/staff`); await settle(); check(JSON.stringify(await lit()) === '["/app"]', `${size}: a staff member's panel address lights the home tab (${await lit()})`)
@@ -1684,7 +1685,7 @@ try {
     // must not hide staff: it once left 2 rows on screen while the page's cards said 145.
     await page.evaluate(() => { try { const all = JSON.parse(localStorage.getItem('xzm_dataview') || '{}'); all.employees = { ...all.employees, filters: { hub: ['Natore Sadar #80'] } }; localStorage.setItem('xzm_dataview', JSON.stringify(all)) } catch { /* ignore */ } })
     await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .da-table tbody tr, .emp-board .dv-list > li'   // table on a PC, compact list on a phone
-    await page.waitForSelector(staffSel)
+    await page.waitForSelector(staffSel, { timeout: 15000 }).catch(async e => { console.log('DEBUG-URL', page.url()); console.log('DEBUG-BODY', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700)); throw e })
     const staffRowsShown = () => page.locator(staffSel).count()
     check(await staffRowsShown() === 12 && (await page.locator('.eb-chips').innerText()).includes('Rider'), `${size}: the staff list shows everyone with a chip per post (${await staffRowsShown()})`)
     check(await page.locator('.emp-board .dv-fbtn').count() === 0 && (await page.locator('.eb-count').innerText()).includes('১২ জনের মধ্যে ১২ জন'),
