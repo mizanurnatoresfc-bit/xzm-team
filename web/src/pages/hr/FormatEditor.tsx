@@ -31,6 +31,8 @@ export function FormatEditor({ sheet, custom, taken, onClose, onDone }: { sheet:
   const [action, setAction] = useState<SheetAction>(sheet?.action ?? 'employee_list')
   const [isDefault, setIsDefault] = useState(sheet?.is_default ?? false)
   const [zone, setZone] = useState<string>(sheet ? sheet.zone_id ?? '' : global ? '' : zones[0]?.id ?? '')
+  // a zonal manager's format always belongs to the zone (the lists above may still be loading when the form opens)
+  const zoneVal = global ? zone : (zone || zones[0]?.id || '')
   const [title, setTitle] = useState(sheet?.title ?? ''); const [titleAt, setTitleAt] = useState<[number, number] | null>(sheet?.title_at ?? null)
   const [cols, setCols] = useState<ECol[]>(sheet?.columns ?? [])
   const [fileName, setFileName] = useState(sheet?.file_name ?? '')
@@ -109,13 +111,13 @@ export function FormatEditor({ sheet, custom, taken, onClose, onDone }: { sheet:
         if (c.newBox) {
           const code = makeCode(c.head.trim())
           await fields.create({ section_id: sections.find(s => s.code === 'other')?.id ?? sections[0]?.id, code, label: c.head.trim(), label_bn: /[ঀ-৿]/.test(c.head) ? c.head.trim() : null,
-            field_type: guessType(c.sample ?? ''), zone_id: zone || null, applies_to: ['staff', 'official'], options: [], sort_order: 100 } as unknown as Partial<CField>)
+            field_type: guessType(c.sample ?? ''), zone_id: zoneVal || null, applies_to: ['staff', 'official'], options: [], sort_order: 100 } as unknown as Partial<CField>)
           src = `emp:cf:${code}`; created++
         }
         out.push({ head: c.head.trim(), group: c.group?.trim() || undefined, src, w: c.w, ...(c.type && c.src.startsWith('input:') ? { type: c.type } : {}), ...(c.options?.length && c.type === 'dropdown' ? { options: c.options } : {}) })
       }
       await companySheets.save({ id: sheet?.id, name: nm, name_bn: nameBn.trim() || null, source, kind: sheet?.kind ?? null, format_id: sheet?.format_id ?? null, title: title.trim() || null,
-        title_at: titleAt, columns: out, file_name: fileName || null, zone_id: zone || null, action, is_default: isDefault })
+        title_at: titleAt, columns: out, file_name: fileName || null, zone_id: zoneVal || null, action, is_default: isDefault })
       await onDone(`ফরমেট সেভ হয়েছে${created ? ` — প্রোফাইলে ${created}টি নতুন ঘর খোলা হয়েছে (“তথ্য সংগ্রহ” থেকে কর্মীদের কাছে চাইতে পারবেন)` : ''}`)
     } catch (e) { setErr(/[ঀ-৿]/.test(String((e as Error)?.message)) ? String((e as Error).message) : sheetFriendly(e) !== (e as Error)?.message ? sheetFriendly(e) : extraFriendly(e)) } finally { setBusy(false) }
   }
@@ -138,7 +140,7 @@ export function FormatEditor({ sheet, custom, taken, onClose, onDone }: { sheet:
       <Field label="কোন কাজের জন্য" hint="নাম দেখে নয় — এখানে যা বেছে দেবেন সেই কাজেই ফরমেটটি আসবে">
         <select value={action} onChange={e => setAction(e.target.value as SheetAction)}>{ACTIONS.map(([k, bn]) => <option key={k} value={k}>{bn}</option>)}</select></Field>
       <Field label="কার জন্য">
-        <select value={zone} disabled={!!sheet && !global} onChange={e => setZone(e.target.value)}>
+        <select value={zoneVal} disabled={!!sheet && !global} onChange={e => setZone(e.target.value)}>
           {global && <option value="">পুরো কোম্পানি</option>}{zones.map(z => <option key={z.id} value={z.id}>{global ? 'শুধু এরিয়া: ' : ''}{z.name}</option>)}</select></Field>
       <label className="da-check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" style={{ width: 'auto' }} checked={isDefault} onChange={e => setIsDefault(e.target.checked)} /> এই কাজের ডিফল্ট ফরমেট (কর্মী বাছাই করলে সবার আগে এটাই আসবে)</label>
       <Field label="উপরের বড় শিরোনাম" wide><input value={title} onChange={e => setTitle(e.target.value)} placeholder="যেমন: Admin & Rider ID Transfer Format" /></Field>
