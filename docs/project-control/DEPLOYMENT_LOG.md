@@ -100,6 +100,7 @@ Format:
 - **Code:** PR #269 merged to `main` as `c074d59`; checks `website`, `database` and the Workers build were green. Cloudflare Worker deployment `93a100a4` went live at 14:38 UTC (100%); deploy workflow run 46273863547 succeeded. The "অফিস শুরু ও হাজিরা গণনা" section saves to the live RPC. Not opened signed-in by the AI; no hub has an office start set, so behaviour is unchanged until a Zone Manager sets one.
 - **Rollback:** see TASK_TRACKER DE-UI-03 (drop the column and the two functions, restore the previous bodies of `data_entry_target_snapshot` and `data_entry_shift_timing` from 20261128260000 and 20261128290000).
 
-## 2026-11-29 — DE-UI-04 Compact Senior Rank Settings (PR pending)
+## 2026-11-29 — DE-UI-04 Compact Senior Rank Settings (PR #272)
+- **Release:** merged to `main` as `984bc9c`; checks `website` and the Workers build were green (`database` does not run for a change with no database files). Cloudflare Worker deployment `d6471126` live at 18:12 UTC (100%); deploy workflow run 46293736467 succeeded. Not opened signed-in by the AI.
 - **Code:** frontend only (`DataEntryTeam.tsx`, `data-entry.css`). No migration, no database change.
 - **Rollback:** revert the squash commit; the rank RPCs are unchanged.
