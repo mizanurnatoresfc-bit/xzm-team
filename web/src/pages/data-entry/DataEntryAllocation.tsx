@@ -88,7 +88,7 @@ export function DataEntryAllocation() {
     <section className="panel data-entry-panel">
       <div className="data-entry-allocation-notice" role="status">
         <strong>{L('শুধু প্রিভিউ — কোনো তথ্য সংরক্ষণ হয় না', 'Preview only — nothing is saved')}</strong>
-        <p>{L('এখানে নমুনা কর্মী দিয়ে হিসাব পরীক্ষা করুন। লাইভ ডাটা বা Supabase RPC ব্যবহার করা হচ্ছে না।', 'Test the calculation with sample workers. This page does not read live data or call Supabase RPCs.')}</p>
+        <p>{L('এখানে নমুনা কর্মী দিয়ে হিসাব পরীক্ষা করুন। ৫০০ পার্সেল, Basic ৩০% এবং Batch A/B ৬০/৪০% শুধু উদাহরণ—অনুমোদিত সেটিং নয়। লাইভ ডাটা বা Supabase RPC ব্যবহার করা হচ্ছে না।', 'Test the calculation with sample workers. The 500 parcels, 30% Basic, and 60/40 Batch A/B values are examples only, not approved settings. No live data or Supabase RPCs are used.')}</p>
       </div>
       {viewAs && <p>{L('রোল প্রিভিউ চলছে। এটি বাস্তব অনুমোদন নয়।', 'Role preview is active. This is not a real approval.')}</p>}
       <div className="data-entry-allocation-grid">
