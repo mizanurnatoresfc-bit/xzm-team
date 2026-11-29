@@ -178,6 +178,17 @@ try {
         return j({ access_token: token, refresh_token: 'second-fixture-refresh' })
       }
       if (u.includes('/functions/v1/admin-users')) { const b = r.request().postDataJSON(); if (b?.action === 'change_password') { pwChanged.push(b); return j({ ok: true }) } }
+      // employee_mgmt_access (EM-02): what the employee pages and the menu rows may do, taken from the same grants the test sets
+      if (u.includes('rpc/employee_mgmt_access')) {
+        const gs = scopedGrants ?? (permsNow ? permsNow.map(c => ({ permission_code: c })) : plainStaff ? [] : [{ permission_code: '*', is_super: true }])
+        const has = c => gs.some(g => g.is_super || g.permission_code === '*' || g.permission_code === c)
+        const view = has('hr.employee.edit') || has('hr.request.approve') ? 'zonal' : has('hr.employee.view') ? 'manager' : 'staff'
+        const on = view !== 'staff', z = view === 'zonal'
+        return j({ employee_id: null, view, pages: { staff_self: true, manager_staff: view === 'manager', manager_official: view === 'manager', zonal_staff: z, zonal_official: z },
+          scope: { global: z, zone_ids: [], hubs: [{ id: 'h1', zone_id: 'z1', code: '80', name: 'Natore Sadar' }] },
+          can: { view_list: on, see_sensitive: z, edit_profile: on, request_new: on, request_exit: on, decide_requests: z, add_new_direct: z, issue_id: z, change_status: z, transfer: z,
+            delete_wrong_entry: z, bring_people: on, company_format: z, export_list: z, manage_formats: z, manage_fields: z, collect_data: z } })
+      }
       if (u.includes('rpc/my_permissions') && scopedGrants) return j(scopedGrants)
       if (u.includes('rpc/my_permissions') && permsNow) return j(permsNow.map(c => ({ permission_code: c, scope_type: 'global', zone_id: null, hub_id: null, is_super: false })))
       if (u.includes('rpc/my_permissions')) return j(plainStaff ? [{ permission_code: 'hr.attendance.self', scope_type: 'global', zone_id: null, hub_id: null, is_super: false }]

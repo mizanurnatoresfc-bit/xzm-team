@@ -16,6 +16,7 @@ import { BrandName, useBrandText } from './Brand'
 import { hrReq } from '../lib/hrreq'
 import { WorkHubSelector } from './WorkHubSelector'
 import { useWorkHub } from '../lib/workHub'
+import { notifyEmployeeCounts } from '../lib/shellCounts'
 import { getView, type DashView } from '../lib/dashboard'
 import { ViewAsBar, ViewAsPicker } from './ViewAs'
 import { PersonalMenu, WfCountsHost } from './PersonalMenu'
@@ -32,7 +33,10 @@ type Item = { to: string; icon: string; bn: string; en: string; perms: string[] 
   /** 'web' = the website only, 'app' = the Android app only (see advancedAccessHere). */ only?: 'web' | 'app' }
 type Sec = { bn: string; en: string; items: Item[] }
 type Group = { key: string; icon: string; bn: string; en: string; secs: Sec[]; items: Item[] }
-type CountKey = 'sheets' | 'team' | 'hrreq'
+type CountKey = 'sheets' | 'team' | 'hrreq' | 'active' | 'staff' | 'official'
+/** Head counts of active employees (Employee Management only) — everything else in CountKey is "waiting on you". */
+const HEAD_COUNTS: CountKey[] = ['team', 'active', 'staff', 'official']
+const isHeadCount = (k: CountKey | undefined) => !!k && HEAD_COUNTS.includes(k)
 /** Pages added lately: the menu shows "নতুন" beside them until this date (Asia/Dhaka, inclusive). */
 export const NEW_UNTIL: Record<string, string> = {
   '/app/manpower': '2026-11-30', '/app/attendance': '2026-11-30',
@@ -172,8 +176,8 @@ export const ROUTES: Group = panel('routes', 'map', 'অপারেশন স�
  */
 export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস্থাপনা', 'Employee Management', [
   { bn: 'কর্মী তালিকা ও প্রোফাইল', en: 'Staff & profiles', items: [
-      { to: '/app/staff/list/staff', icon: 'users', bn: 'স্টাফ কর্মী', en: 'Staff Employee', perms: null },
-      { to: '/app/staff/list/official', icon: 'users', bn: 'অফিসিয়াল কর্মী', en: 'Official Employee', perms: null },
+      { to: '/app/staff/list/staff', icon: 'users', bn: 'স্টাফ কর্মী', en: 'Staff Employee', perms: null, count: 'staff' },
+      { to: '/app/staff/list/official', icon: 'users', bn: 'অফিসিয়াল কর্মী', en: 'Official Employee', perms: null, count: 'official' },
       { to: '/app/employee/profile-gaps', icon: 'form', bn: 'প্রোফাইল পূর্ণতা (আইডির তথ্য)', en: 'Profile completeness', perms: ['hr.employee.view'] },
   ] },
   { bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', items: [
@@ -284,18 +288,40 @@ async function teamCount(hub: string): Promise<number> {
   const res = await supabase.from('employees').select('id', { count: 'exact', head: true }).eq('hub_id', hub).eq('status', 'active').is('archived_at', null)
   return res.error ? 0 : res.count ?? 0
 }
-function counts(user: string, can: (p: string) => boolean, workHub: string): Promise<Record<CountKey, number>> {
+/** Active employees (Employee Management menu): all, or one category, optionally one hub. The database already limits what a login may count. */
+async function activeCount(hub: string, category?: 'staff' | 'official'): Promise<number> {
+  let q = supabase.from('employees').select(category ? 'id, positions!inner(employee_category)' : 'id', { count: 'exact', head: true }).eq('status', 'active').is('archived_at', null)
+  if (hub) q = q.eq('hub_id', hub)
+  if (category) q = q.eq('positions.employee_category', category)
+  const res = await q
+  return res.error ? -1 : res.count ?? 0
+}
+/** The hub the employee counts follow: a Manager → the own hub; a Zonal Manager → the hub chosen in the header, else the whole permitted zone. null = no employee counts. */
+export function countHub(access: { view: string; scope: { hubs: Array<{ id: string }> } } | null | undefined, workHub: string): string | null {
+  if (!access || access.view === 'staff') return null
+  const hubs = access.scope.hubs
+  if (access.view === 'manager') return (hubs.find(h => h.id === workHub) ?? hubs[0])?.id ?? null
+  return hubs.some(h => h.id === workHub) ? workHub : ''
+}
+type Counts = Record<CountKey, number>
+const NO_COUNTS: Counts = { sheets: 0, team: 0, hrreq: 0, active: -1, staff: -1, official: -1 }
+function counts(user: string, can: (p: string) => boolean, workHub: string, empHub: string | null): Promise<Counts> {
   const hub = can('hr.employee.view') ? workHub : ''
-  const key = [user, can('da.sheet.approve'), can('hr.request.approve'), hub].join('|')
+  const key = [user, can('da.sheet.approve'), can('hr.request.approve'), hub, empHub ?? '-'].join('|')
   if (countCache && countCache.key === key && Date.now() - countCache.at < 60_000) return countCache.p
+  const none = Promise.resolve(-1)
   const p = Promise.all([
     can('da.sheet.approve') ? countOf('da_sessions', 'status', 'submitted') : 0,
     teamCount(hub),
     can('hr.request.approve') ? hrReq.openCount() : 0,
-  ]).then(([sheets, team, hrreq]) => ({ sheets, team, hrreq })).catch(() => ({ sheets: 0, team: 0, hrreq: 0 }))
+    empHub === null ? none : activeCount(empHub),
+    empHub === null ? none : activeCount(empHub, 'staff'),
+    empHub === null ? none : activeCount(empHub, 'official'),
+  ]).then(([sheets, team, hrreq, active, staff, official]) => ({ sheets, team, hrreq, active, staff, official })).catch(() => NO_COUNTS)
   countCache = { key, at: Date.now(), p }; return p
 }
-export function refreshShellCounts() { countCache = null }
+/** Call after anything that changes who is active (add, inactive, transfer, approval): the menu numbers are read again at once. */
+export function refreshShellCounts() { countCache = null; notifyEmployeeCounts() }
 
 export { refreshMyPhoto, useMyPhoto } from '../lib/myPhoto'
 
@@ -361,9 +387,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const [mSearch, setMSearch] = useState(false)
   const [roles, setRoles] = useState<MyRole[]>([])
   const [photo, setPhoto] = useState<string | null>(null)
-  const countScope = JSON.stringify([user, workHub])
+  const empHub = countHub(employeeAccess, workHub)
+  const [countTick, setCountTick] = useState(0)
+  const countScope = JSON.stringify([user, workHub, empHub])
   const [loadedCounts, setLoadedCounts] = useState<{ scope: string; values: Record<CountKey, number> }>()
-  const cnt = loadedCounts?.scope === countScope ? loadedCounts.values : { sheets: 0, team: 0, hrreq: 0 }
+  const cnt = loadedCounts?.scope === countScope ? loadedCounts.values : NO_COUNTS
   const nt = useNotices()
   const notes = nt.list
   const [dview, setDview] = useState<DashView | null>(getView())
@@ -377,9 +405,18 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   useEffect(() => {
     if (!user) return
     let current = true
-    void counts(user, can, workHub).then(result => { if (current) setLoadedCounts({ scope: countScope, values: result }) })
+    void counts(user, can, workHub, empHub).then(result => { if (current) setLoadedCounts({ scope: countScope, values: result }) })
     return () => { current = false }
-  }, [user, can, workHub, countScope])
+  }, [user, can, workHub, empHub, countScope, countTick])
+  // The employee numbers follow the data: a change made here (refreshShellCounts), a return to the tab, or a minute passing reads them again.
+  useEffect(() => {
+    if (!user) return
+    const again = () => { countCache = null; setCountTick(t => t + 1) }
+    const visible = () => { if (document.visibilityState === 'visible') { countCache = null; again() } }
+    const timer = window.setInterval(() => { countCache = null; again() }, 60_000)
+    window.addEventListener('xzm-counts', again); document.addEventListener('visibilitychange', visible)
+    return () => { window.clearInterval(timer); window.removeEventListener('xzm-counts', again); document.removeEventListener('visibilitychange', visible) }
+  }, [user])
   const [photoTick, setPhotoTick] = useState(0)
   useEffect(() => onMyPhotoChange(() => setPhotoTick(t => t + 1)), [])
   useEffect(() => { if (user) void myPhoto(user).then(setPhoto) }, [user, photoTick])
@@ -462,6 +499,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   // (hub team), or নতুন for a page added lately (it goes away by itself after the date in NEW_UNTIL).
   const tagOf = (i: Item) => {
     const c = i.count ? cnt[i.count] : 0
+    if (isHeadCount(i.count)) return c >= 0 && i.count !== 'team' ? <span className="count emp-count" title={L('সক্রিয় কর্মী', 'Active employees')}>{n(c)}</span> : null
     if (c && i.count !== 'team') return <span className="nb urgent" aria-label={L(`জরুরি, ${n(c)}টি অপেক্ষায়`, `Urgent, ${c} waiting`)}><b>{L('জরুরি', 'Urgent')}</b>{n(c)}</span>
     if (c) return <span className="count">{n(c)}</span>
     const until = newUntil(i.to, layout)
@@ -519,11 +557,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
           }
           const has = vis.some(i => i.to.split('?')[0] === here)
           const isOpen = groupOpen[g.key] ?? (g.key === defaultOpenGroup || has)
-          const badge = vis.reduce((a, i) => a + (i.count && i.count !== 'team' ? cnt[i.count] : 0), 0)
+          const badge = vis.reduce((a, i) => a + (i.count && !isHeadCount(i.count) ? cnt[i.count] : 0), 0)
           return <div key={g.key} className={`ngrp${isOpen ? ' open' : ''}${has ? ' has-on' : ''}`} data-panel={g.key}>
             <button type="button" className="ngh" aria-expanded={isOpen} title={L(g.bn, g.en)} onClick={() => toggleGroup(g.key, !isOpen)}>
               <span className="gi"><Icon name={g.icon} size={16} />{badge > 0 && !isOpen ? <span className="gdot">{n(badge)}</span> : null}</span>
-              <span className="t">{L(g.bn, g.en)}</span><span className="ncount" aria-hidden="true">{n(vis.length)}</span><span className="chev"><Icon name="chev" size={14} /></span></button>
+              <span className="t">{L(g.bn, g.en)}</span>{g.key === hrG.key && cnt.active >= 0 ? <span className="ncount emp-count" title={L('মোট সক্রিয় কর্মী', 'Total active employees')} aria-label={L(`মোট সক্রিয় কর্মী ${n(cnt.active)} জন`, `${cnt.active} active employees`)}>{n(cnt.active)}</span> : null}<span className="chev"><Icon name="chev" size={14} /></span></button>
             <div className="ngi" onClick={() => setOpen(false)}>{secs.map((x, i) => <Fragment key={i}>
               {x.bn && <div className="nsec t">{L(x.bn, x.en)}</div>}{x.items.map(link)}</Fragment>)}</div>
           </div>

@@ -2,6 +2,7 @@
 // sees their own zone/hub); every change of state goes through a database function that
 // checks permission, keeps history and writes the audit log.
 import { supabase } from './supabase'
+import { recountAfter } from './shellCounts'
 
 export class HrError extends Error {
   code?: string
@@ -302,3 +303,5 @@ export const bn = (v: number | string | null | undefined) => v === null || v ===
 export function nameMap<T extends { id: string; name: string }>(rows: T[] | null | undefined): Record<string, string> {
   return Object.fromEntries((rows ?? []).map(r => [r.id, r.name]))
 }
+
+recountAfter(hr, ['changeStatus', 'transfer', 'archive', 'removeWrongEntry', 'startApplication', 'approveApplication', 'rejectApplication', 'updateEmployee'] as const)

@@ -2,6 +2,7 @@
 // approved joining / exit / transfer leaves a file in the company's Excel layout (hr_record_files).
 // All changes go through database functions that check permission and keep history.
 import { supabase } from './supabase'
+import { recountAfter } from './shellCounts'
 import { HrError, hrFriendly } from './hr'
 import { download, laidXlsxBlob, type LaidSheet } from './xlsx'
 import { colLabel, type Format } from './staffAdmin'
@@ -167,3 +168,5 @@ export function lifeFriendly(err: unknown): string {
   return hit ? hit[1] : hrFriendly(err)
 }
 export const takaBn = (v: number | null | undefined) => `৳${Math.round(Number(v ?? 0)).toLocaleString('bn-BD')}`
+
+recountAfter(lifecycle, ['leave', 'join', 'transfer', 'decide'] as const)
