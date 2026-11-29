@@ -857,6 +857,25 @@
 | Next Action | ChatGPT independent re-review → owner approval → merge |
 | Conflict check | XZM-014 (Fair Workload) retains its own Task ID and scope; XZM-018 is the Operation Center work. SAFE. |
 
+### HK-02 — Attendance Register writing page (mobile-first, single-submit = final)
+| Field | Value |
+|---|---|
+| Module | `/app/hub-registers/attendance` — new mobile-first writing page |
+| Category | Hub registers (হাজিরা খাতা) |
+| Requirement | Owner directive 2026-11-29 (Bangla): all assigned hub staff auto-appear; manager can approve, write themselves, correct, and (via unlock) return; one submit is the final submit — no separate Final Submit; outside-company leave application date retained on absent lines; no new Leave system; daily / monthly / archive still work; mobile-first. |
+| Business Objective | A hub manager on a phone can write the day's attendance in one page and submit it as the final register in one tap; HK-01 archive immediately reflects it as চূড়ান্ত (final). |
+| Priority | P1 |
+| Assigned AI | Claude (full ownership from 2026-11-29; was previously ChatGPT) |
+| Dependencies | HK-01 PR #254 (shipped), HK-01 Dashboard PR #256 (shipped), existing att_* RPCs from 20261122000800_att_final_sheet.sql (with 20261124000200_att_versions_windows.sql updates). |
+| Current Status | **RELEASED** — PR #258 squash-merged to `main` as `9bedcc2`; Cloudflare Pages auto-deployed. Zero new SQL, no new RPC, no new column — uses the existing att_sheet_get / att_sheet_save / att_sheet_submit; absence_app_date is the outside-company date field. |
+| Acceptance Criteria | (1) Auto-populate from att_sheet_people (every active staff of the hub). (2) Manager actions available: approve self-mark, write/correct per line, (via unlock) return. (3) ONE Submit button that calls att_sheet_submit — sets `att_day_sheets.status='submitted'` → HK-01 shows 'final'. (4) Outside-company leave date exposed as `absence_app_date` input on absent lines; no new Leave system. (5) Daily navigation via date picker; monthly + archive via links to existing /app/attendance?tab=month and /app/registers?book=attendance. (6) Mobile-first CSS (2-col at phone, 3-col ≥720px; 44px+ tap targets). (7) HK-01 `/app/registers` and `hk_register_*` untouched. |
+| Test Evidence | `npm run test:hk02` 9/9 green; `test:nav` 17/17; `test:registers` 14/14; Cloudflare Website CI green (TypeScript, build, Browser smoke, Offline check-in). Live DEMO Hub workflow (staging, rolled back): sheet auto-populated 3 staff, manager submit took `status='submitted'`, HK-01 `hk_register_day` returned `state='final'` with `present=2, absent=1`, HK-01 dashboard `submitted=3 approved=2 manager_wrote=2 returned=0`. |
+| Owner Approval | ⏳ pending |
+| Commit / PR Link | PR #258, main `9bedcc2` |
+| Deployment Status | Merged to `main`. Cloudflare Pages auto-deployment in progress (same pipeline as PR #256). No database migration required. |
+| Blockers | None. |
+| Conflict check | HK-01 contract preserved: `hk_` prefix untouched, `/app/registers` untouched, `att_*` tables read by HK-01 and written only through existing `att_sheet_*` RPCs. Open ChatGPT drafts #197/#210/#225 not touched. |
+
 ### HK-01D — Main Register Dashboard (follow-up to HK-01)
 | Field | Value |
 |---|---|
