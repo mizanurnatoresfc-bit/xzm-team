@@ -28,7 +28,9 @@ export type SelfMark = { id: string; kind: 'present' | 'absent'; note: string | 
   applied_on_site: boolean | null; site_applied_on: IsoDate | null; site_ref: string | null; application_no: string | null }
 export type Explanation = { id: string; reason: ExplainReason; asked_at: string; reply: string | null; replied_at: string | null }
 export type SheetPerson = { employee_id: string; code: string | null; name: string; position: string | null; position_code: string | null; has_login: boolean
-  mark: SelfMark | null; saved: boolean; value: LineValue; record_status: string | null; explanations: Explanation[] }
+  mark: SelfMark | null; saved: boolean; value: LineValue; record_status: string | null; explanations: Explanation[]
+  /** the saved line, and whether the manager's own line is waiting for the zonal manager (att_sheet_confirm_self) */
+  line_id?: string | null; self_pending?: boolean; confirmed_at?: string | null }
 export type PositionCount = { position: string; total: number; not_given: number; present: number; late: number; absent: number; unauthorized: number; off: number; blank: number }
 export type SheetCheck = { profile_id: string; name: string | null; sent_at: string; ok_at: string | null; returned_at: string | null; return_reason: string | null; version_no: number }
 export type DaySheet = {
@@ -39,7 +41,7 @@ export type DaySheet = {
   hold: null | { held_at: string; reason: 'empty' | 'incomplete'; gap_count: number; total: number; gaps: Array<{ name: string; why: string | null }> }
   window: null | { id: string; from: IsoDate; to: IsoDate; expires_at: string; reason: string; by: string | null }
   versions: Array<{ no: number; mode: 'manager' | 'auto'; at: string; by: string | null }>
-  can: { edit: boolean | null; unlock: boolean | null; send: boolean | null }
+  can: { edit: boolean | null; unlock: boolean | null; send: boolean | null; confirm_self?: boolean | null }
   my_check: null | { sent_at: string; ok_at: string | null; returned_at: string | null; return_reason: string | null; version_no: number }
   people: SheetPerson[]; by_position: PositionCount[]; checks: SheetCheck[]
 }
@@ -90,6 +92,10 @@ export const att = {
   save: (hub: string, date: IsoDate, lines: LineInput[]) => rpc<string>('att_sheet_save', { p_hub: hub, p_date: date, p_lines: lines }),
   submit: (hub: string, date: IsoDate, lines: LineInput[]) => rpc<{ sheet_id: string; lines: number; asked: number }>('att_sheet_submit', { p_hub: hub, p_date: date, p_lines: lines }),
   unlock: (sheet: string, note: string) => rpc<void>('att_sheet_unlock', { p_sheet: sheet, p_note: note }),
+  /** HK-02: turn down a staff member's own attendance (it goes back to them) — the manager must say why. */
+  returnMark: (mark: string, markedAt: string, note: string) => rpc<void>('wf_review_return_mark', { p_mark: mark, p_marked_at: markedAt, p_note: note }),
+  /** HK-02: the zonal manager makes the hub manager's own line final. */
+  confirmSelf: (line: string, note?: string | null) => rpc<unknown>('att_sheet_confirm_self', { p_line: line, p_status: null, p_late_time: null, p_note: note ?? null }),
   send: (sheet: string) => rpc<number>('att_sheet_send', { p_sheet: sheet }),
   checkOk: (sheet: string) => rpc<void>('att_sheet_check_ok', { p_sheet: sheet }),
   checkReturn: (sheet: string, reason: string) => rpc<void>('att_sheet_check_return', { p_sheet: sheet, p_reason: reason }),

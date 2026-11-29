@@ -192,3 +192,33 @@
 @media (min-width: 1024px) {
   .hk02-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* --- HK-02: return, unlock, month and older days --- */
+.hk02-return, .hk02-unlock { display: grid; gap: .4rem; margin: .4rem 0; padding: .5rem; border: 1px dashed var(--border); border-radius: 10px; background: var(--canvas); }
+.hk02-locked { padding: .75rem 1rem; margin: 0 0 .75rem; }
+.hk02-locked p { margin: 0 0 .5rem; }
+.hk02-reopened { display: flex; align-items: center; gap: .3rem; margin: .3rem 0 0; color: var(--warn-fg); }
+.hk02-explain { margin: .4rem 0 0; padding-left: 1.1rem; }
+.hk02-step { flex: 0 0 auto; min-width: 44px; padding: 0 .8rem; font-size: 1.3rem; }
+.hk02-tally { margin: 0; text-align: right; }
+.hk02-key { list-style: none; display: flex; flex-wrap: wrap; gap: .3rem .8rem; padding: 0; margin: .4rem 0 0; }
+.hk02-key li { display: inline-flex; align-items: center; gap: .3rem; }
+.hk02-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.5rem, 1fr)); gap: 4px; margin-top: .4rem; }
+.hk02-cell { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 2.5rem; min-height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; line-height: 1.1; cursor: pointer; }
+.hk02-key .hk02-cell { min-width: 1.6rem; min-height: 1.6rem; cursor: default; }
+.hk02-cell small { font-size: .68rem; color: var(--muted); }
+.hk02-cell b { font-size: .95rem; }
+.hk02-cell.p { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-fg); }
+.hk02-cell.a { background: var(--bad-bg); color: var(--bad-fg); border-color: var(--bad-fg); }
+.hk02-cell.u { background: var(--bad-bg); color: var(--bad-fg); border-color: var(--bad-fg); border-style: dashed; }
+.hk02-cell.o { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-fg); }
+.hk02-cell.blank { color: var(--muted); background: var(--canvas); }
+.hk02-cell.open { border-style: dotted; }
+.hk02-cell:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hk02-olddays { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: .4rem 0 0; }
+.hk02-month-list { grid-template-columns: 1fr; }
+@media (min-width: 720px) { .hk02-month-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .hk02-month-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hk02-monthname { flex-basis: 100%; }
+.hk02-datebar .hk02-date { flex: 1 1 auto; }
+.hk02-datebar .hk02-date input { width: 100%; }

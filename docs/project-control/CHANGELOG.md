@@ -162,6 +162,10 @@
   (12) XZM-010..017 all verified as PROPOSED.
 - **Status:** PR #213 remains Draft. Awaiting Second ChatGPT Independent Review.
 
+## 2026-11-29 — HK-02
+
+- **HK-02 (completion):** হাজিরা খাতা — ফেরত দেওয়া (কারণসহ), জোনাল খোলা ও ম্যানেজারের নিজের লাইন চূড়ান্ত পাতা থেকেই, মাসিক ও পুরোনো ট্যাব; HK-01 ড্যাশবোর্ডে হাজিরার "দায়িত্বপ্রাপ্ত" = হাবের সব সক্রিয় কর্মী এবং "ফেরত" গোনা; বাইরের কোম্পানির আবেদনের তারিখ আজকের পরে নয়। একটি additive migration, নতুন table/column বা Leave সিস্টেম নেই।
+
 ## 2026-11-29 — HK-01
 
 - **HK-01:** Main Register Menu & Archive — sidebar "মূল খাতা" with the five registers; `/app/registers` archive by year → month → date (read only, existing data); honest day states (final / approved / review / draft — never "complete"); empty or closed books are not shown as live. New read-only functions `hk_register_overview|months|days|day` (migration not yet applied to live). Writing page renamed "খাতা লেখা", paths unchanged. Accounts untouched.
