@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { allocateBasicAndBatches, blendedPerformanceWeights, boundedReportDelta } from '../src/lib/dataEntryAllocation.ts'
+import { allocateBasicAndBatches, blendedPerformanceWeights, boundedReportDelta, normalizeReportAdjustments } from '../src/lib/dataEntryAllocation.ts'
 const people = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
 const batches = [{ id: 'senior', percent: 60, members: [{ id: 'a', percent: 60 }, { id: 'b', percent: 40 }] }, { id: 'basic', percent: 40, members: [{ id: 'c', percent: 100 }] }]
 test('Basic pool is equal by attendance; remaining actual input follows Batch and member percentages', () => {
@@ -49,4 +49,32 @@ test('Large parcel totals reconcile exactly after deterministic rounding', () =>
 test('Report adjustment rejects invalid maximum bounds', () => {
  assert.throws(() => boundedReportDelta(5, -1))
  assert.throws(() => boundedReportDelta(5, Number.NaN))
+})
+
+
+test('Report-driven suggestions are zero-sum, bounded, non-negative, and deterministic', () => {
+ const result = normalizeReportAdjustments({ a: 100, b: 100, c: 50 }, { a: 35, b: -4, c: 0 })
+ assert.deepEqual(result, {
+  a: { previous: 100, delta: 13, suggested: 113 },
+  b: { previous: 100, delta: -7, suggested: 93 },
+  c: { previous: 50, delta: -6, suggested: 44 },
+ })
+ assert.equal(Object.values(result).reduce((sum, row) => sum + row.previous, 0), Object.values(result).reduce((sum, row) => sum + row.suggested, 0))
+ assert.ok(Object.values(result).every(row => Math.abs(row.delta) <= 20 && row.suggested >= 0))
+})
+test('Report normalization respects zero floor and redistributes without inventing parcels', () => {
+ const result = normalizeReportAdjustments({ a: 0, b: 100 }, { a: 20, b: 0 })
+ assert.equal(result.a.suggested + result.b.suggested, 100)
+ assert.ok(result.a.suggested >= 0 && result.b.suggested >= 0)
+ assert.ok(Math.abs(result.a.delta) <= 20 && Math.abs(result.b.delta) <= 20)
+})
+test('Report normalization rejects unknown employees, invalid prior allocations, and invalid bounds', () => {
+ assert.throws(() => normalizeReportAdjustments({ a: 10 }, { b: 1 }))
+ assert.throws(() => normalizeReportAdjustments({ a: -1 }, {}))
+ assert.throws(() => normalizeReportAdjustments({ a: 10 }, { a: Number.NaN }))
+ assert.throws(() => normalizeReportAdjustments({ a: 10 }, {}, 1.5))
+})
+test('Report normalization with one employee removes unsupported net changes', () => {
+ const result = normalizeReportAdjustments({ a: 10 }, { a: 20 })
+ assert.deepEqual(result, { a: { previous: 10, delta: 0, suggested: 10 } })
 })
