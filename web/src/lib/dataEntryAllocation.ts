@@ -66,3 +66,53 @@ export function boundedReportDelta(suggestedDelta: number, maxDelta = 20) {
   if (!Number.isFinite(suggestedDelta) || !Number.isFinite(maxDelta) || maxDelta < 0) throw new Error('Adjustment values must be finite and maxDelta non-negative')
   return Math.max(-maxDelta, Math.min(maxDelta, Math.trunc(suggestedDelta)))
 }
+
+export type ReportAdjustmentRow = { previous: number; delta: number; suggested: number }
+
+/**
+ * Normalize report-driven per-person changes into a zero-sum redistribution.
+ * Every suggested value stays non-negative, each person's delta stays within
+ * +/- maxDelta, and the sum of suggested parcels exactly equals the previous total.
+ * Residual normalization is deterministic and round-robin by employee ID.
+ */
+export function normalizeReportAdjustments(
+  previous: Record<string, number>,
+  proposedDeltas: Record<string, number>,
+  maxDelta = 20,
+): Record<string, ReportAdjustmentRow> {
+  if (!Number.isSafeInteger(maxDelta) || maxDelta < 0) throw new Error('maxDelta must be a non-negative safe integer')
+  const ids = Object.keys(previous).sort()
+  if (Object.keys(proposedDeltas).some(id => !Object.prototype.hasOwnProperty.call(previous, id))) {
+    throw new Error('Report adjustments may only reference employees in the previous allocation')
+  }
+  for (const id of ids) {
+    if (!Number.isSafeInteger(previous[id]) || previous[id] < 0) throw new Error('Previous allocations must be non-negative safe integers')
+    const proposed = proposedDeltas[id] ?? 0
+    if (!Number.isFinite(proposed)) throw new Error('Proposed report adjustments must be finite')
+  }
+  const deltas: Record<string, number> = {}
+  for (const id of ids) {
+    const proposed = Math.trunc(proposedDeltas[id] ?? 0)
+    deltas[id] = Math.max(-Math.min(maxDelta, previous[id]), Math.min(maxDelta, proposed))
+  }
+
+  let residual = -ids.reduce((sum, id) => sum + deltas[id], 0)
+  while (residual !== 0) {
+    const direction = residual > 0 ? 1 : -1
+    const eligible = ids.filter(id => direction > 0
+      ? deltas[id] < maxDelta
+      : deltas[id] > -Math.min(maxDelta, previous[id]))
+    if (eligible.length === 0) throw new Error('Report adjustments cannot be reconciled within the configured bounds')
+    for (const id of eligible) {
+      if (residual === 0) break
+      deltas[id] += direction
+      residual -= direction
+    }
+  }
+
+  return Object.fromEntries(ids.map(id => [id, {
+    previous: previous[id],
+    delta: deltas[id],
+    suggested: previous[id] + deltas[id],
+  }]))
+}
