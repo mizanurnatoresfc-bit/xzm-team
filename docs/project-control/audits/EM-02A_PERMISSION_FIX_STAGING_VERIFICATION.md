@@ -31,6 +31,7 @@ Staging-এ Manager ও **Staff** দুজনেই Company Format পড়ত
 | | `hr.status.edit` | Active / Inactive (`hr_change_status`) |
 | | `hr.transfer.edit` | Transfer (`hr_transfer_employee`) |
 | | `hr.employee.archive` | Delete / ভুল এন্ট্রি (`hr_remove_wrong_entry`; কাজের রেকর্ড থাকলে তখনও ফেরায়) |
+| | `hr.request.create` | "লোক লাগবে": Zonal নিজে হাবের পদ + সংখ্যা সেট করে (`mp_submit` অন্য হাবের জন্য) |
 | | `hr.referral.view/edit` | আমার লোক; "আমার লোক দেওয়া" অনুমোদন (`hr_reference_decide`) — আগে HR রোল করত |
 | | `hr.company_format.view` | Company Format |
 | Staff | কিছুই নয় | — |
@@ -81,4 +82,34 @@ Baseline ৯৮ ফাইল / ২,৮৭৯ assertion → EM-02: ৯৯ / ২,�
 
 - Backend ready: `employee_mgmt_access()` (staging-এ যাচাইকৃত), `positions.employee_category`, `referral_prospects.target_hub_id`, Company Format denial, permission floor।
 - Frontend-এর জানা দরকার: Staff/Manager UI-তে `hr_export_rows`/layout call 42501/০ সারি পাবে — error handling ও বোতাম গোপন; তালিকা `positions!inner(employee_category)` দিয়ে; `can.*` flag থেকে action। বিস্তারিত EM-02 audit §5।
-- **Production-এর আগে বাকি:** (১) Owner অনুমোদন, (২) Hub CC = Official নিশ্চিত, (৩) production-এ migration দুটি প্রয়োগের পর `manager`/`zonal_manager` DEMO-ধাঁচের sign-in যাচাই, (৪) staging-এ DE-V2 R2.A+ migration অনুপস্থিত — আলাদা বিষয় (R-003)।
+- **Production-এর আগে বাকি:** (১) Owner অনুমোদন, (২) ~~Hub CC = Official নিশ্চিত~~ — নিশ্চিত হয়েছে (Owner), (৩) production-এ migration দুটি প্রয়োগের পর `manager`/`zonal_manager` DEMO-ধাঁচের sign-in যাচাই, (৪) staging-এ DE-V2 R2.A+ migration অনুপস্থিত — আলাদা বিষয় (R-003)।
+
+## ৬. Owner মন্তব্য (২০২৬-১১-২৯, Manager স্টাফ পেজের স্ক্রিনশট) ও ফল
+
+- **Hub CC = Hub Call Center = Official** — নিশ্চিত; backfill ঠিকই ছিল।
+- **স্ক্রিনশটে Official পেজে "সক্রিয় স্টাফ ০":** কারণ staging-এর DEMO পদ `DEMO-hub_manager` ডিফল্টে `staff` শ্রেণিতে ছিল (backfill শুধু প্রকৃত পদ-কোড চেনে)। Staging-এ শুধু ওই DEMO পদটি `official` করা হয়েছে (test-data ঠিক করা; production-এর `MANAGER` কোড আগে থেকেই official)। ফ্রন্টএন্ডের ত্রুটি নয়।
+- **EM-03-এর জন্য নতুন নির্দেশ (frontend, এখনই করা হয়নি — এই পর্যায়ে Frontend Redesign নিষেধ):**
+  1. ছোট ছোট কর্মী কার্ডে **পদবি** (position) থাকবে।
+  2. Team/কর্মী পেজের মেনু/শীর্ষ বোতামে **"আমার লোক" থাকবে না**; ব্যক্তিগত অংশ (নামের কার্ডের নিচে "আমার লোক দেওয়া / হাতে লোক আছে") থেকেই যাবে — ফাংশন ও ডেটা অপরিবর্তিত, শুধু এই পেজ থেকে লিংক সরবে।
+  3. "অপেক্ষমাণ আবেদন" ট্যাব/কার্ড: Manager যে অনুরোধ (নতুন স্টাফ, চাকরি ছাড়া) পাঠিয়েছেন এবং Zonal Manager এখনও নিষ্পত্তি করেননি তার তালিকা ও সংখ্যা (`hr_requests`, kind `id_create`/`id_inactive`, status `submitted`/`processing`, নিজ হাব)। নিষ্পত্তি হলে তালিকা থেকে সরে যায়, নোটিফিকেশন আসে। একই কর্মীর দ্বিতীয় অনুরোধ আটকাতে "অনুরোধ অপেক্ষমাণ" চিহ্নও এখান থেকে। বর্তমান কোডে transfer অনুরোধ এখানে দেখানো হয় না — EM-03-এ যোগ করা যায় কিনা সিদ্ধান্ত নিতে হবে।
+
+## ৭. "লোক লাগবে" (হাবে লোক প্রয়োজন) — Owner মন্তব্য ও ফল (২০২৬-১১-২৯)
+
+Owner: Manager হাবের জন্য লোক প্রয়োজন রিকুয়েস্ট দিতে পারবেন; Zonal Manager নিজেও হাবে পদবি ও সংখ্যা দিয়ে সেট করে রাখবেন।
+
+**নতুন ফাংশন লাগেনি — বিদ্যমান `manpower_requests` ব্যবস্থা (`mp_submit` / `mp_decide` / `mp_close`, `hr_hub_post_matrix`) ব্যবহার:**
+- Manager: নিজ হাবের জন্য পদ + সংখ্যা + কারণ দিয়ে `mp_submit`; Zonal Manager জানতে পান; নিজে অনুমোদন করতে পারেন না।
+- Zonal Manager: `mp_submit` (পদ + সংখ্যা) তারপর `mp_decide('approved')` — জোনের যেকোনো হাবে, অন্য জোনে নয়। অনুমোদনের পর হাবের কর্মীরা "পরিচিত কেউ থাকলে রেফার করুন" নোটিফিকেশন পান (আমার লোকের সঙ্গে সংযোগ)।
+- সেট করা চাহিদা `approved` থাকে যতক্ষণ না `mp_close` (filled/closed); `hr_hub_post_matrix`-এ হাব × পদের পাশে "+n" দেখায়, পূরণ হলে সরে যায়।
+- EM-03: Zonal-এর জন্য "সেট" এক ট্যাপে `mp_submit` + `mp_decide`; Manager-এর জন্য ফর্ম। সংখ্যা পরে বদলাতে এখনও ফাংশন নেই (বন্ধ করে নতুন দিতে হয়; অথবা `mp_decide`-এর `p_needed` অনুমোদনের সময় বদলায়)। পরে সংখ্যা সম্পাদনা চাইলে সেটি আলাদা সিদ্ধান্ত।
+
+**আবিষ্কৃত ও ঠিক করা ত্রুটি (scope):** `mp_submit`-এর হাব-পরীক্ষা `not (my_hub = p_hub or has_permission(..))` — যাঁর কর্মী-সারি নেই বা সারিতে হাব নেই, তাঁর জন্য `my_hub = p_hub` NULL হয়, পুরো শর্ত NULL হয়, আর NULL কখনো ব্যতিক্রম ছোঁড়ে না — ফলে এমন লগইন **যেকোনো হাবের** জন্য লোক চাইতে পারত। Staging ও production দুটিতেই একই কোড (read-only যাচাই)। EM-02A migration `coalesce(..., false)` দিয়ে ঠিক করে; নিজ হাবের কর্মী ও `hr.request.create`-ধারী আগের মতোই পান।
+
+| পরীক্ষা (staging, DEMO) | ফল |
+|---|---|
+| Manager: নিজ হাব / অন্য হাব / অন্য জোন / নিজের চাহিদা নিজে অনুমোদন | allowed / 42501 / 42501 / 42501 |
+| Zonal: Manager-এর চাহিদা অনুমোদন; নিজে জোনের হাবে সেট; অন্য জোনের হাবে | allowed; allowed; 42501 |
+| Matrix `needed` (দুটি চাহিদা ৩+২) → একটি পূরণ হলে | ৫ → ৩ |
+| Staff: নিজ হাব (বিদ্যমান নকশা: হাবের যেকোনো কর্মী চাইতে পারেন) / অন্য হাব | allowed / 42501 |
+
+Production-এ এই ত্রুটি এখনো আছে (কিছু প্রয়োগ হয়নি) — Owner অনুমোদিত migration প্রয়োগে ঠিক হবে।

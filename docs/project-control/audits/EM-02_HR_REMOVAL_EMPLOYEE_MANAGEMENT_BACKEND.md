@@ -52,7 +52,7 @@ Migration: `supabase/migrations/20261129000100_em02_employee_management.sql` (ad
 
 ## ৬. মালিকের সিদ্ধান্ত বাকি
 
-1. **Hub CC = Official?** অনুমান (Data Entry-র মতো অফিস-ডেস্ক পদ)। ভুল হলে একটি `update positions set employee_category='staff' where code='HUBCC'`।
+1. ~~Hub CC = Official?~~ **নিশ্চিত (Owner, ২০২৬-১১-২৯): Hub CC (Hub Call Center) = Official।** কোড বদলানোর কিছু নেই।
 2. ~~Production role baseline~~ — EM-02A-তে প্রস্তাবিত ও staging-এ যাচাইকৃত; production প্রয়োগে Owner অনুমোদন লাগবে।
 3. অবশিষ্ট ইংরেজি অভ্যন্তরীণ কমেন্ট/audit `module='hr'` ও `system_settings` key (`hr.*`) নাম রাখা হবে কিনা — ব্যবহারকারীর চোখে পড়ে না, বদলালে migration ঝুঁকি।
 
