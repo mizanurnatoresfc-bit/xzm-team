@@ -206,25 +206,71 @@ function ShiftTimingCard({ timing, now }: { timing: Timing; now: number }) {
   const start = Date.parse(timing.starts_at)
   const elapsed = Math.floor((now - start) / 60_000)
   const left = timing.open_minutes - elapsed
-  const state = elapsed < 0 ? 'waiting' : left > 0 ? 'running' : 'closed'
-  return <section className="data-entry-chart" aria-label={L('শিফটের টাইমিং', 'Shift timing')}>
-    <h3>{L('শিফটের টাইমিং', 'Shift timing')}</h3>
-    <div className="data-entry-chart-label">
-      <span>{timing.departure ? L('গাড়ি ছাড়ার সময়', 'Vehicle departure') : L('শিফট শুরু (নির্ধারিত সময়)', 'Shift start (standing time)')}</span>
-      <strong>{clock(timing.starts_at)}</strong>
+  const state: 'waiting' | 'running' | 'closed' = elapsed < 0 ? 'waiting' : left > 0 ? 'running' : 'closed'
+  const progressPct = state === 'closed' ? 100 : state === 'waiting' ? 0 : Math.max(0, Math.min(100, elapsed / timing.open_minutes * 100))
+  const waitAhead = Math.max(1, -elapsed)
+  const waitingPct = state === 'waiting' ? Math.max(4, Math.min(100, (1 - waitAhead / (timing.open_minutes + waitAhead)) * 100)) : 0
+  const statusLabel = state === 'waiting' ? L('অপেক্ষমাণ', 'Waiting')
+    : state === 'running' ? L('চলমান', 'Live')
+    : L('শেষ', 'Closed')
+  const headline = state === 'waiting' ? L(`শিফট শুরু হতে ${span(-elapsed)} বাকি`, `Shift starts in ${span(-elapsed)}`)
+    : state === 'running' ? L(`${span(left)} বাকি`, `${span(left)} left`)
+    : L('আজকের শিফট শেষ', 'Shift has ended')
+  const subline = state === 'waiting' ? L('গাড়ি ছাড়ার সময় হলে ঘণ্টা গণনা শুরু হবে।', 'The clock starts the moment the vehicle departs.')
+    : state === 'running' ? L(`${span(elapsed)} পার হয়ে গেছে।`, `${span(elapsed)} elapsed.`)
+    : L('সব চেকপয়েন্টের সময় পার হয়ে গেছে।', 'All checkpoints have passed.')
+  return <section className={`dst-card dst-${state}`} aria-label={L('শিফটের টাইমিং', 'Shift timing')}>
+    <header className="dst-head">
+      <div className="dst-title">
+        <span className="dst-icon" aria-hidden="true">⏱</span>
+        <h3>{L('শিফটের টাইমিং', 'Shift timing')}</h3>
+      </div>
+      <span className={`dst-status dst-status-${state}`}>
+        <span className="dst-dot" aria-hidden="true" />
+        {statusLabel}
+      </span>
+    </header>
+
+    <div className="dst-range">
+      <div className="dst-time">
+        <span className="dst-time-label">{timing.departure ? L('গাড়ি ছাড়া', 'Depart') : L('শুরু', 'Start')}</span>
+        <strong className="dst-time-value">{clock(timing.starts_at)}</strong>
+      </div>
+      <span className="dst-arrow" aria-hidden="true">→</span>
+      <div className="dst-time dst-time-end">
+        <span className="dst-time-label">{L('শেষ', 'End')}</span>
+        <strong className="dst-time-value">{clock(timing.ends_at)}</strong>
+      </div>
     </div>
-    <div className="data-entry-chart-label"><span>{L('শিফট শেষ', 'Shift ends')}</span><strong>{clock(timing.ends_at)}</strong></div>
-    <p role="status">{state === 'waiting' ? L(`শিফট শুরু হতে ${span(-elapsed)} বাকি।`, `Shift starts in ${span(-elapsed)}.`)
-      : state === 'running' ? L(`ঘণ্টা গণনা চলছে — ${span(elapsed)} পার, ${span(left)} বাকি।`, `Hours are counting — ${span(elapsed)} elapsed, ${span(left)} left.`)
-      : L('আজকের শিফট শেষ।', 'This shift has ended.')}</p>
-    {state === 'running' && <div className="data-entry-track data-entry-remaining" aria-hidden="true">
-      <span className="data-entry-verified" style={{ width: Math.max(0, Math.min(100, elapsed / timing.open_minutes * 100)) + '%' }} />
-    </div>}
-    <ol>{timing.checkpoints.map(point => {
+
+    <div className="dst-headline" role="status">
+      <strong>{headline}</strong>
+      <span>{subline}</span>
+    </div>
+
+    <div className={`dst-progress dst-progress-${state}`} aria-hidden="true">
+      <span className="dst-progress-fill" style={{ width: (state === 'waiting' ? waitingPct : progressPct) + '%' }}>
+        {state === 'running' && <span className="dst-progress-shine" />}
+      </span>
+    </div>
+
+    <ol className="dst-timeline">{timing.checkpoints.map((point, idx) => {
       const at = Date.parse(point.at)
-      return <li key={point.slot} className="data-entry-chart-label">
-        <span>{L(...stages[point.slot - 1])} · {clock(point.at)}</span>
-        <strong>{now >= at ? L('সময় হয়েছে', 'Open') : L(`${span((at - now) / 60_000)} পরে`, `in ${span((at - now) / 60_000)}`)}</strong>
+      const done = now >= at
+      const next = !done && timing.checkpoints.slice(0, idx).every(p => Date.parse(p.at) <= now)
+      const status: 'done' | 'next' | 'soon' = done ? 'done' : next ? 'next' : 'soon'
+      return <li key={point.slot} className={`dst-step dst-step-${status}`} style={{ animationDelay: (idx * 80) + 'ms' }}>
+        <span className="dst-step-marker" aria-hidden="true">{done ? '✓' : n(point.slot)}</span>
+        <div className="dst-step-body">
+          <div className="dst-step-head">
+            <span className="dst-step-name">{L(...stages[point.slot - 1])}</span>
+            <span className="dst-step-time">{clock(point.at)}</span>
+          </div>
+          <span className={`dst-step-badge dst-step-badge-${status}`}>
+            {done ? L('সময় হয়েছে', 'Open now')
+              : L(`${span((at - now) / 60_000)} পরে`, `in ${span((at - now) / 60_000)}`)}
+          </span>
+        </div>
       </li>
     })}</ol>
   </section>
@@ -291,7 +337,12 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
         <input type="date" value={date || data.operating_day} max={data.operating_day} onChange={e => setDate(e.target.value)} />
       </label>}
     {page === 'live' && <>
-      <p>{data.day} · {data.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}</p>
+      <div className="de-hub-head">
+        <span className="de-hub-date">{data.day}</span>
+        <span className={'de-hub-status ' + (data.running ? 'on' : 'off')}>
+          {data.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}
+        </span>
+      </div>
       <LiveTiming hub={hub} owner={data.is_owner} onChanged={reload} />
       <EntryMetrics metrics={[
         { label: L('সম্ভাব্য পিকআপ', 'Forecast pickups'), value: data.forecast },
@@ -523,8 +574,13 @@ function OwnShift({ children }: { children: ReactNode }) {
       const remaining = worker?.actual_remaining?.parcels ?? null
       const target = remaining == null || worker == null ? null : remaining + worker.completed
       return <article className="data-entry-record" key={hub.id}>
-      <h3>{hub.name}</h3>
-      <p>{hub.day} · {hub.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}</p>
+      <div className="de-hub-head">
+        <h3>{hub.name}</h3>
+        <span className="de-hub-date">{hub.day}</span>
+        <span className={'de-hub-status ' + (hub.running ? 'on' : 'off')}>
+          {hub.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}
+        </span>
+      </div>
       <OwnShiftTiming hub={hub.id} />
       <EntryMetrics metrics={[
         { label: target == null ? L('সম্ভাব্য টার্গেট', 'Forecast target') : L('আজকের বরাদ্দ', 'Today’s allocation'), value: target ?? worker?.forecast?.parcels ?? null },
