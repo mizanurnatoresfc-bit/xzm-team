@@ -29,3 +29,30 @@ Production and Staging migration histories have known divergence, including late
 - Staging private Data Entry tables have RLS disabled, but anon has no USAGE on `private` and neither anon nor authenticated has direct SELECT on the inspected private Data Entry tables. This is evidence against direct table access, not proof that every SECURITY DEFINER RPC is safe.
 - Staging advisor currently reports 42 RLS-enabled tables with no policies (INFO), `pg_net` in public (WARN), one anon-executable SECURITY DEFINER function (`branding()`, likely intentional but verify), 455 authenticated-executable SECURITY DEFINER functions requiring triage, and leaked-password protection disabled (WARN).
 - No authenticated staging RPC/UI end-to-end test was run: this review had no dedicated staging test-user session. No data writes, RPC mutations, migrations, or configuration changes were made.
+
+
+## Phase 2 remediation work — 29 Nov 2026
+
+The following corrections are prepared on the isolated Phase 2 branch; none have been applied to either Supabase project.
+
+### Permission boundary
+- Production confirms `data_entry.team.edit` is assigned to the `data_entry` role. Existing team-management and target RPCs use this permission.
+- Do **not** revoke that existing permission as a blanket change: `data_entry_target_save` is a mixed-purpose RPC and removing access may break current workflows.
+- A dedicated `data_entry.allocation.manage` permission is specified for future Basic %, Batch %, member %, and final-approval write RPCs. The intended role mapping is `zonal_manager` only; Super Admin retains the existing global-superuser path.
+- Every new allocation RPC must resolve the selected hub to its active zone and call `private.has_permission('data_entry.allocation.manage', zone_id, null)`. Client-side visibility is not an authorization control.
+- A reviewed SQL candidate is stored at `docs/sql/phase2_data_entry_allocation_security_patch.sql`. It is not a migration and has not been executed.
+
+### Trigger function EXECUTE
+- Read-only catalog inspection found three Data Entry trigger-only functions inheriting EXECUTE through PUBLIC: `private.data_entry_member_rank_zone_check()`, `private.data_entry_refresh_on_self_mark()`, and `private.data_entry_refresh_on_shift_report()`.
+- The candidate patch revokes direct EXECUTE from PUBLIC, anon, and authenticated for those trigger functions. PostgreSQL trigger invocation does not rely on an application caller having EXECUTE on the trigger function; this still requires staging regression tests before rollout.
+- No blanket revocation was made for all private functions. Several private helpers are called by SECURITY DEFINER RPCs and need individual dependency review.
+
+### Staging parity gate
+- Current repository contains 151 migration files; the last repository Data Entry migration is `20261128250000_data_entry_shift_control_live_snapshot.sql`.
+- Staging and Production ledgers remain 164 and 168 rows respectively. Production contains later Data Entry RPCs that Staging lacks, and the full live-to-repository mapping remains incomplete.
+- Therefore no direct SQL patch, `apply_migration`, or `db push` was run. Reconcile every ledger entry and validate a clean disposable/staging replay before applying the candidate patch.
+- The read-only check also confirmed Staging lacks `data_entry_distribution_mode_set`, `data_entry_rank_assign`, and `data_entry_rank_save`; it is not yet suitable for authenticated parity testing.
+
+### Current release boundary
+- The report-adjustment algorithm is now implemented and unit-tested as a pure helper: per-person deltas are capped at ±20, clamped so no suggested allocation is negative, normalized to zero-sum, and deterministically balanced by employee ID. It preserves the previous total exactly.
+- This helper remains disconnected from the live UI and database. No allocation RPC, persistent snapshot, approval write, migration, or deployment has been added.
