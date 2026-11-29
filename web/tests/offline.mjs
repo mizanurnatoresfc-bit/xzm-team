@@ -77,11 +77,14 @@ try {
   check(await until(async () => (await card().count()) > 0 && (await card().innerText()).includes('এখানে পৌঁছেছি')), 'online: the staff page shows the route and the "I\'m here" button')
   if (process.env.DEBUG) { console.log('URL', page.url()); console.log((await text()).slice(0, 1500)); console.log(JSON.stringify(calls.slice(-5))); console.log(errors) }
   const expected = JSON.parse(await (await fetch(`${BASE}/precache.json`)).text()).files.length
+  // Service-worker cache warming fetches every precached asset in batches; on a
+  // slow CI runner this takes longer than 60s once the app grows past ~130
+  // assets. 120s keeps the check honest (an actually broken SW never fills).
   const ready = await until(async () => page.evaluate(async n => {
     const reg = await navigator.serviceWorker.getRegistration()
     const c = await caches.open('xzm-assets-v1')
     return !!reg?.active && !!navigator.serviceWorker.controller && (await c.keys()).length >= n
-  }, expected), 60000)
+  }, expected), 120000)
   check(ready, `the service worker is active and has kept all ${expected} files of the app`)
   check(await page.evaluate(async () => !!(await (await caches.open('xzm-shell-v1')).match('/index.html'))), 'the page shell is kept')
   check(await page.evaluate(() => !!localStorage.getItem('xzm_myroute_u9') && !!localStorage.getItem('xzm_auth_u9')), 'the route and the permissions are kept on the phone')
