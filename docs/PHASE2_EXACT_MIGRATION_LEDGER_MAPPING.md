@@ -139,6 +139,20 @@ The Staging-only `de_report_presence_gate_fix` is not present in the repository 
 
 The identical `data_entry_target_require_zone` hash confirms that this one helper is aligned; it does not establish full Data Entry authorization parity. The permission-role assignments and all RPC entry points still require separate review.
 
+## Object-level follow-up — read-only catalog comparison
+
+The six candidate repository migration files were compared against current Production and Staging catalog object names. This is object-name evidence, not a complete SQL-body equivalence proof.
+
+| Candidate group | Current catalog observation | Reconciliation result |
+|---|---|---|
+| Vehicle Ops: `20261115001000_vehicle_ops.sql` | Both projects retain 3 of the 4 created tables; `vehicle_requisition_events` is absent. Several legacy vehicle functions are absent in both. | The repository `20261123000100_cleanup_unused.sql` explicitly drops `vehicle_requisition_events` and legacy vehicle functions including `vehicle_day_list`, `vehicle_history`, `vehicle_log_list`, `vehicle_log_remove`, `vehicle_log_to_sheet`, `vehicle_pending`, `vehicle_requisition_list/submit/update`, `vehicle_set_hubs`, `private.vehicle_helper`, `private.vehicle_notify_crew`, and `private.vehicle_req_can_decide`. This explains the missing objects; the candidate group is consistent with the consolidated migration plus later cleanup. |
+| Hub Issues: `20261115001200_hub_issues.sql` | All 5 created tables remain in both projects; `private.can_see_issue` is absent in both. | `20261123000100_cleanup_unused.sql` explicitly drops `private.can_see_issue`; this explains the one missing function. Candidate group is consistent with the consolidated migration plus cleanup. |
+| Work Focus + Zonal Hub Transfer | All 4 named functions from `20261115001600_work_focus.sql` and `20261115001700_zonal_hub_transfer.sql` exist in both projects. | Object names align with the one-to-two candidate mapping. Full definition hashes still need comparison. |
+| Workforce Attendance | All tables/functions extracted from `20261117010000_workforce_attendance.sql` are present in both projects. | Object names align with the three-part Production ledger group. Full definition hashes still need comparison. |
+| Workforce Manager Book | Production currently has only `public.wf_book_windows` and no `wf_mb_*` functions. Staging has five additional `wf_book_*` tables and 19 `wf_mb_*` functions, plus `wf_absence_photo(s)`. | Both ledgers include the original manager-book migration and its drop migration. Staging additionally records `module_release_workforce_manager_book` after the drop. This is a Staging-only reintroduction; its SQL source is not in the repository. Preserve all Staging `wf_book_*` / `wf_mb_*` objects and any associated data until the release migration and data ownership are reviewed. |
+
+The object counts above were read from current catalogs, not inferred from migration filenames. The Production cleanup migration explicitly documents why the Vehicle Ops legacy objects and `private.can_see_issue` are absent. The Staging-only manager-book re-release is a concrete schema divergence that must be included in the reconciliation plan; do not rerun the drop migration or assume the original empty-table check still holds.
+
 ## Safe next steps
 
 1. Retrieve the full function, trigger, constraint, index, grant, RLS, and policy fingerprints for each candidate consolidation group.
