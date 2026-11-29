@@ -1,6 +1,7 @@
 import { askConfirm } from '../../components/ask'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { DataTable } from '../../components/DataTable'
@@ -55,7 +56,7 @@ function Mark({ onDone }: { onDone: (m: string) => void }) {
 
   async function submit() {
     setErr('')
-    if (!fmt) return setErr('এই ধরনের রিকুয়েস্ট ফরম্যাট পাওয়া যায়নি (এইচআর রিকুয়েস্ট → সেটিং দেখুন)')
+    if (!fmt) return setErr('এই ধরনের রিকুয়েস্ট ফরম্যাট পাওয়া যায়নি (কর্মী ব্যবস্থাপনা রিকুয়েস্ট → সেটিং দেখুন)')
     if (!ids.length) return setErr('কাকে মার্ক করবেন বেছে নিন')
     if (!common.reason.trim()) return setErr('কারণ লিখুন')
     if (kind === 'id_transfer' && ids.some(id => !(picked[id] || common.to))) return setErr('নতুন হাব দিন (সবার জন্য বা প্রতিজনের পাশে)')
@@ -110,7 +111,7 @@ function Mark({ onDone }: { onDone: (m: string) => void }) {
       <div className="da-bar" style={{ marginTop: 10 }}>
         <span><b>{ids.length.toLocaleString('bn-BD')}</b> জন বাছাই করা {progress && <span className="muted"> · পাঠানো হচ্ছে {progress}</span>}</span>
         <button disabled={busy || !ids.length} onClick={() => void submit()}><Icon name="check" size={16} />মার্ক করে জমা দিন</button></div>
-      <p className="muted small">মার্ক করলে প্রতিজনের জন্য একটা এইচআর রিকুয়েস্ট হয় (তালিকায় থাকে, কর্মী ও রেফারেন্স নোটিফিকেশন পান)। আসল বদলি / চালু / বন্ধ হবে “ফাইল ও এক্সেল” থেকে “সিস্টেমে প্রয়োগ” দিলে, অথবা কোম্পানি থেকে করার পর।</p>
+      <p className="muted small">মার্ক করলে প্রতিজনের জন্য একটা কর্মী ব্যবস্থাপনা রিকুয়েস্ট হয় (তালিকায় থাকে, কর্মী ও রেফারেন্স নোটিফিকেশন পান)। আসল বদলি / চালু / বন্ধ হবে “ফাইল ও এক্সেল” থেকে “সিস্টেমে প্রয়োগ” দিলে, অথবা কোম্পানি থেকে করার পর।</p>
     </>}
     {err && <p className="da-error">{err}</p>}
   </section>
@@ -121,6 +122,7 @@ const groupOf = (r: RegisterRow): Group => ['transfer', 'id_transfer', 'promotio
 
 function Files({ onToast }: { onToast: (m: string) => void }) {
   const { can } = useAuth()
+  const companyFormat = useEmployeeManagement().data?.can.company_format === true
   const o = useOrg()
   const [zone, setZone] = useState('')
   const [from, setFrom] = useState(monthStart()); const [to, setTo] = useState(dhaka())
@@ -206,7 +208,7 @@ function Files({ onToast }: { onToast: (m: string) => void }) {
           <button className="secondary sm" onClick={() => exportFile('transfer')}><Icon name="xls" size={14} />বদলির ফাইল</button>
           <button className="secondary sm" onClick={() => exportFile('status')}><Icon name="xls" size={14} />চালু/বন্ধের ফাইল</button>
           <button className="secondary sm" onClick={() => exportFile('create')}><Icon name="xls" size={14} />নতুন আইডির ফাইল</button>
-          <button className="soft sm" title="কোম্পানির নিজের এক্সেল ফরম্যাটে — শিরোনাম, কলাম আর ক্রম হুবহু" onClick={() => nav('/app/hr/requests?tab=sheets')}><Icon name="xls" size={14} />কোম্পানির ফরম্যাটে</button>
+          {companyFormat && <button className="soft sm" title="কোম্পানির নিজের এক্সেল ফরম্যাটে — শিরোনাম, কলাম আর ক্রম হুবহু" onClick={() => nav('/app/employee/requests?tab=sheets')}><Icon name="xls" size={14} />কোম্পানির ফরম্যাটে</button>}
           {can('hr.request.approve') && <button className="sm" disabled={busy} onClick={() => void applyMarked()}><Icon name="check" size={14} />মার্ক করাগুলো সিস্টেমে প্রয়োগ</button>}
           {sel.size > 0 && <button className="secondary sm" onClick={() => setSel(new Set())}>বাছাই মুছুন</button>}</span></div>
       {err && <p className="da-error">{err}</p>}

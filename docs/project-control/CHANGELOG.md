@@ -4,6 +4,40 @@
 
 ---
 
+## 2026-11-29 — EM-05 Dynamic Employee Profile & Universal Company Format (frontend)
+
+- New: `CompanyFormatDialog` (people → company format → modes A/B/C → typed inputs → missing-data marks → preview → Excel / Text / PDF), `FormatEditor` + `/app/employee/formats` (Format Studio, versions, default per action, profile match), `CollectDataDialog` (Pulse data collection), `BoxInput` (any profile box), profile boxes manager with Staff/Official and a duplicate guard, dynamic boxes in the profile fill / "আরও তথ্য", staff popup for a data question.
+- Manager page = owner-approved design (hub card with লোক লাগবে / আবেদন counts, position chips, position badge). Zonal "লোক সেট" (asks and approves in one step). "আমার লোক" removed from the Team page (stays in the personal menu). New-staff form reads `hr_join_form`.
+- Removed: `lib/idCreateFile.ts` (hard-coded ID Create layout) and `components/ExportByFormat.tsx` (superseded). Format choice is by `action` + `is_default`, never by name.
+- Staging only. `auth-login` (staging) now accepts any `*.xzm-team-staging-web.pages.dev` preview origin. Production not touched.
+
+## 2026-11-29 — EM-04B Dynamic Employee Profile & Universal Company Format (backend)
+
+- Migration `20261129000400`: zone-owned, versioned company sheets (`action`, `is_default`, restore, typed `input:<key>` columns); profile boxes with Staff/Official applicability and a duplicate guard; `hr_hub_profile_save` saves any active box (it saved two hard-coded ones); Pulse data collection whose answer is stored once in the profile; role floor for zonal (profile fields, pulse) and managers (fill the own hub's profiles). No new profile or format system.
+- Applied to **staging** with Owner approval (2026-11-29) and verified end to end with DEMO Staff/Manager/Zonal; 124-check regression clean. `employee_mgmt_access()` gains `manage_formats`, `manage_fields`, `collect_data`. Final frontend contract in the audit §8. Suite: 102 files, 3,082 assertions. Production not touched. See [EM-04B audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md).
+
+## 2026-11-29 — EM-04 Company Format & Employee Actions (backend, WIP)
+
+- Migration `20261129000300`: `hr_join_form(hub)` (fixes the Manager's new-staff form after EM-02), zone-aware `employee_formats` read, `hr_record_files` and `hr_change_register` limited to Company Format holders, profile-privacy rule applied to company files.
+- Format Only proven read-only by a before/after state comparison. Contract for A / B / C in [EM-04 audit](audits/EM-04_COMPANY_FORMAT_ACTIONS.md). Approved Manager page design recorded for EM-03. Not applied to staging or production.
+
+## 2026-11-29 — EM-02A Permission fix & staging verification
+
+- Addendum: Zonal Manager also gets `hr.request.create` (sets a hub's "লোক লাগবে" himself); `mp_submit` hub check fixed so a login without a hub-bearing employee row can no longer ask for any hub (found by test; present on production, fixed on staging only).
+
+- Migration `20261129000200_em02a_employee_permissions.sql` (add-only): Manager (`hub_manager`, `manager`) +5 employee permissions for own-hub control; Zonal Manager +12 for own-zone control (Add New, Active/Inactive, Transfer, Delete, request decisions, আমার লোক approval, Company Format). Staff none. Migration aborts if a Staff/Rider/Manager role holds a Company Format permission.
+- Applied to **staging only** with EM-02; verified with DEMO Staff, Manager and Zonal sessions. Production untouched. See [EM-02A audit](audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md).
+
+## 2026-11-29 — EM-02 HR Removal & Employee Management restructure (backend)
+
+- Migration `20261129000100_em02_employee_management.sql`: `positions.employee_category` (staff/official), `hr.company_format.view` + gate on company layouts and `hr_export_rows` / `hr_sheet_people` (Staff and Manager lose access; Zonal/admin roles keep it), `employee_mgmt_access()` contract for the five surfaces, `referral_prospects.target_hub_id` (আমার লোক for any hub), HR label removed from the role name, new request numbers (`EM-`) and six user-visible messages.
+- Nothing dropped: `hr_*` functions, `hr.*` permission keys, tables and history stay as internal compatibility. Existing tests updated only where Manager access to company layouts was asserted (now denied by Owner rule).
+- No frontend, APK or production change. See [EM-02 audit](audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md).
+
+## 2026-11-29 — EM-01 Employee Management Master Audit
+
+- Recorded employee surface and dependency inventory, production/staging catalog comparison, live web and APK metadata, conflict pointers, and planned EM-02–06.
+- Project-control documentation only. No application, APK, or database change.
 ## 2026-11-29 — Quick Release (pending-work completion)
 
 - **DE-V2 #240:** Equal mode now splits every parcel; attendance order is leave, availability, morning, register, self-mark, report; a failing refresh no longer blocks attendance or reports; Data Entry staff keep the full staff panel; Targets page shows the saved mode.

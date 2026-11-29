@@ -140,3 +140,72 @@ Format:
 - PR #177 (route setup OSM load + draw area) — merged, user-tested OK।
 - PR #178 (sidebar personal rows) — merged।
 - Supabase edge functions `nodi-ai`, `nodi-route-plan`, `osm-fetch-places` — deployed & tested by owner।
+
+## EM-03 — Mobile Employee Management — 2026-11-29 (Asia/Dhaka)
+
+- Built against PR #242 head `12432d430`. TypeScript and the production-mode web bundle passed with test environment values. Navigation 17/17, route module 22/22, route plan and offline check-in suites passed. The navigation regression covers legacy menu entries, category-only entries, direct routes and profile links.
+- Staging DEMO Hub read-only database probe under the authenticated role context of the Staff, Hub Manager and Zonal Manager fixtures passed. Verified employee category contract, scoped employee visibility, both category pages for Manager and Zonal, zonal lifecycle flags, another hub in the referral directory and denied Company Format for Staff and Manager.
+- Playwright, 390 × 844 touch viewport, intercepted DEMO responses: all three roles passed page-width, role-specific category navigation and Company Format gating. Manager and Zonal verified both card lists, category filters and query/hash retention on a legacy link. Staff direct category access was denied.
+- Cloudflare staging preview deployed from `c308b72c`: [Staff Employee Management](https://27c8c00b.xzm-team-staging-web.pages.dev/app/staff/list/staff), [Official Employee Management](https://27c8c00b.xzm-team-staging-web.pages.dev/app/staff/list/official).
+- Staging `auth-login` v3 added the exact preview and branch-alias origins. CORS preflight returned HTTP 200 with a matching allow-origin header for both previews and the staging custom domain. Signed-in acceptance is pending. Production was not changed.
+- Connected mobile browser and physical Android sign-in, lifecycle submits and PDF print/share require acceptance on the EM-03 frontend with staging. Browser PDF uses the system print dialog. The referral picker uses the existing linked-zone directory and hubs otherwise visible to the account.
+- No production deployment, native build or database migration is included.
+
+## EM-05 — Dynamic Employee Profile & Universal Company Format (frontend) — 2026-11-29
+
+- **Build / unit:** `tsc -b` clean; `vite build` ok; `npm run test:nav` 17/17; `test:parser` 11, `test:routes` 22, `test:plan` 16, `test:checkin` 19 pass. `test:smoke` / `test:offline` need a Playwright browser that is not installed here (environment, not code).
+- **Staging UI (Cloudflare Pages `xzm-team-staging-web`, branch alias, Supabase staging), phone 390 × 844, real sign-in as DEMO Zonal (2@), Manager (3@), Staff (4@):**
+  - Zonal Staff page: no "আমার লোক"; "লোক সেট", "Company Format" present. Manager page: hub card with counts, position chips + badges; no Company Format button; `/app/employee/formats` → "অনুমতি নেই". Staff: staff list and formats → "অনুমতি নেই".
+  - Format Studio: uploaded a new sample Excel → columns read, headings matched/guessed (New Hub, Reason → typed inputs), saved as a zone format v1 **with no migration, commit or app update**; the file maker offered it for "Transfer" and produced the Excel with the right columns.
+  - Dynamic profile: duplicate "Blood group" refused with the existing box named; new Staff-only box created; collection sent to 3 staff; DEMO Staff saw the popup, answered once, value appears in the profile and auto-fills the format; others are marked "তথ্য নেই" (with "collect it" link). Manager filled a box for DEMO Rider through "প্রোফাইল পূর্ণ".
+  - Format Only: employees / sensitive / assignments / requests / applications / users / box values unchanged before vs after the file (md5 + counts).
+  - Mode "কাজ + ফাইল" (transfer, one person): hub changed, file shows the OLD hub as present hub and the typed new hub + reason; changed back the same way.
+  - "লোক সেট" (Zonal) → Manager hub card shows 2 needed.
+- **Staging infra:** `auth-login` v4 allows `*.xzm-team-staging-web.pages.dev` origins; Git previews of that project do not build (preview deployments are off), so each test build was started with the Pages deployment API for the branch.
+- **Not tested / stated:** physical Android device; PDF print on a phone (browser print dialog); production (nothing applied).
+
+## EM-04B — Dynamic Employee Profile & Universal Company Format (backend) — 2026-11-29
+
+- **Local:** PostgreSQL 16, `scripts/test-db.sh`: **102 files, 3,082 assertions, 0 failing** (EM-04: 101 / 3,027). New `…_em04b_dynamic_profile_formats.sql` = 55 assertions (boxes, duplicates, zone formats with versions, gap detection, collection, staff and manager fill, Format Only unchanged state, other zone closed, contract flags). Migration applied twice to one database without error.
+- **Existing tests changed (3 files, fixtures only):** `40_hr_lifecycle`, `70_zonal_management`, `99c_flexible_import` made a second "Blood group" box (now a forbidden duplicate); fixture label renamed, no assertion changed.
+- **Staging (`xzm-team-staging`, Owner approved 2026-11-29):** applied `em04_company_format_actions`, `em04b_dynamic_profile_formats`, `em04b_access_contract_manage_flags`. Read-only afterwards: every function, trigger, policy, both patches, 3 sheets tagged and versioned, role floor present, nothing partial.
+- **DEMO end-to-end (real DEMO sessions, Zonal 2@ / Manager 3@ / Staff 4@ / Rider 5@, rolled back; no probe data left):** 29 checks, all as expected — boxes of five types incl. restricted; duplicates and other-zone box refused; zone format v1 → v2 → restore as v3, unchanged save keeps version, owner cannot move, company-wide sheets read-only to Zonal; gap shown; collection to a hub (2 targets, Official left out) and to chosen people; popup shows box type; answer stored once (`note='profile'`); staff, Manager and Zonal permission matrices (own profile yes, colleague/other hub/other zone/restricted box no, Staff and Manager see no format, version or register and cannot create boxes or collections); auto fill from every later format; re-asking skips who has it; Format Only with typed `input:` data leaves 14 state fingerprints unchanged.
+- **Regression (staging, 4 DEMO logins × 31 checks = 124):** 0 failures. EM-04 behaviours after EM-04B: Manager `hr_join_form` ok / layouts 0 / export 42501; Zonal export ok; approval of an exit request → `resigned` and a record file appears (0 → 1, Manager sees 0).
+- **Production (read-only):** both patch markers present; nothing applied.
+- **Not tested:** frontend, Android, Excel/Text/PDF rendering (client), production.
+
+## EM-04 — Company Format & Employee Actions (backend) — 2026-11-29
+
+- **Local:** PostgreSQL 16, `scripts/test-db.sh`: **101 files, 3,027 assertions, 0 failing** (EM-02A: 100 / 2,979). New `…_em04_company_format_actions.sql` = 48 assertions: Format Only before/after state comparison across 17 tables/counts (nothing changed, no account, no notification); Add New format only creates no applicant; Company Format closed to rider, Manager and an approver without the right (RPC, direct tables, record files, register); zone isolation on layouts, sheets, staff sheet and register; NID stays out without the right; another zonal manager's profile not returned; real transfer / status change / request approval leave register rows and a record file; `hr_join_form` own hub / other hub / other zone / rider.
+- **Changed older test:** `99r_manpower_register` — another zone's hub manager now gets `42501` instead of an empty register (Company Format rule).
+- **CI:** PR #244 `database` check green.
+- **Staging / DEMO:** NOT done. The staging `apply_migration` call timed out waiting for a confirmation; state unknown.
+- **Not tested:** frontend, Android, Excel/Text/PDF output (client side, #243), production.
+- **Outcome:** PASS (local + CI). Staging verification pending.
+
+## EM-02A — Permission Fix & Staging Verification — 2026-11-29
+
+- **Local:** `scripts/test-db.sh` on PostgreSQL 16 — **100 files, 2,971 assertions, 0 failing** (EM-02: 99 / 2,927). New `…_em02a_employee_permissions.sql` = 44 assertions: role floors and "nothing extra"; Manager own-hub only (own-hub exit + new-staff requests allowed; other hub, other zone, direct status/transfer/delete/ID issue/decide all refused); Zonal own-zone (decide Manager requests, Active/Inactive, Transfer in zone, Add New, Delete allowed; other zone refused both ways); Staff reads only its own row and cannot act; আমার লোক (zone hubs, other-hub person waits then Zonal approves, prospect for another zone's hub); the migration run on a production-style `manager` role gains exactly 5 and is idempotent.
+- **"লোক লাগবে" addendum:** local suite now **100 files / 2,979 assertions, 0 failing** (EM-02A test 56). Found and fixed a scope bug in `mp_submit` (NULL hub check let a login without a hub-bearing employee row ask for any hub); present on staging and production, fix applied to staging only (`em02a_manpower_scope_and_zonal_request_create`) and verified with DEMO sessions (Manager own hub only, Zonal sets needs in own zone, matrix 5 → 3 after one filled). Production untouched.
+- **Staging (`mbpjvqeizwjjsvnbjerb`):** both EM-02 migrations applied (`20261129035334`, `20261129035344`). Probes ran as real DEMO sessions (Staff 4@, Manager 3@, Zonal 2@) inside a `DO` block that ends in a deliberate exception, so all probe data rolled back. Before: Manager and Staff read 2 layouts / 3 sheets and exported. After: 0 / 0 / 42501; Zonal unchanged (2 / 3 / ok). Manager 3 rows (`DEMO-HUB`), Zonal 6 rows (`DEMO-HUB`, `DEMO-HUB-2`, one pending probe application), cross-zone 0. Manager/Staff denial matrix, Zonal in-zone allow / out-of-zone deny (status, transfer both directions, delete), exit request decided → resigned, আমার লোক approval, contract output — all as expected. Full table in the audit.
+- **Existing modules (staging, 4 DEMO logins × 29 checks = 116):** 107 ok. 9 non-ok are not regressions: `data_entry_team_members` and `hub_ops_staff` never had a SELECT grant for `authenticated` (RPC access); `data_entry_staff_week` is absent on staging (DE-V2 R2.A not applied there — migration drift R-003).
+- **Security advisor (staging):** no new ERROR; one expected WARN for `employee_mgmt_access()` (authenticated SECURITY DEFINER, same class as existing `hr_*` RPCs).
+- **Not done / not claimed:** production apply; frontend or Android (untouched); sign-in through the real login UI; DE-V2 R2.A+ on staging.
+- **Outcome:** PASS (backend + staging). Production blocked on Owner approval.
+
+## EM-02 — HR Removal & Employee Management (Backend) — 2026-11-29
+
+- **Environment:** local PostgreSQL 16 (throwaway cluster), `scripts/test-db.sh` — every migration in order, then all SQL tests. Production/staging: SELECT-only catalog reads, no write.
+- **Baseline (before change):** 98 files, 2,879 assertions, 0 failing.
+- **After:** 99 files, **2,927 assertions, 0 failing**. New file `99zzz…_em02_employee_management.sql` = 45 assertions: position category/constraint; Staff/Manager denied (layouts, sheets, `hr_export_rows`, `hr_sheet_people`, `can_company_format()`); Zonal/admin/Super allowed; request forms stay readable; `employee_mgmt_access()` for Staff, Manager, Zonal, Super, no-profile and visitor; staff login reads only its own employee row; prospects for own hub / other hub / other zone / no hub, nonexistent hub refused, destination manager reads but cannot change, referrer's own manager unchanged; role label, `EM-` default, message cleanup; 15 lifecycle functions and 23 downstream tables still present; core functions not callable around the gate; Manager can still list own hub and file an exit request.
+- **Existing tests changed (3 files):** `70_zonal_management` (message text), `99e_formats_zonal` and `99zzz…_company_sheets` — Manager-reads-company-layout assertions replaced by denial plus Zonal equivalents (Owner rule: no Company Format for Staff/Manager). No assertion deleted without replacement.
+- **Idempotency:** migration re-run on an already-migrated DB — no error, EM-02 test still 45/45.
+- **Prod-shape rehearsal:** fresh DB, all earlier migrations, production's 12 position codes inserted, then EM-02 applied → 6 official (ASSISTANTMAN, ASSTMANAGER, DATAENTRY, HUBCC, MANAGER, ZONALMANAGER) / 6 staff, matching §4.4 of the audit.
+- **Not tested (stated, not claimed):** signed-in staging/production roles, Android device, frontend (untouched), `npm run test:nav` (no web change). Apply to staging/production NOT performed — Owner approval required.
+- **Outcome:** PASS (backend, local). Release blocked on Owner approval and the role-baseline decision.
+
+## EM-01 — Employee Management read-only evidence
+
+- Baseline `7fd9edd69683cc49c0292d3765f1b2ecb953cb3f`; live web manifest matched `7fd9edd696`; website APK manifest advertised 1.208 (208).
+- `cd web && npm run test:nav` passed 16/16 tests. Catalog checks were SELECT-only on both environments. See [audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md).
+- Existing SQL lifecycle tests were inventoried. Authenticated live/staging role flows, SQL lifecycle execution, signed-in Android sessions and application/export behavior remain unverified.

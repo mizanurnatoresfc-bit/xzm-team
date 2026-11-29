@@ -1,0 +1,54 @@
+/* Universal Company Format dialog + Format Studio — mobile first (one column, 44px touch targets); two columns from 720px. */
+.cfd { display: grid; gap: 14px; }
+.cfd-step { display: grid; gap: 8px; }
+.cfd-pills, .cfd-sum, .cfd-miss, .box-multi, .box-yn { display: flex; flex-wrap: wrap; gap: 6px; }
+.cfd-pills { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; scrollbar-width: thin; }
+.cfd-pills .chip-toggle { flex: 0 0 auto; min-height: 40px; }
+.cfd-modes { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.cfd-mode { display: grid; gap: 2px; text-align: left; padding: 10px 12px; min-height: 52px; border: 1.5px solid var(--line, #d7dde5); border-radius: 12px; background: var(--card, #fff); color: inherit; cursor: pointer; }
+.cfd-mode small { opacity: .7; font-weight: 400; }
+.cfd-mode.on { border-color: var(--brand, #0b6bcb); background: color-mix(in srgb, var(--brand, #0b6bcb) 9%, var(--card, #fff)); }
+.cfd-miss { flex-direction: column; gap: 4px; font-size: .88rem; }
+.cfd-miss-i { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cfd-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cfd-card { border: 1px solid var(--line, #d7dde5); border-radius: 12px; background: var(--card, #fff); overflow: hidden; }
+.cfd-card.out { opacity: .5; }
+.cfd-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; background: color-mix(in srgb, var(--brand, #0b6bcb) 6%, transparent); min-height: 44px; }
+.cfd-head input { width: 20px; height: 20px; flex: none; }
+.cfd-card dl { margin: 0; display: grid; }
+.cfd-row { display: grid; grid-template-columns: minmax(96px, 38%) 1fr; gap: 8px; padding: 7px 12px; border-top: 1px solid var(--line, #e6eaf0); align-items: center; }
+.cfd-row dt { font-size: .8rem; opacity: .7; }
+.cfd-row dd { margin: 0; min-width: 0; word-break: break-word; }
+.cfd-row.gap-auto { background: color-mix(in srgb, #f5a623 14%, transparent); }
+.cfd-row.gap-input { background: color-mix(in srgb, #d64545 10%, transparent); }
+.cfd-row.typed dd { color: var(--brand, #0b6bcb); font-weight: 600; }
+.cfd-val { all: unset; display: block; min-height: 28px; width: 100%; cursor: text; }
+.cfd-val:focus-visible { outline: 2px solid var(--brand, #0b6bcb); border-radius: 4px; }
+.cfd-none { opacity: .55; font-style: italic; }
+.cfd-row input, .cfd-row select { width: 100%; min-height: 40px; }
+.box-yn button { min-width: 84px; min-height: 44px; }
+.box-yn button.on.yes { background: #1f9d55; color: #fff; }
+.box-yn button.on.no { background: #d64545; color: #fff; }
+@media (min-width: 720px) {
+  .cfd-modes { grid-template-columns: repeat(3, 1fr); }
+  .cfd-cards { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Format Studio: one card per column instead of a wide table */
+.fs-cols { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.fs-col { border: 1px solid var(--line, #d7dde5); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; background: var(--card, #fff); }
+.fs-col.unsure { border-color: #f5a623; }
+.fs-col.new { border-color: #0b6bcb; }
+.fs-col-top { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.fs-col-top .num { font-weight: 700; opacity: .6; }
+.fs-col .row2 { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.fs-col select, .fs-col input { width: 100%; min-height: 42px; }
+.fs-match { font-size: .82rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fs-vers { display: grid; gap: 6px; }
+.fs-ver { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, #d7dde5); border-radius: 10px; }
+@media (min-width: 720px) { .fs-col .row2 { grid-template-columns: 1fr 1fr; } }
+
+/* the global button:hover paints a dark fill on touch screens that keep :hover after a tap — these cards keep their own look */
+button.cfd-mode, button.cfd-mode:hover:not(:disabled), button.cfd-mode:active:not(:disabled) { background: var(--card, #fff); color: inherit; border-color: var(--line, #d7dde5); }
+button.cfd-mode.on, button.cfd-mode.on:hover:not(:disabled) { background: color-mix(in srgb, var(--brand, #0b6bcb) 9%, var(--card, #fff)); border-color: var(--brand, #0b6bcb); color: inherit; }
+button.cfd-val, button.cfd-val:hover:not(:disabled) { background: transparent; color: inherit; border: 0; }

@@ -33,6 +33,18 @@ const WITH: Record<string, string[]> = {
 /** "রোল ও অনুমতি" (inside the Android app) and "অ্যাডভান্সড রোল ও পারমিশন" (website) are one sub-menu: a list that has either has both. */
 const TWIN: Record<string, string> = { '/app/roles': '/app/access', '/app/access': '/app/roles' }
 export const withTwins = (menu: string[]) => [...new Set([...menu, ...menu.map(p => TWIN[p.split('?')[0]]).filter(Boolean)])]
+const EMPLOYEE_LIST = '/app/staff/list'
+const EMPLOYEE_LIST_ALIASES = ['/app/hr', '/app/hr/employees', '/app/hub/team', '/app/zonal/staff', '/app/manager/staff', '/manager/staff']
+const EMPLOYEE_MOVES: Record<string, string> = {
+  '/app/hr/requests': '/app/employee/requests',
+  '/app/hr/duties': '/app/employee/duties',
+  '/app/hr/profile-gaps': '/app/employee/profile-gaps',
+  '/app/hr/fields': '/app/employee/fields',
+  '/app/hr/referrals': '/app/employee/referrals',
+  '/app/hr/import': '/app/employee/import',
+  '/app/zonal/hr-records': '/app/employee/records',
+}
+const employeePath = (p: string) => EMPLOYEE_LIST_ALIASES.includes(p) ? EMPLOYEE_LIST : EMPLOYEE_MOVES[p] ?? p
 const bare = (p: string) => p.split('?')[0].replace(/\/+$/, '') || '/app'
 /** The Residential pages (/app/office/residential/x) are the residence side of the office page /app/office/x:
  *  a role whose page list has the office page may open its residential twin, so splitting the menu took nothing away from anyone. */
@@ -47,15 +59,25 @@ export const inMenu = (menu: string[] | null, to: string): boolean => {
   if (!menu || ALWAYS.includes(bare(to)) || menu.includes(to) || withTwins(menu.map(bare)).includes(bare(to))) return true
   if (bare(to) === ATTENDANCE && menu.some(p => ATTENDANCE_OLD.includes(bare(p)))) return true
   if (bare(to) === ROUTE_PAGE && menu.some(p => bare(p) in ROUTE_OLD_PAGES)) return true
+  const path = bare(to)
+  if (menu.some(entry => {
+    const listed = employeePath(bare(entry))
+    return listed === employeePath(path) || (listed === EMPLOYEE_LIST && path.startsWith(EMPLOYEE_LIST + '/'))
+  })) return true
   const twin = beforeSplit(menu) ? officeTwin(bare(to)) : null; return !!twin && inMenu(menu, twin)
 }
 /** A page may be opened when it is on the list, under a listed page, or belongs to one. */
 export function pageAllowed(menu: string[] | null, pathname: string): boolean {
   if (!menu) return true
-  const here = bare(pathname)
+  const raw = bare(pathname)
+  const here = raw.startsWith('/app/hr/employees/') ? raw.replace('/app/hr/employees/', '/app/employee/profile/') : employeePath(raw)
   if (ALWAYS.includes(here) || here === ATTENDANCE) return true
   const twin = beforeSplit(menu) ? officeTwin(here) : null; if (twin && pageAllowed(menu, twin)) return true
-  const open = menu.map(bare).flatMap(p => [p, ...(WITH[p] ?? [])])
+  const open = menu.map(p => employeePath(bare(p))).flatMap(p => [
+    p, ...(WITH[p] ?? []),
+    ...(p === EMPLOYEE_LIST || p.startsWith(EMPLOYEE_LIST + '/') ? ['/app/employee/profile'] : []),
+  ])
+  if (here === EMPLOYEE_LIST && open.some(p => p.startsWith(EMPLOYEE_LIST + '/'))) return true
   return open.some(p => p !== '/app' && (here === p || here.startsWith(p + '/')))
 }
 
@@ -95,10 +117,11 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/accounts/report-import': ['da.import.create', 'da.sheet.view'],
   '/app/accounts/reports': ['da.report.view'],
   '/app/accounts/settings': ['da.settings.configure'],
-  '/app/hr/duties': ['hr.duty.view', 'hr.duty.edit'],
-  '/app/hr/import': ['hr.import.create'],
-  '/app/hr/profile-gaps': ['hr.employee.view'],
-  '/app/hr/referrals': ['hr.referral.view'],
+  '/app/employee/duties': ['hr.duty.view', 'hr.duty.edit'],
+  '/app/employee/import': ['hr.import.create'],
+  '/app/employee/formats': ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'],
+  '/app/employee/profile-gaps': ['hr.employee.view'],
+  '/app/employee/referrals': ['hr.referral.view'],
   '/app/manpower': ['hr.employee.view', 'hr.request.create', 'hr.request.approve'],
   '/app/nodi': ['nodi.settings.configure'],
   '/app/nodi/chat': ['nodi.assistant.view', 'nodi.settings.configure'],
@@ -120,9 +143,11 @@ const pagePermissions: Record<string, readonly string[]> = {
   [ROUTE_PAGE]: ROUTE_ANY,
   [ROUTE_PDFS_PAGE]: ROUTE_PERMS.zone,
   '/app/staff/list': ['hr.employee.view', 'hr.application.create', 'hr.request.create'],
+  '/app/staff/list/staff': ['hr.employee.view'],
+  '/app/staff/list/official': ['hr.employee.view'],
   '/app/zonal': ['zonal.dashboard.view'],
   '/app/zonal/files': ['hr.request.create', 'hr.request.approve'],
-  '/app/zonal/hr-records': ['hr.request.approve'],
+  '/app/employee/records': ['hr.request.approve'],
   '/app/zonal/profile': ['hr.employee.view'],
   '/app/zonal/hub-ops': ['zonal.hub_ops.view', 'zonal.hub_ops.create'],
   '/app/zonal/requests': ['hr.request.approve'],
@@ -139,7 +164,7 @@ export const PAGE_PERMISSION_PATHS: readonly string[] = Object.keys(pagePermissi
 export function pageNeeds(to: string): readonly string[] | null {
   const path = bare(to).toLowerCase()
   const parent = NESTED.find(p => path.startsWith(p + '/'))
-  return pagePermissions[parent ?? path] ?? null
+  return pagePermissions[parent ?? EMPLOYEE_MOVES[path] ?? path] ?? null
 }
 
 /** Work-page requirements shared by navigation links and direct routes. */

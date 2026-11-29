@@ -320,7 +320,7 @@ function HubsDay({ zone }: { zone: string }) {
           {h.att.not_marked > 0 && <span className="c-warn">{L('বাকি', 'Unmarked')} {n(h.att.not_marked)}</span>}
           {h.resigned > 0 && <span className="c-bad">{L('ছেড়েছেন', 'Left')} {n(h.resigned)}</span>}
           {h.new > 0 && <span className="c-info">{L('নতুন', 'New')} {n(h.new)}</span>}
-        </div> : <div className="muted small">{h.status === 'pending' ? L('খসড়া সেভ আছে — জমা দেওয়া হয়নি', 'Draft saved — not submitted') : L(`এইচআর তালিকায় ${n(h.roster)} জন · ট্যাপ করে লিখুন`, `${h.roster} in HR · tap to enter`)}</div>}
+        </div> : <div className="muted small">{h.status === 'pending' ? L('খসড়া সেভ আছে — জমা দেওয়া হয়নি', 'Draft saved — not submitted') : L(`কর্মী ব্যবস্থাপনা তালিকায় ${n(h.roster)} জন · ট্যাপ করে লিখুন`, `${h.roster} in the employee register · tap to enter`)}</div>}
         {(h.version ?? 1) > 1 && <small className="muted">{L(`সংশোধিত (সংস্করণ ${n(h.version!)})`, `Corrected (v${h.version})`)}</small>}
       </Link>)}</div>
     </>}
@@ -469,7 +469,7 @@ function StatusLog({ zone }: { zone: string }) {
       empty={<p className="muted">{L('এই সময়ে কোনো বদল নেই।', 'No changes in this period.')}</p>}
       cols={[
         { key: 'name', label: L('নাম', 'Name'), primary: true, value: r => r.person_name,
-          render: r => <><strong>{r.person_name}</strong><span className="sec">{[r.employee_code ? `#${r.employee_code}` : L('এইচআর-এ নেই', 'not in HR'), r.hub_name].join(' · ')}</span></> },
+          render: r => <><strong>{r.person_name}</strong><span className="sec">{[r.employee_code ? `#${r.employee_code}` : L('কর্মী ব্যবস্থাপনা-এ নেই', 'not in the employee register'), r.hub_name].join(' · ')}</span></> },
         { key: 'date', label: L('তারিখ', 'Date'), value: r => r.status_date, render: r => dmy(r.status_date) },
         { key: 'hub', label: L('হাব', 'Hub'), value: r => r.hub_name, hidden: true },
         { key: 'what', label: L('বদল', 'Change'), value: r => `${label(r.field, r.from_value)} → ${label(r.field, r.to_value)}`,

@@ -1,5 +1,6 @@
 // Export/import formats, hub-wise staff numbers, and giving Employee IDs in bulk.
 import { supabase } from './supabase'
+import { recountAfter } from './shellCounts'
 import { EMP_STATUS, HrError, dmy } from './hr'
 import { fields, showValue, type CField } from './extra'
 
@@ -126,3 +127,5 @@ export function formatFriendly(err: unknown): string {
   if (/row-level security|42501|Not authorised/i.test(m)) return 'এই কাজের অনুমতি আপনার নেই'
   return m
 }
+
+recountAfter(staffAdmin, ['bulkAssignIds'] as const)

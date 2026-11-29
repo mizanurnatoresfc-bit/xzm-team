@@ -26,7 +26,7 @@ export function Referrals() {
     </section>
     {list.error ? <p className="da-error">{extraFriendly(list.error)}</p> : null}
     <section className="panel">
-      <DataTable<Summary> title={L('রেফারেন্স তালিকা', 'Referrals')} file="referrals" rows={rows} rowKey={r => r.referrer_id} onRowClick={r => nav(`/app/hr/employees/${r.referrer_id}`)}
+      <DataTable<Summary> title={L('রেফারেন্স তালিকা', 'Referrals')} file="referrals" rows={rows} rowKey={r => r.referrer_id} onRowClick={r => nav(`/app/employee/profile/${r.referrer_id}`)}
         empty={<p className="muted">{list.loading ? L('লোড হচ্ছে…', 'Loading…') : L('এখনো কোনো রেফারেন্স নেই।', 'No referrals yet.')}</p>} cols={[
           { key: 'code', label: L('আইডি', 'ID'), value: r => r.employee_code ?? '' },
           { key: 'name', label: L('নাম', 'Name'), value: r => r.full_name, render: r => <><strong>{r.full_name}</strong><span className="sec">{r.hub_name ?? ''}</span></> },

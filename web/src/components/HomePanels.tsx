@@ -48,7 +48,7 @@ export function MyDayPanel() {
             : <p className="muted small">{L('রুট দেওয়া হয়নি', 'No route assigned')}</p>}</div>
       </div>
       <div className="myday-acts">
-        <Link to="/app/hr/requests" className="ma t-o"><Icon name="form" size={18} />{L('আইডি রিকুয়েস্ট', 'ID request')}</Link>
+        <Link to="/app/employee/requests" className="ma t-o"><Icon name="form" size={18} />{L('আইডি রিকুয়েস্ট', 'ID request')}</Link>
         <Link to="/app/accounts/mine" className="ma t-g"><Icon name="wallet" size={18} />{L('আমার হিসাব', 'My accounts')}</Link>
         <Link to="/app/me" className="ma t-b"><Icon name="user" size={18} />{L('প্রোফাইল', 'Profile')}</Link>
       </div>
@@ -106,7 +106,7 @@ export function HubTodayPanel() {
         <Link to="/app/attendance?view=hub" className="ma t-g"><Icon name="cal" size={18} />{L('হাজিরা দিন', 'Attendance')}</Link>
         <Link to="/app/attendance?view=hub" className="ma t-o"><Icon name="clock" size={18} />{L('দেরি লিখুন', 'Late')}</Link>
         <Link to="/app/hub/pickup" className="ma t-b"><Icon name="box" size={18} />{L('পিকআপ', 'Pickup')}</Link>
-        <Link to="/app/hr/requests" className="ma t-p"><Icon name="form" size={18} />{L('এইচআর রিকুয়েস্ট', 'HR request')}</Link>
+        <Link to="/app/employee/requests" className="ma t-p"><Icon name="form" size={18} />{L('কর্মী ব্যবস্থাপনা রিকুয়েস্ট', 'Employee request')}</Link>
       </div>
     </>}
   </section>

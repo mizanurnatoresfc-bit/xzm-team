@@ -1,4 +1,4 @@
-// রেফারেন্স তালিকা: anyone asks to add / change / remove a person; HR approves before it shows.
+// রেফারেন্স তালিকা: anyone asks to add / change / remove a person; the reviewer approves before it shows.
 import { supabase } from './supabase'
 
 export type RefRow = { id: string; name: string; position: string | null; phone: string | null; hub_id: string | null; hub_name: string | null; zone_id: string | null
@@ -16,7 +16,7 @@ const args = (r: RefInput) => ({ p_employee: r.employee ?? null, p_name: r.name 
   p_hub: r.hub || null, p_hub_name: r.hubName || null, p_zone: r.zone || null, p_note: r.note || null })
 
 export const refs = {
-  /** What this person may see: the approved list, their own requests, and (for HR) every request. */
+  /** What this person may see: the approved list, their own requests, and (for the reviewer) every request. */
   list: async () => {
     const { data, error } = await supabase.from('da_reference_people').select('*').order('name').limit(2000); fail(error)
     return (data ?? []) as RefRow[]

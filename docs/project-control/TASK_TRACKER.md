@@ -72,6 +72,132 @@
 
 ## 4. Task Records
 
+### EM-01 — Employee Management Master Audit
+| Field | Value |
+|---|---|
+| Module | Employee Management |
+| Category | AU — Audit |
+| Requirement | Read-only inventory and EM-02–06 implementation plan. |
+| Business Objective | Preserve necessary functions and consolidate mobile employee management without an HR section. |
+| Priority | P1 |
+| Assigned AI | ChatGPT Work |
+| Dependencies | main `7fd9edd696`, Supabase catalog, live web metadata, PRs #194, #222–224, #226, #239–240. |
+| Current Status | **UNDER_REVIEW** |
+| Acceptance Criteria | KEEP/MERGE/IMPROVE/REMOVE/MISSING inventory, role and lifecycle contract, format separation, release verification plan. |
+| Test Evidence | [Master audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md) and [test evidence](TEST_REPORT.md#em-01--employee-management-read-only-evidence). |
+| Owner Approval | EM-01 requested 2026-11-29 Dhaka; implementation approval pending. |
+| Commit / PR Link | EM-01 docs-only branch; audited SHA `7fd9edd696`. |
+| GitHub Issue # | — |
+| Deployment Status | N/A |
+| Blockers | Authenticated role/device acceptance and exact future company templates pending. |
+| Next Action | Review EM-01, settle overlap with #194/#226, then begin approved EM-02. |
+
+| Planned task | Status | Owner / scope |
+|---|---|---|
+| EM-02 | REVIEW (+ EM-02A) | Claude (Owner instruction 2026-11-29) — backend: category, Company Format gate, access contract, prospect target hub, permission floor; staging verified; see entries below |
+| EM-03 | PROPOSED (inputs ready after EM-02) | Claude — Mobile First pages and HR navigation cleanup |
+| EM-04 | PROPOSED | ChatGPT backend / Claude UI — lifecycle and target-hub referral |
+| EM-05 | PROPOSED | Claude UI / ChatGPT access review — Company Format and field collection |
+| EM-06 | PROPOSED | ChatGPT independent QA / Owner release decision — live and Android acceptance |
+
+### EM-02 — HR Removal & Employee Management Restructure (Backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management (ex-HR) |
+| Category | DS — Database & Security |
+| Requirement | Remove HR as a separate department; move needed HR functions under Employee Management; Staff/Official classification; Staff self profile; Manager ×2 and Zonal ×2 employee pages' backend; keep "আমার লোক" for all hubs; keep Add New / Active / Inactive / Transfer / Delete; safe DB/RPC/RLS/permission migration; keep attendance, routes, Data Entry, sorting, accounts connected. |
+| Business Objective | One employee-management surface under Zonal Management; Company Format only for zonal management. |
+| Priority | P1 |
+| Assigned AI | Claude (per Owner EM-02 instruction 2026-11-29; EM-01 had planned ChatGPT) |
+| Dependencies | EM-01 (PR #241) |
+| Current Status | **REVIEW** (draft PR; backend only, no frontend change) |
+| Acceptance Criteria | (a) no HR table/RPC/permission removed; (b) `positions.employee_category`; (c) Staff/Manager cannot read or export company formats; (d) `employee_mgmt_access()` contract; (e) prospect `target_hub_id`; (f) full SQL suite green; (g) migration idempotent and applied to a prod-shaped rehearsal DB; (h) no production write. |
+| Test Evidence | [TEST_REPORT § EM-02](TEST_REPORT.md#em-02--hr-removal--employee-management-backend--2026-11-29); [audit](audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md). 99 files, 2,927 assertions, 0 failing (baseline 98 / 2,879). |
+| Owner Approval | ⏳ pending — migration apply to staging/production requires explicit approval |
+| Commit / PR Link | branch `claude/hr-removal-employee-restructure-1xrw3x` (draft PR) |
+| GitHub Issue # | — |
+| Deployment Status | Staging applied (see EM-02A); production NOT deployed |
+| Blockers | None for code. (Hub CC = Official confirmed 2026-11-29. Role baseline drift is addressed by EM-02A's add-only permission floor; production apply needs approval.) |
+| Next Action | Review → Owner approves staging apply → signed-in role tests → EM-03. |
+
+### EM-02A — Permission Fix & Staging Verification
+| Field | Value |
+|---|---|
+| Module | Employee Management (ex-HR) |
+| Category | DS — Database & Security |
+| Requirement | Verify and safely correct Manager / Zonal Manager employee permissions (Manager = own hub, Zonal = own zone); keep আমার লোক for all hubs; keep Staff and Manager out of Company Format; no unnecessary permission; migrate on staging and test with DEMO Staff, Manager, Zonal; confirm existing functions. |
+| Business Objective | The new Employee Management pages can show data and act, with exactly the rights each role needs. |
+| Priority | P1 |
+| Assigned AI | Claude (Owner instruction 2026-11-29) |
+| Dependencies | EM-02 (PR #242) |
+| Current Status | **REVIEW** (PR #242 updated; staging applied and verified; production NOT touched) |
+| Acceptance Criteria | (a) add-only role floor with per-permission justification; (b) fail-closed Company Format check; (c) staging migration applied; (d) DEMO Staff/Manager/Zonal tests incl. cross-hub and cross-zone denials; (e) existing module connections checked; (f) SQL suite green. |
+| Test Evidence | [Audit](audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md); [TEST_REPORT § EM-02A](TEST_REPORT.md#em-02a--permission-fix--staging-verification--2026-11-29). Local 100 files / 2,971 assertions, 0 failing. Staging versions `20261129035334`, `20261129035344`. |
+| Owner Approval | Staging apply/test: instructed 2026-11-29. Production apply: ⏳ pending, explicit approval required. |
+| Commit / PR Link | PR #242 (branch `claude/hr-removal-employee-restructure-1xrw3x`) |
+| GitHub Issue # | — |
+| Deployment Status | STAGING (`xzm-team-staging`) only. Production: not deployed. |
+| Blockers | Owner production approval. (Hub CC = Official confirmed by Owner 2026-11-29.) |
+| Next Action | Review PR #242 → Owner approval → apply both migrations to production → sign-in check → EM-03. |
+
+### EM-04 — Company Format & Employee Action Management (backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Company Format |
+| Category | DS — Database & Security |
+| Requirement | Zonal manager makes a real change, a company format, or both (A / B / C) for Add New, Active, Inactive, Transfer; reuse existing formats and RPCs; Format Only changes nothing; Company Format zonal-only; zone isolation. |
+| Business Objective | Mobile-easy company files without touching employee records unless asked. |
+| Priority | P1 |
+| Assigned AI | Claude (backend + contract); frontend with ChatGPT Work (EM-03) |
+| Dependencies | PR #242 (EM-02/02A); PR #243 (frontend) |
+| Current Status | **REVIEW (WIP)** — PR #244 (draft) |
+| Acceptance Criteria | (a) no new write path for Format Only, proven by state comparison; (b) Company Format closed to Staff/Manager on RPC, RLS and direct table reads; (c) zone isolation; (d) Manager's new-staff form keeps its boxes; (e) staging apply + DEMO sessions; (f) docs and contract. |
+| Test Evidence | [Audit](audits/EM-04_COMPANY_FORMAT_ACTIONS.md); local suite 101 files / 3,027 assertions, 0 failing; CI green on PR #244. Staging not yet verified. |
+| Owner Approval | Design of the Manager page approved 2026-11-29. Staging apply/production: pending. |
+| Commit / PR Link | PR #244, branch `claude/em-04-company-format-actions` |
+| Deployment Status | Not deployed. Staging apply unconfirmed (tool timed out waiting for a confirmation). |
+| Blockers | Supabase confirmation on staging apply; company sample files for Active/Inactive layouts; frontend adoption of `hr_join_form`. |
+| Next Action | Verify staging state read-only → apply → DEMO sessions → finish docs → Owner review. |
+
+### EM-04B — Dynamic Employee Profile & Universal Company Format (backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Profile, Company Format, Data Collection |
+| Category | DS — Database & Security |
+| Requirement | One Employee Profile, many Company Formats: dynamic formats (no hardcode), dynamic profile fields (Staff/Official, no duplicates), smart data collection through Pulse, permanent vs current vs action-specific data, Universal Auto Fill; Zonal controls it from mobile; Staff/Manager never see a Company Format; adding any of this needs no code, migration or app update. |
+| Priority | P1 |
+| Assigned AI | Claude (backend + contract); frontend ChatGPT Work (EM-03) |
+| Dependencies | PR #242, #244 |
+| Current Status | **REVIEW** — PR #246 (draft, stacked on #244). Staging applied and verified with DEMO Staff/Manager/Zonal (Owner approved 2026-11-29). |
+| Test Evidence | [Audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md) §7 (29 DEMO checks, 124-check regression, Format Only state comparison) and §8 (final frontend contract); local suite 102 files / 3,082 assertions, 0 failing. |
+| Owner Approval | Staging migration approved 2026-11-29. Production: pending. |
+| Deployment Status | STAGING only (`em04`, `em04b`, `em04b_access_contract_manage_flags`). Production: not deployed. |
+| Blockers | Frontend adoption of audit §8 (PR #243 is `dirty`, ChatGPT Work's branch); production approval. |
+| Next Action | Owner review of PR #246 → ChatGPT Work builds the UI on §8 → Owner approves production apply. |
+
+### EM-05 — Dynamic Employee Profile & Universal Company Format (frontend, mobile first)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Frontend |
+| Category | FE — Frontend & Integration |
+| Requirement | Build the complete mobile-first UI on the final contract (EM-04B audit §8): Format Studio (Excel sample → profile match → typed inputs → versions → default per action), Universal Company Format file maker (Add New / Active / Inactive / Transfer / Employee list / any format; modes A real / B Format Only / C both; missing-data marks; Excel / Text / PDF), Dynamic Profile boxes manager (Staff/Official, no duplicates), Smart Data Collection (Pulse field + staff popup), dynamic boxes in the profile fill, Manager page (owner-approved design), Zonal "লোক সেট". Reuse existing code; no hard-coded format. |
+| Priority | P1 |
+| Assigned AI | Claude (owner assigned the frontend to Claude on 2026-11-29; ChatGPT Work's EM-03 pages are the base) |
+| Dependencies | PR #243 (EM-03, conflict resolved by merging #242), PR #244, PR #246 |
+| Current Status | **REVIEW** — branch `claude/em-05-dynamic-profile-company-format-ui` (draft PR). Deployed to STAGING and tested as DEMO Zonal / Manager / Staff on a 390 px phone. |
+| Test Evidence | TEST_REPORT.md "EM-05". `tsc -b` clean, `vite build` ok, `npm run test:nav` 17/17, parser/routes/plan/checkin tests pass. |
+| Owner Approval | Development + staging test approved 2026-11-29. Production: **not approved, not deployed**. |
+| Deployment Status | STAGING only (Cloudflare Pages `xzm-team-staging-web`, alias `claude-em-05-dynamic-profile`). Production: not deployed. |
+| Blockers | Production approval. Active / Inactive company layouts still need the company's sample Excel (the Zonal Manager uploads it in Format Studio — no code). |
+| Next Action | Owner review → merge order #242 → #243 → #244 → #246 → EM-05 → production approval. |
+
+### EM-03 — Frontend Integration (PREPARED, not started)
+| Field | Value |
+|---|---|
+| Status | **PROPOSED → READY after EM-02 merge** |
+| Inputs ready (verified on staging with DEMO roles) | `employee_mgmt_access()`, `positions.employee_category` embed filter, `target_hub_id`, Company Format denial behaviour; handoff list in audit §5. |
+| Scope | Mobile-first Staff self / Manager ×2 / Zonal ×2 pages; **Owner notes 2026-11-29:** small employee cards show the position (পদবি); no "আমার লোক" button/menu on the Team page (it stays in the personal menu); explain/keep the "অপেক্ষমাণ আবেদন" tab (requests sent by the Manager and waiting for the Zonal Manager); remove "এইচআর" labels, `/app/hr/*` menu entries and aliases (keep redirects with query/hash); no Company Format for Staff/Manager. Coordinate with ChatGPT Work's Mobile UI/UX and open PRs #194 #222 #224 #226. |
+
 ### DE-01 — Data Entry inventory and main integration
 | Field | Value |
 |---|---|
@@ -749,6 +875,16 @@
 | Deployment Status | N/A (docs-only) |
 | Blockers | None |
 | Next Action | ChatGPT review → Owner approval → merge → `claude/` becomes scratch-only |
+
+### EM-03 — Mobile-first Employee Management
+
+| Item | Status |
+|---|---|
+| State | REVIEW on stacked branch `em-03-mobile-employee-management`, based on backend PR #242 at `12432d430`. |
+| Scope | Two category pages for Manager and Zonal Manager, Staff self-service, mobile cards, scoped hub filters, lifecycle actions, referrals and Company Format. |
+| Data contract | `employee_mgmt_access()`, `positions.employee_category`, existing lifecycle RPCs and `referral_prospects.target_hub_id`. |
+| Verification | See EM-03 in TEST_REPORT. Android device and connected frontend acceptance remain open. |
+| Release | Owner approval required before production. Recheck overlapping draft PRs #194, #222, #224 and #226 before merge. |
 
 ## 5. Historical PRs (pre-tracker, for reference only)
 

@@ -33,7 +33,7 @@ export const roles = {
 
 export const MODULE_LABEL: Record<string, [string, string]> = {
   org: ['প্রতিষ্ঠান ও জোন/হাব', 'Organisation, zones & hubs'],
-  hr: ['স্টাফ / এইচআর', 'Staff / HR'],
+  hr: ['স্টাফ / কর্মী ব্যবস্থাপনা', 'Employee Management'],
   da: ['দৈনিক হিসাব', 'Daily accounts'],
   ops: ['কুরিয়ার অপারেশন', 'Courier operations'],
   zonal: ['জোনাল ম্যানেজমেন্ট', 'Zonal management'],
@@ -74,7 +74,7 @@ export const RESOURCE_LABEL: Record<string, string> = {
   'ops.staff_daily': 'স্টাফের দৈনিক কাজের হিসাব (পিকআপ, রিটার্ন, ডেলিভারি)',
   'zonal.report': 'জোনাল রিপোর্ট', 'zonal.task': 'কাজ (টাস্ক)', 'zonal.visit': 'হাব ভিজিট',
   'da.import': 'আপডেট রিপোর্ট আপলোড', 'hr.attendance_gap': 'হাজিরার ফাঁকা দিন', 'hr.employee_profile': 'কর্মীর প্রোফাইল পূরণ',
-  'hr.reference': 'রেফারেন্স তালিকার অনুমোদন', 'hr.request': 'এইচআর রিকুয়েস্ট', 'hr.transfer': 'হাব বদলি', 'hr.status': 'সক্রিয় / নিষ্ক্রিয় করা',
+  'hr.reference': 'রেফারেন্স তালিকার অনুমোদন', 'hr.request': 'কর্মী ব্যবস্থাপনা রিকুয়েস্ট', 'hr.transfer': 'হাব বদলি', 'hr.status': 'সক্রিয় / নিষ্ক্রিয় করা',
   'issue.group': 'হাব গ্রুপ', 'issue.issue': 'ইস্যু', 'nodi.assistant': 'নদী AI-র সাথে কথা', 'nodi.settings': 'নদী AI সেটিংস',
   'office.bill': 'ভাড়া, বিদ্যুৎ ও ওয়াইফাই বিল', 'office.notice': 'নষ্ট / লাগবে রিপোর্ট', 'office.secret': 'সিসি / রাউটার পাসওয়ার্ড',
   'org.region': 'রিজিওন', 'system.user_hub': 'নিজের হাবের লগইন', 'zonal.pulse': 'পপআপ প্রশ্ন',

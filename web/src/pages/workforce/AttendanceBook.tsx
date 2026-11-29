@@ -55,7 +55,7 @@ export function AttendanceBook() {
       <button type="button" className="secondary wf-bk-btn" onClick={() => void q.reloadLoud()}>{L('আবার চেষ্টা করুন', 'Try again')}</button></div>
     if (q.loading) return <div className="wf-bk"><p className="muted" role="status">{L('হাজিরা বই লোড হচ্ছে…', 'Loading the attendance book…')}</p></div>
     return <div className="wf-bk"><div className="notice" role="status"><b>{L('আপনার লগইনের সাথে কর্মী প্রোফাইল যুক্ত নেই।', 'No staff profile is linked to your login.')}</b>
-      <p style={{ margin: '4px 0 0' }}>{L('এইচআর বা হাব ম্যানেজারকে বলুন লগইনটি আপনার এমপ্লয়ি আইডির সাথে যুক্ত করে দিতে।', 'Ask HR or your hub manager to link this login to your employee ID.')}</p></div></div>
+      <p style={{ margin: '4px 0 0' }}>{L('কর্মী ব্যবস্থাপনা বা হাব ম্যানেজারকে বলুন লগইনটি আপনার এমপ্লয়ি আইডির সাথে যুক্ত করে দিতে।', 'Ask Employee or your hub manager to link this login to your employee ID.')}</p></div></div>
   }
 
   const thisMonth = monthOf(book.today)

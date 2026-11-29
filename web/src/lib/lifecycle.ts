@@ -2,6 +2,7 @@
 // approved joining / exit / transfer leaves a file in the company's Excel layout (hr_record_files).
 // All changes go through database functions that check permission and keep history.
 import { supabase } from './supabase'
+import { recountAfter } from './shellCounts'
 import { HrError, hrFriendly } from './hr'
 import { download, laidXlsxBlob, type LaidSheet } from './xlsx'
 import { colLabel, type Format } from './staffAdmin'
@@ -56,6 +57,8 @@ export const lifecycle = {
   /** "চাকরি ছেড়ে দিয়েছে". With `exitType` a person who decides requests finishes it in the same step. */
   leave: (employee: string, reason: string, lastDate: string | null, exitType?: 'resigned' | 'terminated' | null) =>
     rpc<string>('hr_staff_leave_request', { p_employee: employee, p_reason: reason, p_last_date: lastDate || null, p_exit_type: exitType ?? null }),
+  /** The boxes the new-staff request asks for this hub (the zone's own format, boxes only — a Manager never sees the company layout). */
+  joinForm: async (hub: string) => (await rpc<{ columns: Format['columns'] }>('hr_join_form', { p_hub: hub })) ?? { columns: [] },
   /** "নতুন স্টাফ যোগ": applicant + submitted application + ID CREATE request. */
   join: (hub: string, position: string, data: Record<string, string>) =>
     rpc<string>('hr_staff_join_request', { p_hub: hub, p_position: position, p_data: data }),
@@ -126,7 +129,7 @@ export function pickJoinFormat(formats: Format[], zone: string | null): Format |
   return formats.filter(f => !f.archived_at && (!f.zone_id || f.zone_id === zone)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))[0]
 }
 /** Name, mobile and post are always asked; the rest follows the format's columns, in its order and under its headings. */
-export function joinFields(format: Format | undefined, custom: CField[], lang: string): JoinField[] {
+export function joinFields(format: Pick<Format, 'columns'> | undefined, custom: CField[], lang: string): JoinField[] {
   const out: JoinField[] = []
   for (const c of format?.columns ?? []) {
     if (out.some(f => f.key === c.field)) continue
@@ -165,3 +168,5 @@ export function lifeFriendly(err: unknown): string {
   return hit ? hit[1] : hrFriendly(err)
 }
 export const takaBn = (v: number | null | undefined) => `৳${Math.round(Number(v ?? 0)).toLocaleString('bn-BD')}`
+
+recountAfter(lifecycle, ['leave', 'join', 'transfer', 'decide'] as const)

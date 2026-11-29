@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { refreshShellCounts } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { Combo } from '../../components/inputs'
-import { DIRECT_KINDS, addFormFields, bandOf, buildSheet, companySheets, downloadSheet, joinSrc, learnLayout, mergeLearnt, sheetFriendly, srcGroups, srcLabel, srcParts,
-  type Built, type CompanySheet, type SheetCol, type SrcCtx } from '../../lib/companySheet'
+import { DIRECT_KINDS, actionLabel, bandOf, buildSheet, companySheets, downloadSheet, sheetFriendly, srcParts,
+  type Built, type CompanySheet } from '../../lib/companySheet'
+import { AppShell } from '../../components/AppShell'
+import { useEmployeeManagement } from '../../lib/employeeManagement'
+import { FormatEditor } from './FormatEditor'
 import type { CField } from '../../lib/extra'
-import { KINDS, STATUS, fmtName, hrReq, type FieldType, type ReqFormat, type ReqKind, type ReqStatus } from '../../lib/hrreq'
-import { readWorkbook, type BookSheet } from '../../lib/sheetRead'
+import { KINDS, STATUS, fmtName, hrReq, type ReqFormat, type ReqStatus } from '../../lib/hrreq'
 import { customFields } from '../../lib/staffAdmin'
-import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
+import { Field, Modal, useLoad, useToast } from '../accounts/ui'
 import { useOrg } from './common'
 
 type Range = 'today' | '7d' | 'month' | 'lastmonth' | 'all' | 'custom'
@@ -29,12 +31,12 @@ function rangeDates(range: Range, from: string, to: string): [string | null, str
   }
 }
 const sheetName = (s: Pick<CompanySheet, 'name' | 'name_bn'>) => s.name_bn?.trim() || s.name
-const sourceText = (s: Pick<CompanySheet, 'source' | 'kind'>) => (s.source === 'staff' ? 'কর্মী তালিকা থেকে' : `${KINDS[s.kind ?? 'custom']?.bn ?? ''} রিকুয়েস্ট থেকে`)
 
 /** "কোম্পানি শিট": pick the company's layout, see it filled from the system, download it as the company's own Excel. */
 export function CompanySheets() {
   const { can } = useAuth()
-  const canConfig = can('hr.request.configure')
+  const mgmt = useEmployeeManagement().data
+  const canConfig = can('hr.request.configure') || mgmt?.can.manage_formats === true
   const { toast, node } = useToast()
   const base = useLoad(async () => {
     const [sheets, formats, custom] = await Promise.all([companySheets.list(), hrReq.formats().catch(() => [] as ReqFormat[]), customFields()])
@@ -54,12 +56,12 @@ export function CompanySheets() {
     <section className="panel">
       <div className="da-bar"><div><strong>কোম্পানির শিট</strong>
         <div className="muted small">কোম্পানি যে ফরম্যাটে ফাইল চায় সেটা বেছে নিন — সিস্টেমের তথ্য নিজে বসে যাবে, তারপর এক্সেল নামান।</div></div>
-        {canConfig && <button className="sm" onClick={() => setEdit({ sheet: null })}><Icon name="upload" size={14} />নতুন ফরম্যাট (ফাইল থেকে)</button>}</div>
+        {canConfig && <button className="sm" onClick={() => setEdit({ sheet: null })}><Icon name="upload" size={14} />নতুন ফরমেট (নমুনা Excel দিন)</button>}</div>
       {!sheets.length ? <p className="muted">এখনো কোনো শিট নেই।{canConfig ? ' কোম্পানির এক্সেল ফাইলটা দিন — কলামগুলো নিজে চিনে নেবে।' : ' হেড অফিসকে বানিয়ে দিতে বলুন।'}</p> :
         <div className="cs-list" role="tablist" aria-label="কোম্পানির শিট">{sheets.map(s => <button key={s.id} type="button" role="tab" aria-selected={sheet?.id === s.id}
           className={`cs-item${sheet?.id === s.id ? ' on' : ''}`} onClick={() => setPick(s.id)}>
           <span className="qi"><Icon name="xls" size={18} /></span>
-          <span className="cs-item-t"><b>{sheetName(s)}</b><small>{sourceText(s)} · {s.columns.length}টি কলাম</small></span></button>)}</div>}
+          <span className="cs-item-t"><b>{sheetName(s)}</b><small>{actionLabel(s.action)} · {s.columns.length}টি কলাম · সংস্করণ {s.version}{s.is_default ? ' · ডিফল্ট' : ''}{s.zone_id ? ' · জোনের' : ''}</small></span></button>)}</div>}
       {sheet && canConfig && <div className="cs-acts">
         <button className="soft sm" onClick={() => setEdit({ sheet })}><Icon name="edit" size={14} />ফরম্যাট বদলেছে? নতুন ফাইল দিন / কলাম ঠিক করুন</button>
         <button className="danger sm" onClick={() => { setReason(''); setDrop(sheet) }}>সরান</button></div>}
@@ -67,7 +69,7 @@ export function CompanySheets() {
 
     {sheet && <Fill key={sheet.id} sheet={sheet} custom={base.data.custom} formats={base.data.formats} toast={toast} />}
 
-    {edit && <Editor sheet={edit.sheet} formats={base.data.formats} custom={base.data.custom} taken={sheets.filter(s => s.id !== edit.sheet?.id).map(s => s.name.toLowerCase())}
+    {edit && <FormatEditor sheet={edit.sheet} custom={base.data.custom} taken={sheets.filter(s => s.id !== edit.sheet?.id).map(s => s.name.toLowerCase())}
       onClose={() => setEdit(null)} onDone={async m => { setEdit(null); toast(m); await base.reload() }} />}
     {drop && <Modal title={`"${sheetName(drop)}" সরাবেন?`} onClose={() => setDrop(null)}
       actions={<><button className="secondary" onClick={() => setDrop(null)}>বাতিল</button>
@@ -170,140 +172,13 @@ function Fill({ sheet, custom, formats, toast }: { sheet: CompanySheet; custom: 
   </section>
 }
 
-// ------------------------------------------------------------------ editor: learn a layout from the company's file, point each column at its source
-type ECol = SheetCol & { sample?: string; state?: 'kept' | 'new' | 'unsure'; newLabel?: string }
-const NEW_TYPES: Record<string, FieldType> = { '__new:text': 'text', '__new:number': 'number', '__new:date': 'date' }
-
-function Editor({ sheet, formats, custom, taken, onClose, onDone }: { sheet: CompanySheet | null; formats: ReqFormat[]; custom: CField[]; taken: string[]
-  onClose: () => void; onDone: (m: string) => Promise<void> }) {
-  const [name, setName] = useState(sheet?.name ?? '')
-  const [nameBn, setNameBn] = useState(sheet?.name_bn ?? '')
-  const [source, setSource] = useState<'requests' | 'staff'>(sheet?.source ?? 'requests')
-  const [kind, setKind] = useState<ReqKind>(sheet?.kind ?? 'id_transfer')
-  const [formatId, setFormatId] = useState(sheet?.format_id ?? '')
-  const [title, setTitle] = useState(sheet?.title ?? '')
-  const [titleAt, setTitleAt] = useState<[number, number] | null>(sheet?.title_at ?? null)
-  const [cols, setCols] = useState<ECol[]>(sheet?.columns ?? [])
-  const [fileName, setFileName] = useState(sheet?.file_name ?? '')
-  const [book, setBook] = useState<BookSheet[] | null>(null)
-  const [tab, setTab] = useState(0)
-  const [dropped, setDropped] = useState<SheetCol[]>([])
-  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
-
-  const ofKind = formats.filter(f => f.kind === kind)
-  const form = source === 'requests' ? formats.find(f => f.id === formatId && f.kind === kind) ?? ofKind[0] : undefined
-  const ctx: SrcCtx = useMemo(() => ({ source, fields: form?.fields ?? [], custom }), [source, form, custom])
-  const groups = useMemo(() => srcGroups(ctx), [ctx])
-  const known = useMemo(() => new Set(groups.flatMap(g => g.items.map(i => i[0]))), [groups])
-
-  function apply(sh: BookSheet, keepFrom: SheetCol[], c: SrcCtx) {
-    const learnt = learnLayout(sh)
-    const m = mergeLearnt(learnt, keepFrom, c)
-    setCols(m.cols); setDropped(m.dropped); setTitle(learnt.title); setTitleAt(learnt.title_at)
-  }
-  async function onFile(f: File | undefined) {
-    if (!f) return
-    setErr('')
-    try {
-      const b = await readWorkbook(f)
-      const usable = b.filter(s => s.rows.some(r => r.filter(Boolean).length > 1))
-      if (!usable.length) throw new Error('ফাইলে কোনো শিরোনামের সারি পাওয়া যায়নি')
-      setBook(usable); setTab(0); setFileName(f.name)
-      if (!name.trim()) setName(f.name.replace(/\.xlsx$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[-_]+/g, ' ').trim())
-      apply(usable[0], sheet?.columns ?? [], ctx)
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
-    if (input.current) input.current.value = ''
-  }
-  // A new sheet read from a file: when the kind of sheet changes, guess the sources again for it.
-  function reguess(next: SrcCtx) { if (book && !sheet) apply(book[tab], [], next) }
-  const setCol = (i: number, p: Partial<ECol>) => setCols(l => l.map((c, k) => (k === i ? { ...c, ...p } : c)))
-  const move = (i: number, d: -1 | 1) => { const j = i + d; if (j < 0 || j >= cols.length) return
-    setCols(l => { const n = [...l]; [n[i], n[j]] = [n[j], n[i]]; return n }); setTitleAt(null) }
-  const setPart = (i: number, at: 0 | 1, v: string) => {
-    const parts = srcParts(cols[i].src)
-    if (at === 0) { parts[0] = v === 'fixed:' ? 'fixed:' : v; if (v.startsWith('__new:') || v === 'sl' || v === 'blank' || v.startsWith('fixed:')) parts.length = 1 }
-    else if (v) parts[1] = v; else parts.splice(1, 1)
-    setCol(i, { src: v.startsWith('__new:') && at === 0 ? v : (parts[0]?.startsWith('fixed:') ? parts[0] : joinSrc(parts)), state: undefined, newLabel: v.startsWith('__new:') ? (cols[i].newLabel ?? [cols[i].group, cols[i].head].filter(Boolean).join(' — ')) : undefined })
-  }
-
-  async function save() {
-    setErr('')
-    const nm = name.trim() || nameBn.trim()
-    if (!nm) return setErr('শিটের নাম দিন')
-    if (taken.includes(nm.toLowerCase())) return setErr('এই নামে একটা শিট আগেই আছে — অন্য নাম দিন')
-    if (!cols.length) return setErr('কোম্পানির ফাইলটা দিন, অথবা অন্তত একটা কলাম যোগ করুন')
-    if (cols.some(c => !c.head.trim())) return setErr('প্রতিটা কলামের শিরোনাম দিন')
-    if (cols.some(c => c.src === 'fixed:')) return setErr('“একই লেখা” বেছেছেন যে কলামে, সেখানে লেখাটা দিন')
-    const fresh = cols.map((c, i) => ({ c, i })).filter(x => x.c.src.startsWith('__new:'))
-    if (fresh.length && !form) return setErr('এই ধরনের কোনো রিকুয়েস্ট ফর্ম নেই — আগে “ফরম্যাট সেটিং”-এ ফর্ম বানান')
-    if (fresh.some(x => !(x.c.newLabel ?? '').trim())) return setErr('ফর্মের নতুন ঘরগুলোর নাম দিন')
-    setBusy(true)
-    try {
-      const keys = fresh.length && form ? await addFormFields(form, fresh.map(x => ({ label: x.c.newLabel!.trim(), type: NEW_TYPES[x.c.src] ?? 'text' }))) : []
-      const columns: SheetCol[] = cols.map((c, i) => { const k = fresh.findIndex(x => x.i === i)
-        return { head: c.head.trim(), group: c.group?.trim() || undefined, src: k >= 0 ? `req:${keys[k]}` : c.src, w: c.w } })
-      await companySheets.save({ id: sheet?.id, name: nm, name_bn: nameBn.trim() || null, source, kind: source === 'requests' ? kind : null,
-        format_id: source === 'requests' && formatId && ofKind.some(f => f.id === formatId) ? formatId : null, title: title.trim() || null, title_at: titleAt, columns, file_name: fileName || null })
-      await onDone(`শিট সেভ হয়েছে${keys.length ? ` — ${fmtName(form)} ফর্মে ${keys.length}টা নতুন ঘর যোগ হয়েছে` : ''}`)
-    } catch (e) { setErr(sheetFriendly(e)) } finally { setBusy(false) }
-  }
-
-  const unsure = cols.filter(c => c.state === 'unsure').length, added = cols.filter(c => c.state === 'new').length
-  return <Modal wide title={sheet ? `${sheetName(sheet)} — ফরম্যাট ঠিক করুন` : 'নতুন কোম্পানি শিট'} onClose={onClose}
-    actions={<><button className="secondary" onClick={onClose}>বাতিল</button><button disabled={busy} onClick={() => void save()}>{busy ? 'সেভ হচ্ছে…' : 'সেভ করুন'}</button></>}>
-    <div className="cs-drop">
-      <input ref={input} type="file" accept=".xlsx" hidden onChange={e => void onFile(e.target.files?.[0])} />
-      <button type="button" className="soft" onClick={() => input.current?.click()}><Icon name="upload" size={16} />{sheet ? 'কোম্পানির নতুন ফাইল দিন' : 'কোম্পানির এক্সেল ফাইল দিন'}</button>
-      <span className="muted small">{fileName ? <>ফাইল: <b>{fileName}</b> · </> : null}{sheet ? 'যে কলাম আগের মতোই আছে তার উৎস ঠিক থাকবে; শুধু নতুনগুলো দেখে নেবেন।' : 'শিরোনামের সারি, উপরের বড় শিরোনাম আর কলামের ক্রম নিজে পড়ে নেবে।'}</span>
-    </div>
-    {book && book.length > 1 && <div className="rp-seg cs-tabs">{book.map((b, i) => <button key={i} type="button" className={tab === i ? 'on' : ''}
-      onClick={() => { setTab(i); try { apply(b, sheet?.columns ?? [], ctx) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } }}>{b.name || `শিট ${i + 1}`}</button>)}</div>}
-
-    <div className="hr-form">
-      <Field label="শিটের নাম (ইংরেজি)" required><input value={name} onChange={e => setName(e.target.value)} placeholder="ID Transfer Information" /></Field>
-      <Field label="বাংলা নাম"><input value={nameBn} onChange={e => setNameBn(e.target.value)} placeholder="আইডি বদলির শিট" /></Field>
-      <Field label="সারি আসবে কোথা থেকে" hint={source === 'staff' ? 'কর্মী তালিকার প্রতি জন এক সারি' : 'জমা পড়া প্রতিটা রিকুয়েস্ট এক সারি'}>
-        <select value={source} disabled={!!sheet} onChange={e => { const v = e.target.value as 'requests' | 'staff'; setSource(v); reguess({ source: v, fields: v === 'requests' ? (ofKind[0]?.fields ?? []) : [], custom }) }}>
-          <option value="requests">রিকুয়েস্ট থেকে</option><option value="staff">কর্মী তালিকা থেকে</option></select></Field>
-      {source === 'requests' && <Field label="কোন রিকুয়েস্ট">
-        <select value={kind} disabled={!!sheet} onChange={e => { const v = e.target.value as ReqKind; setKind(v); setFormatId(''); reguess({ source, fields: formats.find(f => f.kind === v)?.fields ?? [], custom }) }}>
-          {(Object.keys(KINDS) as ReqKind[]).map(k => <option key={k} value={k}>{KINDS[k].bn}</option>)}</select></Field>}
-      {source === 'requests' && ofKind.length > 1 && <Field label="কোন ফর্ম"><select value={formatId} onChange={e => setFormatId(e.target.value)}>
-        <option value="">এই ধরনের সব ফর্ম</option>{ofKind.map(f => <option key={f.id} value={f.id}>{fmtName(f)}</option>)}</select></Field>}
-      <Field label="উপরের বড় শিরোনাম" wide><input value={title} onChange={e => setTitle(e.target.value)} placeholder="যেমন: Admin & Rider ID Transfer Format" /></Field>
-    </div>
-
-    <h3 className="rq-h3">কলামগুলো ({cols.length})</h3>
-    {(unsure > 0 || added > 0 || dropped.length > 0) && <p className="notice small">
-      {added > 0 && <>{added}টা নতুন কলাম নিজে চিনে নেওয়া হয়েছে। </>}
-      {unsure > 0 && <><b>{unsure}টা কলামের তথ্য সিস্টেমে পাওয়া যায়নি</b> — সেগুলো খালি থাকবে (নামানোর আগে হাতে লেখা যাবে){source === 'requests' ? ', অথবা “ফর্মে নতুন ঘর বানান” বেছে দিন — তখন ম্যানেজার জমা দেওয়ার সময়ই ভরবেন' : ', অথবা আগে “প্রোফাইলের ঘর” পাতায় ঘরটা বানিয়ে এখানে বেছে দিন'}। </>}
-      {dropped.length > 0 && <>নতুন ফাইলে আর নেই: <b>{dropped.map(c => c.head).join(', ')}</b>।</>}</p>}
-    {!cols.length ? <p className="muted">এখনো কোনো কলাম নেই — উপরে ফাইল দিন।</p> : <div className="cs-wrap"><table className="cs-map no-bn">
-      <thead><tr><th>#</th><th>গ্রুপ শিরোনাম</th><th>কলামের শিরোনাম</th><th>তথ্য আসবে</th><th>না থাকলে</th><th /></tr></thead>
-      <tbody>{cols.map((c, i) => { const parts = c.src.startsWith('__new:') ? [c.src] : srcParts(c.src); const p0 = parts[0] ?? 'blank'; const fixed = p0.startsWith('fixed:')
-        const single = p0 === 'sl' || p0 === 'blank' || fixed || p0.startsWith('__new:')
-        return <tr key={i} className={c.state === 'unsure' ? 'cs-unsure' : c.state === 'new' ? 'cs-new' : ''}>
-          <td className="muted small">{i + 1}</td>
-          <td><input value={c.group ?? ''} aria-label={`কলাম ${i + 1} গ্রুপ`} placeholder="—" onChange={e => { setCol(i, { group: e.target.value }); setTitleAt(null) }} /></td>
-          <td><input value={c.head} aria-label={`কলাম ${i + 1} শিরোনাম`} onChange={e => setCol(i, { head: e.target.value })} />
-            {c.sample ? <small className="muted">ফাইলে যেমন: {c.sample.slice(0, 40)}</small> : null}
-            {c.state === 'new' && <Badge tone="info">নতুন</Badge>}{c.state === 'unsure' && <Badge tone="warn">সিস্টেমে নেই</Badge>}</td>
-          <td><select value={fixed ? 'fixed:' : p0} aria-label={`কলাম ${i + 1} উৎস`} onChange={e => setPart(i, 0, e.target.value)}>
-              {!fixed && !known.has(p0) && <option value={p0}>{srcLabel(p0, ctx)}</option>}
-              {groups.map(g => <optgroup key={g.label} label={g.label}>{g.items.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>)}</select>
-            {fixed && <input value={p0.slice(6)} aria-label={`কলাম ${i + 1} লেখা`} placeholder="যে লেখা বসবে" onChange={e => setCol(i, { src: `fixed:${e.target.value}` })} />}
-            {p0.startsWith('__new:') && <input value={c.newLabel ?? ''} aria-label={`কলাম ${i + 1} ফর্মের ঘরের নাম`} placeholder="ফর্মে ঘরের নাম" onChange={e => setCol(i, { newLabel: e.target.value })} />}</td>
-          <td>{!single && <select value={parts[1] ?? ''} aria-label={`কলাম ${i + 1} বিকল্প উৎস`} onChange={e => setPart(i, 1, e.target.value)}>
-              <option value="">—</option>
-              {parts[1] && !known.has(parts[1]) && <option value={parts[1]}>{srcLabel(parts[1], ctx)}</option>}
-              {groups.filter(g => g.label !== 'ফর্মে নেই?').map(g => <optgroup key={g.label} label={g.label}>{g.items.filter(([v]) => v !== 'sl' && v !== 'blank' && v !== 'fixed:').map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>)}</select>}
-            {parts.length > 2 && <small className="muted">+ {parts.slice(2).map(p => srcLabel(p, ctx)).join(', ')}</small>}</td>
-          <td className="cs-btns"><button type="button" className="icon-btn" aria-label="উপরে" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-            <button type="button" className="icon-btn" aria-label="নিচে" disabled={i === cols.length - 1} onClick={() => move(i, 1)}>↓</button>
-            <button type="button" className="icon-btn" aria-label="কলাম সরান" onClick={() => { setCols(l => l.filter((_, k) => k !== i)); setTitleAt(null) }}><Icon name="trash" size={16} /></button></td>
-        </tr> })}</tbody></table></div>}
-    <button type="button" className="soft sm" onClick={() => setCols(l => [...l, { head: '', src: 'blank' }])}><Icon name="plus" size={14} />কলাম যোগ করুন</button>
-    {err && <p className="da-error" role="alert">{err}</p>}
-  </Modal>
+/** ফরমেট স্টুডিও: the Zonal Manager's own page for the company's formats (Add New / Active / Inactive / Transfer / list / any other). */
+export function FormatStudio() {
+  const access = useEmployeeManagement()
+  if (access.error) return <AppShell title="কোম্পানি ফরমেট"><p role="alert">অনুমতি আনা যায়নি।</p><button onClick={() => void access.reload()}>আবার চেষ্টা করুন</button></AppShell>
+  if (!access.data) return <AppShell title="কোম্পানি ফরমেট"><p role="status">লোড হচ্ছে…</p></AppShell>
+  if (!access.data.can.company_format && !access.data.can.manage_formats) return <AppShell title="কোম্পানি ফরমেট"><p role="alert">এই পেজ ব্যবহারের অনুমতি নেই।</p></AppShell>
+  return <AppShell title="কোম্পানি ফরমেট" subtitle="কোম্পানি যে Excel ফরমেট চায় তার নমুনা দিন — কলাম আর ঘর মিলিয়ে নিন, আর কর্মীর তথ্য নিজে বসবে। নতুন ফরমেটের জন্য কোডিং, মাইগ্রেশন বা অ্যাপ আপডেট লাগে না।">
+    <CompanySheets />
+  </AppShell>
 }

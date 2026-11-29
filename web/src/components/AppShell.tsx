@@ -16,9 +16,11 @@ import { BrandName, useBrandText } from './Brand'
 import { hrReq } from '../lib/hrreq'
 import { WorkHubSelector } from './WorkHubSelector'
 import { useWorkHub } from '../lib/workHub'
+import { notifyEmployeeCounts } from '../lib/shellCounts'
 import { getView, type DashView } from '../lib/dashboard'
 import { ViewAsBar, ViewAsPicker } from './ViewAs'
 import { PersonalMenu, WfCountsHost } from './PersonalMenu'
+import { employeePage, useEmployeeManagement } from '../lib/employeeManagement'
 import { OFFICE_GROUPS, RESIDENTIAL_BASE, RESIDENTIAL_GROUP } from '../lib/office'
 import { myPhoto, onMyPhotoChange } from '../lib/myPhoto'
 import { MyFace } from './MyAvatar'
@@ -31,11 +33,14 @@ type Item = { to: string; icon: string; bn: string; en: string; perms: string[] 
   /** 'web' = the website only, 'app' = the Android app only (see advancedAccessHere). */ only?: 'web' | 'app' }
 type Sec = { bn: string; en: string; items: Item[] }
 type Group = { key: string; icon: string; bn: string; en: string; secs: Sec[]; items: Item[] }
-type CountKey = 'sheets' | 'team' | 'hrreq'
+type CountKey = 'sheets' | 'team' | 'hrreq' | 'active' | 'staff' | 'official'
+/** Head counts of active employees (Employee Management only) — everything else in CountKey is "waiting on you". */
+const HEAD_COUNTS: CountKey[] = ['team', 'active', 'staff', 'official']
+const isHeadCount = (k: CountKey | undefined) => !!k && HEAD_COUNTS.includes(k)
 /** Pages added lately: the menu shows "নতুন" beside them until this date (Asia/Dhaka, inclusive). */
 export const NEW_UNTIL: Record<string, string> = {
   '/app/manpower': '2026-11-30', '/app/attendance': '2026-11-30',
-  '/app/staff/list': '2026-12-15', '/app/zonal/requests': '2026-12-15', '/app/zonal/hr-records': '2026-12-15',
+  '/app/staff/list': '2026-12-15', '/app/zonal/requests': '2026-12-15', '/app/employee/records': '2026-12-15',
   '/app/zonal/hub-ops': '2026-11-30', '/app/menu': '2026-12-15', '/app/menu-roles': '2026-12-15', '/app/office/overview': '2026-11-30', '/app/office/residential/overview': '2026-12-15',
 }
 const panel = (key: string, icon: string, bn: string, en: string, secs: Sec[]): Group => ({ key, icon, bn, en, secs, items: secs.flatMap(s => s.items) })
@@ -93,7 +98,7 @@ export const PANEL_PAGES: Group = panel('pages', 'grid', 'মেনুর বা
   { bn: '', en: '', items: [
     { to: '/app/staff', icon: 'grid', bn: 'আমার প্যানেল', en: 'My panel', perms: null },
     { to: '/app/accounts/mine', icon: 'wallet', bn: 'আমার হিসাব', en: 'My accounts', perms: null },
-    { to: '/app/hr/requests', icon: 'form', bn: 'রিকুয়েস্ট ও আবেদন', en: 'Requests', perms: null, count: 'hrreq' },
+    { to: '/app/employee/requests', icon: 'form', bn: 'রিকুয়েস্ট ও আবেদন', en: 'Requests', perms: null, count: 'hrreq' },
     { to: '/app/issues', icon: 'tasks', bn: 'ইস্যু, হাব গ্রুপ ও অর্ডার', en: 'Issues, hub group & orders', perms: null },
     { to: '/app/fleet/mine', icon: 'truck', bn: 'আমার গাড়ি (ড্রাইভার / হেল্পার)', en: 'My vehicle (crew)', perms: null },
     { to: '/app/attendance', icon: 'table', bn: 'হাজিরা খাতা', en: 'Attendance register', perms: ['hr.attendance.view', 'hr.attendance.create', 'ops.staff_daily.view', 'zonal.dashboard.view'] },
@@ -164,7 +169,7 @@ export const ROUTES: Group = panel('routes', 'map', 'অপারেশন স�
   { bn: 'অপারেশন কেন্দ্র', en: 'Operation centre', items: [
     { to: '/app/zonal/hub-ops', icon: 'dash', bn: 'আজকের অপারেশন', en: "Today's operations", hint: { bn: 'জোনের কেন্দ্রীয় অপারেশন ড্যাশবোর্ড — সব হাব, কর্মী, পার্সেল, কাজ ও অনুমোদন এক পাতায়', en: 'Central operations dashboard — all hubs, staff, parcels, tasks and approvals in one place' }, perms: ['zonal.hub_ops.view', 'zonal.hub_ops.create'] },
     { to: '/app/zonal/hub-ops?tab=hubs', icon: 'hub', bn: 'হাব মনিটরিং', en: 'Hub monitoring', perms: ['zonal.hub_ops.view'] },
-    { to: '/app/hr/duties?from=opsctr', icon: 'tasks', bn: 'কর্মী ও দায়িত্ব', en: 'Staff & duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
+    { to: '/app/employee/duties?from=opsctr', icon: 'tasks', bn: 'কর্মী ও দায়িত্ব', en: 'Staff & duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
   ] },
   { bn: 'রুট ও পরিকল্পনা', en: 'Routes & planning', items: [
     { to: ROUTE_PAGE, icon: 'map', bn: 'রুট কেন্দ্র', en: 'Route centre', hint: { bn: 'রুট ও জনবল পরিকল্পনা — ম্যাপ, লোকেশন, পরিকল্পনা, চেক-ইন, সর্টিং রুট', en: 'Routes & manpower planning — map, locations, planning, check-ins, sorting routes' }, perms: [...ROUTE_ANY] },
@@ -185,35 +190,37 @@ export const ROUTES: Group = panel('routes', 'map', 'অপারেশন স�
 ])
 
 /**
- * এইচআর বিভাগ — a menu of its own (owner, 23 Nov 2026): every HR page in one place, in categories, instead of spread over
+ * কর্মী ব্যবস্থাপনা বিভাগ — a menu of its own (owner, 23 Nov 2026): every HR page in one place, in categories, instead of spread over
  * the manager, zonal and settings panels. Like হিসাব it is not a level panel: each row shows only to a role that may use it.
  * The staff member's own requests and leave stay in the staff panel.
  */
-export const HR: Group = panel('hr', 'users', 'এইচআর বিভাগ', 'HR department', [
+export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস্থাপনা', 'Employee Management', [
   { bn: 'কর্মী তালিকা ও প্রোফাইল', en: 'Staff & profiles', items: [
-      { to: '/app/staff/list', icon: 'users', bn: 'কর্মী তালিকা', en: 'Staff list', hint: { bn: 'পুরো কর্মী তালিকা — পদ, এরিয়া, হাব; হাব ম্যানেজারের জন্য নিজ হাবের সক্রিয় স্টাফ', en: 'Full staff list — roles see their scope' }, perms: ['hr.employee.view', 'hr.application.create', 'hr.request.create'], count: 'team' },
-      { to: '/app/hr/profile-gaps', icon: 'form', bn: 'প্রোফাইল পূর্ণতা (আইডির তথ্য)', en: 'Profile completeness', perms: ['hr.employee.view'] },
+      { to: '/app/staff/list/staff', icon: 'users', bn: 'স্টাফ কর্মী', en: 'Staff Employee', perms: null, count: 'staff' },
+      { to: '/app/staff/list/official', icon: 'users', bn: 'অফিসিয়াল কর্মী', en: 'Official Employee', perms: null, count: 'official' },
+      { to: '/app/employee/profile-gaps', icon: 'form', bn: 'প্রোফাইল পূর্ণতা (আইডির তথ্য)', en: 'Profile completeness', perms: ['hr.employee.view'] },
   ] },
-  { bn: 'এইচআর অনুরোধ', en: 'HR requests', items: [
-      { to: '/app/zonal/requests', icon: 'form', bn: 'এইচআর অনুরোধ', en: 'HR requests', perms: ['hr.request.approve'], count: 'hrreq' },
+  { bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', items: [
+      { to: '/app/zonal/requests', icon: 'form', bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', perms: ['hr.request.approve'], count: 'hrreq' },
   ] },
   { bn: 'হাজিরা ও দায়িত্ব', en: 'Attendance & duties', items: [
       { to: '/app/zonal/assistant', icon: 'cal', bn: 'হাজিরার ফাঁকা দিন', en: 'Attendance gaps', hint: { bn: 'জোনাল অ্যাসিস্ট্যান্ট — যেদিনের হাজিরা ওঠেনি', en: 'Zonal assistant — days with no attendance' }, perms: ['hr.attendance_gap.view'] },
-      { to: '/app/hr/duties', icon: 'tasks', bn: 'কাজের দায়িত্ব', en: 'Duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
+      { to: '/app/employee/duties', icon: 'tasks', bn: 'কাজের দায়িত্ব', en: 'Duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
   ] },
   { bn: 'নিয়োগ ও রেফারেন্স', en: 'Hiring & referrals', items: [
       { to: '/app/manpower', icon: 'users', bn: 'লোক লাগবে', en: 'Manpower needed', perms: ['hr.employee.view', 'hr.request.create', 'hr.request.approve'] },
       { to: '/app/references', icon: 'users', bn: 'রেফারেন্স তালিকা', en: 'Reference list', perms: null },
-      { to: '/app/hr/referrals', icon: 'users', bn: 'রেফারেন্স', en: 'Referrals', perms: ['hr.referral.view'] },
+      { to: '/app/employee/referrals', icon: 'users', bn: 'রেফারেন্স', en: 'Referrals', perms: ['hr.referral.view'] },
   ] },
-  { bn: 'এইচআর রেকর্ড ও ফাইল', en: 'HR records & files', items: [
-      { to: '/app/zonal/hr-records', icon: 'xls', bn: 'এইচআর রেকর্ড', en: 'HR records', hint: { bn: 'এইচআর রেকর্ড (জয়েনিং / এক্সিট / ট্রান্সফার ফাইল)', en: 'HR records (joining / exit / transfer files)' }, perms: ['hr.request.approve'] },
+  { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড ও ফাইল', en: 'Employee records & files', items: [
+      { to: '/app/employee/records', icon: 'xls', bn: 'কর্মী ব্যবস্থাপনা রেকর্ড', en: 'Employee records', hint: { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড (জয়েনিং / এক্সিট / ট্রান্সফার ফাইল)', en: 'Employee records (joining / exit / transfer files)' }, perms: ['hr.request.approve'] },
       { to: '/app/zonal/files', icon: 'xls', bn: 'জোনাল ফাইল', en: 'Zonal files', hint: { bn: 'জোনাল ফাইল (বদলি / চালু / বন্ধ)', en: 'Zonal files (transfer / on / off)' }, perms: ['hr.request.create', 'hr.request.approve'] },
       { to: '/app/rollout', icon: 'key', bn: 'চালু করার অগ্রগতি (লগইন)', en: 'Launch progress (logins)', perms: ['hr.employee.view'] },
   ] },
-  { bn: 'এইচআর সেটআপ', en: 'HR setup', items: [
-      { to: '/app/hr/fields', icon: 'form', bn: 'প্রোফাইলের ঘর ও কলাম', en: 'Profile fields', perms: ['hr.profile_field.configure', 'hr.referral.configure'] },
-      { to: '/app/hr/import', icon: 'upload', bn: 'কর্মী ইমপোর্ট (এক্সেল)', en: 'Import employees', perms: ['hr.import.create'] },
+  { bn: 'কর্মী ব্যবস্থাপনা সেটআপ', en: 'Employee setup', items: [
+      { to: '/app/employee/formats', icon: 'xls', bn: 'কোম্পানি ফরমেট', en: 'Company formats', perms: ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'] },
+      { to: '/app/employee/fields', icon: 'form', bn: 'প্রোফাইলের ঘর ও কলাম', en: 'Profile fields', perms: ['hr.profile_field.configure', 'hr.referral.configure'] },
+      { to: '/app/employee/import', icon: 'upload', bn: 'কর্মী ইমপোর্ট (এক্সেল)', en: 'Import employees', perms: ['hr.import.create'] },
   ] },
 ])
 
@@ -301,18 +308,40 @@ async function teamCount(hub: string): Promise<number> {
   const res = await supabase.from('employees').select('id', { count: 'exact', head: true }).eq('hub_id', hub).eq('status', 'active').is('archived_at', null)
   return res.error ? 0 : res.count ?? 0
 }
-function counts(user: string, can: (p: string) => boolean, workHub: string): Promise<Record<CountKey, number>> {
+/** Active employees (Employee Management menu): all, or one category, optionally one hub. The database already limits what a login may count. */
+async function activeCount(hub: string, category?: 'staff' | 'official'): Promise<number> {
+  let q = supabase.from('employees').select(category ? 'id, positions!inner(employee_category)' : 'id', { count: 'exact', head: true }).eq('status', 'active').is('archived_at', null)
+  if (hub) q = q.eq('hub_id', hub)
+  if (category) q = q.eq('positions.employee_category', category)
+  const res = await q
+  return res.error ? -1 : res.count ?? 0
+}
+/** The hub the employee counts follow: a Manager → the own hub; a Zonal Manager → the hub chosen in the header, else the whole permitted zone. null = no employee counts. */
+export function countHub(access: { view: string; scope: { hubs: Array<{ id: string }> } } | null | undefined, workHub: string): string | null {
+  if (!access || access.view === 'staff') return null
+  const hubs = access.scope.hubs
+  if (access.view === 'manager') return (hubs.find(h => h.id === workHub) ?? hubs[0])?.id ?? null
+  return hubs.some(h => h.id === workHub) ? workHub : ''
+}
+type Counts = Record<CountKey, number>
+const NO_COUNTS: Counts = { sheets: 0, team: 0, hrreq: 0, active: -1, staff: -1, official: -1 }
+function counts(user: string, can: (p: string) => boolean, workHub: string, empHub: string | null): Promise<Counts> {
   const hub = can('hr.employee.view') ? workHub : ''
-  const key = [user, can('da.sheet.approve'), can('hr.request.approve'), hub].join('|')
+  const key = [user, can('da.sheet.approve'), can('hr.request.approve'), hub, empHub ?? '-'].join('|')
   if (countCache && countCache.key === key && Date.now() - countCache.at < 60_000) return countCache.p
+  const none = Promise.resolve(-1)
   const p = Promise.all([
     can('da.sheet.approve') ? countOf('da_sessions', 'status', 'submitted') : 0,
     teamCount(hub),
     can('hr.request.approve') ? hrReq.openCount() : 0,
-  ]).then(([sheets, team, hrreq]) => ({ sheets, team, hrreq })).catch(() => ({ sheets: 0, team: 0, hrreq: 0 }))
+    empHub === null ? none : activeCount(empHub),
+    empHub === null ? none : activeCount(empHub, 'staff'),
+    empHub === null ? none : activeCount(empHub, 'official'),
+  ]).then(([sheets, team, hrreq, active, staff, official]) => ({ sheets, team, hrreq, active, staff, official })).catch(() => NO_COUNTS)
   countCache = { key, at: Date.now(), p }; return p
 }
-export function refreshShellCounts() { countCache = null }
+/** Call after anything that changes who is active (add, inactive, transfer, approval): the menu numbers are read again at once. */
+export function refreshShellCounts() { countCache = null; notifyEmployeeCounts() }
 
 export { refreshMyPhoto, useMyPhoto } from '../lib/myPhoto'
 
@@ -326,6 +355,7 @@ function roleClass(code: string) {
 
 /** Page frame for every signed-in screen: grouped icon menu, top bar (search, alerts, language, theme, profile), title row. */
 export function AppShell({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  const employeeAccess = useEmployeeManagement().data
   const { can, signOut, session, isSuperAdmin, menu, menuUnavailable } = useAuth()
   const layout = useMenuLayout()
   const nodiOn = useNodiFeatures()
@@ -377,9 +407,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const [mSearch, setMSearch] = useState(false)
   const [roles, setRoles] = useState<MyRole[]>([])
   const [photo, setPhoto] = useState<string | null>(null)
-  const countScope = JSON.stringify([user, workHub])
+  const empHub = countHub(employeeAccess, workHub)
+  const [countTick, setCountTick] = useState(0)
+  const countScope = JSON.stringify([user, workHub, empHub])
   const [loadedCounts, setLoadedCounts] = useState<{ scope: string; values: Record<CountKey, number> }>()
-  const cnt = loadedCounts?.scope === countScope ? loadedCounts.values : { sheets: 0, team: 0, hrreq: 0 }
+  const cnt = loadedCounts?.scope === countScope ? loadedCounts.values : NO_COUNTS
   const nt = useNotices()
   const notes = nt.list
   const [dview, setDview] = useState<DashView | null>(getView())
@@ -393,9 +425,18 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   useEffect(() => {
     if (!user) return
     let current = true
-    void counts(user, can, workHub).then(result => { if (current) setLoadedCounts({ scope: countScope, values: result }) })
+    void counts(user, can, workHub, empHub).then(result => { if (current) setLoadedCounts({ scope: countScope, values: result }) })
     return () => { current = false }
-  }, [user, can, workHub, countScope])
+  }, [user, can, workHub, empHub, countScope, countTick])
+  // The employee numbers follow the data: a change made here (refreshShellCounts), a return to the tab, or a minute passing reads them again.
+  useEffect(() => {
+    if (!user) return
+    const again = () => { countCache = null; setCountTick(t => t + 1) }
+    const visible = () => { if (document.visibilityState === 'visible') { countCache = null; again() } }
+    const timer = window.setInterval(() => { countCache = null; again() }, 60_000)
+    window.addEventListener('xzm-counts', again); document.addEventListener('visibilitychange', visible)
+    return () => { window.clearInterval(timer); window.removeEventListener('xzm-counts', again); document.removeEventListener('visibilitychange', visible) }
+  }, [user])
   const [photoTick, setPhotoTick] = useState(0)
   useEffect(() => onMyPhotoChange(() => setPhotoTick(t => t + 1)), [])
   useEffect(() => { if (user) void myPhoto(user).then(setPhoto) }, [user, photoTick])
@@ -423,7 +464,8 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const access = { can, menu, menuUnavailable }
   const dailyRegister: Item = { to: '/app/hub-registers', icon: 'table', bn: 'হাবের খাতা', en: 'Hub registers', perms: null }
   const canOpen = (to: string) => linkAllowed(to, access)
-  const forMe = (i: Item) => (!nativeApp || i.to !== '/app/attendance') && linkAllowed(i.to, access, i.perms) && (!i.only || (i.only === 'web') === advancedAccessHere())
+  const forMe = (i: Item) => (i.to === '/app/staff/list/staff' ? employeePage(employeeAccess, 'staff')
+    : i.to === '/app/staff/list/official' ? employeePage(employeeAccess, 'official') : true) && (!nativeApp || i.to !== '/app/attendance') && linkAllowed(i.to, access, i.perms) && (!i.only || (i.only === 'web') === advancedAccessHere())
   const here = typeof location !== 'undefined' ? location.pathname : ''
   const mq = menuQ.trim().toLowerCase()
   const hit = (i: Item) => !mq || `${i.bn} ${i.en}`.toLowerCase().includes(mq)
@@ -431,7 +473,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const scopeText = roles.length ? roles.map(r => `${r.name}${r.hub ? ` · ${r.hub}` : r.zone ? ` · ${r.zone}` : ''}`).join(' · ') : L('কোনো রোল নেই', 'No role')
   const alerts: Array<[string, number, string, string]> = ([
     ['/app/accounts/daily', cnt.sheets, L('হিসাব খাতা যাচাইয়ের অপেক্ষায়', 'Daily sheets waiting for verification'), 'ledger'],
-    ['/app/hr/requests?tab=list', cnt.hrreq, L('এইচআর রিকুয়েস্ট অপেক্ষমাণ', 'HR requests waiting'), 'form'],
+    ['/app/employee/requests?tab=list', cnt.hrreq, L('কর্মী ব্যবস্থাপনা রিকুয়েস্ট অপেক্ষমাণ', 'Employee requests waiting'), 'form'],
   ] as Array<[string, number, string, string]>).filter(([to, count]) => count > 0 && canOpen(to))
   const unreadN = nt.unread
   const totalAlerts = alerts.reduce((a, x) => a + x[1], 0) + unreadN
@@ -460,9 +502,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   if (level < 2) shown.forEach(x => { x.secs = [] })
   const own = (g: Group) => g.secs.map(x => ({ ...x, items: orderMenuItems(x.items.filter(i => forMe(i) && (hit(i) || `${g.bn} ${g.en} ${x.bn} ${x.en}`.toLowerCase().includes(mq)))) })).filter(x => x.items.length)
   const [accG, hrG, officeG, routesG, sortingG, dataEntryG, adminG] = [ACCOUNTS, HR, OFFICE, ROUTES, SORTING, DATA_ENTRY, ADMIN].map(g => layoutGroup(g, layout))
-  // A staff member (level 0) gets no HR department heading for the one or two HR pages they may open: those are plain main rows.
-  const hrAll = own(hrG)
-  const hrSecs = level === 0 ? [] : hrAll
+  // A staff member (level 0) gets no Employee department heading for the one or two HR pages they may open: those are plain main rows.
+  const hrAll = own(hrG).map(section => ({ ...section, items: section.items.map(item => employeeAccess?.view === 'zonal' && item.to.startsWith('/app/staff/list/') ? { ...item, bn: item.bn + ' ব্যবস্থাপনা', en: item.en + ' Management' } : item) }))
+  const hrSecs = level === 0 ? [] : employeeAccess?.view === 'manager'
+    ? hrAll.map(section => ({ ...section, items: section.items.filter(item => item.to.startsWith('/app/staff/list/')) })).filter(section => section.items.length)
+    : hrAll
   if (level === 0) zoneRows.push(...hrAll.flatMap(sc => sc.items))
   const routesSecs = own(routesG)
   const accSecs = own(accG), officeSecs = own(officeG), sortingSecs = own(sortingG), adminSecs = own(adminG)
@@ -475,6 +519,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   // (hub team), or নতুন for a page added lately (it goes away by itself after the date in NEW_UNTIL).
   const tagOf = (i: Item) => {
     const c = i.count ? cnt[i.count] : 0
+    if (isHeadCount(i.count)) return c >= 0 && i.count !== 'team' ? <span className="count emp-count" title={L('সক্রিয় কর্মী', 'Active employees')}>{n(c)}</span> : null
     if (c && i.count !== 'team') return <span className="nb urgent" aria-label={L(`জরুরি, ${n(c)}টি অপেক্ষায়`, `Urgent, ${c} waiting`)}><b>{L('জরুরি', 'Urgent')}</b>{n(c)}</span>
     if (c) return <span className="count">{n(c)}</span>
     const until = newUntil(i.to, layout)
@@ -532,11 +577,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
           }
           const has = vis.some(i => i.to.split('?')[0] === here)
           const isOpen = groupOpen[g.key] ?? (g.key === defaultOpenGroup || has)
-          const badge = vis.reduce((a, i) => a + (i.count && i.count !== 'team' ? cnt[i.count] : 0), 0)
+          const badge = vis.reduce((a, i) => a + (i.count && !isHeadCount(i.count) ? cnt[i.count] : 0), 0)
           return <div key={g.key} className={`ngrp${isOpen ? ' open' : ''}${has ? ' has-on' : ''}`} data-panel={g.key}>
             <button type="button" className="ngh" aria-expanded={isOpen} title={L(g.bn, g.en)} onClick={() => toggleGroup(g.key, !isOpen)}>
               <span className="gi"><Icon name={g.icon} size={16} />{badge > 0 && !isOpen ? <span className="gdot">{n(badge)}</span> : null}</span>
-              <span className="t">{L(g.bn, g.en)}</span><span className="ncount" aria-hidden="true">{n(vis.length)}</span><span className="chev"><Icon name="chev" size={14} /></span></button>
+              <span className="t">{L(g.bn, g.en)}</span>{g.key === hrG.key && cnt.active >= 0 ? <span className="ncount emp-count" title={L('মোট সক্রিয় কর্মী', 'Total active employees')} aria-label={L(`মোট সক্রিয় কর্মী ${n(cnt.active)} জন`, `${cnt.active} active employees`)}>{n(cnt.active)}</span> : null}<span className="chev"><Icon name="chev" size={14} /></span></button>
             <div className="ngi" onClick={() => setOpen(false)}>{secs.map((x, i) => <Fragment key={i}>
               {x.bn && <div className="nsec t">{L(x.bn, x.en)}</div>}{x.items.map(link)}</Fragment>)}</div>
           </div>

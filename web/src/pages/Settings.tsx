@@ -30,12 +30,12 @@ const SETUP: Array<[bn: string, en: string, minimum: Level, rows: Row[]]> = [
     ['/app/org/hubs', 'map', 'হাব তালিকা ও ম্যাপ', 'Hub list & map', ['org.hub.view']],
     ['/app/sorting/centers', 'hub', 'শটিং সেন্টার ও হাব', 'Sorting centers & hubs', ['sorting.center.view', 'sorting.center.create'], 2],
     ['/app/office/places', 'home', 'অফিস ও আবাসিক', 'Offices & residences', ['office.property.view', 'office.property.create'], 2],
-    ['/app/hr/duties', 'tasks', 'কাজের দায়িত্ব', 'Duties', ['hr.duty.view', 'hr.duty.edit']],
+    ['/app/employee/duties', 'tasks', 'কাজের দায়িত্ব', 'Duties', ['hr.duty.view', 'hr.duty.edit']],
   ]],
-  ['স্টাফ / এইচআর', 'Staff / HR', 2, [
-    ['/app/hr/fields', 'form', 'প্রোফাইলের ঘর, কলাম ও ফরম্যাট', 'Profile fields, columns & formats', ['hr.profile_field.configure', 'hr.referral.configure']],
-    ['/app/hr/import', 'upload', 'কর্মী ইমপোর্ট (এক্সেল)', 'Import employees', ['hr.import.create']],
-    ['/app/hr/requests?tab=settings', 'form', 'এইচআর রিকুয়েস্টের ফরম্যাট', 'HR request formats', ['hr.request.configure']],
+  ['স্টাফ / কর্মী ব্যবস্থাপনা', 'Employee Management', 2, [
+    ['/app/employee/fields', 'form', 'প্রোফাইলের ঘর, কলাম ও ফরম্যাট', 'Profile fields, columns & formats', ['hr.profile_field.configure', 'hr.referral.configure']],
+    ['/app/employee/import', 'upload', 'কর্মী ইমপোর্ট (এক্সেল)', 'Import employees', ['hr.import.create']],
+    ['/app/employee/requests?tab=settings', 'form', 'কর্মী ব্যবস্থাপনা রিকুয়েস্টের ফরম্যাট', 'Employee request formats', ['hr.request.configure']],
   ]],
   ['হিসাব ও গাড়ি', 'Accounts & vehicles', 2, [
     ['/app/accounts/settings', 'gear', 'হিসাব সেটিংস (খাত, ব্যাংক চার্জ, ফিক্সড)', 'Accounts settings', ['da.settings.configure']],

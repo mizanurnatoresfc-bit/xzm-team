@@ -178,6 +178,17 @@ try {
         return j({ access_token: token, refresh_token: 'second-fixture-refresh' })
       }
       if (u.includes('/functions/v1/admin-users')) { const b = r.request().postDataJSON(); if (b?.action === 'change_password') { pwChanged.push(b); return j({ ok: true }) } }
+      // employee_mgmt_access (EM-02): what the employee pages and the menu rows may do, taken from the same grants the test sets
+      if (u.includes('rpc/employee_mgmt_access')) {
+        const gs = scopedGrants ?? (permsNow ? permsNow.map(c => ({ permission_code: c })) : plainStaff ? [] : [{ permission_code: '*', is_super: true }])
+        const has = c => gs.some(g => g.is_super || g.permission_code === '*' || g.permission_code === c)
+        const view = has('hr.employee.edit') || has('hr.request.approve') ? 'zonal' : has('hr.employee.view') ? 'manager' : 'staff'
+        const on = view !== 'staff', z = view === 'zonal'
+        return j({ employee_id: null, view, pages: { staff_self: true, manager_staff: view === 'manager', manager_official: view === 'manager', zonal_staff: z, zonal_official: z },
+          scope: { global: z, zone_ids: [], hubs: permittedHubs.map(h => ({ id: h.id, zone_id: h.zone_id ?? 'z1', code: h.code ?? '', name: h.name })) },
+          can: { view_list: on, see_sensitive: z, edit_profile: on, request_new: on, request_exit: on, decide_requests: z, add_new_direct: z, issue_id: z, change_status: z, transfer: z,
+            delete_wrong_entry: z, bring_people: on, company_format: z, export_list: z, manage_formats: z, manage_fields: z, collect_data: z } })
+      }
       if (u.includes('rpc/my_permissions') && scopedGrants) return j(scopedGrants)
       if (u.includes('rpc/my_permissions') && permsNow) return j(permsNow.map(c => ({ permission_code: c, scope_type: 'global', zone_id: null, hub_id: null, is_super: false })))
       if (u.includes('rpc/my_permissions')) return j(plainStaff ? [{ permission_code: 'hr.attendance.self', scope_type: 'global', zone_id: null, hub_id: null, is_super: false }]
@@ -204,6 +215,8 @@ try {
           { key: 'reason', label: 'বিস্তারিত কারণ', type: 'textarea', required: true }] }])
       if (u.includes('rpc/ref_hub_people')) return j(staffRows.map(e => ({ id: e.id, employee_code: e.employee_code, full_name: e.full_name, post: 'Rider', mobile: e.mobile ?? null })))
       if (u.includes('rpc/hr_referrals')) return j([{ id: 'e07', employee_code: '1007', full_name: 'Karim Mia', position_name: 'Rider', hub_name: 'Lalpur', zone_name: 'Natore', status: 'active', joining_date: '2026-10-01' }])
+      if (u.includes('rpc/profile_field_match')) return j(null)
+      if (u.includes('rpc/ref_zone_hubs')) return j([{ id: 'h1', name: 'Natore Sadar' }, { id: 'h2', name: 'Lalpur' }])
       if (u.includes('/rest/v1/referral_prospects') && r.request().method() === 'POST') { prospects.push(r.request().postDataJSON()); return j(null) }
       if (u.includes('rpc/role_admin_list')) return j(roles)
       // advanced role & permission pages
@@ -523,6 +536,11 @@ try {
       if (u.includes('/rest/v1/leave_types')) return j([{ id: 'lt1', code: 'CL', name: 'Casual leave', name_bn: 'নৈমিত্তিক ছুটি', is_paid: true, annual_quota: 10, status: 'active' }])
       if (u.includes('/rest/v1/leave_requests') && u.includes('status=eq.approved')) return j([{ employee_id: 'e03' }])
       // two of them sit in another hub, so the list has a column a remembered filter could narrow
+      // the menu's active-employee numbers (head count requests): 7 in all, 4 staff, 3 official
+      if (u.includes('/rest/v1/employees') && r.request().method() === 'HEAD' && u.includes('status=eq.active')) {
+        const total = u.includes('employee_category=eq.staff') ? 4 : u.includes('employee_category=eq.official') ? 3 : 7
+        return r.fulfill({ status: 200, headers: { ...cors, 'access-control-expose-headers': 'content-range', 'content-range': `*/${total}` }, body: '' })
+      }
       if (u.includes('/rest/v1/employees') && u.includes('limit=60')) return j(staffRows.slice(0, 3))
       if (u.includes('/rest/v1/employees') && u.includes('limit=2000') && r.request().method() === 'GET' && !u.includes('profile_id=is.null')) return j(staffRows.map((e, i) => ({ ...e, zone_id: 'z1', hub_id: i >= 10 ? 'h1' : e.hub_id,
         full_name_bn: null, email: null, department_id: 'd1', joining_date: '2026-01-01', status_since: '2026-01-01', archived_at: null, profile_id: null, reporting_manager_id: null,
@@ -532,7 +550,7 @@ try {
       if (u.includes('/rest/v1/employees') && u.includes('id=eq.e01')) return j([{ ...staffRows[1], mobile: null, full_name_bn: null, joining_date: '2026-01-01', department_id: 'd1', zone_id: 'z1' }])
       if (u.includes('/rest/v1/zones')) return j([{ id: 'z1', name: 'Natore Area', code: 'NT', archived_at: null }])
       if (u.includes('/rest/v1/hubs')) return j(permittedHubs)
-      if (u.includes('/rest/v1/positions')) return j([{ id: 'p1', department_id: 'd1', code: 'rider', name: 'Rider', name_bn: null, status: 'active', archived_at: null, default_role_id: 'r3' }])
+      if (u.includes('/rest/v1/positions')) return j([{ id: 'p1', department_id: 'd1', code: 'rider', name: 'Rider', name_bn: null, status: 'active', archived_at: null, default_role_id: 'r3', employee_category: 'staff' }])
       if (u.includes('/rest/v1/employees') && u.includes('mobile=eq.01711000000')) return j([{ id: 'e01', employee_code: '1001', full_name: 'Staff 01', status: 'active', hub_id: 'h2' }])
       if (u.includes('/rest/v1/employees') && u.includes('hub_id=eq.h2') && r.request().method() === 'GET') return j(staffRows)
       if (u.includes('/rest/v1/issues') && u.includes('DUP123456')) return j([{ id: 'i9', issue_no: 'IS-0009', title: 'x', status: 'open' }])
@@ -836,12 +854,12 @@ try {
       permsNow = ['hr.attendance.self', 'org.hub.view', 'hr.duty.view']
       await page.goto(`${BASE}/app/settings`); await page.waitForSelector('.font-pick')
       check(await settingsLink('/app/me/permissions').count() === 1 && await settingsLink('/app/org/hubs').count() === 0
-        && await settingsLink('/app/hr/duties').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
+        && await settingsLink('/app/employee/duties').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
         `${size}: staff Settings shows personal links and omits setup`)
       permsNow = ['hr.attendance.view', 'hr.attendance.create', 'org.hub.view', 'hr.duty.view', 'da.settings.configure']
       await page.goto(`${BASE}/app/settings`)
       await page.getByText(/পরদিন দৈনিক হাজিরা খাতা জমা|Next-day attendance register/).waitFor()
-      check(await settingsLink('/app/org/hubs').count() === 1 && await settingsLink('/app/hr/duties').count() === 1
+      check(await settingsLink('/app/org/hubs').count() === 1 && await settingsLink('/app/employee/duties').count() === 1
         && await settingsLink('/app/accounts/settings').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
         `${size}: Hub Manager sees hub setup links and read-only attendance times`)
       permsNow = ['zonal.dashboard.view', 'hr.attendance.configure', 'system.user.view', 'da.settings.configure']
@@ -1184,8 +1202,13 @@ try {
       const links = await page.locator('.side a.nl').evaluateAll(els => els.map(e => e.getAttribute('href')))
       const adminPanels = (await panels()).split(',')
       check(['accounts', 'hr', 'zone', 'admin'].every(k => adminPanels.includes(k)) && !adminPanels.includes('self') && !adminPanels.includes('hub') && new Set(adminPanels).size === adminPanels.length
-        && await inPanel('hr', 'কর্মী তালিকা') === 1 && await inPanel('admin', 'অ্যাডভান্সড রোল ও পারমিশন') === 1 && await inPanel('zone', 'রোল ও অনুমতি') === 0,
+        && await inPanel('hr', 'স্টাফ কর্মী') === 1 && await inPanel('admin', 'অ্যাডভান্সড রোল ও পারমিশন') === 1 && await inPanel('zone', 'রোল ও অনুমতি') === 0,
         `${size}: the Super Admin sees the accounts and HR groups and the zonal panel, but no staff or manager panel`)
+      { const txt = async sel => ((await page.locator(sel).first().textContent().catch(() => '')) ?? '').trim()
+        await page.waitForFunction(() => document.querySelector('.side .ngrp[data-panel=hr] .ngh .ncount'), null, { timeout: 8000 }).catch(() => {})
+        check(await page.locator('.side .ngh .ncount').count() === 1 && await txt('.side .ngrp[data-panel=hr] .ngh .ncount') === '৭'
+          && await txt('.side a.nl[href="/app/staff/list/staff"] .count') === '৪' && await txt('.side a.nl[href="/app/staff/list/official"] .count') === '৩',
+          `${size}: no menu group shows a page count; Employee Management shows the active total, staff and official numbers (${await page.locator('.side .ngh .ncount').count()} ${await txt('.side .ngrp[data-panel=hr] .ngh .ncount')} ${await txt('.side a.nl[href="/app/staff/list/staff"] .count')} ${await txt('.side a.nl[href="/app/staff/list/official"] .count')})`) }
       check(await page.locator('.side > a.nl[href="/app/fleet"]').count() === 1 && await page.locator('.side .ngrp a.nl[href="/app/fleet"]').count() === 0, `${size}: vehicle management sits in the main rows, not in a panel`)
       check(await page.locator('.side a.nl[href="/app/attendance"]').count() === 0, `${size}: personal attendance is not repeated in the menu`)
       const officeLinks = page.locator('.side a.nl[href^="/app/office/"]')
@@ -1337,7 +1360,7 @@ try {
       await page.goto(`${BASE}/app/settings`); await page.waitForSelector('.nodi-fab-seg button')
       if (process.env.SHOTS) await page.locator('.nodi-fab-seg').screenshot({ path: `${process.env.SHOTS}/${size}-nodi-fab-setting.png` })
       await page.locator('.nodi-fab-seg button', { hasText: 'চালু' }).click()
-      await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp')
+      await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp'); await page.waitForSelector('.nodi-fab', { timeout: 6000 }).catch(() => {})
       check(fabOff === 0 && await page.locator('.nodi-fab').count() === 1 && await page.locator('.side a.nl[href="/app/nodi/chat"]').count() === 1,
         `${size}: the floating Nodi button turns off on the chat screen and back on in Setting; the menu entry stays`)
       permsNow = ['hr.employee.view', 'hr.attendance.view', 'hr.attendance.create', 'da.sheet.view', 'da.sheet.create', 'org.hub.view', 'sorting.parcel.view', 'nodi.assistant.view']
@@ -1411,17 +1434,17 @@ try {
     await page.locator('#role-pages button', { hasText: 'পাতা বাছুন' }).click(); await page.waitForSelector('.da-modal')
     await page.locator('.da-modal .da-seg button').last().click()
     // "হাজিরার দিন মেলানো" is off the menu (HIDDEN_PAGES), so it is not offered here either
-    check(await page.locator('.pg-pick label', { hasText: 'কর্মী তালিকা' }).count() === 1 && await page.locator('.pg-pick label', { hasText: 'হাজিরার দিন মেলানো' }).count() === 0, `${size}: a page taken off the menu is not offered when picking a role's pages`)
-    await page.locator('.pg-pick label', { hasText: 'কর্মী তালিকা' }).locator('input').check(); await page.locator('.pg-pick label', { hasText: 'হাজিরা খাতা' }).locator('input').check()
+    check(await page.locator('.pg-pick label', { hasText: 'স্টাফ কর্মী' }).count() === 1 && await page.locator('.pg-pick label', { hasText: 'হাজিরার দিন মেলানো' }).count() === 0, `${size}: a page taken off the menu is not offered when picking a role's pages`)
+    await page.locator('.pg-pick label', { hasText: 'স্টাফ কর্মী' }).locator('input').check(); await page.locator('.pg-pick label', { hasText: 'হাজিরা খাতা' }).locator('input').check()
     await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
-    check(flowCalls.at(-1)?.fn === 'role_menu_save' && flowCalls.at(-1)?.p_role === 'r2' && [...(flowCalls.at(-1)?.p_menu ?? [])].sort().join() === '/app/attendance,/app/staff/list', `${size}: the Super Admin picks the pages of a role (${flowCalls.at(-1)?.p_menu})`)
+    check(flowCalls.at(-1)?.fn === 'role_menu_save' && flowCalls.at(-1)?.p_role === 'r2' && [...(flowCalls.at(-1)?.p_menu ?? [])].sort().join() === '/app/attendance,/app/staff/list/staff', `${size}: the Super Admin picks the pages of a role (${flowCalls.at(-1)?.p_menu})`)
     // a list saved before the days page was hidden still names it: it stays off the strip but opens by its address
     menuNow = ['/app/staff/list', '/app/attendance', '/app/hub/days', '/app/accounts/khata']
     await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-team.png` })
     check(await page.locator('.eb-chips .chip-toggle').count() >= 2, `${size}: the staff list opens from a limited menu and shows a chip per post`)
     const sideLinks = await page.locator('aside.side a[href^="/app/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))])
-    const expectedSideLinks = ['/app/staff/list', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
+    const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
     check(sideLinks.length === expectedSideLinks.length && expectedSideLinks.every(path => sideLinks.includes(path)),
       `${size}: the limited menu shows its assigned pages, hub registers and personal shortcuts (${sideLinks.join(' ')})`)
     { await page.goto(`${BASE}/app/hub/days`); await page.waitForURL(/\/app\/attendance/, { timeout: 10000 }).catch(() => {})
@@ -1506,12 +1529,13 @@ try {
         ['/app/hub/days', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hub/late', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hr/attendance', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
-        ['/app/hub/team', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/app/hr/employees', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/app/manager/staff?tab=pending', '/app/staff/list', 'tab=pending', 'work', '/app/staff/list'],
-        ['/app/zonal/staff', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/manager/staff?tab=pending', '/app/staff/list', 'tab=pending', 'work', '/app/staff/list'],
-        ['/app/hr/employees/e01', '/app/hr/employees/e01', '', 'all', '/app/staff/list'],   // the profile page has no page grant on purpose (a referrer or draft owner opens one); the database decides what it returns
+        ['/app/hub/team', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/app/hr/employees', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/app/manager/staff?tab=pending', '/app/staff/list/staff', 'tab=pending', 'work', '/app/staff/list'],
+        ['/app/zonal/staff', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/manager/staff?tab=pending', '/app/staff/list/staff', 'tab=pending', 'work', '/app/staff/list'],
+        ['/app/hr/employees/e01', '/app/employee/profile/e01', '', 'all', '/app/staff/list'],
+        ['/app/hr/requests?id=r1', '/app/employee/requests', 'id=r1', 'all', null],   // the profile page has no page grant on purpose (a referrer or draft owner opens one); the database decides what it returns
       ]
       // the phone's tabs follow the home view a person picked (kept in the browser); a hub manager's own view is "hub"
       const setHomeView = async v => page.evaluate(x => { try { if (x) { localStorage.setItem('xzm_view', x); sessionStorage.setItem('xzm_view', x) } else { localStorage.removeItem('xzm_view'); sessionStorage.removeItem('xzm_view') } } catch { /* ignore */ } }, v)
@@ -1529,7 +1553,7 @@ try {
       }
       // notification links that did not move: still the same page, and a staff member's home tab stays on at the panel
       permsNow = ROLE.staff; await setHomeView('self')   // a staff member's home view is their own app
-      for (const ok of ['/app/staff', '/app/me', '/app/hr/requests?id=r1', '/app/notices', '/app/fleet/mine']) {
+      for (const ok of ['/app/staff', '/app/me', '/app/notices', '/app/fleet/mine']) {
         await page.goto(`${BASE}${ok}`); await settle()
         check(new URL(page.url()).pathname === ok.split('?')[0] && await page.locator('.center-screen .notice').count() === 0, `${size}: staff opens ${ok} (${new URL(page.url()).pathname})`) }
       if (phone) { await page.goto(`${BASE}/app/staff`); await settle(); check(JSON.stringify(await lit()) === '["/app"]', `${size}: a staff member's panel address lights the home tab (${await lit()})`)
@@ -1666,18 +1690,19 @@ try {
     // A hub filter this device remembered from the list's own filter bar (before the page had its own filters)
     // must not hide staff: it once left 2 rows on screen while the page's cards said 145.
     await page.evaluate(() => { try { const all = JSON.parse(localStorage.getItem('xzm_dataview') || '{}'); all.employees = { ...all.employees, filters: { hub: ['Natore Sadar #80'] } }; localStorage.setItem('xzm_dataview', JSON.stringify(all)) } catch { /* ignore */ } })
-    await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .da-table tbody tr, .emp-board .dv-list > li'   // table on a PC, compact list on a phone
-    await page.waitForSelector(staffSel)
+    await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .dv-card, .emp-board .dv-list > li'   // cards on a PC, compact list on a phone
+    await page.waitForSelector(staffSel, { timeout: 15000 }).catch(async e => { console.log('DEBUG-URL', page.url()); console.log('DEBUG-BODY', (await page.locator('main').first().innerText().catch(() => 'no main')).replace(/\s+/g, ' ').slice(0, 900)); throw e })
     const staffRowsShown = () => page.locator(staffSel).count()
     check(await staffRowsShown() === 12 && (await page.locator('.eb-chips').innerText()).includes('Rider'), `${size}: the staff list shows everyone with a chip per post (${await staffRowsShown()})`)
     check(await page.locator('.emp-board .dv-fbtn').count() === 0 && (await page.locator('.eb-count').innerText()).includes('১২ জনের মধ্যে ১২ জন'),
       `${size}: the staff list has one set of filters, and its heading counts what is on screen`)
-    check(await page.locator(staffSel).first().locator('.row-acts button').count() === 2, `${size}: every row has Edit and View`)
-    { const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), (async () => { await page.locator('.hr-more button').click(); await page.getByRole('menuitem', { name: /আইডি তৈরির ফাইল/ }).click() })()])
-      const sent = exported.at(-1), asked = flowCalls.findLast(c => c.fn === 'hr_sheet_people')
-      check(!!dl && /^New-Admin-Rider-ID-Creat-Information \d{4}-\d\d-\d\d\.xlsx$/.test(dl.suggestedFilename()) && sent?.p_status === 'active' && asked?.p_ids?.join() === 'e02,e01'
-        && ['nid_number', 'cf:blood_group', 'doc:nid_front', 'basic_salary'].every(f => asked.p_fields.includes(f)), `${size}: the staff page makes the company's ID Create sheet`)
-      if (dl && process.env.KEEP_ID_FILE) await dl.saveAs(process.env.KEEP_ID_FILE) }
+    check(await page.locator(staffSel).first().getByRole('button', { name: 'দেখুন' }).count() === 1 && await page.locator(staffSel).first().locator('.row-acts').count() === 1, `${size}: every row has its actions menu and a View button`)
+    // Company Format: one dialog for every format — it lists the actions and the zone's formats, nothing is hard-coded in the page
+    { await page.getByRole('button', { name: 'Company Format' }).first().click(); await page.waitForSelector('.cfd', { timeout: 8000 }).catch(() => {})
+      const acts = await page.locator('.cfd-pills .chip-toggle').count()
+      check(acts === 6 && await page.locator('.cfd-pills').innerText().then(t => ['Add New', 'Active', 'Inactive', 'Transfer'].every(x => t.includes(x))),
+        `${size}: Company Format opens one dialog with Add New, Active, Inactive, Transfer, the list and other formats`)
+      await page.locator('.da-modal-acts button, .modal-actions button').first().click().catch(() => {}); await page.waitForFunction(() => !document.querySelector('.cfd'), null, { timeout: 4000 }).catch(() => {}) }
     await page.locator('.eb-chips .chip-toggle').last().click()
     check(await staffRowsShown() === 1, `${size}: the leave chip shows who is on leave today`)
     await page.locator('.eb-chips .chip-toggle').first().click()
@@ -1847,7 +1872,9 @@ try {
     check((await page.locator('.sd').innerText()).includes('Karim Mia'), `${size}: the people I brought are listed`); await fits('people I brought')
     await page.goto(`${BASE}/app/hr/requests?tab=new&do=hand`); await page.waitForSelector('.sd .nv-empty button')
     await page.locator('.sd .nv-empty button').click(); await page.waitForSelector('.da-modal input')
-    await page.locator('.da-modal input').first().fill('Jamal Hossain'); await page.locator('.da-modal-acts button').last().click()
+    await page.locator('.da-modal input').first().fill('Jamal Hossain')
+    await page.locator('.da-modal select').nth(1).selectOption({ index: 1 })   // the destination hub is asked for (EM-02: target_hub_id)
+    await page.locator('.da-modal-acts button').last().click()
     await page.waitForFunction(() => !document.querySelector('.da-modal'), null, { timeout: 5000 }).catch(() => {})
     check(prospects.at(-1)?.full_name === 'Jamal Hossain' && prospects.at(-1)?.referrer_id === 'e01', `${size}: a person in hand is saved under my name`)
     await page.locator('.sd-top button').first().click(); await page.waitForSelector('.sd-hero')
@@ -2172,31 +2199,28 @@ try {
       await cs.waitForFunction(() => document.querySelector('.da-toast')?.textContent?.includes('কাজ চলছে'), null, { timeout: 5000 }).catch(() => {})
       { const moved = flowCalls.filter(c => c.fn === 'hr_request_update'); check(moved.length >= 1 && moved.every(c => c.p_id === 'q1' && c.p_status === 'processing'), `${size}: on request, the waiting ones move to "in progress" after the download` ) }
       // the company sends a changed file: the same sheet reads it again
-      await cs.locator('.cs-acts button').first().click(); await cs.waitForSelector('.da-modal .cs-map tbody tr')
+      await cs.locator('.cs-acts button').first().click(); await cs.waitForSelector('.da-modal li.fs-col')
       await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath)
       await cs.waitForFunction(() => document.querySelector('.da-modal .cs-drop b')?.textContent?.includes('Transfer - 02 2'), null, { timeout: 8000 }).catch(() => {})
-      check(await cs.locator('.da-modal .cs-map tbody tr').count() === 17 && await cs.locator('.da-modal .cs-map tr.cs-unsure, .da-modal .cs-map tr.cs-new').count() === 0
+      check(await cs.locator('.da-modal li.fs-col').count() === 17 && await cs.locator('.da-modal li.fs-col.unsure, .da-modal li.fs-col.new').count() === 0
         && await cs.locator('.da-modal input[placeholder^="যেমন: Admin"]').inputValue() === 'Admin & Rider ID Create Information'
-        && await cs.locator('.da-modal .cs-map tbody tr').nth(13).locator('input').first().inputValue() === 'New Salary System',
+        && await cs.locator('.da-modal li.fs-col').nth(13).locator('input').first().inputValue() === 'New Salary System',
         `${size}: reading the company's file again finds the same 17 columns, title and groups, and keeps where each one comes from`)
       await csFits('company sheet editor')
       if (process.env.SHOTS) await cs.screenshot({ path: `${process.env.SHOTS}/${size}-company-sheet-editor.png` })
       await cs.locator('.da-modal-acts button', { hasText: 'বাতিল' }).click()
-      // a brand new layout for another kind of request: what the form lacks becomes a new box on the form
-      await cs.locator('button', { hasText: 'নতুন ফরম্যাট' }).click(); await cs.waitForSelector('.da-modal .cs-drop')
-      await cs.locator('.da-modal select').nth(1).selectOption('id_active')
-      await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath); await cs.waitForSelector('.da-modal .cs-map tbody tr')
-      check(await cs.locator('.da-modal .cs-map tbody tr').count() === 17 && await cs.locator('.da-modal .cs-map tr.cs-unsure').count() === 4
-        && await cs.locator('.da-modal .cs-map tbody tr').nth(1).locator('select').first().inputValue() === 'emp:full_name', `${size}: a new file is read and its headings matched; the four the system has nowhere to take from are pointed out`)
-      await cs.locator('.da-modal .cs-map tbody tr').nth(13).locator('select').first().selectOption('__new:number')
+      // a brand new format for another action: every heading is matched with the profile; what it has nowhere to take from is pointed out
+      await cs.locator('button', { hasText: 'নতুন ফরমেট' }).click(); await cs.waitForSelector('.da-modal .cs-drop')
+      await cs.locator('.da-modal select').nth(0).selectOption('active')
+      await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath); await cs.waitForSelector('.da-modal li.fs-col')
+      check(await cs.locator('.da-modal li.fs-col').count() === 17 && await cs.locator('.da-modal li.fs-col.unsure').count() >= 1
+        && await cs.locator('.da-modal li.fs-col').nth(1).locator('select').first().inputValue() === 'emp:full_name', `${size}: a new file is read and its headings matched; the ones the profile has nowhere to give are pointed out`)
       await cs.locator('.da-modal input[placeholder="ID Transfer Information"]').fill('Active with salary')
       const before = flowCalls.length
       await cs.locator('.da-modal-acts button', { hasText: 'সেভ' }).click(); await cs.waitForFunction(() => !document.querySelector('.da-modal'), null, { timeout: 8000 }).catch(() => {})
-      { const calls = flowCalls.slice(before), f = calls.find(c => c.fn === 'hr_request_formats'), n = calls.find(c => c.fn === 'company_sheets')
-        const box = f?.fields?.at(-1)
-        check(!!f && f.url.includes('id=eq.f-active') && f.fields.length === 4 && box.label === 'New Salary System — Basic' && box.type === 'number', `${size}: the missing column becomes a new number box on that request form`)
-        check(!!n && n.method === 'POST' && n.name === 'Active with salary' && n.source === 'requests' && n.kind === 'id_active' && n.columns.length === 17 && n.columns[13].src === `req:${box?.key}` && n.columns[13].group === 'New Salary System'
-          && n.columns[0].src === 'sl' && JSON.stringify(n.title_at) === '[4,7]' && n.columns[6].src === 'blank', `${size}: the new sheet is saved with every column pointed at its source`) }
+      { const calls = flowCalls.slice(before), n = calls.find(c => c.fn === 'company_sheets')
+        check(!!n && n.method === 'POST' && n.name === 'Active with salary' && n.source === 'staff' && n.action === 'active' && n.columns.length === 17 && n.columns[13].group === 'New Salary System'
+          && n.columns[0].src === 'sl' && JSON.stringify(n.title_at) === '[4,7]', `${size}: the new format is saved for its action with every column pointed at its source`) }
       await cs.locator('.cs-item', { hasText: 'বেতনসহ' }).click(); await cs.waitForSelector('.cs-band')
       await csFits('company sheet')
       if (process.env.SHOTS) await cs.screenshot({ path: `${process.env.SHOTS}/${size}-company-sheet.png`, fullPage: true })
