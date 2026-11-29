@@ -37,6 +37,7 @@ Format:
 
 - **Environment:** production (Cloudflare Pages `xzm-team`, auto-deploy on push to `main`). No database change in this release.
 - **PRs landed:** #199 (Hub & Rider PDFs page; re-resolved on current main, conflict in `RouteModule.tsx`), #222 (XZM-014 Operations Center Phase 1; conflict only in `TEST_REPORT.md`).
+- **Result:** release PR #249 squash `6ee83e7`; CI `website` green on the integrated tree (with #227); Cloudflare Pages `xzm-team` production deployment success. #199 and #222 closed as landed via #249.
 - **Local verification before push:** `tsc -b` clean, `npm run build` ok, route/plan/parser/check-in/nav unit suites 0 failing. Full CI (`website`) runs on the release PR before merge.
 - **Android:** `web/capacitor.config.json` loads `https://xzmteam.com`, so the installed app receives this release with the website. No native code, plugin or permission changed; no new APK is required.
 - **Rollback plan:** revert the squash commit on `main`; Cloudflare Pages redeploys the previous commit. No DB rollback.

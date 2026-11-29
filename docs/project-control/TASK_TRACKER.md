@@ -786,8 +786,8 @@
 | Sorting staff picker UI | #132 → #248 | **DONE / LIVE** | `89738ac`; #132 closed (no merge base) |
 | PDF split headings | #195 | **DONE / LIVE** | `96e0a37` |
 | PDF Naldanga import + clean install | #198 | **DONE / LIVE** | `2698559` |
-| Hub & Rider PDFs | #199 | **IN RELEASE PR** | resolved conflict, tests green locally |
-| Operations Center Phase 1 | #222 | **IN RELEASE PR** | resolved docs conflict |
+| Hub & Rider PDFs | #199 | **DONE / LIVE** | landed via release PR #249, squash `6ee83e7`; integrated-tree CI green; Cloudflare Pages `xzm-team` success |
+| Operations Center Phase 1 | #222 | **DONE / LIVE** | landed via release PR #249, squash `6ee83e7`; integrated-tree CI green; Cloudflare Pages `xzm-team` success |
 | Role permission | #178 | **BLOCKED — Owner decision** | `inMenu()` would hide personal rows, hub registers, references and notices for roles with a page list; `main`'s smoke test expects them shown. Pick one rule, then adjust either the PR or the test. |
 | Hub Registers fix pack | #227 | **DONE / LIVE** | squash `1828408`; its 14 `wf_*` RPCs on prod equal the repo migration after whitespace/comment normalization (verified by hash); its own CI green; merged-tree `tsc`/build/unit tests pass |
 | Hub Registers workflow | #225 | **HELD — DB risk** | own CI green and 2949 DB assertions pass with main, but the migration installs row triggers on live `att_day_lines`, `att_day_sheets`, `attendance_self_marks`, `wf_daily_ops`, `wf_pending_*`, `da_rider_lines`, `da_expenses`, `da_expense_claims` that raise when a register is locked, and it adds a second lock system beside #227's `wf_register_day_lock`. Needs staging apply, a decision on one lock model, then resolve `HubRegisters.tsx`/`hub-registers.css` (kept both blocks in a trial merge). Migration not applied on prod. |
