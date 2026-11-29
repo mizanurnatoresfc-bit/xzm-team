@@ -7,7 +7,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Badge, Field, Modal, useLoad } from '../accounts/ui'
 import { Icon } from '../../components/Icon'
-import { ACTIONS, INPUT_KEY_LABEL, companySheets, joinSrc, learnLayout, mergeLearnt, sheetFriendly, srcGroups, srcLabel, srcParts,
+import { ACTIONS, INPUT_KEY_LABEL, companySheets, guessInput, joinSrc, learnLayout, mergeLearnt, sheetFriendly, srcGroups, srcLabel, srcParts,
   type CompanySheet, type InputType, type SheetAction, type SheetCol, type SrcCtx } from '../../lib/companySheet'
 import { fields, makeCode, extraFriendly, type CField } from '../../lib/extra'
 import { readWorkbook, type BookSheet } from '../../lib/sheetRead'
@@ -54,6 +54,7 @@ export function FormatEditor({ sheet, custom, taken, onClose, onDone }: { sheet:
     const out: ECol[] = m.cols.map(c => ({ ...c }))
     setCols(out)
     // headings the layout guess could not place: ask the profile (standard fields and dynamic boxes, bn/en, no duplicates)
+    out.forEach((c, i) => { if (c.state !== 'unsure') return; const g = guessInput(c.head); if (g) out[i] = { ...c, src: g.src, type: g.type, state: 'new' } })
     const todo = out.map((c, i) => ({ c, i })).filter(x => x.c.state === 'unsure')
     const hits = await Promise.all(todo.map(x => companySheets.profileMatch(x.c.head).catch(() => null)))
     todo.forEach((x, k) => { const h = hits[k]

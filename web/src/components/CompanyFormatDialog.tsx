@@ -13,7 +13,7 @@ import { Icon } from './Icon'
 import { Combo } from './inputs'
 import { BoxInput } from './BoxInput'
 import { CollectDataDialog } from './CollectDataDialog'
-import { ACTIONS, INPUT_KEY_LABEL, buildSheet, colNeed, colProfileCode, companySheets, downloadSheet, inputKeys, pickSheet, sheetFriendly, srcParts,
+import { ACTIONS, INPUT_KEY_LABEL, asPeopleSheet, buildSheet, colNeed, colProfileCode, companySheets, downloadSheet, inputKeys, pickSheet, sheetFriendly, srcParts,
   type Built, type CompanySheet, type SheetAction, type SheetCol } from '../lib/companySheet'
 import { customFields } from '../lib/staffAdmin'
 import { dmy, hr, hrFriendly, todayDhaka, type Employee, type EmployeeManagementAccess } from '../lib/hr'
@@ -54,7 +54,8 @@ export function CompanyFormatDialog({ people, action: first = 'employee_list', t
   const base = useLoad(async () => ({ sheets: await companySheets.list(), custom: await customFields() }), [])
   const zone = people.find(p => p.zone_id)?.zone_id ?? access.scope.hubs[0]?.zone_id ?? null
   const sheets = base.data?.sheets ?? []
-  const sheet = sheets.find(s => s.id === pick) ?? pickSheet(sheets, action, zone)
+  const picked = sheets.find(s => s.id === pick) ?? pickSheet(sheets, action, zone)
+  const sheet = picked ? asPeopleSheet(picked) : undefined
   const forAction = sheets.filter(s => s.action === action && (!s.zone_id || s.zone_id === zone))
   const canReal = (action === 'transfer' && access.can.transfer) || ((action === 'active' || action === 'inactive') && access.can.change_status)
   const realOk = REAL_ACTIONS.includes(action) && canReal
@@ -63,7 +64,7 @@ export function CompanyFormatDialog({ people, action: first = 'employee_list', t
   // read once per format and people; the typed extras are laid over the result below (so typing never re-reads the database)
   const built = useLoad<Built | null>(async () => {
     if (!sheet || !base.data) return null
-    return buildSheet({ ...sheet, source: 'staff' }, { ids: people.map(p => p.id), custom: base.data.custom })
+    return buildSheet(sheet, { ids: people.map(p => p.id), custom: base.data.custom })
   }, [sheet?.id, sheet?.version, people.map(p => p.id).join(','), !!base.data])
 
   const cols = sheet?.columns ?? []

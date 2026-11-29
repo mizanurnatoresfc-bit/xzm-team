@@ -397,3 +397,30 @@ export function inputKeys(cols: SheetCol[]): Array<{ key: string; col: SheetCol 
   for (const c of cols) for (const p of srcParts(c.src)) if (p.startsWith('input:')) { const key = p.slice(6); if (!seen.has(key)) { seen.add(key); out.push({ key, col: c }) } }
   return out
 }
+
+/** A format written for requests (req:<box> columns) used on people picked from the list: each request box becomes a typed input of the same name,
+ *  so "New Hub Name" (req:to_hub) is asked for while the file is made. Formats already written for people are returned as they are. */
+export function asPeopleSheet<T extends Pick<CompanySheet, 'source' | 'columns'>>(sheet: T): T & { source: 'staff' } {
+  const KEY: Record<string, string> = { last_date: 'effective_date', joining_date: 'effective_date', new_hub: 'to_hub', reason_type: 'reason', note: 'remarks' }
+  const map = (part: string) => {
+    if (part.startsWith('req:')) { const k = part.slice(4); return `input:${KEY[k] ?? k}` }
+    if (part === 'req.date') return 'input:effective_date'
+    if (part === 'req.note' || part === 'req.decision') return 'input:remarks'
+    return part
+  }
+  if (sheet.source !== 'requests') return sheet as T & { source: 'staff' }
+  return { ...sheet, source: 'staff' as const, columns: sheet.columns.map(c => {
+    const parts = srcParts(c.src).map(map)
+    const typed = parts.find(p => p.startsWith('input:'))
+    return { ...c, src: joinSrc([...new Set(parts)]), ...(typed && /date/i.test(typed) ? { type: 'date' as const } : {}) }
+  }) }
+}
+
+/** Headings that are asked for while the file is made, not read from the profile (new hub, effective date, reason). null = not one of them. */
+export function guessInput(head: string): { src: string; type: InputType } | null {
+  const h = norm(head)
+  if (/(new|to|transfer|নতুন|গন্তব্য).*(hub|হাব)|(hub|হাব).*(new|to|নতুন)/.test(h) && !/old|present|from|পুরো|বর্তমান/.test(h)) return { src: 'input:to_hub', type: 'text' }
+  if (/(effective|last working|from date|কার্যকর|শেষ কর্মদিবস)|^date$|তারিখ/.test(h) && !/birth|জন্ম|join|যোগদান/.test(h)) return { src: 'input:effective_date', type: 'date' }
+  if (/reason|remark|কারণ|মন্তব্য/.test(h)) return { src: 'input:reason', type: 'text' }
+  return null
+}
