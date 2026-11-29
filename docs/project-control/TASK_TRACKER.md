@@ -159,6 +159,22 @@
 | Blockers | Supabase confirmation on staging apply; company sample files for Active/Inactive layouts; frontend adoption of `hr_join_form`. |
 | Next Action | Verify staging state read-only → apply → DEMO sessions → finish docs → Owner review. |
 
+### EM-04B — Dynamic Employee Profile & Universal Company Format (backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Profile, Company Format, Data Collection |
+| Category | DS — Database & Security |
+| Requirement | One Employee Profile, many Company Formats: dynamic formats (no hardcode), dynamic profile fields (Staff/Official, no duplicates), smart data collection through Pulse, permanent vs current vs action-specific data, Universal Auto Fill; Zonal controls it from mobile; Staff/Manager never see a Company Format; adding any of this needs no code, migration or app update. |
+| Priority | P1 |
+| Assigned AI | Claude (backend + contract); frontend ChatGPT Work (EM-03) |
+| Dependencies | PR #242, #244 |
+| Current Status | **REVIEW** — PR #246 (draft, stacked on #244). Staging applied and verified with DEMO Staff/Manager/Zonal (Owner approved 2026-11-29). |
+| Test Evidence | [Audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md) §7 (29 DEMO checks, 124-check regression, Format Only state comparison) and §8 (final frontend contract); local suite 102 files / 3,082 assertions, 0 failing. |
+| Owner Approval | Staging migration approved 2026-11-29. Production: pending. |
+| Deployment Status | STAGING only (`em04`, `em04b`, `em04b_access_contract_manage_flags`). Production: not deployed. |
+| Blockers | Frontend adoption of audit §8 (PR #243 is `dirty`, ChatGPT Work's branch); production approval. |
+| Next Action | Owner review of PR #246 → ChatGPT Work builds the UI on §8 → Owner approves production apply. |
+
 ### EM-03 — Frontend Integration (PREPARED, not started)
 | Field | Value |
 |---|---|
