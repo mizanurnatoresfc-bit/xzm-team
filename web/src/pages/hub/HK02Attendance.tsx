@@ -220,16 +220,13 @@ function PersonCard({ person, value, editable, onPatch, L, lang }: {
       </label>
     </>}
 
-    {(value.final_status === 'present' || value.final_status === 'late' || value.final_status === 'half_day') && <>
-      <label className="hk02-row hk02-check"><input type="checkbox" disabled={!editable}
-        checked={value.online_marked === true}
-        onChange={e => onPatch({ online_marked: e.target.checked ? true : false, online_reason: e.target.checked ? null : value.online_reason })} />
-        <span>{L('অনলাইনে হাজিরা দিয়েছেন', 'Marked attendance online')}</span>
-      </label>
-      {value.online_marked === false && <label className="hk02-row"><span>{L('অনলাইনে না দেওয়ার কারণ', 'Why no online mark')}</span>
-        <input type="text" maxLength={500} value={value.online_reason ?? ''} disabled={!editable}
-          onChange={e => onPatch({ online_reason: e.target.value || null })} /></label>}
-    </>}
+    {/* Online-marked is derived by the backend from the staff's own self-mark (present).
+     *  The manager only has to give a reason when the staff did not mark online. */}
+    {(value.final_status === 'present' || value.final_status === 'late' || value.final_status === 'half_day') && (person.mark?.kind !== 'present') && <label className="hk02-row">
+      <span>{L('অনলাইনে হাজিরা নেই — কারণ', 'No online mark — why')}</span>
+      <input type="text" maxLength={500} value={value.online_reason ?? ''} disabled={!editable}
+        onChange={e => onPatch({ online_reason: e.target.value || null })} />
+    </label>}
 
     <label className="hk02-row"><span>{L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}</span>
       <input type="text" maxLength={500} value={value.note ?? ''} disabled={!editable}
