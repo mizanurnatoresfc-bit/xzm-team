@@ -530,6 +530,11 @@ try {
       if (u.includes('/rest/v1/leave_types')) return j([{ id: 'lt1', code: 'CL', name: 'Casual leave', name_bn: 'নৈমিত্তিক ছুটি', is_paid: true, annual_quota: 10, status: 'active' }])
       if (u.includes('/rest/v1/leave_requests') && u.includes('status=eq.approved')) return j([{ employee_id: 'e03' }])
       // two of them sit in another hub, so the list has a column a remembered filter could narrow
+      // the menu's active-employee numbers (head count requests): 7 in all, 4 staff, 3 official
+      if (u.includes('/rest/v1/employees') && r.request().method() === 'HEAD' && u.includes('status=eq.active')) {
+        const total = u.includes('employee_category=eq.staff') ? 4 : u.includes('employee_category=eq.official') ? 3 : 7
+        return r.fulfill({ status: 200, headers: { ...cors, 'content-range': `*/${total}` }, body: '' })
+      }
       if (u.includes('/rest/v1/employees') && u.includes('limit=60')) return j(staffRows.slice(0, 3))
       if (u.includes('/rest/v1/employees') && u.includes('limit=2000') && r.request().method() === 'GET' && !u.includes('profile_id=is.null')) return j(staffRows.map((e, i) => ({ ...e, zone_id: 'z1', hub_id: i >= 10 ? 'h1' : e.hub_id,
         full_name_bn: null, email: null, department_id: 'd1', joining_date: '2026-01-01', status_since: '2026-01-01', archived_at: null, profile_id: null, reporting_manager_id: null,
@@ -1193,6 +1198,11 @@ try {
       check(['accounts', 'hr', 'zone', 'admin'].every(k => adminPanels.includes(k)) && !adminPanels.includes('self') && !adminPanels.includes('hub') && new Set(adminPanels).size === adminPanels.length
         && await inPanel('hr', 'স্টাফ কর্মী') === 1 && await inPanel('admin', 'অ্যাডভান্সড রোল ও পারমিশন') === 1 && await inPanel('zone', 'রোল ও অনুমতি') === 0,
         `${size}: the Super Admin sees the accounts and HR groups and the zonal panel, but no staff or manager panel`)
+      { const txt = async sel => ((await page.locator(sel).first().textContent().catch(() => '')) ?? '').trim()
+        await page.waitForFunction(() => document.querySelector('.side .ngrp[data-panel=hr] .ngh .ncount'), null, { timeout: 8000 }).catch(() => {})
+        check(await page.locator('.side .ngh .ncount').count() === 1 && await txt('.side .ngrp[data-panel=hr] .ngh .ncount') === '৭'
+          && await txt('.side a.nl[href="/app/staff/list/staff"] .count') === '৪' && await txt('.side a.nl[href="/app/staff/list/official"] .count') === '৩',
+          `${size}: no menu group shows a page count; Employee Management shows the active total, staff and official numbers`) }
       check(await page.locator('.side > a.nl[href="/app/fleet"]').count() === 1 && await page.locator('.side .ngrp a.nl[href="/app/fleet"]').count() === 0, `${size}: vehicle management sits in the main rows, not in a panel`)
       check(await page.locator('.side a.nl[href="/app/attendance"]').count() === 0, `${size}: personal attendance is not repeated in the menu`)
       const officeLinks = page.locator('.side a.nl[href^="/app/office/"]')
