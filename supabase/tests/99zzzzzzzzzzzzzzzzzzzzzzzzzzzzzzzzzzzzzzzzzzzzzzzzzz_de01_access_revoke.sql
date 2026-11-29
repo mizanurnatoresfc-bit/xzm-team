@@ -22,10 +22,13 @@ select tests.hr_fixture();
 
 -- One DE auth user + active employee in zone_a / hub_a1, so tests.login(user)
 -- carries a real jwt.sub that public.data_entry_shift_mine() can resolve.
+-- The shift_mine RPC joins the active member on `e.zone_id = m.zone_id`, so the
+-- employee row needs zone_id pinned to hub_a1's zone (active_employee leaves it null).
 insert into tests.ids values
   ('de01_user', tests.make_user('de01.staff@test.local', 'DE-01 Staff')),
   ('de01_emp',  tests.active_employee('DE-01 Staff', 'DE01', tests.id('hub_a1'), '01711000801', '8010101010',
                                       15000, tests.id('de01_user')));
+update public.employees set zone_id = tests.id('zone_a') where id = tests.id('de01_emp');
 
 -- Zonal turns the hub on and adds the DE member.
 select tests.login(tests.id('zonal_a'));
