@@ -984,14 +984,14 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | PR #259 (`data_entry_team_save` + default rules), #260/#261/#265 (Data Entry UI, Live Control) — all merged |
-| Current Status | **IN REVIEW (this PR)** — frontend only: `DataEntryTeam.tsx` + `data-entry.css`. Reuses the existing `data_entry_team_save` (remove = `p_is_active=false` with the member's revision; re-add = same call with `true`); no migration, no new RPC, no new page. Active/removed counts and names; removed staff folded under "সরানো কর্মী" with an Add-back button (one tap when the old hub is still available, else the hub form). Hub form and rank dialog open as sheets; the menu opens upwards near the bottom bar. |
+| Current Status | **RELEASED (PR #267, main `f2567eb`, 2026-11-29)** — frontend only: `DataEntryTeam.tsx` + `data-entry.css`. Reuses the existing `data_entry_team_save` (remove = `p_is_active=false` with the member's revision; re-add = same call with `true`); no migration, no new RPC, no new page. Active/removed counts and names; removed staff folded under "সরানো কর্মী" with an Add-back button (one tap when the old hub is still available, else the hub form). Hub form and rank dialog open as sheets; the menu opens upwards near the bottom bar. |
 | Acceptance Criteria | Remove keeps employee account, attendance, old reports and rank; target split recomputes without the removed person and includes them again after re-add; hub manager, another zone's manager and anonymous are refused; 360px has no horizontal scroll. |
 | Test Evidence | New SQL test `99zzzzzzzzzzzzzzz_data_entry_team_remove_readd.sql` (17 assertions: add, assign rank + extra hub, permission denials, remove, target re-split, record preservation, re-add without duplicate, audit log). Full DB suite 3187 assertions green before the new file. UI: scripted 360px run against mocked RPCs (add → assign → cancel → remove → removed list → re-add, revision numbers advance correctly). `tsc`, node tests, browser smoke pass. Not done: a signed-in run on the real DEMO Hub (no app login in the AI session). |
 | Owner Approval | Owner instructed the work (2026-11-29). Signed-in check of the live page still advised. |
-| Commit / PR Link | See PR for branch `claude/de-ui-01a-final-fix-release-94gs67` |
-| Deployment Status | Frontend only: Cloudflare Worker build after merge. No database change. |
+| Commit / PR Link | PR #267, main `f2567eb` |
+| Deployment Status | Live: Cloudflare Worker deployment `347f3fbe` (13:21 UTC, 100%) after merge; deploy workflow run 46266821992 success. No database change. The page was not opened signed-in by the AI. |
 | Blockers | none |
-| Next Action | Owner/Zonal Manager: on DEMO Hub, remove a worker and re-add; confirm the Live Control target splits as expected. |
+| Next Action | Owner/Zonal Manager (signed in): on DEMO Hub, remove a worker and re-add; confirm the Live Control target splits as expected. |
 
 ### Quick Release — pending work completion (2026-11-29)
 
