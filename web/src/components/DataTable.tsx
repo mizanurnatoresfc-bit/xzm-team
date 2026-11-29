@@ -3,6 +3,8 @@ import { download, xlsxBlob } from '../lib/xlsx'
 import { usePrefs } from '../lib/prefs'
 import { useAuth } from '../auth/AuthProvider'
 import { Icon } from './Icon'
+import { tell } from './ask'
+import { useListTools } from '../lib/listTools'
 import { MultiCombo } from './inputs'
 
 export type Col<T> = { key: string; label: string; render?: (r: T) => ReactNode; value?: (r: T) => string | number | null; className?: string; noExport?: boolean
@@ -54,10 +56,14 @@ export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, e
   const { L, n } = usePrefs()
   // Per role (রোল ও অনুমতি): who may switch the view, and who may mark rows. Print and the files come from the page (canPrint / canExport).
   const { can } = useAuth()
-  const canView = can('system.list_view.configure'), canMark = can('system.list_mark.edit')
+  const id = prefKey ?? file
+  // Per master switch, role and page (সেটিংস → তালিকার টুল): which views, "select all" and print / Excel / PDF this person gets here.
+  const lt = useListTools(id)
+  const canView = can('system.list_view.configure'), canMark = can('system.list_mark.edit') && lt.allow('select')
+  const showPrint = canPrint && lt.allow('print'), showExcel = canExport && lt.allow('excel'), showPdf = canExport && lt.allow('pdf')
+  const vs = views.filter(v => lt.allow(v)); const okViews: ViewKind[] = vs.length ? vs : views.slice(0, 1)
   // The whole tool row (filter, view, mark / print / Excel / PDF) is shown or hidden per role; the count and the search box stay.
   const canTools = can('system.list_tools.view')
-  const id = prefKey ?? file
   const [marked, setMarked] = useState<Set<string>>(new Set())
   const [saved, setSavedS] = useState<Saved>(() => readSaved(id))
   const save = (patch: Saved) => setSavedS(prev => { const next = { ...prev, ...patch }; writeSaved(id, next); return next })
@@ -78,7 +84,7 @@ export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, e
   const cols = useMemo(() => allCols.filter(c => !c.hidden), [allCols])
   const cell = (c: Col<T>, r: T) => { const v = c.value ? c.value(r) : (r as Record<string, unknown>)[c.key]; return v === null || v === undefined || typeof v === 'object' ? '' : (v as string | number) }
   const onPhone = typeof matchMedia === 'function' && matchMedia('(max-width:700px)').matches
-  const view: ViewKind = saved.view && views.includes(saved.view) ? saved.view : onPhone && phoneView && views.includes(phoneView) ? phoneView : views[0]
+  const view: ViewKind = saved.view && okViews.includes(saved.view) ? saved.view : onPhone && phoneView && okViews.includes(phoneView) ? phoneView : okViews[0]
   const size = SIZES.includes(saved.size ?? 0) ? saved.size! : 50
   const big = source.length > 8
   // Columns with a handful of repeating values (status, hub, post…) become one-tap filters.
@@ -132,6 +138,9 @@ export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, e
   const show = (c: Col<T>, r: T): ReactNode => c.render ? c.render(r) : String(cell(c, r) || '—')
   const titleCol = cols.find(c => c.primary) ?? cols.find(c => !c.noExport) ?? cols[0]
   async function out(format: 'excel' | 'pdf' | 'print', go: () => void) {
+    // the database checks the same switches again (and writes the audit line, unless the page does that itself)
+    const gate = await lt.check(format, pick().length, !beforeOutput)
+    if (!gate.ok) { void tell(gate.message); return }
     if (beforeOutput) { try { if (await beforeOutput(format, pick().length) === false) return } catch { return } }
     go()
   }
@@ -162,23 +171,23 @@ export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, e
       <span className="grow" />
       {canTools && filterable.length > 0 && <button type="button" className={`secondary sm dv-fbtn${showFilters || activeFilters ? ' on' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>
         <Icon name="search" size={14} />{L('ফিল্টার', 'Filter')}{activeFilters ? ` (${n(activeFilters)})` : ''}</button>}
-      {canTools && canView && views.length > 1 && <div className={`tool-menu${menu === 'view' ? ' open' : ''}`}>
+      {canTools && canView && okViews.length > 1 && <div className={`tool-menu${menu === 'view' ? ' open' : ''}`}>
         <button type="button" className="secondary sm tool-menu-btn" aria-expanded={menu === 'view'} onClick={() => setMenu(m => m === 'view' ? null : 'view')}>
           <Icon name={VIEW_ICON[view]} size={16} />{L('ভিউ', 'View')}<Icon name="chev" size={14} /></button>
         <div className="tool-group" role="group" aria-label={L('কীভাবে দেখবেন', 'View')}>
-        {views.map(v => <button key={v} type="button" className={`tb${view === v ? ' on' : ''}`} aria-pressed={view === v} title={viewName[v]} aria-label={viewName[v]} onClick={() => { save({ view: v }); setMenu(null) }}>
+        {okViews.map(v => <button key={v} type="button" className={`tb${view === v ? ' on' : ''}`} aria-pressed={view === v} title={viewName[v]} aria-label={viewName[v]} onClick={() => { save({ view: v }); setMenu(null) }}>
           <Icon name={VIEW_ICON[v]} size={16} /><span className="tl">{viewName[v]}</span></button>)}
       </div></div>}
-      {canTools && (canMark || canPrint || canExport) && <div className={`tool-menu${menu === 'file' ? ' open' : ''}`}>
+      {canTools && (canMark || showPrint || showExcel || showPdf) && <div className={`tool-menu${menu === 'file' ? ' open' : ''}`}>
         <button type="button" className={`secondary sm tool-menu-btn${mk.size ? ' on' : ''}`} aria-expanded={menu === 'file'} onClick={() => setMenu(m => m === 'file' ? null : 'file')}>
-          <Icon name={canPrint || canExport ? 'print' : 'checkall'} size={16} />{canPrint || canExport ? L('প্রিন্ট ও ফাইল', 'Print & file') : L('চিহ্নিত', 'Mark')}<Icon name="chev" size={14} /></button>
+          <Icon name={showPrint || showExcel || showPdf ? 'print' : 'checkall'} size={16} />{showPrint || showExcel || showPdf ? L('প্রিন্ট ও ফাইল', 'Print & file') : L('চিহ্নিত', 'Mark')}<Icon name="chev" size={14} /></button>
       <div className="tool-group" role="group" aria-label={L('তালিকার কাজ', 'List tools')} onClick={() => setMenu(null)}>
         {canMark && <button type="button" className={`tb${mk.size ? ' on' : ''}`} onClick={() => setMarked(mk.size ? new Set() : new Set(list.map(rowKey)))}
           title={mk.size ? L('চিহ্ন তুলুন', 'Unmark all') : L('সব চিহ্নিত', 'Mark all')} aria-label={mk.size ? L('চিহ্ন তুলুন', 'Unmark all') : L('সব চিহ্নিত', 'Mark all')}>
           <Icon name={mk.size ? 'uncheck' : 'checkall'} size={16} /><span className="tl">{mk.size ? L('তুলুন', 'Unmark') : L('সব', 'All')}</span><span className="tl-full">{mk.size ? L('চিহ্ন তুলুন', 'Unmark all') : L('সব চিহ্নিত', 'Mark all')}</span></button>}
-        {canPrint && <button type="button" className="tb" onClick={() => void out('print', () => print(false))} disabled={!list.length} title={L('প্রিন্ট', 'Print')} aria-label={L('প্রিন্ট', 'Print')}><Icon name="print" size={16} /><span className="tl">{L('প্রিন্ট', 'Print')}</span></button>}
-        {canExport && <button type="button" className="tb xls" onClick={() => void out('excel', excel)} disabled={!list.length} title="Excel" aria-label="Excel"><Icon name="xls" size={16} /><span className="tl">Excel</span></button>}
-        {canExport && <button type="button" className="tb pdf" onClick={() => void out('pdf', () => print(true))} disabled={!list.length} title="PDF" aria-label="PDF"><Icon name="pdf" size={16} /><span className="tl">PDF</span></button>}
+        {showPrint && <button type="button" className="tb" onClick={() => void out('print', () => print(false))} disabled={!list.length} title={L('প্রিন্ট', 'Print')} aria-label={L('প্রিন্ট', 'Print')}><Icon name="print" size={16} /><span className="tl">{L('প্রিন্ট', 'Print')}</span></button>}
+        {showExcel && <button type="button" className="tb xls" onClick={() => void out('excel', excel)} disabled={!list.length} title="Excel" aria-label="Excel"><Icon name="xls" size={16} /><span className="tl">Excel</span></button>}
+        {showPdf && <button type="button" className="tb pdf" onClick={() => void out('pdf', () => print(true))} disabled={!list.length} title="PDF" aria-label="PDF"><Icon name="pdf" size={16} /><span className="tl">PDF</span></button>}
       </div></div>}
     </div>
     {bulk && mk.size > 0 && <div className="dv-bulk no-print" role="region" aria-label={L('চিহ্নিত সারির কাজ', 'Actions for marked rows')}>

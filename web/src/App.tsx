@@ -50,6 +50,7 @@ const NodiChat = lazy(() => import('./pages/nodi/NodiChat').then(m => ({ default
 const NodiSettings = lazy(() => import('./pages/users/NodiSettings').then(m => ({ default: m.NodiSettings })))
 const BrandingSettings = lazy(() => import('./pages/users/BrandingSettings').then(m => ({ default: m.BrandingSettings })))
 const RoleMenuMatrix = lazy(() => import('./pages/users/RoleMenuMatrix').then(m => ({ default: m.RoleMenuMatrix })))
+const ListTools = lazy(() => import('./pages/users/ListTools').then(m => ({ default: m.ListTools })))
 const MenuEditor = lazy(() => import('./pages/users/MenuEditor').then(m => ({ default: m.MenuEditor })))
 const MyProfileComplete = lazy(() => import('./pages/MyProfileComplete').then(m => ({ default: m.MyProfileComplete })))
 const MyProfile = lazy(() => import('./pages/MyProfile').then(m => ({ default: m.MyProfile })))
@@ -121,6 +122,7 @@ const ALL: Array<[string, () => Promise<unknown>]> = [
   ['./pages/users/NodiSettings', () => import('./pages/users/NodiSettings')],
   ['./pages/users/BrandingSettings', () => import('./pages/users/BrandingSettings')],
   ['./pages/users/MenuEditor', () => import('./pages/users/MenuEditor')],
+  ['./pages/users/ListTools', () => import('./pages/users/ListTools')],
   ['./pages/users/RoleMenuMatrix', () => import('./pages/users/RoleMenuMatrix')],
   ['./pages/MyProfileComplete', () => import('./pages/MyProfileComplete')],
   ['./pages/MyProfile', () => import('./pages/MyProfile')],
@@ -320,6 +322,7 @@ export default function App() {
       <Route path="/app/branding" element={<BrandingSettings />} />
       <Route path="/app/menu" element={<MenuEditor />} />
       <Route path="/app/menu-roles" element={<RoleMenuMatrix />} />
+      <Route path="/app/list-tools" element={<ListTools />} />
       <Route path="/app/accounts/reports" element={<AccountsReports />} />
       <Route path="/app/accounts/settings" element={<AccountsSettings />} />
       <Route path="/secure-control" element={<Dashboard />} />

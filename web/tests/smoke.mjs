@@ -117,6 +117,7 @@ try {
     let morningDone = false
     let morningWindow = 'open'
     let morningBoundary = 0
+    let toolsOff = []; const toolChecks = [], toolSaved = []
     const created = [], accounts = [], mobiles = [], removed = [], recoded = [], exported = [], acted = [], posted = [], started = [], pwChanged = [], flowCalls = []
     let asEmployee = false, withGaps = false, mineOpen = false, menuNow = null, menuFail = false, plainStaff = false, permsNow = null, homePanels = ['my_work', 'quick_links'], ownInstalled = false, staffSecs = null
     let opsDeadlines = { zone_id: 'z1', pickup: '18:00', pickup_return: null, delivery_return: '19:20', delivery: '21:00' }
@@ -177,6 +178,12 @@ try {
         const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u2', role: 'authenticated', exp: 4102444800 })}.sig`
         return j({ access_token: token, refresh_token: 'second-fixture-refresh' })
       }
+      // তালিকার টুল: what is switched off, the database's check before a print / Excel / PDF, and the settings page
+      if (u.includes('rpc/list_tools_effective')) return j(Object.fromEntries(['table', 'card', 'list', 'select', 'print', 'excel', 'pdf'].map(t => [t, !toolsOff.includes(t)])))
+      if (u.includes('rpc/list_output_check')) { const b = r.request().postDataJSON(); toolChecks.push(b)
+        return toolsOff.includes(b.p_action) ? r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: '42501', message: 'এই পেজে এক্সপোর্ট করার অনুমতি আপনার নেই' }) }) : j(null) }
+      if (u.includes('rpc/list_tools_config')) return j({ master: { pdf: false }, roles: {}, pages: {} })
+      if (u.includes('rpc/list_tools_save')) { toolSaved.push(r.request().postDataJSON().p_config); return j(null) }
       if (u.includes('/functions/v1/admin-users')) { const b = r.request().postDataJSON(); if (b?.action === 'change_password') { pwChanged.push(b); return j({ ok: true }) } }
       if (u.includes('rpc/my_permissions') && scopedGrants) return j(scopedGrants)
       if (u.includes('rpc/my_permissions') && permsNow) return j(permsNow.map(c => ({ permission_code: c, scope_type: 'global', zone_id: null, hub_id: null, is_super: false })))
@@ -905,6 +912,34 @@ try {
     check(await page.locator('.dv-list li').count() === 50, `${size}: the chosen view is remembered after reload`)
     await tool(0, page.locator('.list-tools [aria-pressed]').nth(0))
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-list.png` })
+
+    // তালিকার টুল: a page that follows the switches shows only what is on; the database check stops an export that was switched off meanwhile
+    toolsOff = ['card', 'print', 'pdf']
+    await page.goto(`${BASE}/app/org/hubs`); await page.waitForSelector('.list-tools')
+    await page.waitForFunction(() => document.querySelectorAll('.list-tools [aria-pressed]').length > 0)
+    check(await page.locator('.list-tools [aria-pressed]').count() === 2 && await page.locator('.list-tools .tb.xls').count() === 1
+      && await page.locator('.list-tools .tb.pdf').count() === 0 && await page.locator('.list-tools button[title="প্রিন্ট"], .list-tools button[title="Print"]').count() === 0,
+      `${size}: list tools — card view, print and PDF are off, so those buttons are not there`); await fits('list tools (some off)')
+    toolsOff = []; toolChecks.length = 0
+    await page.goto(`${BASE}/app/org/hubs`); await page.waitForSelector('.list-tools .tb.xls', { state: 'attached' })
+    await page.waitForFunction(() => document.querySelectorAll('.list-tools .tb.pdf').length === 1)
+    check(await page.locator('.list-tools [aria-pressed]').count() === 3, `${size}: list tools — everything on: all three views`)
+    toolsOff = ['excel']   // switched off after the page was opened: the buttons are still drawn, the database refuses
+    { const b = page.locator('.list-tools .tool-menu-btn').last(); if (await b.isVisible()) await b.click() }
+    await page.locator('.list-tools .tb.xls').click()
+    await page.getByText('এই পেজে এক্সপোর্ট করার অনুমতি আপনার নেই').waitFor()
+    check(toolChecks.at(-1)?.p_page === 'hubs' && toolChecks.at(-1)?.p_action === 'excel', `${size}: list tools — Excel asks the database first (page and action are sent)`)
+    await page.getByRole('button', { name: 'ঠিক আছে' }).click()
+    toolsOff = []
+    // the settings page saves only what is switched off
+    toolSaved.length = 0
+    await page.goto(`${BASE}/app/list-tools`); await page.waitForSelector('.lt-card')
+    check(await page.locator('.lt-card').count() === 3 && await page.locator('.lt-master .lt-sw input:not(:checked)').count() === 1, `${size}: list tools settings — three parts, the master PDF switch shows as off`)
+    await page.locator('.lt-mx').first().locator('tbody tr').first().locator('input:not([disabled])').first().uncheck({ force: true })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-list-tools.png` })
+    await page.getByRole('button', { name: 'সেভ করুন' }).click(); await page.waitForFunction(() => !document.querySelector('.lt-save'))
+    check(toolSaved.length === 1 && toolSaved[0].master.pdf === false && Object.values(toolSaved[0].roles).some(o => Object.values(o).includes(false)), `${size}: list tools settings — saving sends only what is off`)
+    await fits('list tools settings')
 
     // new issue from a label picture: choose the picture, the form keeps working when the ID cannot be read, the issue is created with the picture
     await page.goto(`${BASE}/app/issues?new=1`); await page.waitForSelector('.is-drop')

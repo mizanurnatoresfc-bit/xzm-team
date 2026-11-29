@@ -1074,3 +1074,19 @@ make-android.bat       Android অ্যাপ (APK) বানায়
 - **Not done:** offline map tiles; opening pages other than the route card with their data offline; push of a rejected-check-in notice to the manager. First online visit per phone is needed to save the app.
 - **Switching the service worker off:** see the comment at the top of `web/public/sw.js`.
 
+
+## 2026-11-29 — তালিকার টুল কন্ট্রোল, ধাপ ১: ৩টি পেজ (List tools control, step 1: three pages) — NOT LIVE YET
+
+- **What:** one settings page (সেটিংস → তালিকার টুল, `/app/list-tools`, needs `system.settings.configure`) switches the list tools on or off — table / card / list view, select all, print, Excel, PDF —
+  in three layers: a master switch, one switch per role, one switch per role on a page. The existing `DataTable` already had all of these; nothing new was built for the list itself.
+- **Rule (screen and database the same):** master on AND one of the person's roles allows it AND that role is not switched off for that page. A Super Admin always has everything; a person with no role is left to their permissions.
+  It is a layer on top of the existing permissions (`system.list_tools.view`, `*.report.print / export` …), which still apply.
+- **Where it is stored:** one row in the existing `system_settings` (`list_tools.config`), holding only what is switched OFF — so no new table, and an empty list means everything on (nobody loses anything).
+- **Migration `20261129000100_list_tools_config.sql`** (additive): `list_tools_effective(page)`, `list_output_check(page, action, rows, log)` (refuses with 42501 and writes one PRINT / EXPORT line in `audit_logs`),
+  `list_tools_config()`, `list_tools_save(config)` (validates roles, tools and page names). **Apply it before the website.** Until then the website treats the missing functions as "everything on".
+- **Web:** `lib/listTools.ts` (hook + `TOOL_PAGES`), `components/DataTable.tsx` (hides what is off; asks the database before print / Excel / PDF), `pages/users/ListTools.tsx`, and the menu / route / access entries.
+  **Only the pages listed in `TOOL_PAGES` follow the switches for now:** `employees` (কর্মী তালিকা), `manager-staff` (হাব ম্যানেজারের সক্রিয় স্টাফ), `hubs` (হাব তালিকা). Adding a page = one line there (the id is its `prefKey` or `file`),
+  plus a page that logs its own export (like the office pages) should pass its own `beforeOutput` — the list then asks the database with `log = false` so one audit line is written, not two.
+- **Honest limit:** Excel / PDF / print are still made in the browser from rows the database already allowed the person to see. The check refuses and records the official path; who may SEE a row is still decided by row-level security.
+- **Tests:** `99…_list_tools_config.sql` (29 assertions; whole SQL suite 2942 pass, 0 failing files), smoke checks for the three pages and the settings page (PC and phone). Rollback: see the header of the migration.
+- **Not done:** the other 25 `DataTable` pages, the pages with their own export buttons (daily-accounts reports, office, "export by format"), blue theme (the page follows the app's colour variables).

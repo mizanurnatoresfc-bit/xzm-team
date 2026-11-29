@@ -131,6 +131,7 @@ export const MODULES: ModuleDef[] = [
     { to: '/app/access', res: ['system.role'] },
     { to: '/app/role-dashboards', codes: ['system.role.edit'] },
     { to: '/app/menu-roles', codes: ['system.role.edit'] },
+    { to: '/app/list-tools', codes: ['system.settings.configure'] },
     { to: '/app/rollout', codes: ['hr.employee.view', 'system.user.create'] },
     { to: '/app/branding', res: ['system.settings'] },
     { to: '/app/training' },

@@ -112,6 +112,7 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/data-entry/performance': ['data_entry.team.edit'],
   '/app/menu': ['system.settings.configure'],
   '/app/menu-roles': ['system.role.edit'],
+  '/app/list-tools': ['system.settings.configure'],
   '/app/role-dashboards': ['system.role.edit'],
   '/app/roles': ['system.role.view'],
   '/app/access': ['system.role.view'],

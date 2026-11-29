@@ -22,6 +22,7 @@ const SETUP: Array<[bn: string, en: string, minimum: Level, rows: Row[]]> = [
     ['/app/roles', 'shield', 'রোল ও অনুমতি', 'Roles & permissions', ['system.role.view']],
     ['/app/role-dashboards', 'chart', 'রোল অনুযায়ী ড্যাশবোর্ড', 'Dashboard by role', ['system.role.edit']],
     ['/app/menu-roles', 'menu', 'রোল অনুযায়ী মেনু', 'Menu by role', ['system.role.edit']],
+    ['/app/list-tools', 'table', 'তালিকার টুল (ভিউ, প্রিন্ট, Excel, PDF)', 'List tools (views, print, Excel, PDF)', ['system.settings.configure']],
     ['/app/branding', 'form', 'নাম, লোগো ও রঙ', 'Name, logo & colour', ['system.settings.configure']],
     ['/app/nodi', 'gear', 'নদী AI (API ও সীমা)', 'Nodi AI (API & limits)', ['nodi.settings.configure']],
   ]],
