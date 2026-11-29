@@ -42,9 +42,11 @@ export function HubRegisters() {
     {
       icon: 'table', title: L('হাজিরা খাতা', 'Attendance register'),
       links: [
+        ...(access.can('hr.attendance.view') ? [['/app/hub-registers/attendance', L('খাতা লিখুন (মোবাইল-ফ্রেন্ডলি)', 'Write the register (mobile)')]] : []),
         [zone ? '/app/attendance?view=zone&tab=final' : hub ? '/app/attendance?view=hub&tab=final' : '/app/attendance?view=me',
-          zone || hub ? L('দিনের হাজিরা', 'Daily attendance') : L('আমার মাসিক হাজিরা', 'My monthly attendance')],
+          zone || hub ? L('দিনের হাজিরা (বিস্তারিত)', 'Daily attendance (full)') : L('আমার মাসিক হাজিরা', 'My monthly attendance')],
         ...(access.can('hr.attendance.view') ? [['/app/attendance?view=hub&tab=month', L('হাবের মাসিক হাজিরা', 'Monthly hub attendance')]] : []),
+        ...(access.can('hr.attendance.view') ? [['/app/registers?book=attendance', L('পুরোনো হাজিরা (আর্কাইভ)', 'Old attendance (archive)')]] : []),
       ],
     },
     {

@@ -135,3 +135,60 @@
   padding-top: .75rem;
   border-top: 1px dashed var(--line);
 }
+
+/* --- HK-02 attendance writing page (mobile-first) --- */
+.hk02-head { padding: .75rem 1rem; margin: 0 0 .75rem; }
+.hk02-datebar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.hk02-datebar strong { font-size: 1rem; }
+.hk02-date input { min-height: 44px; padding: 0 .6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.hk02-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: .4rem; margin: .5rem 0 0; }
+.hk02-counts > div { padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--canvas); }
+.hk02-counts dt { font-size: .75rem; color: var(--muted); margin: 0; }
+.hk02-counts dd { margin: 0; font-size: 1.1rem; font-weight: 700; }
+
+.hk02-list { display: grid; gap: .6rem; margin: 0 0 1rem; }
+.hk02-card { padding: .75rem; margin: 0; }
+.hk02-who { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; margin-bottom: .5rem; flex-wrap: wrap; }
+.hk02-who h3 { margin: 0; font-size: .98rem; }
+.hk02-who p { margin: 0; }
+.hk02-approve { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: .4rem 0 .6rem; padding: .4rem .5rem; border: 1px dashed var(--border); border-radius: 10px; background: var(--canvas); }
+.hk02-approve strong { font-size: .88rem; flex-basis: 100%; }
+
+.hk02-status { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; border: 0; margin: .4rem 0 .5rem; }
+.hk02-status:disabled { opacity: .55; }
+.hk02-pill { min-height: 44px; padding: 0 .85rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.hk02-pill:disabled { cursor: default; opacity: .6; }
+.hk02-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hk02-pill.on { box-shadow: 0 0 0 2px var(--primary) inset; font-weight: 700; }
+.hk02-pill.tone-ok.on  { background: var(--ok-bg);   color: var(--ok-fg);   border-color: var(--ok-fg); }
+.hk02-pill.tone-warn.on{ background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-fg); }
+.hk02-pill.tone-bad.on { background: var(--bad-bg, var(--warn-bg)); color: var(--bad-fg, var(--warn-fg)); border-color: var(--bad-fg, var(--warn-fg)); }
+.hk02-pill.tone-info.on{ background: var(--info-bg); color: var(--info-fg); border-color: var(--info-fg); }
+
+.hk02-row { display: grid; grid-template-columns: 1fr; gap: .2rem; margin: .3rem 0; }
+.hk02-row > span { font-size: .78rem; color: var(--muted); }
+.hk02-row input[type="date"], .hk02-row input[type="time"], .hk02-row input[type="text"] {
+  min-height: 44px; padding: 0 .6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; width: 100%;
+}
+.hk02-row input:disabled { background: var(--canvas); color: var(--muted); }
+.hk02-row.hk02-check { grid-template-columns: auto 1fr; align-items: center; gap: .5rem; }
+.hk02-row.hk02-check input { width: 1.1rem; height: 1.1rem; min-height: 0; }
+
+.hk02-warn { display: flex; align-items: center; gap: .3rem; margin: .3rem 0 0; padding: .35rem .55rem; color: var(--warn-fg); background: var(--warn-bg); border: 1px solid var(--warn-fg); border-radius: 8px; font-size: .85rem; }
+
+.hk02-problems { padding: .75rem; margin: .75rem 0; }
+.hk02-problems h3 { margin: 0 0 .3rem; font-size: .95rem; }
+.hk02-problems ul { margin: 0; padding-left: 1.1rem; }
+
+.hk02-actions { position: sticky; bottom: 0; display: flex; gap: .5rem; padding: .5rem 0; background: var(--canvas); z-index: 2; }
+.hk02-btn { flex: 1; min-height: 52px; padding: 0 1rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.hk02-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hk02-btn.hk02-submit { background: var(--primary); color: var(--primary-contrast, #fff); border-color: var(--primary); }
+.hk02-btn:disabled { opacity: .55; cursor: default; }
+
+@media (min-width: 720px) {
+  .hk02-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .hk02-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
