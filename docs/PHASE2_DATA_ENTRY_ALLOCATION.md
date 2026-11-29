@@ -17,7 +17,7 @@ Status: isolated feature-branch prototype with a local-only UI preview. No produ
 ## Calculation
 - Basic pool = floor(actual input × Basic pool %). Split equally among present employees.
 - Performance pool = actual input − Basic pool. Split by Batch %, then by member % within each Batch.
-- The seven-day average is a prediction/learning input only; it cannot increase today's actual parcel input.
+- The seven-day average is a prediction/learning input only; it cannot increase today's actual parcel input. The preview suggests member percentages from yesterday + seven-day average within each Batch; its default 50/50 weighting is illustrative and awaits confirmation.
 
 ## Example
 Actual input 500; Basic pool 20%; three present staff.
