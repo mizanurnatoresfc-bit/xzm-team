@@ -135,10 +135,15 @@ select tests.ok(
 select tests.logout();
 
 -- === SHIFT_MINE + TEAM_SNAPSHOT are now in lock-step ======================
+-- team_snapshot is a public RPC that checks the Data Entry team permission,
+-- so it needs a zonal session; the postgres role after tests.logout has no jwt
+-- and the RPC refuses "Data entry team permission required".
+select tests.login(tests.id('zonal_a'));
 select tests.ok(
   (select (m->>'is_active')::boolean and (m->>'primary_hub_id')::uuid = tests.id('hub_a2')
      from jsonb_array_elements(public.data_entry_team_snapshot(tests.id('zone_a'))->'members') m
      where m->>'id' = tests.id('de01_member')::text),
   'zonal team snapshot agrees: member is active on hub_a2');
+select tests.logout();
 
 rollback;
