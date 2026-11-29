@@ -191,6 +191,24 @@ try {
           { date: '2026-11-25', state: 'draft', entries: 2, figures: { present: 1, unmarked: 1 }, closed_at: null },
           { date: '2026-11-26', state: 'draft', entries: 2, figures: { present: 1, unmarked: 1 }, closed_at: null }]
           : body.p_month === '2025-12-01' ? [{ date: '2025-12-04', state: 'draft', entries: 1, figures: { unmarked: 1 }, closed_at: null }] : [])
+        if (fn === 'hk_register_dashboard') {
+          // HK-01D: five books, six KPIs each, names behind every number.
+          const empty = { total_assigned: [], submitted: [], pending: [], manager_wrote: [], approved: [], returned: [] }
+          const zero  = { total_assigned: 0,  submitted: 0,  pending: 0,  manager_wrote: 0,  approved: 0,  returned: 0  }
+          return j({ hub_id: body.p_hub, work_date: body.p_date, books: [
+            { kind: 'delivery_cash',  can_view: true,  counts: { ...zero, total_assigned: 2, submitted: 1, pending: 1 },
+              names: { ...empty, total_assigned: [{ employee_id: 'e00', name: 'Staff 00' }, { employee_id: 'e01', name: 'Staff 01' }],
+                       submitted: [{ employee_id: 'e00', name: 'Staff 00' }], pending: [{ employee_id: 'e01', name: 'Staff 01' }] } },
+            { kind: 'pickup_return',  can_view: true,  counts: zero, names: empty },
+            { kind: 'pending_return', can_view: false, counts: { total_assigned: null, submitted: null, pending: null, manager_wrote: null, approved: null, returned: null }, names: empty },
+            { kind: 'attendance',     can_view: true,  counts: { ...zero, total_assigned: 2, submitted: 2, approved: 2, manager_wrote: 1 },
+              names: { ...empty, total_assigned: [{ employee_id: 'e00', name: 'Staff 00' }, { employee_id: 'e01', name: 'Staff 01' }],
+                       submitted:    [{ employee_id: 'e00', name: 'Staff 00' }, { employee_id: 'e01', name: 'Staff 01' }],
+                       approved:     [{ employee_id: 'e00', name: 'Staff 00' }, { employee_id: 'e01', name: 'Staff 01' }],
+                       manager_wrote: [{ employee_id: 'e01', name: 'Staff 01' }] } },
+            { kind: 'hub_expense',    can_view: true,  counts: zero, names: empty },
+          ] })
+        }
         if (fn === 'hk_register_day') return j(body.p_date === '2026-11-04'
           ? { kind: body.p_kind, date: body.p_date, exists: true, hub_name: 'Natore Sadar', state: 'final', entries: 2, figures: { present: 2, late: 0, half_day: 0, absent: 0, leave: 0, unmarked: 0 }, closed_at: '2026-11-04T12:00:00Z',
               rows: [{ employee_id: 'e00', name: 'Staff 00', status: 'present', late_time: null, note: null }, { employee_id: 'e01', name: 'Staff 01', status: 'present', late_time: null, note: null }], extra: { sheet_status: 'submitted' } }
@@ -956,7 +974,7 @@ try {
       await page.goto(`${BASE}/app/registers?book=pickup_return`); await page.waitForSelector('.notice')
       check(await page.locator('.reg-years').count() === 0 && (await page.locator('.notice').first().innerText()).includes('চালু হয়নি'),
         `${size}: an empty archive shows no years or dates and says it is not live`)
-      check(hkCalls.length > 0 && hkCalls.every(c => /^hk_register_(overview|months|days|day)$/.test(c.fn)), `${size}: the archive only calls the four read functions`)
+      check(hkCalls.length > 0 && hkCalls.every(c => /^hk_register_(overview|months|days|day|dashboard)$/.test(c.fn)), `${size}: the archive only calls the five read functions`)
       permsNow = ['hr.attendance.self']
       await page.goto(`${BASE}/app/registers`); await page.waitForSelector('.center-screen .notice', { timeout: 10000 })
       check(await page.locator('aside.side .ndiv-books').count() === 0, `${size}: staff has no main-register rows and no page by address`)
