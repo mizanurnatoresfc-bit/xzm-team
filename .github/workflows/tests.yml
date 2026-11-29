@@ -1,6 +1,6 @@
 # Database check: every migration in order on a throwaway PostgreSQL 16, then all SQL tests (scripts/test-db.sh).
-# Runs once per change (pull request, or a push to main) and only when database files changed, to save Actions minutes:
-# a branch push is not tested twice, and a change to documents or to the website alone does not start it.
+# Runs on database changes and on the Phase 2 allocation engine/preview changes, so the full migration replay is checked
+# alongside the allocation work. It uses only a throwaway PostgreSQL 16 service; no Supabase credentials are used.
 # The website has its own check in website.yml. Nothing here touches the live Supabase project; no secrets are used.
 name: Tests
 
@@ -9,6 +9,9 @@ on:
     paths:
       - 'supabase/**'
       - 'scripts/test-db.sh'
+      - 'web/src/lib/dataEntryAllocation.ts'
+      - 'web/src/pages/data-entry/DataEntryAllocation.tsx'
+      - 'docs/PHASE2_ALLOCATION_BACKEND_CONTRACT.md'
       - '.github/workflows/tests.yml'
   push:
     branches: [main]
