@@ -993,6 +993,25 @@
 | Blockers | none |
 | Next Action | Owner/Zonal Manager (signed in): on DEMO Hub, remove a worker and re-add; confirm the Live Control target splits as expected. |
 
+### DE-01-F — Data Entry Final Employee Assignment & Access (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (Team and duties page + staff own panel) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Make the Data Entry employee lifecycle fully usable end-to-end: Add, Assign (hub + rank), Correct, Remove, Re-add. Remove must preserve employee profile, attendance and past reports. DE-assigned staff must see the DE card on their own panel; removal must revoke that access. Zonal Manager keeps full control; web and Android stay in sync (same React code, same RPCs). |
+| Business Objective | Zonal Managers can take people on and off Data Entry duty without SQL, and the staff panel reflects the change the next time the worker opens the app. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | DE-UI-02 (PR #267 `f2567eb`) ships the roster UI; DE-V2 R1/R2 already in production supply `data_entry_team_save`, `data_entry_team_snapshot`, `data_entry_shift_mine`. No new RPC needed. |
+| Current Status | **RELEASED — live DEMO Hub verification + regression test added.** No backend / frontend / permission change — all ten owner requirements were already met by DE-UI-02 and the earlier DE-V2 ship; DE-01-F closed the "we never actually proved access flips" gap. |
+| Acceptance Criteria | 1–5 add/assign/correct/remove/preserve (DE-UI-02 scope). 6 the DE-assigned staff's `/app/staff` shows the DE card (`data_entry_shift_mine` returns their hub). 7 removing drops the card the next time they open the app. 8 only the Zone Manager of the zone can toggle; hub manager + cross-zone refused. 9 web and Android behave the same (same React app, same RPCs). 10 add → assign → login → see → remove → login → gone → re-add → see, on DEMO Hub. |
+| Test Evidence | **Live staging DEMO Hub end-to-end (2026-11-29 Asia/Dhaka, rolled back, 0 rows leaked) — 11/11 PASS:** staff 4@ sees DEMO Hub before remove; zonal 2@ remove succeeds (member inactive, revision 1→2); staff 4@ `shift_mine.hubs` empty after remove; zonal 2@ re-add succeeds; staff 4@ sees DEMO Hub again; employee row still active; attendance rows unchanged; past shift report preserved; hub manager 3@ refused with "Data entry team permission required"; staff 4@ refused cross-zone. **New DB regression** `supabase/tests/99zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz_de01_access_revoke.sql` (10 assertions) wraps the same remove/re-add/correct flow around `data_entry_shift_mine` (the own-panel RPC the DE-UI-02 test did not cover) so the access flip is protected forever. |
+| Owner Approval | Owner-directed 2026-11-29 ("DE-01 Final Employee Assignment & Access Fix"). |
+| Commit / PR Link | PR #TBD once opened. |
+| Deployment Status | Regression test + docs only — no migration, no code change. |
+| Blockers | none |
+| Next Action | Owner (optional): sign in on live DEMO Hub via https://xzmteam.com and spot-check once more. |
+
 ### DE-UI-03 — Per-hub office start for Data Entry attendance (2026-11-29)
 | Field | Value |
 |---|---|
