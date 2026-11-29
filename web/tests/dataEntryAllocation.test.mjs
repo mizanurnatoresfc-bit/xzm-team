@@ -45,3 +45,8 @@ test('Large parcel totals reconcile exactly after deterministic rounding', () =>
  assert.equal(Object.values(result.rows).reduce((sum, row) => sum + row.total, 0), 100003)
  assert.equal(result.unassigned, 0)
 })
+
+test('Report adjustment rejects invalid maximum bounds', () => {
+ assert.throws(() => boundedReportDelta(5, -1))
+ assert.throws(() => boundedReportDelta(5, Number.NaN))
+})
