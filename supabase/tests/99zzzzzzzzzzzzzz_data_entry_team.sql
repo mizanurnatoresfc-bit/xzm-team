@@ -6,16 +6,12 @@ insert into tests.ids values
 
 select tests.login_anon();
 select tests.throws('select public.data_entry_team_zones()', 'anonymous cannot list zones', '42501');
+select tests.logout();
 
--- As of XZM-019 remediation (migration 20261129160000), the zonal_manager
--- role is granted data_entry.team.edit by default. The baseline role grant
--- is present in the fixture; the explicit insert below is now a no-op
--- (idempotent via the not-exists guard) kept for test clarity.
-insert into public.role_permissions (role_id, permission_id)
-select r.id, p.id from public.roles r cross join public.permissions p
-where r.code = 'zonal_manager' and p.code = 'data_entry.team.edit'
-  and not exists (select 1 from public.role_permissions rp
-                  where rp.role_id = r.id and rp.permission_id = p.id);
+-- As of XZM-019 remediation (migration 20261129160000) the zonal_manager
+-- role is granted data_entry.team.edit by default, so the previous
+-- "control permission must be enabled explicitly" assertion no longer
+-- applies and the in-test role_permissions insert is a no-op.
 
 select tests.login(tests.id('zonal_a'));
 select tests.ok((select array_agg(id) = array[tests.id('zone_a')] from public.data_entry_team_zones()), 'zonal manager can list only their zone');
