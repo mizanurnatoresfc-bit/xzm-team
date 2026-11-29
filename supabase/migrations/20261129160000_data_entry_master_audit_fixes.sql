@@ -143,7 +143,9 @@ declare
     'data_entry_performance_profile',
     'data_entry_seed_pickups',
     'data_entry_shift_availability',
-    'data_entry_shift_departures',
+    -- data_entry_shift_departures intentionally excluded: the data_entry_shift_departure
+    -- RPC legitimately DELETEs rows when p_time is null (clear override) and writes its
+    -- own audit row for the DELETE path.
     'data_entry_shift_reports',
     'data_entry_shift_settings',
     'data_entry_target_complexity',
