@@ -401,11 +401,17 @@ export function inputKeys(cols: SheetCol[]): Array<{ key: string; col: SheetCol 
 /** A format written for requests (req:<box> columns) used on people picked from the list: each request box becomes a typed input of the same name,
  *  so "New Hub Name" (req:to_hub) is asked for while the file is made. Formats already written for people are returned as they are. */
 export function asPeopleSheet<T extends Pick<CompanySheet, 'source' | 'columns'>>(sheet: T): T & { source: 'staff' } {
-  const KEY: Record<string, string> = { last_date: 'effective_date', joining_date: 'effective_date', new_hub: 'to_hub', reason_type: 'reason', note: 'remarks' }
+  // request boxes that are simply facts about the person are read from the profile (the old hub is the hub he is in now)
+  const PROFILE: Record<string, string> = { full_name: 'emp:full_name', employee_code: 'emp:employee_code', mobile: 'emp:mobile', position: 'emp:position_name',
+    from_hub: 'emp:hub_name', hub: 'emp:hub_name', old_hub: 'emp:hub_name', nid: 'emp:nid_number', address: 'emp:permanent_address', joining_date: 'emp:joining_date' }
+  // the rest is asked while the file is made
+  const KEY: Record<string, string> = { last_date: 'effective_date', new_hub: 'to_hub', reason_type: 'reason', note: 'remarks' }
   const map = (part: string) => {
-    if (part.startsWith('req:')) { const k = part.slice(4); return `input:${KEY[k] ?? k}` }
+    if (part.startsWith('req:')) { const k = part.slice(4); return PROFILE[k] ?? `input:${KEY[k] ?? k}` }
+    if (part === 'req.hub') return 'emp:hub_name'
     if (part === 'req.date') return 'input:effective_date'
     if (part === 'req.note' || part === 'req.decision') return 'input:remarks'
+    if (part.startsWith('req.')) return 'blank'
     return part
   }
   if (sheet.source !== 'requests') return sheet as T & { source: 'staff' }
