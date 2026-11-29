@@ -8,21 +8,21 @@ import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { Contact } from '../../components/Contact'
 import { DataTable } from '../../components/DataTable'
-import { ExportByFormatDialog } from '../../components/ExportByFormat'
+import { CompanyFormatDialog } from '../../components/CompanyFormatDialog'
 import { Icon } from '../../components/Icon'
 import { Combo, TextInput } from '../../components/inputs'
 import { RowMenu, type RowMenuItem } from '../../components/RowMenu'
-import { Badge, Field, Modal, Stat, useLoad, useToast } from '../accounts/ui'
+import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
 import { resolveWorkHub, useWorkHub, useWorkHubBlocker } from '../../lib/workHub'
 import { employeePage, useEmployeeManagement } from '../../lib/employeeManagement'
 import { linkAllowed } from '../../lib/navAccess'
 import { usePrefs } from '../../lib/prefs'
 import { bn, dmy, EMP_STATUS, hr, hrFriendly, todayDhaka, type Employee, type EmployeeStatus, type EmployeeCategory, type EmployeeManagementAccess } from '../../lib/hr'
 import { customFields, formatFriendly, staffAdmin } from '../../lib/staffAdmin'
-import { LIFE, joinFields, lifeFriendly, lifecycle, pickJoinFormat, type JoinField, type PendingReq } from '../../lib/lifecycle'
+import { LIFE, joinFields, lifeFriendly, lifecycle, type JoinField, type PendingReq } from '../../lib/lifecycle'
 import { BD_MOBILE, cleanMobile, matches, rules } from '../../lib/validate'
-import { downloadIdCreateFile } from '../../lib/idCreateFile'
-import { download, xlsxBlob } from '../../lib/xlsx'
+import { manpower } from '../../lib/manpower'
+import type { SheetAction } from '../../lib/companySheet'
 import { EmpBadge, NewApplication, useOrg } from '../hr/common'
 import { HubPostMatrix } from '../zonal/HubPostMatrix'
 import '../hr/Employees.css'
@@ -93,46 +93,55 @@ function HubManagerView({ category, access }: ManagementProps) {
     ...(decides ? [{ label: L('অন্য হাবে বদলি', 'Transfer to another hub'), icon: 'swap', onClick: () => setAct({ kind: 'transfer', emp: e }) }] : []),
   ]
 
+  const needQ = useLoad(async () => (hub ? (await manpower.matrix(hub.zone_id).catch(() => null))?.filter(c => c.hub_id === hub.id) ?? null : null), [hub?.id])
+  const needed = needQ.data ? needQ.data.reduce((sum, c) => sum + Math.max(c.needed ?? 0, 0), 0) : null
+  const [post, setPost] = useState('')
+  const people = staff.data?.filter(e => inStatus(e, status)) ?? null
+  const posts = (o.data?.positions ?? []).map(p => ({ p, count: (people ?? []).filter(e => e.position_id === p.id).length })).filter(x => x.count > 0)
+  const nav = useNavigate()
+  const moreItems: RowMenuItem[] = [
+    { label: L('রেফারেন্স তালিকা', 'Reference list'), icon: 'users', onClick: () => nav('/app/references') },
+    { label: L('অসম্পূর্ণ প্রোফাইল', 'Incomplete profiles'), icon: 'form', onClick: () => nav('/app/employee/profile-gaps') },
+    { label: L('আগের আবেদনের ইতিহাস', 'Earlier requests'), icon: 'clock', onClick: () => nav('/app/employee/requests?tab=list') },
+  ]
+
   return <AppShell title={categoryTitle(category)}
     subtitle={decides ? L('যেকোনো হাবের সক্রিয় স্টাফ। এখান থেকে নতুন স্টাফ যোগ, চাকরি ছাড়া আর বদলি — সবই করা যায়।', 'Active staff of any hub: add, exit and transfer from here.')
       : L('আপনার হাবের সক্রিয় স্টাফ। কেউ চাকরি ছাড়লে বা নতুন কেউ এলে এখান থেকে জোনাল ম্যানেজারকে জানান।', 'Active staff of your hub. Tell the zonal manager here when someone leaves or joins.')}
-    actions={<>{access.can.bring_people && <Link to="/app/workforce/hand" className="btn-ghost em-touch">আমার লোক</Link>}{decides && <Link to="/app/zonal/requests" className="btn-ghost">{L('অনুরোধ ইনবক্স', 'Request inbox')}</Link>}
-      {canJoin && hub && <button onClick={() => setAct({ kind: 'join' })}><Icon name="userplus" size={16} />{L('নতুন স্টাফ যোগ', 'Add new staff')}</button>}</>}>
+    actions={<>{decides && <Link to="/app/manpower?new=1" className="btn-ghost em-touch">{L('লোক সেট', 'Set staff needed')}</Link>}
+      {canJoin && hub && <button className="em-main-btn" onClick={() => setAct({ kind: 'join' })}><Icon name="userplus" size={16} />{L('নতুন স্টাফ যোগ', 'Add new staff')}</button>}</>}>
     {node}
-    <details className="em-tools"><summary>অন্যান্য কর্মী কার্যক্রম</summary>
-      <Link to="/app/employee/requests?tab=list">আবেদন</Link>
-      <Link to="/app/manpower">লোক লাগবে</Link>
-      <Link to="/app/references">রেফারেন্স তালিকা</Link>
-    </details>
     {hubs.length > 0 && !hub && <p className="notice">{L('হেডার থেকে কাজের হাব বেছে নিন।', 'Choose a working hub in the header.')}</p>}
     {!o.loading && !hubs.length && <p className="notice">{L('আপনাকে কোনো হাবের দায়িত্ব দেওয়া হয়নি।', 'No hub is assigned to you.')}</p>}
 
     {hub && <>
-      <div className="da-stats">
-        <Stat icon="hub" label={L('হাব', 'Hub')} value={hub.name} />
-        <Stat icon="users" tone="ok" label={L('সক্রিয় স্টাফ', 'Active staff')} value={n(staff.data?.filter(e => e.status === 'active').length ?? 0)} />
-        <Stat icon="clock" tone={pending.data?.length ? 'warn' : undefined} label={L('অপেক্ষমাণ আবেদন', 'Waiting requests')} value={n(pending.data?.length ?? 0)} />
-      </div>
-      {hubs.length > 1 && <Field label="হাব"><select value={hub.id} onChange={event => { const next = new URLSearchParams(sp); next.set('hub', event.target.value); setSp(next) }}>
-        {hubs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></Field>}
-      <nav className="emp-tabs no-print" role="tablist">
-        <button role="tab" aria-selected={tab === 'active'} className={tab === 'active' ? 'on' : ''} onClick={() => changeTab('active')}><Icon name="users" size={16} />{L('সক্রিয় স্টাফ', 'Active staff')}</button>
-        <button role="tab" aria-selected={tab === 'pending'} className={tab === 'pending' ? 'on' : ''} onClick={() => changeTab('pending')}><Icon name="clock" size={16} />
-          {L('অপেক্ষমাণ আবেদন', 'Waiting requests')}{!!pending.data?.length && <span className="tab-count">{n(pending.data.length)}</span>}</button>
-      </nav>
+      <section className="em-hubcard" aria-label={L('আপনার হাব', 'Your hub')}>
+        <header><span className="em-hubcard-t"><small>{L('আপনার হাব', 'Your hub')}</small><b>{hub.name}</b></span>
+          <span className="em-hubcard-more"><RowMenu label={L('আরও কাজ', 'More')} items={moreItems} /></span></header>
+        {hubs.length > 1 && <Field label={L('হাব', 'Hub')}><select value={hub.id} onChange={event => { const next = new URLSearchParams(sp); next.set('hub', event.target.value); setSp(next) }}>
+          {hubs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>}
+        <div className="em-hubcard-btns">
+          <Link to="/app/manpower" className="em-hubbtn"><b>{needed === null ? '—' : n(needed)}</b><span>{L('লোক লাগবে (জন দরকার)', 'Staff needed')}</span></Link>
+          <button type="button" className={`em-hubbtn${tab === 'pending' ? ' on' : ''}${pending.data?.length ? ' warn' : ''}`} aria-pressed={tab === 'pending'} onClick={() => changeTab(tab === 'pending' ? 'active' : 'pending')}>
+            <b>{n(pending.data?.length ?? 0)}</b><span>{L('আবেদন (অপেক্ষায়)', 'Requests waiting')}</span></button>
+        </div>
+      </section>
       {(staff.error || pending.error) ? <p className="da-error">{lifeFriendly(staff.error || pending.error)}</p> : null}
 
       {tab === 'active' && <section className="panel emp-board">
+        <div className="eb-chips" role="group" aria-label={L('পদবি অনুযায়ী', 'By position')}>
+          <button type="button" className={`chip-toggle${post === '' ? ' on' : ''}`} aria-pressed={post === ''} onClick={() => setPost('')}>{L('সব', 'All')} <b>{n(people?.length ?? 0)}</b></button>
+          {posts.map(({ p, count }) => <button key={p.id} type="button" className={`chip-toggle${post === p.id ? ' on' : ''}`} aria-pressed={post === p.id} onClick={() => setPost(post === p.id ? '' : p.id)}>{o.names.pos[p.id] ?? p.name} <b>{n(count)}</b></button>)}
+        </div>
         <Field label="অবস্থা"><select value={status} onChange={event => setStatus(event.target.value)}>{STATUS_TABS.map(([value, label]) => <option key={value || 'all'} value={value}>{label}</option>)}</select></Field>
-        <DataTable<Employee> title={`${hub.name} — ${L('সক্রিয় স্টাফ', 'active staff')}`} canExport={false} canPrint={false} views={['card']} file={`active-staff-${hub.name}`} prefKey={`manager-${category}`} rows={staff.data?.filter(e => inStatus(e, status) && matches(`${e.full_name} ${e.full_name_bn ?? ''} ${e.employee_code ?? ''} ${e.mobile ?? ''}`, sp.get('q') ?? ''))} rowKey={e => e.id}
+        <DataTable<Employee> title={`${hub.name} — ${L('সক্রিয় স্টাফ', 'active staff')}`} canExport={false} canPrint={false} views={['card']} file={`active-staff-${hub.name}`} prefKey={`manager-${category}`} rows={staff.data?.filter(e => inStatus(e, status) && (!post || e.position_id === post) && matches(`${e.full_name} ${e.full_name_bn ?? ''} ${e.employee_code ?? ''} ${e.mobile ?? ''}`, sp.get('q') ?? ''))} rowKey={e => e.id}
           empty={<p className="muted">{staff.loading ? L('লোড হচ্ছে…', 'Loading…') : L('এই হাবে কোনো সক্রিয় স্টাফ নেই।', 'No active staff in this hub.')}</p>}
           cols={[
             { key: 'code', label: L('আইডি', 'ID'), value: e => e.employee_code ?? '', render: e => <strong>{e.employee_code ?? '—'}</strong> },
             { key: 'name', label: L('নাম', 'Name'), primary: true, value: e => e.full_name,
               render: e => <>{e.full_name}{waiting.has(e.id) && <> <Badge tone="warn">{L('অপেক্ষমাণ', 'Waiting')}</Badge></>}</> },
             { key: 'mobile', label: L('মোবাইল', 'Mobile'), value: e => e.mobile ?? '', render: e => <Contact phone={e.mobile} /> },
-            { key: 'pos', label: L('পদবি', 'Position'), value: e => (e.position_id ? o.names.pos[e.position_id] ?? '' : '') },
+            { key: 'pos', label: L('পদবি', 'Position'), value: e => (e.position_id ? o.names.pos[e.position_id] ?? '' : ''), render: e => e.position_id ? <span className="pos-badge">{o.names.pos[e.position_id] ?? ''}</span> : <Badge tone="neutral">{L('পদ দেওয়া নেই', 'No position')}</Badge> },
             { key: 'join', label: L('যোগদান', 'Joined'), value: e => dmy(e.joining_date) },
             { key: 'act', label: '', noExport: true, render: e => <><Link className="btn-ghost em-touch" to={`/app/employee/profile/${e.id}`}>প্রোফাইল</Link>{menu(e).length > 0 && <RowMenu label={`${e.full_name} — ${L('কাজ', 'actions')}`} items={menu(e)} />}</> },
           ]} />
@@ -171,7 +180,7 @@ function FullStaffView({ category, access }: ManagementProps) {
   const [showMatrix, setShowMatrix] = useState(false)
   const [newApp, setNewApp] = useState(false)
   const [quick, setQuick] = useState(false)
-  const [exportFmt, setExportFmt] = useState(false)
+  const [fmt, setFmt] = useState<{ people: Employee[]; action: SheetAction } | null>(null)
   const list = useLoad(() => hr.employees({ category, limit: 2000 }), [category])
   const leave = useLoad(() => hr.onLeaveToday().catch(() => [] as string[]), [])
   const [act, setAct] = useState<{ kind: 'transfer' | 'status' | 'wrong' | 'ids'; list: Employee[]; clear: () => void } | null>(null)
@@ -193,17 +202,18 @@ function FullStaffView({ category, access }: ManagementProps) {
   const hasFilters = !!(q || zone || hubF || status !== 'active' || post)
   const clearFilters = () => { setQ(''); setZone(''); setHubF(''); setStatus('active'); setPost('') }
   const ready = !!list.data && !list.error
-  const idFile = () => { void downloadIdCreateFile({ zone: zone || null, hub: hubF || null, status: status || 'active', q: q || null }).then(n2 => toast(n2 ? `আইডি তৈরির ফাইল নামানো হয়েছে — ${n2} জন` : 'কোনো কর্মী পাওয়া যায়নি')).catch((e: unknown) => toast(e instanceof Error ? e.message : 'ফাইল বানানো যায়নি')) }
   const moreMenu: RowMenuItem[] = [
     { label: showMatrix ? 'ম্যাট্রিক্স লুকান' : 'হাব-ম্যাট্রিক্স', icon: 'hub', onClick: () => setShowMatrix(s => !s) },
-    ...(access.can.company_format ? [{ label: 'আইডি তৈরির ফাইল', icon: 'xls', onClick: idFile }, { label: 'কোম্পানির শিট', icon: 'xls', onClick: () => nav('/app/employee/requests?tab=sheets') }] : []),
+    ...(access.can.company_format ? [{ label: 'নতুন কর্মীর ফাইল (Add New)', icon: 'xls', onClick: () => setFmt({ people: rows.filter(e => e.status === 'applicant'), action: 'add_new' as SheetAction }) }] : []),
+    ...(access.can.manage_formats ? [{ label: 'কোম্পানি ফরমেট (স্টুডিও)', icon: 'xls', onClick: () => nav('/app/employee/formats') }] : []),
+    ...(access.can.manage_fields || access.can.collect_data ? [{ label: 'প্রোফাইলের ঘর ও তথ্য সংগ্রহ', icon: 'form', onClick: () => nav('/app/employee/fields') }] : []),
   ]
 
   return <AppShell title={`${categoryTitle(category)} Management`} subtitle={ready ? `${bn(activeCount)} জন সক্রিয় কর্মী — পদ, এরিয়া বা হাব ধরে দেখুন; টিক দিয়ে একসাথে অনেকের কাজ করুন।` : 'পদ, এরিয়া বা হাব ধরে কর্মী দেখুন; টিক দিয়ে একসাথে অনেকের কাজ করুন।'}
     actions={<>
-      {access.can.bring_people && <Link to="/app/workforce/hand" className="btn-ghost em-touch">আমার লোক</Link>}
+      {access.can.decide_requests && <Link to="/app/manpower?new=1" className="btn-ghost em-touch">লোক সেট</Link>}
       {access.can.decide_requests && <Link to="/app/zonal/requests" className="btn-ghost em-touch">আবেদন ও অনুমোদন</Link>}
-      {access.can.company_format && <button className="secondary em-touch" onClick={() => setExportFmt(true)}>Company Format</button>}
+      {access.can.company_format && <button className="secondary em-touch" onClick={() => setFmt({ people: rows, action: 'employee_list' })}>Company Format</button>}
       {canMove && <button className="secondary" onClick={() => setQuick(true)}><Icon name="swap" size={16} />হাব বদলি</button>}
       {(access.can.request_new || access.can.add_new_direct) && <button className="nv-wide-only em-touch" onClick={() => setNewApp(true)}><Icon name="plus" size={16} />নতুন কর্মী</button>}
       <span className="hr-more no-print"><RowMenu label="আরও কাজ" items={moreMenu} /></span></>}>
@@ -238,6 +248,7 @@ function FullStaffView({ category, access }: ManagementProps) {
       <DataTable<Employee> title="কর্মী তালিকা" file="employees" rows={list.data ? rows : null} rowKey={e => e.id} search={false} quickFilters={false} views={['card', 'list']} phoneView="card" canExport={false} canPrint={false} onRowClick={e => nav(`/app/employee/profile/${e.id}`)}
         empty={<p className="muted">{hasFilters ? <>এই বাছাইয়ে কোনো কর্মী নেই। <button type="button" className="link" onClick={clearFilters}>সব ফিল্টার মুছুন</button></> : 'এখনো কোনো কর্মী নেই।'}</p>}
         bulk={(marked, clear) => <>
+          {access.can.company_format && <button type="button" className="sm" onClick={() => setFmt({ people: marked, action: 'employee_list' })}>Company Format</button>}
           {canMove && <button type="button" className="sm" onClick={() => setAct({ kind: 'transfer', list: marked, clear })}>অন্য হাবে বদলি</button>}
           {access.can.change_status && <button type="button" className="sm" onClick={() => setAct({ kind: 'status', list: marked, clear })}>সক্রিয় / নিষ্ক্রিয়</button>}
           {access.can.issue_id && <button type="button" className="sm" onClick={() => setAct({ kind: 'ids', list: marked, clear })}>আইডি দিন</button>}
@@ -261,11 +272,11 @@ function FullStaffView({ category, access }: ManagementProps) {
         ]} />
     </section>
     {(access.can.request_new || access.can.add_new_direct) && <button type="button" className="nv-fab no-print" onClick={() => setNewApp(true)}><Icon name="plus" size={22} /> নতুন কর্মী</button>}
-    {act?.kind === 'transfer' && <TransferAction list={act.list} hubs={access.scope.hubs} onClose={() => setAct(null)} onDone={done} />}
-    {act?.kind === 'status' && <StatusAction list={act.list} onClose={() => setAct(null)} onDone={done} />}
+    {act?.kind === 'transfer' && <TransferAction list={act.list} hubs={access.scope.hubs} onClose={() => setAct(null)} onDone={done} onFormat={access.can.company_format ? ps => { setAct(null); setFmt({ people: ps, action: 'transfer' }) } : undefined} />}
+    {act?.kind === 'status' && <StatusAction list={act.list} onClose={() => setAct(null)} onDone={done} onFormat={access.can.company_format ? (ps, a) => { setAct(null); setFmt({ people: ps, action: a }) } : undefined} />}
     {act?.kind === 'ids' && <GiveIdsAction list={act.list} onClose={() => setAct(null)} onDone={done} />}
     {act?.kind === 'wrong' && <RemoveWrong list={act.list} onClose={() => setAct(null)} onDone={done} />}
-    {exportFmt && access.can.company_format && <ExportByFormatDialog zone={zone || null} hub={hubF || null} status={status || null} q={q || null} title={categoryTitle(category)} employeeIds={rows.map(e => e.id)} onClose={() => setExportFmt(false)} />}
+    {fmt && access.can.company_format && <CompanyFormatDialog people={fmt.people} action={fmt.action} access={access} title={`Company Format — ${categoryTitle(category)}`} onClose={() => setFmt(null)} onDone={m => { toast(m); void list.reload() }} />}
     {quick && <QuickTransfer category={category} hubs={access.scope.hubs} onClose={() => setQuick(false)} onDone={m => { setQuick(false); toast(m); void list.reload() }} />}
     {newApp && <NewApplication category={category} initialHub={hubF || (access.scope.hubs.length === 1 ? access.scope.hubs[0].id : undefined)} hubIds={access.scope.hubs.map(h => h.id)} onClose={() => setNewApp(false)} onDone={id => { toast('আবেদন খোলা হয়েছে — বাকি তথ্য দিয়ে সাবমিট করুন'); nav(`/app/employee/profile/${id}`) }} />}
   </AppShell>
@@ -282,7 +293,7 @@ function Who({ emp }: { emp: Employee }) {
 }
 
 // ───── bulk: active/inactive (direct, for zonal/HR) ─────
-export function StatusAction({ list, onClose, onDone }: { list: Employee[]; onClose: () => void; onDone: (m: string) => void }) {
+export function StatusAction({ list, onClose, onDone, onFormat }: { list: Employee[]; onClose: () => void; onDone: (m: string) => void; onFormat?: (people: Employee[], action: 'active' | 'inactive') => void }) {
   const { L, n } = usePrefs()
   const { can } = useAuth()
   const full = can('hr.employee.edit'); const approve = can('hr.employee.approve')
@@ -308,7 +319,9 @@ export function StatusAction({ list, onClose, onDone }: { list: Employee[]; onCl
     if (!ok) setErr(bad.join(' · '))
   }
   return <Modal title={L('সক্রিয় / নিষ্ক্রিয় করুন', 'Active / inactive')} onClose={onClose}
-    actions={<><button className="secondary" onClick={onClose}>{L('বাতিল', 'Cancel')}</button><button disabled={busy} onClick={() => void go()}>{L('বদলান', 'Change')}</button></>}>
+    actions={<><button className="secondary" onClick={onClose}>{L('বাতিল', 'Cancel')}</button>
+      {onFormat && <button className="secondary" title={L('কোম্পানির ফরমেটে ফাইল — সাথে কাজটাও করা যায়', 'Company-format file, optionally with the change')} onClick={() => onFormat(list, to === 'active' ? 'active' : 'inactive')}>{L('Company Format', 'Company Format')}</button>}
+      <button disabled={busy} onClick={() => void go()}>{L('বদলান', 'Change')}</button></>}>
     <Names list={list} />
     <div className="hr-form" style={{ gridTemplateColumns: '1fr 1fr' }}>
       <Field label={L('নতুন অবস্থা', 'New status')}><select value={to} onChange={e => setTo(e.target.value as EmployeeStatus)}>
@@ -358,7 +371,7 @@ function QuickTransfer({ category, hubs, onClose, onDone }: { category: Employee
   </Modal>
 }
 
-export function TransferAction({ list, hubs, onClose, onDone }: { list: Employee[]; hubs: Array<{ id: string; name: string }>; onClose: () => void; onDone: (m: string) => void }) {
+export function TransferAction({ list, hubs, onClose, onDone, onFormat }: { list: Employee[]; hubs: Array<{ id: string; name: string }>; onClose: () => void; onDone: (m: string) => void; onFormat?: (people: Employee[]) => void }) {
   const { L, n } = usePrefs()
   const o = useOrg()
   const [hub, setHub] = useState('')
@@ -368,12 +381,6 @@ export function TransferAction({ list, hubs, onClose, onDone }: { list: Employee
   const [moved, setMoved] = useState<{ people: Employee[]; msg: string; bad: string[] } | null>(null)
   const targets = list.filter(e => e.status === 'active')
   const hubName = (id: string | null) => id ? o.names.hub[id] ?? hubs.find(h => h.id === id)?.name ?? '' : ''
-  function excel(people: Employee[], remark: string) {
-    download(xlsxBlob('Employee Transfer', `${hubName(hub)} · ${date}`,
-      ['SL', 'Employee ID', 'Name', 'Phone Number', 'Designation', 'Present Hub', 'Transfer Hub', 'Effective Date', 'Reason', 'Reference Name & ID', 'Remarks'],
-      people.map((e, i) => [i + 1, e.employee_code, e.full_name, e.mobile, e.position_id ? o.names.posEn[e.position_id] ?? '' : '', hubName(e.hub_id), hubName(hub), date, reason.trim(), e.reference_info, remark])),
-      `Transfer-${date}.xlsx`)
-  }
   function check() {
     if (!hub) return L('কোন হাবে যাবেন বেছে নিন', 'Choose the new hub')
     if (!reason.trim()) return L('কারণ লিখুন', 'Enter a reason')
@@ -398,17 +405,17 @@ export function TransferAction({ list, hubs, onClose, onDone }: { list: Employee
   }
   if (moved) return <Modal title={L('বদলি হয়েছে', 'Transfer done')} onClose={() => onDone(moved.msg)}
     actions={<><button className="secondary" onClick={() => onDone(moved.msg)}>{L('বন্ধ করুন', 'Close')}</button>
-      <button onClick={() => excel(moved.people, 'সিস্টেমে হয়েছে')}>{L('এক্সেল ফাইল নামান', 'Download Excel file')}</button></>}>
+      {onFormat && <button onClick={() => onFormat(moved.people)}>{L('কোম্পানি ফরমেটে ফাইল', 'Company-format file')}</button>}</>}>
     <p><b>{moved.msg}</b> → {hubName(hub)}</p>
     <Names list={moved.people} />
     {moved.bad.length > 0 && <p className="da-error">{moved.bad.join(' · ')}</p>}
-    <p className="muted small">{L('কোম্পানির ফরম্যাটে বদলির এক্সেল ফাইল এখান থেকে নিন। পরে লাগলে “জোনাল ফাইল” পাতায় তারিখ ধরে আবার পাওয়া যাবে।',
-      'Take the transfer Excel in the company layout here. Later it is also on the "Zonal files" page by date.')}</p>
+    <p className="muted small">{L('কোম্পানির ফরমেটের ফাইল নিতে “কোম্পানি ফরমেটে ফাইল” চাপুন। পরে লাগলে “জোনাল ফাইল” পাতায় তারিখ ধরে আবার পাওয়া যাবে।',
+      'Use “Company-format file” for the company layout. Later it is also on the "Zonal files" page by date.')}</p>
   </Modal>
   return <Modal title={L('অন্য হাবে বদলি', 'Transfer to another hub')} onClose={onClose}
     actions={<><button className="secondary" onClick={onClose}>{L('বাতিল', 'Cancel')}</button>
-      <button className="secondary" disabled={busy} title={L('বদলি না করে শুধু ফাইল', 'File only, no transfer')}
-        onClick={() => { const problem = check(); setErr(problem); if (!problem) excel(targets, 'প্রস্তাবিত') }}>{L('শুধু এক্সেল', 'Excel only')}</button>
+      {onFormat && <button className="secondary" disabled={busy} title={L('বদলি না করে শুধু ফাইল, বা বদলিসহ — ফরমেট ডায়ালগে', 'File only, or with the transfer — in the format dialog')}
+        onClick={() => onFormat(list)}>{L('Company Format', 'Company Format')}</button>}
       <button disabled={busy} onClick={() => void go()}>{L('বদলি করুন', 'Transfer')}</button></>}>
     <Names list={list} />
     <div className="hr-form" style={{ gridTemplateColumns: '1fr 1fr' }}>
@@ -560,11 +567,11 @@ function TransferRequestModal({ emp, hubs, onClose, onDone }: { emp: Employee; h
 function JoinRequestModal({ hub, decides, category, onClose, onDone }: { category: EmployeeCategory; hub: { id: string; name: string; zone_id: string }; decides: boolean; onClose: () => void; onDone: (m: string) => void }) {
   const { L, lang } = usePrefs()
   const o = useOrg()
+  // the boxes the zone asks for a new person (hr_join_form): a Manager gets the boxes, never the company layout
   const form = useLoad(async () => {
-    const [formats, custom] = await Promise.all([staffAdmin.formats(), customFields()])
-    const format = pickJoinFormat(formats, hub.zone_id)
-    return { format, fields: joinFields(format, custom, lang) }
-  }, [hub.zone_id, lang])
+    const [layout, custom] = await Promise.all([lifecycle.joinForm(hub.id), customFields()])
+    return { fields: joinFields(layout, custom, lang) }
+  }, [hub.id, lang])
   const [v, setV] = useState<Record<string, string>>({ full_name: '', mobile: '', joining_date: todayDhaka() })
   const [position, setPosition] = useState('')
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [tried, setTried] = useState(false)
@@ -595,7 +602,7 @@ function JoinRequestModal({ hub, decides, category, onClose, onDone }: { categor
 
   return <Modal wide title={L('নতুন স্টাফ যোগ', 'Add new staff')} onClose={onClose}
     actions={<><button className="secondary" onClick={onClose}>{L('বাতিল', 'Cancel')}</button><button disabled={busy || form.loading} onClick={() => void go()}>{busy ? L('পাঠানো হচ্ছে…', 'Sending…') : L('আবেদন পাঠান', 'Send request')}</button></>}>
-    <p className="lc-who"><Icon name="hub" size={16} /><b>{hub.name}</b>{form.data?.format && <span>· {L('ফরম্যাট', 'Format')}: {lang === 'bn' && form.data.format.name_bn ? form.data.format.name_bn : form.data.format.name}</span>}</p>
+    <p className="lc-who"><Icon name="hub" size={16} /><b>{hub.name}</b></p>
     <div className="hr-form">
       <Field required label={L('পুরো নাম', 'Full name')}><input value={v.full_name} onChange={e => set('full_name', e.target.value)} placeholder="Md. Rahim Uddin" autoComplete="off" /></Field>
       <Field required label={L('মোবাইল', 'Mobile')}><TextInput kind="phone" value={v.mobile} onChange={x => set('mobile', x)} placeholder="01XXXXXXXXX" rules={[rules.required('মোবাইল নম্বর'), rules.mobile()]} showError={tried} /></Field>
