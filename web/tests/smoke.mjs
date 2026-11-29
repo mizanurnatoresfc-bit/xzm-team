@@ -215,6 +215,7 @@ try {
           { key: 'reason', label: 'বিস্তারিত কারণ', type: 'textarea', required: true }] }])
       if (u.includes('rpc/ref_hub_people')) return j(staffRows.map(e => ({ id: e.id, employee_code: e.employee_code, full_name: e.full_name, post: 'Rider', mobile: e.mobile ?? null })))
       if (u.includes('rpc/hr_referrals')) return j([{ id: 'e07', employee_code: '1007', full_name: 'Karim Mia', position_name: 'Rider', hub_name: 'Lalpur', zone_name: 'Natore', status: 'active', joining_date: '2026-10-01' }])
+      if (u.includes('rpc/ref_zone_hubs')) return j([{ id: 'h1', name: 'Natore Sadar' }, { id: 'h2', name: 'Lalpur' }])
       if (u.includes('/rest/v1/referral_prospects') && r.request().method() === 'POST') { prospects.push(r.request().postDataJSON()); return j(null) }
       if (u.includes('rpc/role_admin_list')) return j(roles)
       // advanced role & permission pages
@@ -1354,7 +1355,7 @@ try {
       await page.goto(`${BASE}/app/settings`); await page.waitForSelector('.nodi-fab-seg button')
       if (process.env.SHOTS) await page.locator('.nodi-fab-seg').screenshot({ path: `${process.env.SHOTS}/${size}-nodi-fab-setting.png` })
       await page.locator('.nodi-fab-seg button', { hasText: 'চালু' }).click()
-      await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp')
+      await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp'); await page.waitForSelector('.nodi-fab', { timeout: 6000 }).catch(() => {})
       check(fabOff === 0 && await page.locator('.nodi-fab').count() === 1 && await page.locator('.side a.nl[href="/app/nodi/chat"]').count() === 1,
         `${size}: the floating Nodi button turns off on the chat screen and back on in Setting; the menu entry stays`)
       permsNow = ['hr.employee.view', 'hr.attendance.view', 'hr.attendance.create', 'da.sheet.view', 'da.sheet.create', 'org.hub.view', 'sorting.parcel.view', 'nodi.assistant.view']
@@ -1862,7 +1863,9 @@ try {
     check((await page.locator('.sd').innerText()).includes('Karim Mia'), `${size}: the people I brought are listed`); await fits('people I brought')
     await page.goto(`${BASE}/app/hr/requests?tab=new&do=hand`); await page.waitForSelector('.sd .nv-empty button')
     await page.locator('.sd .nv-empty button').click(); await page.waitForSelector('.da-modal input')
-    await page.locator('.da-modal input').first().fill('Jamal Hossain'); await page.locator('.da-modal-acts button').last().click()
+    await page.locator('.da-modal input').first().fill('Jamal Hossain')
+    await page.locator('.da-modal select').nth(1).selectOption({ index: 1 })   // the destination hub is asked for (EM-02: target_hub_id)
+    await page.locator('.da-modal-acts button').last().click()
     await page.waitForFunction(() => !document.querySelector('.da-modal'), null, { timeout: 5000 }).catch(() => {})
     check(prospects.at(-1)?.full_name === 'Jamal Hossain' && prospects.at(-1)?.referrer_id === 'e01', `${size}: a person in hand is saved under my name`)
     await page.locator('.sd-top button').first().click(); await page.waitForSelector('.sd-hero')
