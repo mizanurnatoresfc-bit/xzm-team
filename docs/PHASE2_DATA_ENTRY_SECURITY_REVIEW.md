@@ -24,7 +24,7 @@ Production and Staging migration histories have known divergence, including late
 
 ## Staging verification — 29 Nov 2026
 - Staging project is ACTIVE_HEALTHY on PostgreSQL 17.12. Read-only catalog and advisor checks completed.
-- Staging has 164 migration-ledger rows; Production has 168. Their ledgers are not a clean one-to-one match: several consolidated/renamed migrations differ, and Production contains later Data Entry migrations not present in Staging (senior ranks, rank wire split/hotfix, staff week, equal-mode protection, attendance sync, and live shift snapshot). Do not push or replay migrations until the mapping is reconciled.
+- Staging has 166 migration-ledger rows; Production has 168. Their ledgers are not a clean one-to-one match: several consolidated/renamed migrations differ, and Production contains later Data Entry migrations not present in Staging (senior ranks, rank wire split/hotfix, staff week, equal-mode protection, attendance sync, and live shift snapshot). Do not push or replay migrations until the mapping is reconciled.
 - Staging's `data_entry.team.edit` permission exists but currently has no role_permissions assignment. Production assigns it to the `Data Entry` role. Therefore Staging is not authorization-parity with Production and cannot validate that role path as-is.
 - Staging private Data Entry tables have RLS disabled, but anon has no USAGE on `private` and neither anon nor authenticated has direct SELECT on the inspected private Data Entry tables. This is evidence against direct table access, not proof that every SECURITY DEFINER RPC is safe.
 - Staging advisor currently reports 42 RLS-enabled tables with no policies (INFO), `pg_net` in public (WARN), one anon-executable SECURITY DEFINER function (`branding()`, likely intentional but verify), 455 authenticated-executable SECURITY DEFINER functions requiring triage, and leaked-password protection disabled (WARN).
@@ -54,8 +54,8 @@ The following corrections are prepared on the isolated Phase 2 branch; none have
 - The read-only check also confirmed Staging lacks `data_entry_distribution_mode_set`, `data_entry_rank_assign`, and `data_entry_rank_save`; it is not yet suitable for authenticated parity testing.
 
 ### Current release boundary
-- The report-adjustment algorithm is now implemented and unit-tested as a pure helper: per-person deltas are capped at ±20, clamped so no suggested allocation is negative, normalized to zero-sum, and deterministically balanced by employee ID. It preserves the previous total exactly.
-- This helper remains disconnected from the live UI and database. No allocation RPC, persistent snapshot, approval write, migration, or deployment has been added.
+- The report-adjustment algorithm is implemented and unit-tested as a pure helper: per-person deltas are capped at ±20, clamped so no suggested allocation is negative, normalized to zero-sum, and deterministically balanced by employee ID. It preserves the previous total exactly.
+- The helper is connected only to a local-only UI preview using sample workers and in-memory inputs. The preview does not read live staff data, call Supabase, or persist changes. No allocation RPC, persistent snapshot, approval write, migration, or deployment has been added.
 
 
 ## Corrected live ledger snapshot — 29 Nov 2026 (latest read-only query)
@@ -64,14 +64,15 @@ A fresh catalog query supersedes the earlier 164-row Staging count above:
 - Production: 168 ledger rows.
 - Staging: 166 ledger rows.
 - Repository: 151 migration files.
-- After normalizing Staging's prefixed migration names, 128 names match exactly; 38 Production entries and 38 Staging entries remain unmatched by name. These unmatched groups include known one-to-many and consolidated migrations, so they are not a direct list of missing SQL files.
+- Exact normalized filename comparison: Production 135 matches / 33 unmatched ledger names / 16 repo-only files; Staging 145 matches / 21 unmatched ledger names / 7 repo-only files. These unmatched groups include known one-to-many and consolidated migrations, so they are not a direct list of missing SQL files.
 - Production has seven later Data Entry migrations beyond the three shared base Data Entry migrations: senior ranks, rank wire split, rank hotfix, staff week, equal-mode protection, attendance sync fix, and live shift-control snapshot.
-- Staging has an extra `de_report_presence_gate_fix` record and six EM02/EM04 employee/profile/access migrations not present in Production. These differences must be mapped to source files and object fingerprints before any replay.
+- Staging has an extra `de_report_presence_gate_fix` record plus module-release and EM02/EM04 employee/profile/access migrations not present in Production. These differences must be mapped to source files and object fingerprints before any replay.
 
 Read-only object comparison confirms:
 - Production has `public.data_entry_ranks` and `rank_id` on `public.data_entry_team_members`; Staging does not.
 - Production exposes `data_entry_rank_save`, `data_entry_rank_assign`, and `data_entry_distribution_mode_set`; Staging does not.
 - The Production and Staging `private.data_entry_target_snapshot` definitions differ.
 - Production `public.data_entry_shift_control` computes its snapshot live; Staging still reads the latest cached snapshot. Their function hashes differ.
+- `public.data_entry_shift_action` also differs: Production requires the latest target-run snapshot to show attendance `present`, `late`, or `half_day`; Staging rejects a report if `private.wf_leave_on(employee_id, p_day)` returns a leave record. A reconciled function must enforce both guards.
 
 **Decision:** Staging is not a safe target for blind replay. Do not apply the seven Production Data Entry migrations or the permission patch until the extra Staging changes are mapped and a disposable clean replay plus regression tests pass. This is a release blocker, not a reason to modify Production directly.
