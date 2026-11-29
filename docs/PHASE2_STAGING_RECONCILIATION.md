@@ -43,6 +43,18 @@ Production's later Data Entry migration sequence in the repository is:
 
 Staging also contains `de_report_presence_gate_fix` and module-release / EM02 / EM04 migrations that do not appear in Production's ledger or repository filenames. The seven-file Production sequence cannot be assumed safe to replay over those Staging-specific changes. A fresh read-only function-definition comparison identifies the current behavior difference: Staging `public.data_entry_shift_action` rejects a report when `private.wf_leave_on(employee_id, p_day)` returns a leave record; Production instead requires the latest `data_entry_target_runs` snapshot to show attendance `present`, `late`, or `half_day`. These are distinct guards. The reconciled function must preserve both leave exclusion and current attendance evidence rather than overwriting either behavior.
 
+## Additional object-level divergence found
+
+A read-only catalog comparison explains several candidate consolidation groups and identifies one material Staging-only re-release:
+
+- Vehicle Ops: both projects retain `vehicle_hubs`, `vehicle_requisitions`, and `vehicle_day_logs`; `vehicle_requisition_events` and several legacy vehicle functions are absent in both. The repository `20261123000100_cleanup_unused.sql` explicitly drops those objects, so their absence is expected after cleanup.
+- Hub Issues: all five tables (`issues`, `issue_events`, `hub_posts`, `hub_post_reactions`, `hub_post_seen`) remain in both. `private.can_see_issue` is absent in both because the cleanup migration explicitly drops it.
+- Work Focus / Zonal Hub Transfer: the four functions named in the two candidate repository files are present in both projects.
+- Workforce Attendance: all table/function names extracted from `20261117010000_workforce_attendance.sql` are present in both projects.
+- Workforce Manager Book: Production has only `public.wf_book_windows` and zero `wf_mb_*` functions. Staging has five additional `wf_book_*` tables and 19 `wf_mb_*` functions, plus `wf_absence_photo(s)`. Both ledgers include the original manager-book migration and its drop migration, but Staging additionally records `module_release_workforce_manager_book` after the drop. Its SQL is not in the repository.
+
+**Staging safety consequence:** the manager-book re-release is a real schema difference, not just a filename mismatch. Preserve those Staging tables/functions and any data until the module-release SQL and its current usage are reviewed. Do not rerun `drop_workforce_manager_book` or assume its earlier “empty tables” check still applies. The exact object-level observations are documented in [PHASE2_EXACT_MIGRATION_LEDGER_MAPPING.md](./PHASE2_EXACT_MIGRATION_LEDGER_MAPPING.md).
+
 ## Required safe reconciliation
 
 1. Map every unmatched ledger row to a repository migration, verified consolidated/split group, or documented live-only patch.
