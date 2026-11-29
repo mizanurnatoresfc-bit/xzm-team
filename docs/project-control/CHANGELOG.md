@@ -38,6 +38,14 @@
 
 - Recorded employee surface and dependency inventory, production/staging catalog comparison, live web and APK metadata, conflict pointers, and planned EM-02–06.
 - Project-control documentation only. No application, APK, or database change.
+## 2026-11-29 — Quick Release (pending-work completion)
+
+- **DE-V2 #240:** Equal mode now splits every parcel; attendance order is leave, availability, morning, register, self-mark, report; a failing refresh no longer blocks attendance or reports; Data Entry staff keep the full staff panel; Targets page shows the saved mode.
+- **DE-V2 #239:** Zone Manager sets the vehicle departure time; shift clock, check-ins and staff panel count from it.
+- **PDF #195/#198/#199:** split-heading Steadfast PDFs, Naldanga import and clean installs, Hub & Rider PDFs page in Route Centre.
+- **#132 (via #248):** Sorting staff picker checkbox and name on one row.
+- **XZM-014 #222:** Operations Center menu and central dashboard.
+- **Held:** #178 (role menu vs main's limited-menu expectations), #225/#227/#226 (see TASK_TRACKER "Quick Release").
 
 ## 2026-11-28 — DE-V2-R2.C Smart/Equal distribution-mode UI toggle
 

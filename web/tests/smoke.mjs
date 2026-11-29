@@ -236,6 +236,10 @@ try {
         { id:'h1', name:'DEMO Data Entry Hub', day:dhakaToday, running:true, attendance:'present', due_slots:entryDemoSlots,
           last_attempted:0, last_minutes:0, colleagues:[], duties:[] },
       ] : [] })
+      if (u.includes('rpc/data_entry_shift_timing')) { const start = new Date(Date.now() - 30 * 60_000)
+        return j({ day: dhakaToday, elapsed: 30, open_minutes: 480, running: true, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 480 * 60_000).toISOString(),
+          standing_start: '18:00', departure: '19:30', next_day: dhakaToday, next_departure: null,
+          checkpoints: [0, 90, 180].map((m, i) => ({ slot: i + 1, minute: m, at: new Date(start.getTime() + m * 60_000).toISOString() })) }) }
       if (u.includes('rpc/data_entry_shift_action')) {
         const request = r.request().postDataJSON()
         entryDemoReports.push(request)
@@ -1389,7 +1393,7 @@ try {
           `${size}: one tap sends pickup, delivery and amount (Bangla digits too) to the chosen manager`) }
       check(await extras() === '0,0,0' && await page.locator('.first-steps').count() === 0, `${size}: nor has a staff member's screen (their home is the staff panel)`)
       check((await panels()).split(',').sort().join() === 'routes' && await inPanel('routes', 'রুট কেন্দ্র') === 1 && await inPanel('routes', 'তথ্য সংগ্রহ কেন্দ্র') === 0 && await inPanel('routes', 'রোল ও অনুমতি') === 0,
-        `${size}: a rider sees only Route Centre under Operations Central, no staff panel`)
+        `${size}: a rider sees only Route Centre under Operations Center, no staff panel`)
       if (process.env.SHOTS && size === 'pc') await page.locator('.side').screenshot({ path: `${process.env.SHOTS}/menu-rider.png` })
       permsNow = null; asEmployee = false }
     // arranging a role's home page: add, remove, put in order — and the home page follows the saved order
@@ -1768,12 +1772,16 @@ try {
     const entryDialog = page.getByRole('dialog')
     await entryDialog.getByRole('heading', { name: /শুরুর রিপোর্ট|Opening report/ }).waitFor({ timeout: 12000 })
     await entryDialog.getByRole('button', { name: /পরে জমা দেব|Submit later/ }).click()
+    check(await page.locator('.sp-hero').count() === 1 && await page.locator('#sp-att').count() === 1,
+      `${size}: a Data Entry team member still gets the rest of the staff panel (hero and attendance), not only the Data Entry card`)
     await entryDialog.getByRole('heading', { name: /অগ্রগতি রিপোর্ট|Progress report/ }).waitFor({ timeout: 5000 })
     await entryDialog.locator('input[name=attempted]').fill('25')
     await entryDialog.getByRole('button', { name: /রিপোর্ট জমা দিন|Submit report/ }).click()
     await entryDialog.waitFor({ state:'hidden', timeout:5000 })
     check(entryDemoReports.at(-1)?.p_values?.slot === 2 && entryDemoReports.at(-1)?.p_values?.attempted === 25,
       `${size}: DEMO Data Entry popup submits the new stage even after the earlier stage was deferred`)
+    check(await page.getByRole('region', { name: /শিফটের টাইমিং|Shift timing/ }).first().innerText().then(t => /গাড়ি ছাড়ার সময়|Vehicle departure/.test(t) && /(ঘণ্টা গণনা চলছে|Hours are counting)/.test(t)).catch(() => false),
+      `${size}: the Data Entry staff panel shows the vehicle departure time and the running shift hours`)
     entryDemoSlots = null
     // staff panel: one screen with the person's whole day, in the owner's order
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')

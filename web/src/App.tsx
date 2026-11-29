@@ -85,6 +85,7 @@ const Notifications = lazy(() => import('./pages/Notifications').then(m => ({ de
 const ChangePassword = lazy(() => import('./pages/ChangePassword').then(m => ({ default: m.ChangePassword })))
 const MyWorkforce = lazy(() => import('./pages/workforce/MyWorkforce').then(m => ({ default: m.MyWorkforce })))
 const HubRegisters = lazy(() => import('./pages/hub/HubRegisters').then(m => ({ default: m.HubRegisters })))
+const RegisterDuties = lazy(() => import('./pages/hub/RegisterDuties').then(m => ({ default: m.RegisterDuties })))
 const AttendancePage = lazy(() => import('./pages/workforce/AttendancePage').then(m => ({ default: m.AttendancePage })))
 
 // After the first screen is shown, quietly fetch the pages so later taps open at once (an app does not wait on each tap).
@@ -248,6 +249,7 @@ export default function App() {
       <Route path="/app/employee/records" element={<HrRecords />} />
       {/* Route module: all route work on one page. The four old route pages (zone map, hub routes, parcel plan, sorting routes) redirect to its parts. */}
       <Route path="/app/routes" element={<RouteModule />} />
+      <Route path="/app/routes/parcel-pdfs" element={<RouteModule standalonePdfs />} />
       <Route path="/app/zonal/routes" element={<RouteRedirect />} />
       <Route path="/app/routes/plan" element={<RouteRedirect tab="plan" />} />
       <Route path="/app/hub/routes" element={<RouteRedirect tab="hub" />} />
@@ -311,6 +313,7 @@ export default function App() {
       {/* হাজিরা খাতা: one page for staff, hub manager and zonal manager; what it shows follows the person's permissions.
           The old addresses (also inside saved notifications) lead here. */}
       <Route path="/app/hub-registers" element={<HubRegisters />} />
+      <Route path="/app/hub-registers/duties" element={<RegisterDuties />} />
       <Route path="/app/attendance" element={<AttendancePage />} />
       <Route path="/app/workforce" element={<Navigate to="/app/attendance" replace />} />
       <Route path="/app/workforce/attendance" element={<LegacyAttendanceRedirect view="me" />} />

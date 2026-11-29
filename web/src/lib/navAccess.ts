@@ -4,13 +4,13 @@
 // Pure file (it imports only routeAccess.ts, which is constants): it is also run by tests/navAccess.test.mjs. This only hides and blocks pages; what data may be
 // read or changed is decided again by the database (RLS / RPC).
 // `menu` null = no limit. A role limited to "শুধু এই কয়টা পাতা" has a list.
-import { ROUTE_ANY, ROUTE_OLD_PAGES, ROUTE_PAGE } from './routeAccess.ts'
+import { ROUTE_ANY, ROUTE_OLD_PAGES, ROUTE_PAGE, ROUTE_PDFS_PAGE, ROUTE_PERMS } from './routeAccess.ts'
 
 /** Always open: the home page, the staff panel and one's own profile, accounts, vehicle, password and device settings.
  *  These show only the person's own things; a role's page list limits the work pages. */
 const ALWAYS = ['/app', '/app/staff', '/app/accounts/mine', '/app/fleet/mine', '/app/me', '/app/me/complete', '/app/me/permissions', '/app/notifications', '/app/notices', '/app/references', '/app/password', '/app/settings',
   // My Workforce: a person's own people lists and attendance book (the hub and zone report pages follow the role's page list)
-  '/app/hub-registers', '/app/workforce', '/app/workforce/given', '/app/workforce/hand', '/app/workforce/attendance']
+  '/app/hub-registers', '/app/hub-registers/duties', '/app/workforce', '/app/workforce/given', '/app/workforce/hand', '/app/workforce/attendance']
 /** The same list, for pages that explain which pages a role can be limited to. */
 export const ALWAYS_OPEN: readonly string[] = ALWAYS
 /** The one attendance page. It opens for everybody (a person's own book; its hub and zone parts follow the person's permissions),
@@ -141,6 +141,7 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/users': ['system.user.view'],
   // the route module: each part checks its own permission (lib/routeModule.ts); the page opens for anyone who may use one of them
   [ROUTE_PAGE]: ROUTE_ANY,
+  [ROUTE_PDFS_PAGE]: ROUTE_PERMS.zone,
   '/app/staff/list': ['hr.employee.view', 'hr.application.create', 'hr.request.create'],
   '/app/staff/list/staff': ['hr.employee.view'],
   '/app/staff/list/official': ['hr.employee.view'],

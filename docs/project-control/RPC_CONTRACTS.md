@@ -220,3 +220,4 @@ Column source `input:<key>` = typed when the file is made (any sheet); optional 
 ## Final frontend contract (EM-04B, verified on staging 2026-11-29)
 The complete, per-call contract (formats, profile boxes, auto fill, data collection, error codes) is section 8 of `audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md`. Addition to `employee_mgmt_access().can`: `manage_formats`, `manage_fields`, `collect_data` (Zonal true; Manager and Staff false). Own profile is always fillable; `edit_profile` is about other people's profiles.
 
+- 2026-11-28 — Vehicle departure time: add `data_entry_shift_departure(p_hub, p_day, p_time)` (zone owner; null clears) and `data_entry_shift_timing(p_hub)` (owner, Head or hub staff), table `private.data_entry_shift_departures`; `private.data_entry_shift_window` keeps its signature but now starts each day at its departure override, else the hub's standing start.
