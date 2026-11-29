@@ -57,6 +57,16 @@ A read-only catalog comparison explains several candidate consolidation groups a
 
 The exact object-level observations are documented in [PHASE2_EXACT_MIGRATION_LEDGER_MAPPING.md](./PHASE2_EXACT_MIGRATION_LEDGER_MAPPING.md).
 
+## Production-only schema objects identified
+
+The current schema comparison also shows three material Production-only features:
+
+1. `public.route_day_plans.ai_plan` exists only in Production. Its source migration name is `add_ai_plan_to_route_day_plans`, but no matching SQL file is in the repository. Preserve the column and recover its source.
+2. `public.v_user_sidebar` exists only in Production. It is a SECURITY DEFINER view owned by postgres, readable by authenticated (not anon), and its definition exposes active users' profile IDs, positions, and menu rows without an `auth.uid()` filter. This is a cross-user metadata exposure; see the high-priority security review. Do not blindly revoke or replace it before confirming consumers.
+3. The Production hub-register feature exists as `private.wf_hub_register_submissions`, `private.wf_hub_register_source`, `public.wf_hub_register_status`, and `public.wf_hub_register_submit`; Staging has none of these objects. The private table has RLS and no direct app-role table grants. Its public SECURITY DEFINER RPCs use an empty search_path, deny anon EXECUTE, and check hub-scoped `ops.staff_daily.view` / `ops.staff_daily.edit` permissions. The migration source is not in the repository. Do not treat the Staging `module_release_hub_workflows` entry as equivalent; the current Staging catalog does not contain these RPCs.
+
+The role-menu RPCs `public.role_menu_list/save` have identical definitions in both projects, and `private.is_self_employee(uuid)` has identical logic (line-ending-only hash difference). Employee RLS policies are also identical. These findings partially explain live-only ledger names but do not replace source recovery.
+
 ## Required safe reconciliation
 
 1. Map every unmatched ledger row to a repository migration, verified consolidated/split group, or documented live-only patch.
