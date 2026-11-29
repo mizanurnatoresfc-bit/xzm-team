@@ -21,3 +21,11 @@ Checked against Production project metadata and catalog on 29 Nov 2026. Read-onl
 
 ## Release gate
 Production and Staging migration histories have known divergence, including later Data Entry migrations. Do not run db push or apply a new migration until every live migration is mapped to repository files and a clean staging replay passes. No production changes were made during this review.
+
+## Staging verification — 29 Nov 2026
+- Staging project is ACTIVE_HEALTHY on PostgreSQL 17.12. Read-only catalog and advisor checks completed.
+- Staging has 164 migration-ledger rows; Production has 168. Their ledgers are not a clean one-to-one match: several consolidated/renamed migrations differ, and Production contains later Data Entry migrations not present in Staging (senior ranks, rank wire split/hotfix, staff week, equal-mode protection, attendance sync, and live shift snapshot). Do not push or replay migrations until the mapping is reconciled.
+- Staging's `data_entry.team.edit` permission exists but currently has no role_permissions assignment. Production assigns it to the `Data Entry` role. Therefore Staging is not authorization-parity with Production and cannot validate that role path as-is.
+- Staging private Data Entry tables have RLS disabled, but anon has no USAGE on `private` and neither anon nor authenticated has direct SELECT on the inspected private Data Entry tables. This is evidence against direct table access, not proof that every SECURITY DEFINER RPC is safe.
+- Staging advisor currently reports 42 RLS-enabled tables with no policies (INFO), `pg_net` in public (WARN), one anon-executable SECURITY DEFINER function (`branding()`, likely intentional but verify), 455 authenticated-executable SECURITY DEFINER functions requiring triage, and leaked-password protection disabled (WARN).
+- No authenticated staging RPC/UI end-to-end test was run: this review had no dedicated staging test-user session. No data writes, RPC mutations, migrations, or configuration changes were made.
