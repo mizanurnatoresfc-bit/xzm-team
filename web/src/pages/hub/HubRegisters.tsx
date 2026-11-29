@@ -56,7 +56,7 @@ export function HubRegisters() {
     },
   ] as const
 
-  return <AppShell title={L('হাবের খাতা', 'Hub registers')}>
+  return <AppShell title={L('খাতা লেখা', 'Write registers')}>
     {canManage && <RegisterProgressStrip />}
     <div className="hub-register-grid">
       {books.map(book => {

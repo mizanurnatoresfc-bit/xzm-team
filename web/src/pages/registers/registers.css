@@ -1,0 +1,64 @@
+/* HK-01 — মূল খাতা archive. Mobile first; colours come from the theme tokens (light, dark, high contrast). */
+.reg-write-note { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: 0 0 .75rem; }
+.reg-write-note a { text-decoration: underline; text-underline-offset: .2em; }
+
+.reg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+.reg-card { padding: 1rem; margin: 0; }
+.reg-card h2, .reg-head h2 { display: flex; align-items: center; gap: .6rem; margin: 0 0 .5rem; font-size: 1.05rem; }
+.reg-card.reg-empty, .reg-card.reg-no_access { opacity: .85; }
+.reg-open { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: .2em; font-weight: 600; }
+
+.reg-crumbs { margin: 0 0 .5rem; font-size: .9rem; line-height: 1.8; overflow-wrap: anywhere; }
+.reg-crumbs a { text-decoration: underline; text-underline-offset: .2em; }
+.reg-head { padding: 1rem; margin: 0 0 .75rem; }
+.reg-since { margin: 0 0 .5rem; }
+.reg-legend { margin-top: .5rem; }
+.reg-legend summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.reg-legend ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; }
+.reg-none { display: inline-block; min-width: 2rem; text-align: center; color: var(--muted); }
+
+.reg-nav { padding: 1rem; margin: 0 0 .75rem; }
+.reg-nav h3 { margin: 0 0 .5rem; font-size: .95rem; }
+.reg-years { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .9rem; }
+.reg-year { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 700; text-decoration: none; }
+.reg-year small { font-weight: 500; color: var(--muted); }
+.reg-year.on { background: var(--primary-50); border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; color: var(--primary); }
+.reg-months { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: .5rem; }
+.reg-month { display: grid; gap: .1rem; min-height: 44px; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--r, 12px); background: var(--surface); color: var(--text); text-decoration: none; }
+.reg-month.on { background: var(--primary-50); border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.reg-year:focus-visible, .reg-month:focus-visible, .reg-cell:focus-visible, .reg-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.reg-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.reg-wd { text-align: center; font-size: .75rem; color: var(--muted); padding-bottom: 2px; }
+.reg-cell { display: grid; place-items: center; align-content: center; gap: 0; min-height: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none; font-size: .9rem; line-height: 1.15; }
+.reg-cell b { font-weight: 700; }
+.reg-cell i { font-style: normal; font-size: .8rem; font-weight: 700; }
+.reg-cell.blank { border: 0; background: none; }
+.reg-cell.none { color: var(--muted); background: var(--canvas); border-style: dashed; }
+.reg-cell.future { opacity: .45; }
+.reg-cell.st-final { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-fg); }
+.reg-cell.st-approved { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-fg); }
+.reg-cell.st-review { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-fg); }
+.reg-cell.st-draft { background: var(--canvas); color: var(--text); border-color: var(--muted); border-style: dotted; }
+.reg-cell.on { box-shadow: 0 0 0 3px var(--primary); }
+
+.reg-day { padding: 1rem; margin: 0 0 .75rem; }
+.reg-day h3 { margin: 0 0 .5rem; }
+.reg-state { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; margin-bottom: .75rem; }
+.reg-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .5rem; margin: 0 0 .75rem; }
+.reg-figures > div { padding: .5rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--canvas); }
+.reg-figures dt { font-size: .78rem; color: var(--muted); }
+.reg-figures dd { margin: 0; font-size: 1.15rem; font-weight: 700; }
+.reg-tables { display: grid; gap: 1rem; min-width: 0; }
+.reg-waiting { margin-top: .75rem; padding: .6rem .8rem; border: 1px dashed var(--warn-fg); border-radius: 10px; background: var(--warn-bg); color: var(--warn-fg); }
+.reg-waiting h4 { margin: 0 0 .25rem; font-size: .9rem; }
+.reg-waiting ul { margin: 0; padding-left: 1.1rem; }
+.reg-pick { margin: 0 0 1rem; }
+
+@media (max-width: 480px) {
+  .reg-cell { min-height: 40px; font-size: .85rem; }
+  .reg-cal { gap: 3px; }
+}
+@media (forced-colors: active) {
+  .reg-cell.on, .reg-year.on, .reg-month.on { outline: 2px solid Highlight; }
+}

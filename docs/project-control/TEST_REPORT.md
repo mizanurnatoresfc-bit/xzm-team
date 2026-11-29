@@ -209,3 +209,12 @@ Format:
 - Baseline `7fd9edd69683cc49c0292d3765f1b2ecb953cb3f`; live web manifest matched `7fd9edd696`; website APK manifest advertised 1.208 (208).
 - `cd web && npm run test:nav` passed 16/16 tests. Catalog checks were SELECT-only on both environments. See [audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md).
 - Existing SQL lifecycle tests were inventoried. Authenticated live/staging role flows, SQL lifecycle execution, signed-in Android sessions and application/export behavior remain unverified.
+
+## HK-01 — Main Register Menu & Archive — 2026-11-29 (Asia/Dhaka)
+
+- **Baseline (main at `cc36a7b`):** local PostgreSQL 16 — 3,116 assertions, 0 failing files.
+- **With HK-01:** 3,159 assertions (43 new in `99zz…_hk01_register_archive.sql`), 0 failing files. New tests prove: functions are `STABLE`; anonymous and private helper closed; rider has no book; hub manager reads own hub only; accountant reads only the two Accounts books; zonal manager reads own zone only and an empty hub is not "live"; per-book day states (attendance draft/final, accounts review/draft/final, expense with waiting claim ≠ final, ops final/approved/review, pending with superseded snapshot, returned count); day detail figures; future date refused; source tables unchanged.
+- **Web:** `tsc -b` clean; `npm run build` OK; `test:registers` 11/11 (new), `test:nav` 17/17, `test:parser` 11/11, `test:routes` 24/24, `test:plan` 16/16, `test:checkin` 19/19.
+- **Browser smoke** (`npm run test:smoke`, pre-installed Chromium, PC 1366 and phone 390): all 1,036 checks passed, including the new HK-01 block: five sidebar names, writing page as a separate row, live / not live / no access cards, year → month → date navigation in the URL, final vs incomplete day with the reason, empty archive shows no dates, only the four read RPCs are called, staff has no rows, no sideways scroll. Screenshots reviewed.
+- **Not done / pending:** migration not applied to staging or production; no real-data check on a hosted DEMO hub; no Android WebView device run (no SDK/emulator in this runner).
+

@@ -162,6 +162,10 @@
   (12) XZM-010..017 all verified as PROPOSED.
 - **Status:** PR #213 remains Draft. Awaiting Second ChatGPT Independent Review.
 
+## 2026-11-29 — HK-01
+
+- **HK-01:** Main Register Menu & Archive — sidebar "মূল খাতা" with the five registers; `/app/registers` archive by year → month → date (read only, existing data); honest day states (final / approved / review / draft — never "complete"); empty or closed books are not shown as live. New read-only functions `hk_register_overview|months|days|day` (migration not yet applied to live). Writing page renamed "খাতা লেখা", paths unchanged. Accounts untouched.
+
 ## 2026-11-27
 
 - **XZM-004R:** Central Documentation Recovery & Synchronization — consolidated `docs/project-control-init` + `docs/xzm-005-task-tracker` + durable `claude/*` reports। নতুন ফাইল: `RISK_REGISTER.md`, `audits/XZM-006_BACKUP_RECOVERY.md`, `audits/XZM-007AB-3_BATCH3_ZONAL_DUTY_AUDIT.md`, `audits/XZM-007AB-3_BATCH3_CORRECTION.md`। `TASK_TRACKER.md`-এ XZM-006..017 যোগ। `AI_HANDOVER.md` verified-environment snapshot + risks + in-flight tasks। Owner decision: `docs/project-control/` = single source of truth; `claude/` = scratch। Draft PR, docs-only (web/**, supabase/** CI trigger নয়)।
