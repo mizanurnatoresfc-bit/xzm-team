@@ -777,6 +777,24 @@
 | Blockers | none |
 | Next Action | Owner review + staging apply + prod apply per DE-V2 direct-to-prod instruction. R1.5 (apply rank multiplier to target_split) follows after R1 merges. |
 
+### Quick Release — pending work completion (2026-11-29)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| Data Entry departure time | #239 | **DONE / LIVE** | squash `e73f6b8`, migration applied, DEPLOYMENT_LOG |
+| Data Entry Equal/attendance/refresh/staff panel/mode label | #240 | **DONE / LIVE** | squash `84aaebe`, 3 migrations applied |
+| Sorting staff picker UI | #132 → #248 | **DONE / LIVE** | `89738ac`; #132 closed (no merge base) |
+| PDF split headings | #195 | **DONE / LIVE** | `96e0a37` |
+| PDF Naldanga import + clean install | #198 | **DONE / LIVE** | `2698559` |
+| Hub & Rider PDFs | #199 | **IN RELEASE PR** | resolved conflict, tests green locally |
+| Operations Center Phase 1 | #222 | **IN RELEASE PR** | resolved docs conflict |
+| Role permission | #178 | **BLOCKED — Owner decision** | `inMenu()` would hide personal rows, hub registers, references and notices for roles with a page list; `main`'s smoke test expects them shown. Pick one rule, then adjust either the PR or the test. |
+| Hub Registers fix pack | #227 | PENDING | DB migrations already applied on prod (`hub_registers_fixes_and_duties` etc.) but repo migration `20261128120000_hub_registers_fixes.sql` must be reconciled with prod before merge |
+| Hub Registers workflow | #225 | PENDING | migration `20261128053216_hub_register_workflow.sql` not on prod; overlaps #227 files |
+| Master Module Control Center | #226 | PENDING | 27 commits, 52 files, 12 migrations, gates every module; needs staging apply and review |
+| Employee Management EM-01..04B | #241–#246 | PENDING | stacked draft PRs, backend WIP; EM-02 (#242) is the base |
+| System Control Center #204 | #204 | docs only | not release work |
+
 ## 6. GitHub Issues Coordination
 
 - **Live board:** https://github.com/mizanurnatoresfc-bit/xzm-team/issues

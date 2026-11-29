@@ -26,6 +26,30 @@ Format:
 
 ## Entries
 
+## 2026-11-29 — Quick Release (pending-work completion) — PDF Route Centre + Operations Center
+
+- **Environment:** production (Cloudflare Pages `xzm-team`, auto-deploy on push to `main`). No database change in this release.
+- **PRs landed:** #199 (Hub & Rider PDFs page; re-resolved on current main, conflict in `RouteModule.tsx`), #222 (XZM-014 Operations Center Phase 1; conflict only in `TEST_REPORT.md`).
+- **Local verification before push:** `tsc -b` clean, `npm run build` ok, route/plan/parser/check-in/nav unit suites 0 failing. Full CI (`website`) runs on the release PR before merge.
+- **Android:** `web/capacitor.config.json` loads `https://xzmteam.com`, so the installed app receives this release with the website. No native code, plugin or permission changed; no new APK is required.
+- **Rollback plan:** revert the squash commit on `main`; Cloudflare Pages redeploys the previous commit. No DB rollback.
+
+## 2026-11-29 — Quick Release — PDF fixes + Sorting picker
+
+- **PRs:** #195 (`96e0a37`, split headings in Steadfast delivery PDFs), #198 (`2698559`, Naldanga route PDF import + clean `npm ci`), #248 (`89738ac`, re-applies #132 sorting staff picker one-row layout; #132 closed because its branch had no merge base with `main`).
+- **Checks:** PDF chain verified locally on top of current main (`npm ci`, `tsc -b`, build, 90 unit tests); #248 `website` CI green before merge.
+- **Android:** no change needed (loads live site).
+- **Rollback:** revert the squash commits.
+
+## 2026-11-29 — DE-V2 Quick Release — #240 + #239 (Equal mode, attendance order, departure time)
+
+- **Supabase:** `ndgnhvbpmtxrpplgsslz`, migrations applied 2026-11-29 ≈02:00 UTC in order: `data_entry_equal_mode_and_attendance_order`, `data_entry_refresh_triggers_never_block`, `data_entry_target_admin_distribution_mode`, `data_entry_departure_time`. All `create or replace function` except the new table `private.data_entry_shift_departures` (no grants to anon/authenticated) and 3 new functions (`data_entry_shift_start`, `data_entry_shift_departure`, `data_entry_shift_timing`). Post-apply check: the MD5 of `pg_get_functiondef` for all 8 changed functions equals the locally tested database; `anon` has no EXECUTE on any of them; `authenticated` has EXECUTE only on the 3 public RPCs. Security advisors baseline (INFO only, `private` tables without policy) unchanged by design.
+- **GitHub:** #240 squash `84aaebe`, #239 squash `e73f6b8`. Combined integration run beforehand: DB suite 2913 passed / 0 failing files, `tsc -b` + build ok, smoke 865 ok / 0 FAIL (the run crashed afterwards on a Playwright timeout in this sandbox; `main` crashes the same way, per-PR CI smoke is green).
+- **Cloudflare Pages:** production check `Cloudflare Pages: xzm-team` success for `e73f6b8`.
+- **Android:** loads live site; no APK needed.
+- **Rollback:** revert the two commits; DB functions can be restored from the previous migration files (`20261128250000` and earlier). The new table is additive and can stay.
+- **Owner live checks still needed:** Equal-mode hub gives every parcel out; Targets page mode label; a Data Entry staff login sees the full panel; set a departure time and see the staff panel clock.
+
 ## 2026-11-28 — DE-V2-R1 — Senior Rank 1–8 (Data Entry V2 · Release 1)
 
 - **Environment:** production

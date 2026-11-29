@@ -115,6 +115,8 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 
 - **XZM-012 REVIEW (partial)** — [Draft #219](https://github.com/mizanurnatoresfc-bit/xzm-team/pull/219). The existing user-keyed working hub now has one selector in AppShell. Attendance, hub tools, the manager staff list and hub rider routes follow that selection. Daily accounts, issues and orders require explicit selection when the working hub is ineligible. The creation forms defer hub changes and Morning Attendance serializes autosaves. Data Entry integration follows open draft #207. Browser app-mode checks use a Capacitor bridge fixture, with real WebView validation pending. See TEST_REPORT.md for module coverage and remaining checks. Open PRs #136, #153, #194, #207 and #209 touch the shell. Keep the XZM-006B backup workflow and credentials outside this change.
 
+- **Quick Release 2026-11-29 (Claude took over from ChatGPT Work):** landed #239, #240, #195, #198, #248 (#132), plus #199 and #222 in one release PR. Held: #178 (product decision), #225/#227/#226 (DB drift / size), EM-01..04B (#241–#246, backend WIP). See TASK_TRACKER "Quick Release". Release routine: verify (DB suite + tsc + build + unit tests), apply migrations by MCP on prod, squash-merge, confirm Cloudflare Pages check, update this file + DEPLOYMENT_LOG. Android loads https://xzmteam.com, so web releases reach the app without a new APK.
+
 ## 8. Current Blockers
 
 - ChatGPT Independent Review pending on XZM-006 and XZM-007A/B-3.
