@@ -11,7 +11,7 @@ import { REGISTER_ANY, REGISTER_PAGE } from './registerBooks.ts'
  *  These show only the person's own things; a role's page list limits the work pages. */
 const ALWAYS = ['/app', '/app/staff', '/app/accounts/mine', '/app/fleet/mine', '/app/me', '/app/me/complete', '/app/me/permissions', '/app/notifications', '/app/notices', '/app/references', '/app/password', '/app/settings',
   // My Workforce: a person's own people lists and attendance book (the hub and zone report pages follow the role's page list)
-  '/app/hub-registers', '/app/hub-registers/duties', '/app/workforce', '/app/workforce/given', '/app/workforce/hand', '/app/workforce/attendance']
+  '/app/hub-registers', '/app/hub-registers/duties', '/app/hub-registers/attendance', '/app/workforce', '/app/workforce/given', '/app/workforce/hand', '/app/workforce/attendance']
 /** The same list, for pages that explain which pages a role can be limited to. */
 export const ALWAYS_OPEN: readonly string[] = ALWAYS
 /** The one attendance page. It opens for everybody (a person's own book; its hub and zone parts follow the person's permissions),
@@ -120,6 +120,8 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/accounts/settings': ['da.settings.configure'],
   // HK-01: the main register archive — opens for anyone who may read at least one of the five books (each book checks its own permission)
   [REGISTER_PAGE]: REGISTER_ANY,
+  // HK-02: the hub-manager writing page for the attendance register (uses existing att_sheet_* RPCs; one submit → final)
+  '/app/hub-registers/attendance': ['hr.attendance.view'],
   '/app/employee/duties': ['hr.duty.view', 'hr.duty.edit'],
   '/app/employee/import': ['hr.import.create'],
   '/app/employee/formats': ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'],

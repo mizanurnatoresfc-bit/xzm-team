@@ -87,6 +87,7 @@ const MyWorkforce = lazy(() => import('./pages/workforce/MyWorkforce').then(m =>
 const HubRegisters = lazy(() => import('./pages/hub/HubRegisters').then(m => ({ default: m.HubRegisters })))
 const RegisterArchive = lazy(() => import('./pages/registers/RegisterArchive').then(m => ({ default: m.RegisterArchive })))
 const RegisterDuties = lazy(() => import('./pages/hub/RegisterDuties').then(m => ({ default: m.RegisterDuties })))
+const HK02Attendance = lazy(() => import('./pages/hub/HK02Attendance').then(m => ({ default: m.HK02Attendance })))
 const AttendancePage = lazy(() => import('./pages/workforce/AttendancePage').then(m => ({ default: m.AttendancePage })))
 
 // After the first screen is shown, quietly fetch the pages so later taps open at once (an app does not wait on each tap).
@@ -315,6 +316,7 @@ export default function App() {
           The old addresses (also inside saved notifications) lead here. */}
       <Route path="/app/hub-registers" element={<HubRegisters />} />
       <Route path="/app/hub-registers/duties" element={<RegisterDuties />} />
+      <Route path="/app/hub-registers/attendance" element={<HK02Attendance />} />
       {/* HK-01: the five main registers, read only (year → month → date). The writing page above stays separate. */}
       <Route path="/app/registers" element={<RegisterArchive />} />
       <Route path="/app/attendance" element={<AttendancePage />} />
