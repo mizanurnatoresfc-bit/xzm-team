@@ -1,0 +1,156 @@
+# XZM-TEAM Phase 2 — Exact migration ledger mapping
+
+**Read-only reconciliation snapshot:** 29 Nov 2026  
+**Scope:** Production, Staging, and repository migration filenames  
+**Safety:** No database writes, migration application, ledger edits, or deployments performed.
+
+## Corrected filename comparison
+
+A fresh comparison of the live ledger rows against the current feature-branch `supabase/migrations/` filenames was performed by removing a leading 14-digit timestamp from repository filenames and comparing the remaining names.
+
+| Source | Count |
+|---|---:|
+| Production ledger rows | 168 |
+| Staging ledger rows | 166 |
+| Repository migration files | 151 |
+| Production names matching a repository filename after normalization | 135 |
+| Production ledger names with no exact normalized filename match | 33 |
+| Repository files with no exact normalized Production ledger name | 16 |
+| Staging names matching a repository filename after normalization | 145 |
+| Staging ledger names with no exact normalized filename match | 21 |
+| Repository files with no exact normalized Staging ledger name | 7 |
+
+**Correction to the earlier reconciliation note:** the previous 128-name figure is superseded by this fresh 135/145 comparison. The current counts above are based on the exact rows and branch file list retrieved for this report. Filename matches do not prove that the SQL contents are identical, and unmatched names do not prove a missing schema change.
+
+## Production ledger names without an exact repository filename
+
+These names exist in Production but do not match a repository filename after timestamp normalization:
+
+```text
+vehicle_ops_index
+vehicle_ops_a
+probe_delete
+probe_alter
+vehicle_ops_b1a
+vehicle_ops_b2
+vehicle_ops_c
+vehicle_ops_d
+vehicle_ops_fix_log_list
+hub_issues_a_tables
+hub_issues_b_helpers_rls
+hub_issues_c_workflow
+hub_issues_d_panels_group
+hub_issues_e_storage
+work_focus_and_zonal_hub_transfer
+fleet_office_kinds
+workforce_attendance_a
+workforce_attendance_b1
+workforce_attendance_b2
+workforce_manager_book_a
+workforce_manager_book_b
+workforce_manager_book_c
+workforce_manager_book_d
+add_ai_plan_to_route_day_plans
+staff_self_employee_scope
+role_based_menus
+role_sidebar_menu_system
+hub_registers_pending_release
+manager_hub_registers
+hub_registers_fixes_and_duties
+hub_registers_fixes_part2
+hub_registers_duty_lock
+hub_registers_fk_indexes
+```
+
+## Repository files without an exact Production ledger name
+
+```text
+20261115001000_vehicle_ops
+20261115001200_hub_issues
+20261115001600_work_focus
+20261115001700_zonal_hub_transfer
+20261117010000_workforce_attendance
+20261122001100_workforce_manager_book
+20261124000200_att_versions_windows
+20261124000300_staff_work_profile
+20261125000500_list_tools_permission
+20261126140000_daily_register_own_month
+20261127013000_staff_pending_snapshots
+20261127014500_pending_manager_review
+20261127020000_pending_month_report
+20261119020000_zone_group_and_contact
+20261119030000_route_settings
+20261119040000_route_places
+```
+
+## Staging ledger names without an exact repository filename
+
+```text
+20261128062647_module_release_control
+20261128070000_module_release_expansion
+20261128070100_module_release_expansion_batch_2
+module_release_demo_hub_fix
+module_release_expansion_batch_3
+module_release_accounts_sessions
+module_release_operations
+module_release_accounts_sheet_tools
+module_release_accounts_shared_edit
+module_release_accounts_workflow
+module_release_sheet_start_and_fleet_checks
+module_release_hub_workflows
+module_release_workforce_manager_book
+isolate_staging_push_delivery
+de_report_presence_gate_fix
+em02_employee_management
+em02a_employee_permissions
+em02a_manpower_scope_and_zonal_request_create
+em04_company_format_actions
+em04b_dynamic_profile_formats
+em04b_access_contract_manage_flags
+```
+
+## Candidate consolidation groups — not yet content-verified
+
+The names suggest these likely consolidation/split relationships. They are **candidates only**, not safe replay mappings:
+
+| Production ledger group | Candidate repository file(s) |
+|---|---|
+| `vehicle_ops_index`, `vehicle_ops_a`, `vehicle_ops_b1a`, `vehicle_ops_b2`, `vehicle_ops_c`, `vehicle_ops_d`, `vehicle_ops_fix_log_list` | `20261115001000_vehicle_ops.sql` |
+| `hub_issues_a_tables` through `hub_issues_e_storage` | `20261115001200_hub_issues.sql` |
+| `work_focus_and_zonal_hub_transfer` | `20261115001600_work_focus.sql` and `20261115001700_zonal_hub_transfer.sql` |
+| `workforce_attendance_a`, `workforce_attendance_b1`, `workforce_attendance_b2` | `20261117010000_workforce_attendance.sql` |
+| `workforce_manager_book_a` through `workforce_manager_book_d` | `20261122001100_workforce_manager_book.sql` |
+
+The following remain unassigned pending object-level evidence: `probe_delete`, `probe_alter`, `fleet_office_kinds`, `add_ai_plan_to_route_day_plans`, `staff_self_employee_scope`, `role_based_menus`, `role_sidebar_menu_system`, and the hub-register group. No migration should be marked reconciled solely from similar names.
+
+## Data Entry object comparison
+
+Read-only `pg_get_functiondef` checks found:
+
+| Object | Production | Staging |
+|---|---|---|
+| `private.data_entry_target_require_zone(uuid)` | Hash `3476506ea08dc96a362e1c6f373e0405` | Same hash |
+| `private.data_entry_target_snapshot(uuid,date)` | Hash `aec4553d4909fbb503baeb823fbb0fa9` | Hash `5fb84efae80241cce23068b965d84f76` |
+| `public.data_entry_shift_control(uuid,date)` | Hash `acb848f9d73052eb237f596514a6cb8c` | Hash `f1aafd4c1e598fa859cd9bdb40035c1a` |
+
+The Production target snapshot includes current-day attendance evidence from self-marks and submitted shift reports, rank-aware capacity, and the newer equal-distribution behavior. The Staging snapshot is an earlier version: it does not include the same self-mark/report-presence attendance fallbacks or rank-aware calculation. Production's shift-control RPC computes a fresh snapshot on each read; Staging's RPC reads the latest cached target-run snapshot.
+
+The Staging-only `de_report_presence_gate_fix` is not present in the repository migration filenames. Its exact SQL body is not available from the migration ledger. Preserve it as an unresolved Staging-only behavior until its purpose and interaction with the current report submission flow are verified. Do not remove or overwrite it by replaying the Production sequence.
+
+The identical `data_entry_target_require_zone` hash confirms that this one helper is aligned; it does not establish full Data Entry authorization parity. The permission-role assignments and all RPC entry points still require separate review.
+
+## Safe next steps
+
+1. Retrieve the full function, trigger, constraint, index, grant, RLS, and policy fingerprints for each candidate consolidation group.
+2. Compare those fingerprints to the SQL bodies in the candidate repository files; classify each group as exact, partial, superseded, or unresolved.
+3. Inspect the Staging-only report-presence gate and EM02/EM04 changes as independent Staging deltas; preserve them until reviewed.
+4. Replay the repository migration history on a disposable PostgreSQL 16 database using the repository's test workflow.
+5. Build a reviewed, additive Staging reconciliation plan only after the replay and object-level comparisons pass.
+6. Treat Production rollout as a separate approval gate.
+
+## Explicit non-actions
+
+- No `apply_migration`, `db push`, `execute_sql` write, or migration-ledger mutation.
+- No role/permission grants or revocations.
+- No Production or Staging schema/data changes.
+- No merge to `main` and no deployment.
