@@ -104,10 +104,33 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
     return <DataEntryShiftHub hubs={team.data.hubs.filter(hub => hub.available)} page={page}
       renderTargetSettings={page === 'targets' ? hub => <DataEntryTargetSettings key={hub.id} hubs={[hub]} /> : undefined} />
   }
+  const members = team.data?.members ?? []
+  const ranks_ready = (ranks.data ?? []).length > 0
+  const setup_hint =
+    members.length === 0 ? L(
+      '🟡 এখনই শুরু করুন: ১) নিচের "কর্মী যোগ করুন" থেকে এই জোনের DE কর্মী যোগ করুন → ২) "সিনিয়র র‍্যাংক" সেকশন থেকে ডিফল্ট ১–৮ র‍্যাংক তৈরি করুন → ৩) প্রতিটি কর্মীকে র‍্যাংক দিন → ৪) "টার্গেট ও কাজ বণ্টন" পাতায় গিয়ে হাব চালু করুন।',
+      '🟡 Getting started: 1) Add this zone’s DE workers below → 2) Seed default senior ranks → 3) Assign a rank to each worker → 4) Go to "Targets and allocation" to turn the hub on.'
+    ) : !ranks_ready ? L(
+      '🟡 পরবর্তী ধাপ: "সিনিয়র র‍্যাংক ১–৮" সেকশন থেকে ডিফল্ট র‍্যাংক তৈরি করুন, তারপর প্রতিটি কর্মীকে র‍্যাংক দিন।',
+      '🟡 Next: Seed default senior ranks below and assign one to each worker.'
+    ) : members.some(m => m.rank_number == null) ? L(
+      '🟡 কয়েকজন কর্মীর র‍্যাংক এখনো দেওয়া হয়নি। প্রতিটি কর্মীর কার্ডে র‍্যাংক select করুন।',
+      '🟡 Some workers still have no rank. Pick one from each worker card.'
+    ) : L(
+      '✅ টিম সেটআপ সম্পূর্ণ। "টার্গেট ও কাজ বণ্টন" পাতায় গিয়ে হাব চালু আছে কি না দেখুন।',
+      '✅ Team setup is complete. Visit "Targets and allocation" to confirm the hub is on.'
+    )
   return <>
     {notice && <p role="status">{notice}</p>}
+    <div className="data-entry-setup-banner">
+      {setup_hint}
+      <small>{L(
+        'নতুন কর্মী যোগ করলে ডিফল্ট শিফট/সক্ষমতা আপনা-আপনি বসে যায়; পরে "টার্গেট ও কাজ বণ্টন"-এ পরিবর্তন করা যায়।',
+        'Adding a worker auto-seeds default shift & capacity; adjust later under "Targets and allocation".'
+      )}</small>
+    </div>
     <section className="panel data-entry-panel">
-      <h2>{L('কর্মী যোগ করুন', 'Add employee')}</h2>
+      <h2>{L('➕ কর্মী যোগ করুন', '➕ Add employee')}</h2>
       <form className="data-entry-search" onSubmit={search}>
         <label className="data-entry-field">{L('কর্মীর নাম বা আইডি', 'Employee name or ID')}
           <input value={term} onChange={e => setTerm(e.currentTarget.value)} required minLength={2} maxLength={100} />
@@ -136,7 +159,7 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
       <RankPanel zone={zone} ranks={ranks.data ?? []} loading={ranks.loading}
         error={ranks.error} onChanged={async () => { await Promise.all([ranks.reload(), team.reload()]) }} />
       <section className="panel data-entry-panel">
-        <h2>{L('টিম সদস্য', 'Team members')}</h2>
+        <h2>{L('👥 টিম সদস্য', '👥 Team members')}</h2>
         <button type="button" className="secondary" disabled={team.loading} onClick={() => {
           setCandidate(null)
           setEditing(null)
@@ -285,7 +308,7 @@ function RankPanel({ zone, ranks, loading, error, onChanged }: {
   }
 
   return <section className="panel data-entry-panel">
-    <h2>{L('সিনিয়র র‍্যাংক ১–৮', 'Senior ranks 1–8')}</h2>
+    <h2>{L('🏅 সিনিয়র র‍্যাংক ১–৮', '🏅 Senior ranks 1–8')}</h2>
     {loading && <p role="status">{L('র‍্যাংক লোড হচ্ছে…', 'Loading ranks…')}</p>}
     {error ? <p className="da-error" role="alert">{errorText(error)}</p> : null}
     {failure && <p className="da-error" role="alert">{failure}</p>}

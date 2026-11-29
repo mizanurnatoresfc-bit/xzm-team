@@ -116,3 +116,58 @@
   color: var(--muted, #475569);
   font-size: .88em;
 }
+
+/* XZM-020 UI clarity: stepped settings layout */
+.data-entry-step {
+  margin: 1.1rem 0;
+  padding: .9rem 1rem;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: .55rem;
+  background: var(--surface, #fff);
+}
+.data-entry-step h3 {
+  margin: 0 0 .5rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink, #0f172a);
+}
+.data-entry-step-row {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: .6rem .9rem;
+}
+.data-entry-step-row small {
+  color: var(--muted, #475569);
+  font-size: .85em;
+}
+.data-entry-step-inner {
+  margin-top: .5rem;
+  padding-left: .4rem;
+  border-left: 3px solid #16a34a;
+}
+.data-entry-step-inner details { margin: .4rem 0; }
+.data-entry-row-wrap {
+  display: flex; flex-wrap: wrap; gap: .6rem 1rem;
+  margin-bottom: .6rem;
+}
+.data-entry-success {
+  color: #15803d; background: #f0fdf4; border: 1px solid #86efac;
+  padding: .4rem .7rem; border-radius: .4rem; font-weight: 600;
+}
+.data-entry-setup-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+  margin: 0 0 1rem; padding: .7rem .9rem;
+  background: linear-gradient(90deg, #dcfce7, #fef3c7);
+  border: 1px solid #16a34a; border-radius: .5rem;
+  color: #14532d; font-weight: 600;
+}
+.data-entry-setup-banner small {
+  flex-basis: 100%; font-weight: 400; color: #334155; margin-top: .2rem;
+}
+.data-entry-section-title {
+  display: flex; align-items: center; gap: .5rem;
+  margin: 1.2rem 0 .5rem;
+  font-size: 1.02rem; font-weight: 700;
+  color: var(--ink, #0f172a);
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  padding-bottom: .3rem;
+}
