@@ -7,12 +7,15 @@
 
 ----------------------------------------------------------------------
 -- 1. G-DE-02: Grant data_entry.team.edit to zonal_manager role
+-- Also grant to admin so the RBAC escalation subset check still allows
+-- admin to assign zonal_manager (private.can_assign_role requires the
+-- assigner to hold every permission of the role being assigned).
 ----------------------------------------------------------------------
 insert into public.role_permissions (role_id, permission_id)
 select r.id, p.id
 from public.roles r
 cross join public.permissions p
-where r.code = 'zonal_manager' and r.status = 'active' and r.archived_at is null
+where r.code in ('zonal_manager', 'admin') and r.status = 'active' and r.archived_at is null
   and p.code = 'data_entry.team.edit'
   and not exists (
     select 1 from public.role_permissions rp
