@@ -27,6 +27,7 @@ import { EmpBadge, NewApplication, useOrg } from '../hr/common'
 import { HubPostMatrix } from '../zonal/HubPostMatrix'
 import '../hr/Employees.css'
 import './EmployeeManagement.css'
+import { StaffCompactCard } from './StaffCompactCard'
 
 const STATUS_TABS: Array<[string, string]> = [['active', 'সক্রিয়'], ['applicant', 'আইডির অপেক্ষায়'], ['inactive', 'নিষ্ক্রিয়'], ['', 'সব']]
 const inStatus = (e: Employee, s: string) => !s || e.status === s || (s === 'inactive' && ['inactive', 'resigned', 'terminated'].includes(e.status))
@@ -202,6 +203,12 @@ function FullStaffView({ category, access }: ManagementProps) {
   const hasFilters = !!(q || zone || hubF || status !== 'active' || post)
   const clearFilters = () => { setQ(''); setZone(''); setHubF(''); setStatus('active'); setPost('') }
   const ready = !!list.data && !list.error
+  // One person's ⋮ menu — the same list on the desktop row and the phone card, so what a role may do never differs between them.
+  const rowItems = (e: Employee): RowMenuItem[] => [
+    ...(access.can.change_status ? [{ label: 'সক্রিয় / নিষ্ক্রিয়', icon: 'check', onClick: () => setAct({ kind: 'status', list: [e], clear: () => undefined }) }] : []),
+    ...(access.can.transfer && e.status === 'active' ? [{ label: 'বদলি', icon: 'swap', onClick: () => setAct({ kind: 'transfer', list: [e], clear: () => undefined }) }] : []),
+    ...(access.can.delete_wrong_entry ? [{ label: 'ভুল এন্ট্রি মুছুন', icon: 'trash', danger: true, onClick: () => setAct({ kind: 'wrong', list: [e], clear: () => undefined }) }] : []),
+  ]
   const moreMenu: RowMenuItem[] = [
     { label: showMatrix ? 'ম্যাট্রিক্স লুকান' : 'হাব-ম্যাট্রিক্স', icon: 'hub', onClick: () => setShowMatrix(s => !s) },
     ...(access.can.company_format ? [{ label: 'নতুন কর্মীর ফাইল (Add New)', icon: 'xls', onClick: () => setFmt({ people: rows.filter(e => e.status === 'applicant'), action: 'add_new' as SheetAction }) }] : []),
@@ -246,6 +253,7 @@ function FullStaffView({ category, access }: ManagementProps) {
       </div>
       {list.error ? <p className="da-error" role="alert">{hrFriendly(list.error)} <button type="button" className="link" onClick={() => void list.reload()}>আবার চেষ্টা করুন</button></p> : null}
       <DataTable<Employee> title="কর্মী তালিকা" file="employees" rows={list.data ? rows : null} rowKey={e => e.id} search={false} quickFilters={false} views={['card', 'list']} phoneView="card" canExport={false} canPrint={false} onRowClick={e => nav(`/app/employee/profile/${e.id}`)}
+        phoneCard={(e, c) => <StaffCompactCard emp={e} hub={hubName(e)} position={posName(e)} items={rowItems(e)} marked={c.marked} canMark={c.canMark} onToggle={c.toggle} onEdit={() => nav(`/app/employee/profile/${e.id}`)} />}
         empty={<p className="muted">{hasFilters ? <>এই বাছাইয়ে কোনো কর্মী নেই। <button type="button" className="link" onClick={clearFilters}>সব ফিল্টার মুছুন</button></> : 'এখনো কোনো কর্মী নেই।'}</p>}
         bulk={(marked, clear) => <>
           {access.can.company_format && <button type="button" className="sm" onClick={() => setFmt({ people: marked, action: 'employee_list' })}>Company Format</button>}
@@ -263,11 +271,7 @@ function FullStaffView({ category, access }: ManagementProps) {
           { key: 'hub', label: 'হাব', value: hubName },
           { key: 'status', label: 'অবস্থা', value: e => EMP_STATUS[e.status as EmployeeStatus]?.[0] ?? e.status, render: e => <EmpBadge status={e.status} /> },
           { key: 'act', label: 'কাজ', noExport: true, className: 'r', render: e => <span className="row-acts" onClick={ev => ev.stopPropagation()}>
-            <RowMenu label={`${e.full_name} — কাজ`} items={[
-              ...(access.can.change_status ? [{ label: 'সক্রিয় / নিষ্ক্রিয়', icon: 'check', onClick: () => setAct({ kind: 'status', list: [e], clear: () => undefined }) }] : []),
-              ...(access.can.transfer && e.status === 'active' ? [{ label: 'বদলি', icon: 'swap', onClick: () => setAct({ kind: 'transfer', list: [e], clear: () => undefined }) }] : []),
-              ...(access.can.delete_wrong_entry ? [{ label: 'ভুল এন্ট্রি মুছুন', icon: 'trash', danger: true, onClick: () => setAct({ kind: 'wrong', list: [e], clear: () => undefined }) }] : []),
-            ]} />
+            <RowMenu label={`${e.full_name} — কাজ`} items={rowItems(e)} />
             <button type="button" className="sm" onClick={() => nav(`/app/employee/profile/${e.id}`)}>দেখুন</button></span> },
         ]} />
     </section>
