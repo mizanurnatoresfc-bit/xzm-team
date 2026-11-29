@@ -42,6 +42,12 @@ The following corrections are prepared on the isolated Phase 2 branch; none have
 - Every new allocation RPC must resolve the selected hub to its active zone and call `private.has_permission('data_entry.allocation.manage', zone_id, null)`. Client-side visibility is not an authorization control.
 - A reviewed SQL candidate is stored at `docs/sql/phase2_data_entry_allocation_security_patch.sql`. It is not a migration and has not been executed.
 
+### Latest permission-role mapping check — 29 Nov 2026
+- Production: `data_entry.team.edit` is assigned to the active `data_entry` role. `data_entry.allocation.manage` does not yet exist.
+- Staging: `data_entry.team.edit` exists but has no `role_permissions` assignment. `data_entry.allocation.manage` does not yet exist.
+- The active `zonal_manager` role exists in Production, but it does not currently receive `data_entry.team.edit` through `role_permissions`. Do not assume the Zonal Manager can use existing team/target RPCs.
+- The feature-branch preview is therefore accessible only to Super Admin until the reviewed dedicated permission patch is applied. The patch remains unapplied and must not be applied before migration reconciliation and staging regression tests.
+
 ### Trigger function EXECUTE
 - Read-only catalog inspection found three Data Entry trigger-only functions inheriting EXECUTE through PUBLIC: `private.data_entry_member_rank_zone_check()`, `private.data_entry_refresh_on_self_mark()`, and `private.data_entry_refresh_on_shift_report()`.
 - The candidate patch revokes direct EXECUTE from PUBLIC, anon, and authenticated for those trigger functions. PostgreSQL trigger invocation does not rely on an application caller having EXECUTE on the trigger function; this still requires staging regression tests before rollout.
