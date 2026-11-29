@@ -216,3 +216,17 @@ test('a redirect has no gate of its own: the page it leads to decides', () => {
   assert.equal(pageState('/app/manager/staff', acc('zonalManager')), 'open')
   assert.equal(pageState('/app/staff/list', acc('staff')), 'no-permission')
 })
+
+test('employee category pages inherit a saved legacy team menu without broadening a category-only menu', () => {
+  const old = ['/app/hub/team']
+  for (const category of ['staff', 'official']) {
+    const path = `/app/staff/list/${category}`
+    assert.equal(linkAllowed(path, { ...acc('hubManager'), menu: old }), true)
+    assert.equal(pageState(path, { ...acc('staff'), menu: old }), 'no-permission')
+  }
+  const official = { ...acc('hubManager'), menu: ['/app/staff/list/official'] }
+  assert.equal(pageState('/app/staff/list/official', official), 'open')
+  assert.equal(pageState('/app/staff/list/staff', official), 'not-listed')
+  assert.equal(pageState('/app/employee/profile/demo', official), 'open')
+  assert.equal(pageState('/app/employee/requests', { ...acc('staff'), menu: ['/app/hr/requests'] }), 'open')
+})

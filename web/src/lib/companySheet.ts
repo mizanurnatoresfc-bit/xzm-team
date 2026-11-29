@@ -1,5 +1,5 @@
 // Company sheets: the company's own Excel layouts (ID create, ID transfer, ...), learnt from the
-// company's file, filled from HR requests or the staff records, and downloaded looking the same.
+// company's file, filled from Employee requests or the staff records, and downloaded looking the same.
 // When the company changes its layout, the new file is read again and the columns that stayed keep
 // their source; only what is new has to be pointed at something.
 import { supabase } from './supabase'

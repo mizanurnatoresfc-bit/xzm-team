@@ -38,7 +38,7 @@ export function MyProfile() {
   return <AppShell title={L('আমার প্রোফাইল', 'My profile')} subtitle={e ? <>{e.employee_code ? <>{L('এমপ্লয়ি আইডি', 'Employee ID')} <strong>{e.employee_code}</strong> · </> : null}<EmpBadge status={e.status} /></> : undefined}>
     {node}
     {me.loading ? <p className="muted">{L('লোড হচ্ছে…', 'Loading…')}</p>
-      : !e ? <p className="notice">{L('আপনার লগইন এখনো কোনো কর্মীর প্রোফাইলের সাথে যুক্ত নয়। এইচআর-কে বলুন যুক্ত করে দিতে।', 'Your login is not linked to an employee profile yet. Ask HR to link it.')}</p>
+      : !e ? <p className="notice">{L('আপনার লগইন এখনো কোনো কর্মীর প্রোফাইলের সাথে যুক্ত নয়। দায়িত্বপ্রাপ্ত ম্যানেজারকে বলুন যুক্ত করে দিতে।', 'Your login is not linked to an employee profile yet. Ask the employee administrator to link it.')}</p>
       : <>
         <Link to="/app/me/complete" className="sp-cta mpc-cta" style={{ marginBottom: 12 }}><Icon name="edit" size={20} />{L('আমার প্রোফাইল পূর্ণ করুন — নিজেই লিখুন', 'Complete my profile — fill it in yourself')}</Link>
         <div className="p-hero">
@@ -54,8 +54,8 @@ export function MyProfile() {
               {e.hub_id && <span><Icon name="hub" size={15} /> {o.names.hub[e.hub_id]}</span>}
             </div>
             {!!roles.data?.length && <div className="p-roles">{roles.data.map(r => <span key={r} className="p-role">{r}</span>)}</div>}
-            {can('hr.employee.edit') ? <Link to={`/app/hr/employees/${e.id}`} className="p-edit"><Icon name="edit" size={18} />{L('প্রোফাইল এডিট', 'Edit Profile')}</Link>
-              : <p className="muted small">{L('কোনো তথ্য ভুল থাকলে এইচআর-কে জানান।', 'Tell HR if anything is wrong.')}</p>}
+            {can('hr.employee.edit') ? <Link to={`/app/employee/profile/${e.id}`} className="p-edit"><Icon name="edit" size={18} />{L('প্রোফাইল এডিট', 'Edit Profile')}</Link>
+              : <p className="muted small">{L('কোনো তথ্য ভুল থাকলে দায়িত্বপ্রাপ্ত ম্যানেজারকে জানান।', 'Tell your manager if anything is wrong.')}</p>}
           </div>
         </div>
         {photo === null && <div className="alert-card bad"><span className="ai"><Icon name="user" size={20} /></span><span>{L('আপনার প্রোফাইলের ছবি নেই — ছবির পাশের ক্যামেরা বোতামে চাপ দিয়ে নিজেই দিন', 'Your profile photo is missing — tap the camera button on the picture to add it yourself')}</span></div>}
@@ -68,7 +68,7 @@ export function MyProfile() {
             <dt>{L('পদবি', 'Position')}</dt><dd>{e.position_id ? o.names.pos[e.position_id] ?? '—' : '—'}</dd>
             <dt>{L('যোগদান', 'Joined')}</dt><dd>{dmy(e.joining_date)}</dd>
           </dl>
-          <p className="muted small">{L('কোনো তথ্য ভুল থাকলে এইচআর-কে জানান।', 'Tell HR if anything is wrong.')}</p>
+          <p className="muted small">{L('কোনো তথ্য ভুল থাকলে দায়িত্বপ্রাপ্ত ম্যানেজারকে জানান।', 'Tell your manager if anything is wrong.')}</p>
         </section>
         <section className="panel">
           <h2>{L('আমার দায়িত্ব', 'My duties')}</h2>

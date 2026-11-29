@@ -70,7 +70,7 @@ export function Manpower() {
             {r.status === 'approved' && r.notified_count > 0 && <div className="muted small">{bn(r.notified_count)} জনকে জানানো হয়েছে</div>}</> },
           { key: 'act', label: '', noExport: true, render: r => <span className="row-acts">
             {r.status === 'submitted' && approver && <button className="sm" onClick={() => setDec(r)}>সিদ্ধান্ত দিন</button>}
-            {r.status === 'approved' && <Link className="btn-ghost" to="/app/hr/requests?tab=new">লোক আছে → রেফার</Link>}
+            {r.status === 'approved' && <Link className="btn-ghost" to="/app/employee/requests?tab=new">লোক আছে → রেফার</Link>}
             {r.status === 'approved' && approver && <button className="secondary sm" onClick={() => setClose(r)}>বন্ধ করুন</button>}
             {r.status === 'submitted' && me.data && r.submitter_employee_id === me.data.id &&
               <button className="secondary sm" onClick={() => void manpower.close(r.id, 'cancelled', null, '').then(() => reload('তুলে নেওয়া হয়েছে'), e => toast(hrFriendly(e)))}>তুলে নিন</button>}

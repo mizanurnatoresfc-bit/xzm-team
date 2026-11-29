@@ -1,0 +1,64 @@
+.em-touch {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.emp-board select,
+.emp-board .emp-search,
+.emp-tabs button,
+.emp-board .row-acts button {
+  min-height: 44px;
+}
+@media (max-width: 700px) {
+  .emp-board .eb-sub {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .emp-board .eb-count {
+    grid-column: 1 / -1;
+  }
+  .emp-board .eb-sel {
+    min-width: 0;
+  }
+}
+
+.em-print {
+  display: none;
+}
+@media print {
+  body:has(.em-print) * {
+    visibility: hidden;
+  }
+  body:has(.em-print) .em-print,
+  body:has(.em-print) .em-print * {
+    visibility: visible;
+  }
+  .em-print {
+    display: block;
+    position: absolute;
+    inset: 0;
+    color: black;
+    background: white;
+  }
+  .em-print table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  .em-print th,
+  .em-print td {
+    border: 1px solid #777;
+    padding: 0.3rem;
+  }
+}
+
+.em-tools {
+  margin-block: 0.5rem;
+}
+.em-tools summary,
+.em-tools a {
+  min-height: 44px;
+  padding: 0.65rem;
+}
+.em-tools a {
+  display: inline-block;
+}

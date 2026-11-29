@@ -71,7 +71,7 @@ export function StaffWorkProfilePage() {
           <div className="swp-badges">{p.person.status !== 'active' && <Badge tone="bad">{p.person.status}</Badge>}
             {p.person.focus && <Badge tone="info">{p.person.focus.label}</Badge>}
             {p.backup && <Badge tone="info">{L('ব্যাকআপ রাইডার', 'Backup rider')}</Badge>}
-            <Link className="secondary sm btn-ghost" to={`/app/hr/employees/${p.person.id}`}><Icon name="user" size={14} />{L('HR প্রোফাইল', 'HR profile')}</Link></div>
+            <Link className="secondary sm btn-ghost" to={`/app/employee/profile/${p.person.id}`}><Icon name="user" size={14} />{L('কর্মীর প্রোফাইল', 'Employee profile')}</Link></div>
         </header>
         <ModuleStrip modules={p.modules} />
         <ChipTabs<Part> tabs={parts} value={part} onChange={setPart} label={L('প্রোফাইলের অংশ', 'Profile parts')} />

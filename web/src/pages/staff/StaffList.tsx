@@ -3,7 +3,7 @@
 //  - জোনাল ম্যানেজার / HR / Admin (hr.employee.edit আছে): পুরো তালিকা, bulk actions, হাব-ম্যাট্রিক্স, direct change
 // Old files replaced: pages/manager/ManagerStaff.tsx, pages/zonal/ZonalStaff.tsx, pages/hr/Employees.tsx
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { Contact } from '../../components/Contact'
@@ -14,35 +14,52 @@ import { Combo, TextInput } from '../../components/inputs'
 import { RowMenu, type RowMenuItem } from '../../components/RowMenu'
 import { Badge, Field, Modal, Stat, useLoad, useToast } from '../accounts/ui'
 import { resolveWorkHub, useWorkHub, useWorkHubBlocker } from '../../lib/workHub'
+import { employeePage, useEmployeeManagement } from '../../lib/employeeManagement'
+import { linkAllowed } from '../../lib/navAccess'
 import { usePrefs } from '../../lib/prefs'
-import { bn, dmy, EMP_STATUS, hr, hrFriendly, todayDhaka, type Employee, type EmployeeStatus } from '../../lib/hr'
+import { bn, dmy, EMP_STATUS, hr, hrFriendly, todayDhaka, type Employee, type EmployeeStatus, type EmployeeCategory, type EmployeeManagementAccess } from '../../lib/hr'
 import { customFields, formatFriendly, staffAdmin } from '../../lib/staffAdmin'
-import { LIFE, joinFields, lifeFriendly, lifecycle, pickJoinFormat, scopeHubs, type JoinField, type PendingReq } from '../../lib/lifecycle'
+import { LIFE, joinFields, lifeFriendly, lifecycle, pickJoinFormat, type JoinField, type PendingReq } from '../../lib/lifecycle'
 import { BD_MOBILE, cleanMobile, matches, rules } from '../../lib/validate'
 import { downloadIdCreateFile } from '../../lib/idCreateFile'
 import { download, xlsxBlob } from '../../lib/xlsx'
 import { EmpBadge, NewApplication, useOrg } from '../hr/common'
 import { HubPostMatrix } from '../zonal/HubPostMatrix'
 import '../hr/Employees.css'
+import './EmployeeManagement.css'
 
 const STATUS_TABS: Array<[string, string]> = [['active', 'সক্রিয়'], ['applicant', 'আইডির অপেক্ষায়'], ['inactive', 'নিষ্ক্রিয়'], ['', 'সব']]
 const inStatus = (e: Employee, s: string) => !s || e.status === s || (s === 'inactive' && ['inactive', 'resigned', 'terminated'].includes(e.status))
 
 /** Staff management — one page, two views by role. */
-export function StaffList() {
-  const { can } = useAuth()
-  // যে কেউ hr.employee.edit বা hr.transfer.edit পায়, তার জন্য পুরো ভিউ।
-  // শুধু hr.request.create আছে কিন্তু উপরেরগুলো নেই → হাব ম্যানেজার, request flow।
-  const full = can('hr.employee.edit') || can('hr.transfer.edit') || can('hr.employee.archive') || can('hr.application.approve')
-  return full ? <FullStaffView /> : <HubManagerView />
+type ManagementProps = { category: EmployeeCategory; access: EmployeeManagementAccess }
+
+export function StaffList({ category }: { category?: EmployeeCategory }) {
+  const access = useEmployeeManagement()
+  const { search, hash } = useLocation()
+  const { can, menu, viewAs } = useAuth()
+  if (viewAs) return <AppShell title="কর্মী ব্যবস্থাপনা"><p>কর্মীর পেজ যাচাই করতে সংশ্লিষ্ট অ্যাকাউন্ট দিয়ে সাইন ইন করুন।</p></AppShell>
+  if (access.error) return <AppShell title="কর্মী ব্যবস্থাপনা"><p role="alert">কর্মী ব্যবস্থাপনার অনুমতি আনা যায়নি।</p><button onClick={() => void access.reload()}>আবার চেষ্টা করুন</button></AppShell>
+  if (!access.data) return <AppShell title="কর্মী ব্যবস্থাপনা"><p role="status">লোড হচ্ছে…</p></AppShell>
+  if (!category) {
+    const root = '/app/staff/list'
+    const allowed = (['staff', 'official'] as const).find(kind => employeePage(access.data, kind) && linkAllowed(`${root}/${kind}`, { can, menu }))
+    return <Navigate replace to={{ pathname: allowed ? `${root}/${allowed}` : '/app/me', search, hash }} />
+  }
+  if (!employeePage(access.data, category)) return <AppShell title="কর্মী ব্যবস্থাপনা"><p role="alert">এই পেজ ব্যবহারের অনুমতি নেই।</p></AppShell>
+  return access.data.view === 'zonal'
+    ? <FullStaffView key={category} category={category} access={access.data} />
+    : <HubManagerView key={category} category={category} access={access.data} />
 }
+
+const categoryTitle = (category: EmployeeCategory) => category === 'staff' ? 'Staff Employee' : 'Official Employee'
 
 // ───────────── হাব ম্যানেজার ভিউ ─────────────
 // নিজ হাবের সক্রিয় স্টাফ, "চাকরি ছেড়েছে" ও "নতুন স্টাফ" — দুইটাই request পাঠায়, জোনাল অনুমোদন করে।
 type Act = null | { kind: 'leave' | 'transfer'; emp: Employee } | { kind: 'join' }
 
-function HubManagerView() {
-  const { grants, can, session } = useAuth()
+function HubManagerView({ category, access }: ManagementProps) {
+  const { session } = useAuth()
   const user = session?.user.id ?? ''
   const preferred = useWorkHub(user)
   const { L, n } = usePrefs()
@@ -50,13 +67,15 @@ function HubManagerView() {
   const { toast, node } = useToast()
   const [sp, setSp] = useSearchParams()
   const tab = sp.get('tab') === 'pending' ? 'pending' : 'active'
-  const decides = can('hr.request.approve')
-  const hubs = useMemo(() => scopeHubs(grants, o.data?.hubs, 'hr.request.create'), [grants, o.data])
-  const hub = resolveWorkHub(hubs, preferred)
+  const changeTab = (value: string) => { const next = new URLSearchParams(sp); next.set('tab', value); setSp(next) }
+  const decides = access.can.decide_requests
+  const hubs = access.scope.hubs
+  const hub = hubs.find(h => h.id === sp.get('hub')) ?? resolveWorkHub(hubs, preferred)
   const hubId = hub?.id
+  const [status, setStatus] = useState('active')
   const staffQ = useLoad(async () => ({
-    hubId, rows: hubId ? await hr.employees({ hub: hubId, status: 'active', limit: 1000 }) : [] as Employee[],
-  }), [hubId])
+    hubId, rows: hubId ? await hr.employees({ hub: hubId, category, limit: 1000 }) : [] as Employee[],
+  }), [hubId, category])
   const pendingQ = useLoad(async () => ({
     hubId, rows: hubId ? await lifecycle.pendingForHub(hubId) : [] as PendingReq[],
   }), [hubId])
@@ -66,38 +85,47 @@ function HubManagerView() {
   useWorkHubBlocker(user, !!act)
   const waiting = useMemo(() => new Set((pending.data ?? []).filter(p => p.kind === 'id_inactive' && p.employee_id).map(p => p.employee_id as string)), [pending.data])
   const done = (m: string) => { setAct(null); toast(m); void staff.reload(); void pending.reload() }
-  const canJoin = can('hr.application.create')
+  const canJoin = access.can.request_new
 
-  const menu = (e: Employee): RowMenuItem[] => [
-    { label: L('চাকরি ছেড়ে দিয়েছে', 'Left the job'), icon: 'userx', danger: true, disabled: waiting.has(e.id),
-      hint: waiting.has(e.id) ? L('অনুরোধ অপেক্ষমাণ', 'Request waiting') : undefined, onClick: () => setAct({ kind: 'leave', emp: e }) },
+  const menu = (e: Employee): RowMenuItem[] => e.status !== 'active' ? [] : [
+    ...(access.can.request_exit ? [{ label: L('চাকরি ছেড়ে দিয়েছে', 'Left the job'), icon: 'userx', danger: true, disabled: waiting.has(e.id),
+      hint: waiting.has(e.id) ? L('অনুরোধ অপেক্ষমাণ', 'Request waiting') : undefined, onClick: () => setAct({ kind: 'leave', emp: e }) }] : []),
     ...(decides ? [{ label: L('অন্য হাবে বদলি', 'Transfer to another hub'), icon: 'swap', onClick: () => setAct({ kind: 'transfer', emp: e }) }] : []),
   ]
 
-  return <AppShell title={L('সক্রিয় স্টাফ', 'Active staff')}
+  return <AppShell title={categoryTitle(category)}
     subtitle={decides ? L('যেকোনো হাবের সক্রিয় স্টাফ। এখান থেকে নতুন স্টাফ যোগ, চাকরি ছাড়া আর বদলি — সবই করা যায়।', 'Active staff of any hub: add, exit and transfer from here.')
       : L('আপনার হাবের সক্রিয় স্টাফ। কেউ চাকরি ছাড়লে বা নতুন কেউ এলে এখান থেকে জোনাল ম্যানেজারকে জানান।', 'Active staff of your hub. Tell the zonal manager here when someone leaves or joins.')}
-    actions={<>{decides && <Link to="/app/zonal/requests" className="btn-ghost">{L('অনুরোধ ইনবক্স', 'Request inbox')}</Link>}
+    actions={<>{access.can.bring_people && <Link to="/app/workforce/hand" className="btn-ghost em-touch">আমার লোক</Link>}{decides && <Link to="/app/zonal/requests" className="btn-ghost">{L('অনুরোধ ইনবক্স', 'Request inbox')}</Link>}
       {canJoin && hub && <button onClick={() => setAct({ kind: 'join' })}><Icon name="userplus" size={16} />{L('নতুন স্টাফ যোগ', 'Add new staff')}</button>}</>}>
     {node}
+    <details className="em-tools"><summary>অন্যান্য কর্মী কার্যক্রম</summary>
+      <Link to="/app/employee/requests?tab=list">আবেদন</Link>
+      <Link to="/app/manpower">লোক লাগবে</Link>
+      <Link to="/app/references">রেফারেন্স তালিকা</Link>
+    </details>
     {hubs.length > 0 && !hub && <p className="notice">{L('হেডার থেকে কাজের হাব বেছে নিন।', 'Choose a working hub in the header.')}</p>}
     {!o.loading && !hubs.length && <p className="notice">{L('আপনাকে কোনো হাবের দায়িত্ব দেওয়া হয়নি।', 'No hub is assigned to you.')}</p>}
 
     {hub && <>
       <div className="da-stats">
         <Stat icon="hub" label={L('হাব', 'Hub')} value={hub.name} />
-        <Stat icon="users" tone="ok" label={L('সক্রিয় স্টাফ', 'Active staff')} value={n(staff.data?.length ?? 0)} />
+        <Stat icon="users" tone="ok" label={L('সক্রিয় স্টাফ', 'Active staff')} value={n(staff.data?.filter(e => e.status === 'active').length ?? 0)} />
         <Stat icon="clock" tone={pending.data?.length ? 'warn' : undefined} label={L('অপেক্ষমাণ আবেদন', 'Waiting requests')} value={n(pending.data?.length ?? 0)} />
       </div>
+      {hubs.length > 1 && <Field label="হাব"><select value={hub.id} onChange={event => { const next = new URLSearchParams(sp); next.set('hub', event.target.value); setSp(next) }}>
+        {hubs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></Field>}
       <nav className="emp-tabs no-print" role="tablist">
-        <button role="tab" aria-selected={tab === 'active'} className={tab === 'active' ? 'on' : ''} onClick={() => setSp({})}><Icon name="users" size={16} />{L('সক্রিয় স্টাফ', 'Active staff')}</button>
-        <button role="tab" aria-selected={tab === 'pending'} className={tab === 'pending' ? 'on' : ''} onClick={() => setSp({ tab: 'pending' })}><Icon name="clock" size={16} />
+        <button role="tab" aria-selected={tab === 'active'} className={tab === 'active' ? 'on' : ''} onClick={() => changeTab('active')}><Icon name="users" size={16} />{L('সক্রিয় স্টাফ', 'Active staff')}</button>
+        <button role="tab" aria-selected={tab === 'pending'} className={tab === 'pending' ? 'on' : ''} onClick={() => changeTab('pending')}><Icon name="clock" size={16} />
           {L('অপেক্ষমাণ আবেদন', 'Waiting requests')}{!!pending.data?.length && <span className="tab-count">{n(pending.data.length)}</span>}</button>
       </nav>
       {(staff.error || pending.error) ? <p className="da-error">{lifeFriendly(staff.error || pending.error)}</p> : null}
 
-      {tab === 'active' && <section className="panel">
-        <DataTable<Employee> title={`${hub.name} — ${L('সক্রিয় স্টাফ', 'active staff')}`} file={`active-staff-${hub.name}`} prefKey="manager-staff" rows={staff.data} rowKey={e => e.id}
+      {tab === 'active' && <section className="panel emp-board">
+        <Field label="অবস্থা"><select value={status} onChange={event => setStatus(event.target.value)}>{STATUS_TABS.map(([value, label]) => <option key={value || 'all'} value={value}>{label}</option>)}</select></Field>
+        <DataTable<Employee> title={`${hub.name} — ${L('সক্রিয় স্টাফ', 'active staff')}`} canExport={false} canPrint={false} views={['card']} file={`active-staff-${hub.name}`} prefKey={`manager-${category}`} rows={staff.data?.filter(e => inStatus(e, status) && matches(`${e.full_name} ${e.full_name_bn ?? ''} ${e.employee_code ?? ''} ${e.mobile ?? ''}`, sp.get('q') ?? ''))} rowKey={e => e.id}
           empty={<p className="muted">{staff.loading ? L('লোড হচ্ছে…', 'Loading…') : L('এই হাবে কোনো সক্রিয় স্টাফ নেই।', 'No active staff in this hub.')}</p>}
           cols={[
             { key: 'code', label: L('আইডি', 'ID'), value: e => e.employee_code ?? '', render: e => <strong>{e.employee_code ?? '—'}</strong> },
@@ -106,7 +134,7 @@ function HubManagerView() {
             { key: 'mobile', label: L('মোবাইল', 'Mobile'), value: e => e.mobile ?? '', render: e => <Contact phone={e.mobile} /> },
             { key: 'pos', label: L('পদবি', 'Position'), value: e => (e.position_id ? o.names.pos[e.position_id] ?? '' : '') },
             { key: 'join', label: L('যোগদান', 'Joined'), value: e => dmy(e.joining_date) },
-            { key: 'act', label: '', noExport: true, render: e => <RowMenu label={`${e.full_name} — ${L('কাজ', 'actions')}`} items={menu(e)} /> },
+            { key: 'act', label: '', noExport: true, render: e => <><Link className="btn-ghost em-touch" to={`/app/employee/profile/${e.id}`}>প্রোফাইল</Link>{menu(e).length > 0 && <RowMenu label={`${e.full_name} — ${L('কাজ', 'actions')}`} items={menu(e)} />}</> },
           ]} />
       </section>}
 
@@ -124,15 +152,14 @@ function HubManagerView() {
     {act?.kind === 'leave' && <LeaveRequestModal emp={act.emp} decides={decides} onClose={() => setAct(null)} onDone={done} />}
     {act?.kind === 'transfer' && <TransferRequestModal emp={act.emp} hubs={(o.data?.hubs ?? []).filter(h => h.id !== act.emp.hub_id).map(h => ({ value: h.id, label: h.name, sub: o.names.zone[h.zone_id] }))}
       onClose={() => setAct(null)} onDone={done} />}
-    {act?.kind === 'join' && hub && <JoinRequestModal hub={hub} decides={decides} onClose={() => setAct(null)} onDone={m => { done(m); setSp({ tab: 'pending' }) }} />}
+    {act?.kind === 'join' && hub && <JoinRequestModal hub={hub} category={category} decides={decides} onClose={() => setAct(null)} onDone={m => { done(m); changeTab('pending') }} />}
   </AppShell>
 }
 
 // ───────────── জোনাল / HR / অ্যাডমিন পূর্ণ ভিউ ─────────────
 const qs = () => new URLSearchParams(typeof location !== 'undefined' ? location.search : '')
 
-function FullStaffView() {
-  const { can } = useAuth()
+function FullStaffView({ category, access }: ManagementProps) {
   const nav = useNavigate()
   const o = useOrg()
   const { toast, node } = useToast()
@@ -145,7 +172,7 @@ function FullStaffView() {
   const [newApp, setNewApp] = useState(false)
   const [quick, setQuick] = useState(false)
   const [exportFmt, setExportFmt] = useState(false)
-  const list = useLoad(() => hr.employees({ limit: 2000 }), [])
+  const list = useLoad(() => hr.employees({ category, limit: 2000 }), [category])
   const leave = useLoad(() => hr.onLeaveToday().catch(() => [] as string[]), [])
   const [act, setAct] = useState<{ kind: 'transfer' | 'status' | 'wrong' | 'ids'; list: Employee[]; clear: () => void } | null>(null)
   const all = list.data ?? []
@@ -159,8 +186,8 @@ function FullStaffView() {
   const posts = (o.data?.positions ?? []).map(p => ({ p, count: scoped.filter(e => e.position_id === p.id).length })).filter(x => x.count > 0)
   const leaveCount = scoped.filter(e => onLeave.has(e.id)).length
   const zones = o.data?.zones ?? []
-  const hubList = (o.data?.hubs ?? []).filter(h => !zone || h.zone_id === zone)
-  const canMove = can('hr.employee.edit') || can('hr.transfer.edit')
+  const hubList = access.scope.hubs.filter(h => !zone || h.zone_id === zone)
+  const canMove = access.can.transfer
   const done = (m: string) => { act?.clear(); setAct(null); toast(m); void list.reload() }
   const activeCount = all.filter(e => e.status === 'active').length
   const hasFilters = !!(q || zone || hubF || status !== 'active' || post)
@@ -169,16 +196,22 @@ function FullStaffView() {
   const idFile = () => { void downloadIdCreateFile({ zone: zone || null, hub: hubF || null, status: status || 'active', q: q || null }).then(n2 => toast(n2 ? `আইডি তৈরির ফাইল নামানো হয়েছে — ${n2} জন` : 'কোনো কর্মী পাওয়া যায়নি')).catch((e: unknown) => toast(e instanceof Error ? e.message : 'ফাইল বানানো যায়নি')) }
   const moreMenu: RowMenuItem[] = [
     { label: showMatrix ? 'ম্যাট্রিক্স লুকান' : 'হাব-ম্যাট্রিক্স', icon: 'hub', onClick: () => setShowMatrix(s => !s) },
-    { label: 'আইডি তৈরির ফাইল', icon: 'xls', onClick: idFile },
-    { label: 'ফরম্যাটে এক্সপোর্ট', icon: 'xls', onClick: () => setExportFmt(true) },
+    ...(access.can.company_format ? [{ label: 'আইডি তৈরির ফাইল', icon: 'xls', onClick: idFile }, { label: 'কোম্পানির শিট', icon: 'xls', onClick: () => nav('/app/employee/requests?tab=sheets') }] : []),
   ]
 
-  return <AppShell title="কর্মী ব্যবস্থাপনা" subtitle={ready ? `${bn(activeCount)} জন সক্রিয় কর্মী — পদ, এরিয়া বা হাব ধরে দেখুন; টিক দিয়ে একসাথে অনেকের কাজ করুন।` : 'পদ, এরিয়া বা হাব ধরে কর্মী দেখুন; টিক দিয়ে একসাথে অনেকের কাজ করুন।'}
+  return <AppShell title={`${categoryTitle(category)} Management`} subtitle={ready ? `${bn(activeCount)} জন সক্রিয় কর্মী — পদ, এরিয়া বা হাব ধরে দেখুন; টিক দিয়ে একসাথে অনেকের কাজ করুন।` : 'পদ, এরিয়া বা হাব ধরে কর্মী দেখুন; টিক দিয়ে একসাথে অনেকের কাজ করুন।'}
     actions={<>
+      {access.can.bring_people && <Link to="/app/workforce/hand" className="btn-ghost em-touch">আমার লোক</Link>}
+      {access.can.decide_requests && <Link to="/app/zonal/requests" className="btn-ghost em-touch">আবেদন ও অনুমোদন</Link>}
+      {access.can.company_format && <button className="secondary em-touch" onClick={() => setExportFmt(true)}>Company Format</button>}
       {canMove && <button className="secondary" onClick={() => setQuick(true)}><Icon name="swap" size={16} />হাব বদলি</button>}
-      {can('hr.application.create') && <button className="nv-wide-only" onClick={() => setNewApp(true)}><Icon name="plus" size={16} />নতুন কর্মী</button>}
+      {(access.can.request_new || access.can.add_new_direct) && <button className="nv-wide-only em-touch" onClick={() => setNewApp(true)}><Icon name="plus" size={16} />নতুন কর্মী</button>}
       <span className="hr-more no-print"><RowMenu label="আরও কাজ" items={moreMenu} /></span></>}>
     {node}
+    <details className="em-tools"><summary>তথ্য সংগ্রহ ও ইতিহাস</summary>
+      <Link to="/app/employee/profile-gaps">অসম্পূর্ণ প্রোফাইল</Link>
+      {access.can.decide_requests && <><Link to="/app/employee/records">কর্মীর রেকর্ড</Link><Link to="/app/zonal/files">পরিবর্তনের ইতিহাস</Link></>}
+    </details>
     {showMatrix && <HubPostMatrix zone={zone || null} onHub={id => setHubF(id)} />}
 
     <section className="panel emp-board hr-emp-board">
@@ -202,13 +235,13 @@ function FullStaffView() {
         {hasFilters && <button type="button" className="hr-emp-clear" onClick={clearFilters}>সব ফিল্টার মুছুন ×</button>}
       </div>
       {list.error ? <p className="da-error" role="alert">{hrFriendly(list.error)} <button type="button" className="link" onClick={() => void list.reload()}>আবার চেষ্টা করুন</button></p> : null}
-      <DataTable<Employee> title="কর্মী তালিকা" file="employees" rows={list.data ? rows : null} rowKey={e => e.id} search={false} quickFilters={false} phoneView="list" onRowClick={e => nav(`/app/hr/employees/${e.id}`)}
+      <DataTable<Employee> title="কর্মী তালিকা" file="employees" rows={list.data ? rows : null} rowKey={e => e.id} search={false} quickFilters={false} views={['card', 'list']} phoneView="card" canExport={false} canPrint={false} onRowClick={e => nav(`/app/employee/profile/${e.id}`)}
         empty={<p className="muted">{hasFilters ? <>এই বাছাইয়ে কোনো কর্মী নেই। <button type="button" className="link" onClick={clearFilters}>সব ফিল্টার মুছুন</button></> : 'এখনো কোনো কর্মী নেই।'}</p>}
         bulk={(marked, clear) => <>
           {canMove && <button type="button" className="sm" onClick={() => setAct({ kind: 'transfer', list: marked, clear })}>অন্য হাবে বদলি</button>}
-          {can('hr.employee.edit') && <button type="button" className="sm" onClick={() => setAct({ kind: 'status', list: marked, clear })}>সক্রিয় / নিষ্ক্রিয়</button>}
-          {can('hr.application.approve') && <button type="button" className="sm" onClick={() => setAct({ kind: 'ids', list: marked, clear })}>আইডি দিন</button>}
-          {can('hr.employee.archive') && <button type="button" className="sm danger" onClick={() => setAct({ kind: 'wrong', list: marked, clear })}>ভুল এন্ট্রি — মুছুন</button>}
+          {access.can.change_status && <button type="button" className="sm" onClick={() => setAct({ kind: 'status', list: marked, clear })}>সক্রিয় / নিষ্ক্রিয়</button>}
+          {access.can.issue_id && <button type="button" className="sm" onClick={() => setAct({ kind: 'ids', list: marked, clear })}>আইডি দিন</button>}
+          {access.can.delete_wrong_entry && <button type="button" className="sm danger" onClick={() => setAct({ kind: 'wrong', list: marked, clear })}>ভুল এন্ট্রি — মুছুন</button>}
           <button type="button" className="secondary sm" onClick={clear}>বাছাই তুলুন</button></>}
         cols={[
           { key: 'full_name', label: 'নাম', primary: true, value: e => e.full_name, render: e => <span className="emp-tname"><span>
@@ -219,18 +252,22 @@ function FullStaffView() {
           { key: 'hub', label: 'হাব', value: hubName },
           { key: 'status', label: 'অবস্থা', value: e => EMP_STATUS[e.status as EmployeeStatus]?.[0] ?? e.status, render: e => <EmpBadge status={e.status} /> },
           { key: 'act', label: 'কাজ', noExport: true, className: 'r', render: e => <span className="row-acts" onClick={ev => ev.stopPropagation()}>
-            {can('hr.employee.edit') && e.status !== 'applicant' && <button type="button" className="secondary sm" onClick={() => nav(`/app/hr/employees/${e.id}?edit=1`)}>এডিট</button>}
-            <button type="button" className="sm" onClick={() => nav(`/app/hr/employees/${e.id}`)}>দেখুন</button></span> },
+            <RowMenu label={`${e.full_name} — কাজ`} items={[
+              ...(access.can.change_status ? [{ label: 'সক্রিয় / নিষ্ক্রিয়', icon: 'check', onClick: () => setAct({ kind: 'status', list: [e], clear: () => undefined }) }] : []),
+              ...(access.can.transfer && e.status === 'active' ? [{ label: 'বদলি', icon: 'swap', onClick: () => setAct({ kind: 'transfer', list: [e], clear: () => undefined }) }] : []),
+              ...(access.can.delete_wrong_entry ? [{ label: 'ভুল এন্ট্রি মুছুন', icon: 'trash', danger: true, onClick: () => setAct({ kind: 'wrong', list: [e], clear: () => undefined }) }] : []),
+            ]} />
+            <button type="button" className="sm" onClick={() => nav(`/app/employee/profile/${e.id}`)}>দেখুন</button></span> },
         ]} />
     </section>
-    {can('hr.application.create') && <button type="button" className="nv-fab no-print" onClick={() => setNewApp(true)}><Icon name="plus" size={22} /> নতুন কর্মী</button>}
-    {act?.kind === 'transfer' && <TransferAction list={act.list} hubs={o.data?.hubs ?? []} onClose={() => setAct(null)} onDone={done} />}
+    {(access.can.request_new || access.can.add_new_direct) && <button type="button" className="nv-fab no-print" onClick={() => setNewApp(true)}><Icon name="plus" size={22} /> নতুন কর্মী</button>}
+    {act?.kind === 'transfer' && <TransferAction list={act.list} hubs={access.scope.hubs} onClose={() => setAct(null)} onDone={done} />}
     {act?.kind === 'status' && <StatusAction list={act.list} onClose={() => setAct(null)} onDone={done} />}
     {act?.kind === 'ids' && <GiveIdsAction list={act.list} onClose={() => setAct(null)} onDone={done} />}
     {act?.kind === 'wrong' && <RemoveWrong list={act.list} onClose={() => setAct(null)} onDone={done} />}
-    {exportFmt && <ExportByFormatDialog zone={zone || null} hub={hubF || null} status={status || null} q={q || null} title="কর্মী তালিকা" onClose={() => setExportFmt(false)} />}
-    {quick && <QuickTransfer onClose={() => setQuick(false)} onDone={m => { setQuick(false); toast(m); void list.reload() }} />}
-    {newApp && <NewApplication onClose={() => setNewApp(false)} onDone={id => { toast('আবেদন খোলা হয়েছে — বাকি তথ্য দিয়ে সাবমিট করুন'); nav(`/app/hr/employees/${id}`) }} />}
+    {exportFmt && access.can.company_format && <ExportByFormatDialog zone={zone || null} hub={hubF || null} status={status || null} q={q || null} title={categoryTitle(category)} employeeIds={rows.map(e => e.id)} onClose={() => setExportFmt(false)} />}
+    {quick && <QuickTransfer category={category} hubs={access.scope.hubs} onClose={() => setQuick(false)} onDone={m => { setQuick(false); toast(m); void list.reload() }} />}
+    {newApp && <NewApplication category={category} initialHub={hubF || (access.scope.hubs.length === 1 ? access.scope.hubs[0].id : undefined)} hubIds={access.scope.hubs.map(h => h.id)} onClose={() => setNewApp(false)} onDone={id => { toast('আবেদন খোলা হয়েছে — বাকি তথ্য দিয়ে সাবমিট করুন'); nav(`/app/employee/profile/${id}`) }} />}
   </AppShell>
 }
 
@@ -294,16 +331,16 @@ export function StatusAction({ list, onClose, onDone }: { list: Employee[]; onCl
 }
 
 // ───── Hub transfer (direct, for zonal/HR) with Excel export ─────
-function QuickTransfer({ onClose, onDone }: { onClose: () => void; onDone: (m: string) => void }) {
+function QuickTransfer({ category, hubs, onClose, onDone }: { category: EmployeeCategory; hubs: EmployeeManagementAccess['scope']['hubs']; onClose: () => void; onDone: (m: string) => void }) {
   const { L } = usePrefs()
   const o = useOrg()
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState<Employee[]>([])
   const [next, setNext] = useState(false)
-  const found = useLoad(() => q.trim().length >= 2 ? hr.employees({ q: q.trim(), status: 'active', limit: 20 }) : Promise.resolve([] as Employee[]), [q])
+  const found = useLoad(() => q.trim().length >= 2 ? hr.employees({ q: q.trim(), status: 'active', category, limit: 20 }) : Promise.resolve([] as Employee[]), [q])
   const has = (e: Employee) => picked.some(x => x.id === e.id)
   const fromHubs = new Set(picked.map(e => e.hub_id))
-  if (next) return <TransferAction list={picked} hubs={(o.data?.hubs ?? []).filter(h => !(fromHubs.size === 1 && fromHubs.has(h.id)))} onClose={onClose} onDone={onDone} />
+  if (next) return <TransferAction list={picked} hubs={hubs.filter(h => !(fromHubs.size === 1 && fromHubs.has(h.id)))} onClose={onClose} onDone={onDone} />
   return <Modal title={L('হাব বদলি — কর্মী বাছুন', 'Hub transfer — choose staff')} onClose={onClose}
     actions={<><button className="secondary" onClick={onClose}>{L('বাতিল', 'Cancel')}</button>
       <button disabled={!picked.length} onClick={() => setNext(true)}>{L('পরের ধাপ', 'Next')} ({picked.length})</button></>}>
@@ -473,7 +510,7 @@ function LeaveRequestModal({ emp, decides, onClose, onDone }: { emp: Employee; d
     setBusy(true)
     try {
       await lifecycle.leave(emp.id, reason.trim(), date, decides ? type : null)
-      onDone(decides ? L(`${emp.full_name} — সম্পন্ন। এক্সিট ফাইল HR রেকর্ডে আছে।`, `${emp.full_name} — done. The exit file is in HR records.`)
+      onDone(decides ? L(`${emp.full_name} — সম্পন্ন। এক্সিট ফাইল কর্মী রেকর্ডে আছে।`, `${emp.full_name} — done. The exit file is in Employee records.`)
         : L('অনুরোধ পাঠানো হয়েছে — জোনাল ম্যানেজারের অনুমোদনের অপেক্ষায়', 'Request sent — waiting for the zonal manager'))
     } catch (e) { setErr(lifeFriendly(e)) } finally { setBusy(false) }
   }
@@ -504,7 +541,7 @@ function TransferRequestModal({ emp, hubs, onClose, onDone }: { emp: Employee; h
     setBusy(true)
     try {
       await lifecycle.transfer(emp.id, to, date, reason.trim())
-      onDone(L(`${emp.full_name} → ${hubs.find(h => h.value === to)?.label ?? ''} বদলি হয়েছে। ট্রান্সফার ফাইল HR রেকর্ডে আছে।`, `${emp.full_name} transferred. The transfer file is in HR records.`))
+      onDone(L(`${emp.full_name} → ${hubs.find(h => h.value === to)?.label ?? ''} বদলি হয়েছে। ট্রান্সফার ফাইল কর্মী রেকর্ডে আছে।`, `${emp.full_name} transferred. The transfer file is in Employee records.`))
     } catch (e) { setErr(lifeFriendly(e)) } finally { setBusy(false) }
   }
   return <Modal title={L('অন্য হাবে বদলি', 'Transfer to another hub')} onClose={onClose}
@@ -520,7 +557,7 @@ function TransferRequestModal({ emp, hubs, onClose, onDone }: { emp: Employee; h
   </Modal>
 }
 
-function JoinRequestModal({ hub, decides, onClose, onDone }: { hub: { id: string; name: string; zone_id: string }; decides: boolean; onClose: () => void; onDone: (m: string) => void }) {
+function JoinRequestModal({ hub, decides, category, onClose, onDone }: { category: EmployeeCategory; hub: { id: string; name: string; zone_id: string }; decides: boolean; onClose: () => void; onDone: (m: string) => void }) {
   const { L, lang } = usePrefs()
   const o = useOrg()
   const form = useLoad(async () => {
@@ -563,11 +600,11 @@ function JoinRequestModal({ hub, decides, onClose, onDone }: { hub: { id: string
       <Field required label={L('পুরো নাম', 'Full name')}><input value={v.full_name} onChange={e => set('full_name', e.target.value)} placeholder="Md. Rahim Uddin" autoComplete="off" /></Field>
       <Field required label={L('মোবাইল', 'Mobile')}><TextInput kind="phone" value={v.mobile} onChange={x => set('mobile', x)} placeholder="01XXXXXXXXX" rules={[rules.required('মোবাইল নম্বর'), rules.mobile()]} showError={tried} /></Field>
       <Field required label={L('পদবি', 'Position')}><Combo value={position} onChange={setPosition}
-        options={(o.data?.positions ?? []).map(p => ({ value: p.id, label: o.names.pos[p.id] ?? p.name, sub: o.names.dept[p.department_id] }))} /></Field>
+        options={(o.data?.positions ?? []).filter(p => p.employee_category === category).map(p => ({ value: p.id, label: o.names.pos[p.id] ?? p.name, sub: o.names.dept[p.department_id] }))} /></Field>
       {(form.data?.fields ?? []).map(f => <Field key={f.key} label={f.label} required={f.required} wide={f.type === 'textarea'}>{box(f)}</Field>)}
     </div>
     {form.loading && <p className="muted small">{L('ফরম লোড হচ্ছে…', 'Loading the form…')}</p>}
-    <p className="muted small">{decides ? L('দুই-জনের নিয়ম: আপনার পাঠানো আবেদন আপনি নিজে অনুমোদন করতে পারবেন না — অন্য একজন (এইচআর / অ্যাডমিন) অনুমোদন করবেন।', 'Two-person rule: you cannot approve your own request — HR or an admin will.')
+    <p className="muted small">{decides ? L('দুই-জনের নিয়ম: আপনার পাঠানো আবেদন আপনি নিজে অনুমোদন করতে পারবেন না — অন্য একজন (কর্মী ব্যবস্থাপনা / অ্যাডমিন) অনুমোদন করবেন।', 'Two-person rule: you cannot approve your own request — Employee or an admin will.')
       : L('জোনাল ম্যানেজার অনুমোদন করলে এমপ্লয়ি আইডি তৈরি হবে আর স্টাফ সক্রিয় তালিকায় আসবেন।', 'Once the zonal manager approves, the Employee ID is made and the person joins the active list.')}</p>
     {err && <p className="da-error" role="alert">{err}</p>}
   </Modal>

@@ -150,7 +150,7 @@ const BN: Array<[RegExp, string]> = [
   [/future date/i, 'আগামী দিনের রিপোর্ট দেওয়া যায় না'],
   [/total parcels and total pickups/i, 'জমা দেওয়ার আগে মোট পার্সেল ও মোট পিকআপ লিখুন (না থাকলে ০ লিখুন)'],
   [/why the submitted report is being corrected/i, 'জমা দেওয়া রিপোর্ট বদলাতে কারণ লিখতে হবে'],
-  [/already in HR/i, 'এই মানুষটি এইচআর-এ আগে থেকেই আছেন — নতুন করে না লিখে তালিকা থেকে বেছে নিন'],
+  [/already in the employee register/i, 'এই মানুষটি কর্মী ব্যবস্থাপনা-এ আগে থেকেই আছেন — নতুন করে না লিখে তালিকা থেকে বেছে নিন'],
   [/not in this zone/i, 'এই মানুষটি এই জোনের নন'],
   [/listed twice/i, 'একই মানুষ দুইবার আছেন'],
   [/whole number/i, 'সংখ্যা ০ বা তার বেশি পূর্ণ সংখ্যা হতে হবে'],

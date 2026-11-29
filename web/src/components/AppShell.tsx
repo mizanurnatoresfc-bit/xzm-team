@@ -19,6 +19,7 @@ import { useWorkHub } from '../lib/workHub'
 import { getView, type DashView } from '../lib/dashboard'
 import { ViewAsBar, ViewAsPicker } from './ViewAs'
 import { PersonalMenu, WfCountsHost } from './PersonalMenu'
+import { employeePage, useEmployeeManagement } from '../lib/employeeManagement'
 import { OFFICE_GROUPS, RESIDENTIAL_BASE, RESIDENTIAL_GROUP } from '../lib/office'
 import { myPhoto, onMyPhotoChange } from '../lib/myPhoto'
 import { MyFace } from './MyAvatar'
@@ -35,7 +36,7 @@ type CountKey = 'sheets' | 'team' | 'hrreq'
 /** Pages added lately: the menu shows "নতুন" beside them until this date (Asia/Dhaka, inclusive). */
 export const NEW_UNTIL: Record<string, string> = {
   '/app/manpower': '2026-11-30', '/app/attendance': '2026-11-30',
-  '/app/staff/list': '2026-12-15', '/app/zonal/requests': '2026-12-15', '/app/zonal/hr-records': '2026-12-15',
+  '/app/staff/list': '2026-12-15', '/app/zonal/requests': '2026-12-15', '/app/employee/records': '2026-12-15',
   '/app/zonal/hub-ops': '2026-11-30', '/app/menu': '2026-12-15', '/app/menu-roles': '2026-12-15', '/app/office/overview': '2026-11-30', '/app/office/residential/overview': '2026-12-15',
 }
 const panel = (key: string, icon: string, bn: string, en: string, secs: Sec[]): Group => ({ key, icon, bn, en, secs, items: secs.flatMap(s => s.items) })
@@ -93,7 +94,7 @@ export const PANEL_PAGES: Group = panel('pages', 'grid', 'মেনুর বা
   { bn: '', en: '', items: [
     { to: '/app/staff', icon: 'grid', bn: 'আমার প্যানেল', en: 'My panel', perms: null },
     { to: '/app/accounts/mine', icon: 'wallet', bn: 'আমার হিসাব', en: 'My accounts', perms: null },
-    { to: '/app/hr/requests', icon: 'form', bn: 'রিকুয়েস্ট ও আবেদন', en: 'Requests', perms: null, count: 'hrreq' },
+    { to: '/app/employee/requests', icon: 'form', bn: 'রিকুয়েস্ট ও আবেদন', en: 'Requests', perms: null, count: 'hrreq' },
     { to: '/app/issues', icon: 'tasks', bn: 'ইস্যু, হাব গ্রুপ ও অর্ডার', en: 'Issues, hub group & orders', perms: null },
     { to: '/app/fleet/mine', icon: 'truck', bn: 'আমার গাড়ি (ড্রাইভার / হেল্পার)', en: 'My vehicle (crew)', perms: null },
     { to: '/app/attendance', icon: 'table', bn: 'হাজিরা খাতা', en: 'Attendance register', perms: ['hr.attendance.view', 'hr.attendance.create', 'ops.staff_daily.view', 'zonal.dashboard.view'] },
@@ -165,35 +166,36 @@ export const ROUTES: Group = panel('routes', 'map', 'অপারেশন স�
 ])
 
 /**
- * এইচআর বিভাগ — a menu of its own (owner, 23 Nov 2026): every HR page in one place, in categories, instead of spread over
+ * কর্মী ব্যবস্থাপনা বিভাগ — a menu of its own (owner, 23 Nov 2026): every HR page in one place, in categories, instead of spread over
  * the manager, zonal and settings panels. Like হিসাব it is not a level panel: each row shows only to a role that may use it.
  * The staff member's own requests and leave stay in the staff panel.
  */
-export const HR: Group = panel('hr', 'users', 'এইচআর বিভাগ', 'HR department', [
+export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস্থাপনা', 'Employee Management', [
   { bn: 'কর্মী তালিকা ও প্রোফাইল', en: 'Staff & profiles', items: [
-      { to: '/app/staff/list', icon: 'users', bn: 'কর্মী তালিকা', en: 'Staff list', hint: { bn: 'পুরো কর্মী তালিকা — পদ, এরিয়া, হাব; হাব ম্যানেজারের জন্য নিজ হাবের সক্রিয় স্টাফ', en: 'Full staff list — roles see their scope' }, perms: ['hr.employee.view', 'hr.application.create', 'hr.request.create'], count: 'team' },
-      { to: '/app/hr/profile-gaps', icon: 'form', bn: 'প্রোফাইল পূর্ণতা (আইডির তথ্য)', en: 'Profile completeness', perms: ['hr.employee.view'] },
+      { to: '/app/staff/list/staff', icon: 'users', bn: 'স্টাফ কর্মী', en: 'Staff Employee', perms: null },
+      { to: '/app/staff/list/official', icon: 'users', bn: 'অফিসিয়াল কর্মী', en: 'Official Employee', perms: null },
+      { to: '/app/employee/profile-gaps', icon: 'form', bn: 'প্রোফাইল পূর্ণতা (আইডির তথ্য)', en: 'Profile completeness', perms: ['hr.employee.view'] },
   ] },
-  { bn: 'এইচআর অনুরোধ', en: 'HR requests', items: [
-      { to: '/app/zonal/requests', icon: 'form', bn: 'এইচআর অনুরোধ', en: 'HR requests', perms: ['hr.request.approve'], count: 'hrreq' },
+  { bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', items: [
+      { to: '/app/zonal/requests', icon: 'form', bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', perms: ['hr.request.approve'], count: 'hrreq' },
   ] },
   { bn: 'হাজিরা ও দায়িত্ব', en: 'Attendance & duties', items: [
       { to: '/app/zonal/assistant', icon: 'cal', bn: 'হাজিরার ফাঁকা দিন', en: 'Attendance gaps', hint: { bn: 'জোনাল অ্যাসিস্ট্যান্ট — যেদিনের হাজিরা ওঠেনি', en: 'Zonal assistant — days with no attendance' }, perms: ['hr.attendance_gap.view'] },
-      { to: '/app/hr/duties', icon: 'tasks', bn: 'কাজের দায়িত্ব', en: 'Duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
+      { to: '/app/employee/duties', icon: 'tasks', bn: 'কাজের দায়িত্ব', en: 'Duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
   ] },
   { bn: 'নিয়োগ ও রেফারেন্স', en: 'Hiring & referrals', items: [
       { to: '/app/manpower', icon: 'users', bn: 'লোক লাগবে', en: 'Manpower needed', perms: ['hr.employee.view', 'hr.request.create', 'hr.request.approve'] },
       { to: '/app/references', icon: 'users', bn: 'রেফারেন্স তালিকা', en: 'Reference list', perms: null },
-      { to: '/app/hr/referrals', icon: 'users', bn: 'রেফারেন্স', en: 'Referrals', perms: ['hr.referral.view'] },
+      { to: '/app/employee/referrals', icon: 'users', bn: 'রেফারেন্স', en: 'Referrals', perms: ['hr.referral.view'] },
   ] },
-  { bn: 'এইচআর রেকর্ড ও ফাইল', en: 'HR records & files', items: [
-      { to: '/app/zonal/hr-records', icon: 'xls', bn: 'এইচআর রেকর্ড', en: 'HR records', hint: { bn: 'এইচআর রেকর্ড (জয়েনিং / এক্সিট / ট্রান্সফার ফাইল)', en: 'HR records (joining / exit / transfer files)' }, perms: ['hr.request.approve'] },
+  { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড ও ফাইল', en: 'Employee records & files', items: [
+      { to: '/app/employee/records', icon: 'xls', bn: 'কর্মী ব্যবস্থাপনা রেকর্ড', en: 'Employee records', hint: { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড (জয়েনিং / এক্সিট / ট্রান্সফার ফাইল)', en: 'Employee records (joining / exit / transfer files)' }, perms: ['hr.request.approve'] },
       { to: '/app/zonal/files', icon: 'xls', bn: 'জোনাল ফাইল', en: 'Zonal files', hint: { bn: 'জোনাল ফাইল (বদলি / চালু / বন্ধ)', en: 'Zonal files (transfer / on / off)' }, perms: ['hr.request.create', 'hr.request.approve'] },
       { to: '/app/rollout', icon: 'key', bn: 'চালু করার অগ্রগতি (লগইন)', en: 'Launch progress (logins)', perms: ['hr.employee.view'] },
   ] },
-  { bn: 'এইচআর সেটআপ', en: 'HR setup', items: [
-      { to: '/app/hr/fields', icon: 'form', bn: 'প্রোফাইলের ঘর ও কলাম', en: 'Profile fields', perms: ['hr.profile_field.configure', 'hr.referral.configure'] },
-      { to: '/app/hr/import', icon: 'upload', bn: 'কর্মী ইমপোর্ট (এক্সেল)', en: 'Import employees', perms: ['hr.import.create'] },
+  { bn: 'কর্মী ব্যবস্থাপনা সেটআপ', en: 'Employee setup', items: [
+      { to: '/app/employee/fields', icon: 'form', bn: 'প্রোফাইলের ঘর ও কলাম', en: 'Profile fields', perms: ['hr.profile_field.configure', 'hr.referral.configure'] },
+      { to: '/app/employee/import', icon: 'upload', bn: 'কর্মী ইমপোর্ট (এক্সেল)', en: 'Import employees', perms: ['hr.import.create'] },
   ] },
 ])
 
@@ -306,6 +308,7 @@ function roleClass(code: string) {
 
 /** Page frame for every signed-in screen: grouped icon menu, top bar (search, alerts, language, theme, profile), title row. */
 export function AppShell({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  const employeeAccess = useEmployeeManagement().data
   const { can, signOut, session, isSuperAdmin, menu, menuUnavailable } = useAuth()
   const layout = useMenuLayout()
   const nodiOn = useNodiFeatures()
@@ -403,7 +406,8 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const access = { can, menu, menuUnavailable }
   const dailyRegister: Item = { to: '/app/hub-registers', icon: 'table', bn: 'হাবের খাতা', en: 'Hub registers', perms: null }
   const canOpen = (to: string) => linkAllowed(to, access)
-  const forMe = (i: Item) => (!nativeApp || i.to !== '/app/attendance') && linkAllowed(i.to, access, i.perms) && (!i.only || (i.only === 'web') === advancedAccessHere())
+  const forMe = (i: Item) => (i.to === '/app/staff/list/staff' ? employeePage(employeeAccess, 'staff')
+    : i.to === '/app/staff/list/official' ? employeePage(employeeAccess, 'official') : true) && (!nativeApp || i.to !== '/app/attendance') && linkAllowed(i.to, access, i.perms) && (!i.only || (i.only === 'web') === advancedAccessHere())
   const here = typeof location !== 'undefined' ? location.pathname : ''
   const mq = menuQ.trim().toLowerCase()
   const hit = (i: Item) => !mq || `${i.bn} ${i.en}`.toLowerCase().includes(mq)
@@ -411,7 +415,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const scopeText = roles.length ? roles.map(r => `${r.name}${r.hub ? ` · ${r.hub}` : r.zone ? ` · ${r.zone}` : ''}`).join(' · ') : L('কোনো রোল নেই', 'No role')
   const alerts: Array<[string, number, string, string]> = ([
     ['/app/accounts/daily', cnt.sheets, L('হিসাব খাতা যাচাইয়ের অপেক্ষায়', 'Daily sheets waiting for verification'), 'ledger'],
-    ['/app/hr/requests?tab=list', cnt.hrreq, L('এইচআর রিকুয়েস্ট অপেক্ষমাণ', 'HR requests waiting'), 'form'],
+    ['/app/employee/requests?tab=list', cnt.hrreq, L('কর্মী ব্যবস্থাপনা রিকুয়েস্ট অপেক্ষমাণ', 'Employee requests waiting'), 'form'],
   ] as Array<[string, number, string, string]>).filter(([to, count]) => count > 0 && canOpen(to))
   const unreadN = nt.unread
   const totalAlerts = alerts.reduce((a, x) => a + x[1], 0) + unreadN
@@ -440,9 +444,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   if (level < 2) shown.forEach(x => { x.secs = [] })
   const own = (g: Group) => g.secs.map(x => ({ ...x, items: orderMenuItems(x.items.filter(i => forMe(i) && (hit(i) || `${g.bn} ${g.en} ${x.bn} ${x.en}`.toLowerCase().includes(mq)))) })).filter(x => x.items.length)
   const [accG, hrG, officeG, routesG, sortingG, dataEntryG, adminG] = [ACCOUNTS, HR, OFFICE, ROUTES, SORTING, DATA_ENTRY, ADMIN].map(g => layoutGroup(g, layout))
-  // A staff member (level 0) gets no HR department heading for the one or two HR pages they may open: those are plain main rows.
-  const hrAll = own(hrG)
-  const hrSecs = level === 0 ? [] : hrAll
+  // A staff member (level 0) gets no Employee department heading for the one or two HR pages they may open: those are plain main rows.
+  const hrAll = own(hrG).map(section => ({ ...section, items: section.items.map(item => employeeAccess?.view === 'zonal' && item.to.startsWith('/app/staff/list/') ? { ...item, bn: item.bn + ' ব্যবস্থাপনা', en: item.en + ' Management' } : item) }))
+  const hrSecs = level === 0 ? [] : employeeAccess?.view === 'manager'
+    ? hrAll.map(section => ({ ...section, items: section.items.filter(item => item.to.startsWith('/app/staff/list/')) })).filter(section => section.items.length)
+    : hrAll
   if (level === 0) zoneRows.push(...hrAll.flatMap(sc => sc.items))
   const routesSecs = own(routesG)
   const accSecs = own(accG), officeSecs = own(officeG), sortingSecs = own(sortingG), adminSecs = own(adminG)

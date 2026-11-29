@@ -11,7 +11,7 @@ export type Quick = { to: string; icon: string; bn: string; en: string; perms: r
 /** The Hub tab opens the attendance page; its hub part needs ATTENDANCE_HUB, a zonal manager lands on the zone part. */
 const HUB_TAB: Tab = { to: '/app/attendance?view=hub', icon: 'hub', bn: 'হাব', en: 'Hub', perms: [...ATTENDANCE_HUB, ...ATTENDANCE_ZONE], match: '/app/(?:hub|attendance)' }
 /** The team: the staff list and the pages opened from it (a person's profile, the ID applications, the profile gaps). */
-const TEAM_MATCH = '/app/(?:staff|hr/(?:employees|applications|profile-gaps))'
+const TEAM_MATCH = '/app/(?:staff|hr/(?:employees|applications|profile-gaps)|employee/(?:profile|profile-gaps))'
 const HOME_TAB: Tab = { to: '/app', icon: 'grid', bn: 'হোম', en: 'Home', perms: null, match: '/app$' }
 /** A staff member's home already is the staff panel, so their tab bar has the profile in its place, and the panel's own address is "home". */
 const STAFF_HOME_TAB: Tab = { ...HOME_TAB, match: '/app$|/app/staff$' }
@@ -19,7 +19,7 @@ const PROFILE_TAB: Tab = { to: '/app/me', icon: 'user', bn: 'প্রোফা�
 /** The panel is only its own address: the staff list under /app/staff/ is not the panel. */
 const PANEL_TAB: Tab = { to: '/app/staff', icon: 'user', bn: 'প্যানেল', en: 'Panel', perms: null, match: '/app/staff$' }
 const ACCOUNTS_MINE_TAB: Tab = { to: '/app/accounts/mine', icon: 'wallet', bn: 'হিসাব', en: 'Accounts', perms: null, match: '/app/accounts' }
-const REQUESTS_TAB: Tab = { to: '/app/hr/requests', icon: 'form', bn: 'রিকুয়েস্ট', en: 'Requests', perms: null, match: '/app/(?:hr/requests|manpower)' }
+const REQUESTS_TAB: Tab = { to: '/app/employee/requests', icon: 'form', bn: 'রিকুয়েস্ট', en: 'Requests', perms: null, match: '/app/(?:hr/requests|employee/requests|manpower)' }
 const ACCOUNTS_TAB: Tab = { to: '/app/accounts/daily', icon: 'ledger', bn: 'হিসাব', en: 'Accounts', perms: DA_SHEET, match: '/app/accounts' }
 
 // Mobile: bottom tabs (first four the role may open) and the quick-add sheet.

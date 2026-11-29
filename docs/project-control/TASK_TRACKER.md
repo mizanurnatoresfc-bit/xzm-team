@@ -804,6 +804,16 @@
 | Blockers | None |
 | Next Action | ChatGPT review → Owner approval → merge → `claude/` becomes scratch-only |
 
+### EM-03 — Mobile-first Employee Management
+
+| Item | Status |
+|---|---|
+| State | REVIEW on stacked branch `em-03-mobile-employee-management`, based on backend PR #242 at `12432d430`. |
+| Scope | Two category pages for Manager and Zonal Manager, Staff self-service, mobile cards, scoped hub filters, lifecycle actions, referrals and Company Format. |
+| Data contract | `employee_mgmt_access()`, `positions.employee_category`, existing lifecycle RPCs and `referral_prospects.target_hub_id`. |
+| Verification | See EM-03 in TEST_REPORT. Android device and connected frontend acceptance remain open. |
+| Release | Owner approval required before production. Recheck overlapping draft PRs #194, #222, #224 and #226 before merge. |
+
 ## 5. Historical PRs (pre-tracker, for reference only)
 
 | Ref | Title | Status | Note |

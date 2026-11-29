@@ -90,7 +90,7 @@ export function NoticeBoard() {
     </section>}
 
     {tab === 'line' && <section className="panel">
-      <p className="muted">{L('আপনার কাজ, ছুটি আর দেরি হলে এই লাইনের ওপরের জনকে জানানো হয়। বদলাতে চাইলে এইচআর-কে বলুন।', 'When work or leave is late, the people above you in this line are told. Ask HR to change it.')}</p>
+      <p className="muted">{L('আপনার কাজ, ছুটি আর দেরি হলে এই লাইনের ওপরের জনকে জানানো হয়। বদলাতে চাইলে দায়িত্বপ্রাপ্ত ম্যানেজারকে বলুন।', 'When work or leave is late, the people above you in this line are told. Ask the employee administrator to change it.')}</p>
       <ErrorNote error={line.error} />
       {line.data && !line.data.length && <p className="muted">{L('আপনার রিপোর্টিং ম্যানেজার এখনো ঠিক করা হয়নি।', 'No reporting manager has been set for you yet.')}</p>}
       {(line.data ?? []).map(b => <div key={b.employee_id} className="panel" style={{ margin: '8px 0' }}>

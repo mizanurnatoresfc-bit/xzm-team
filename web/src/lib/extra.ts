@@ -11,7 +11,7 @@ export type CField = { id: string; section_id: string; code: string; label: stri
 export type FieldValue = { field_id: string; value: unknown }
 export type Referral = { id: string; employee_code: string | null; full_name: string; position_name: string | null; hub_name: string | null
   zone_name: string | null; status: string; joining_date: string | null }
-export type Prospect = { id: string; referrer_id: string; full_name: string; mobile: string | null; position_id: string | null; area: string | null
+export type Prospect = { id: string; target_hub_id?: string | null; referrer_id: string; full_name: string; mobile: string | null; position_id: string | null; area: string | null
   note: string | null; status: 'available' | 'contacted' | 'joined' | 'not_interested'; extra: Record<string, unknown>; created_at: string }
 export type PCol = { id: string; zone_id: string | null; code: string; label: string; label_bn: string | null; field_type: string; options: Option[]; sort_order: number; archived_at: string | null }
 export type Summary = { referrer_id: string; employee_code: string | null; full_name: string; hub_name: string | null; brought: number; active: number

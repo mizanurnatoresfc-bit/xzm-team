@@ -66,7 +66,7 @@ export function UserAccess() {
     <section className="panel ax-person">
       <span className="ax-av" aria-hidden="true">{(u.full_name || u.email || '?').slice(0, 2).toUpperCase()}</span>
       <div className="tx"><b>{u.full_name || '—'}</b>
-        <span className="muted small">{u.email}{u.employee_code ? <> · <Link to={`/app/hr/employees/${u.employee_id}`}>{L('আইডি', 'ID')} {u.employee_code}</Link></> : null} · {L('শেষ লগইন', 'Last sign-in')}: {fmt(u.last_login_at)}</span>
+        <span className="muted small">{u.email}{u.employee_code ? <> · <Link to={`/app/employee/profile/${u.employee_id}`}>{L('আইডি', 'ID')} {u.employee_code}</Link></> : null} · {L('শেষ লগইন', 'Last sign-in')}: {fmt(u.last_login_at)}</span>
         <span className="ax-facts"><AccountBadge u={u} />{targetSuper && <Badge tone="bad">{L('সুপার অ্যাডমিন — সব ক্ষমতা', 'Super Admin — full control')}</Badge>}</span></div>
     </section>
 
