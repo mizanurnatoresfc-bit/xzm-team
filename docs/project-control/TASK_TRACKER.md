@@ -873,7 +873,7 @@
 | Owner Approval | ⏳ pending |
 | Commit / PR Link | see PR from `claude/hk-01-register-menu-archive-ojbbtp` |
 | GitHub Issue # | — |
-| Deployment Status | Frontend on merge (Cloudflare Pages). Migration `20261129100000_hk01_register_archive.sql` **not applied** to any live database. |
+| Deployment Status | Staging: migration applied and verified. Production: see AI_HANDOVER / DEPLOYMENT_LOG (updated at release). |
 | Blockers | Production migration apply needs Owner approval. |
 | Next Action | CI green → merge → Owner approves migration apply → verify with a DEMO manager login. |
 | Conflict check | HK-02 contract in `audits/HK-01_MAIN_REGISTER_ARCHIVE.md` §1. #225 (Codex's five-register rewrite) is dirty and overlaps in concept (locked final submissions) — not merged, not reused; reconcile separately. SAFE for HK-02 as long as it keeps `/app/registers` and the `hk_` prefix out of its changes. |

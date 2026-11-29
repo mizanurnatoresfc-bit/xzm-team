@@ -34,9 +34,18 @@ Honesty rules (owner requirement): there is **no "complete" state**. Only a pers
 
 `attendance` → `hr.attendance.view` · `pickup_return`, `pending_return` → `ops.staff_daily.view` · `delivery_cash`, `hub_expense` → `da.sheet.view`, each at the hub (global / zone / hub grant, via `private.has_permission`). `zonal.dashboard.view` alone gives nothing. Staff/riders hold none → no sidebar rows, page says "no permission", RPCs answer 42501. The page opens for anyone holding one of the five; each book re-checks its own. The page is one pickable row ("মূল খাতা (আর্কাইভ)") in a role's page list; roles with no page list see it by permission.
 
-## 4. Accounts
+## 4. Accounts — verification of the direct read (final release check, 2026-11-29)
 
-Accounts tables are only **read**; no Accounts RPC, page or behaviour changed.
+Two books (`delivery_cash`, `hub_expense`) are views over the Accounts daily sheet. What exactly touches Accounts:
+
+| Touch | Detail |
+|---|---|
+| Tables read | `da_sessions`, `da_rider_lines`, `da_expenses`, `da_expense_claims` — `SELECT` only, inside `STABLE` functions (the database refuses writes in them; test: source rows unchanged) |
+| Tables / functions / triggers / policies / pages of Accounts changed | **none** (the migration creates only `hk_*` functions; the diff touches no `da_*` object, `/app/accounts/*` or Accounts RPC) |
+| Who may read | `da.sheet.view` at the hub — the same permission the Accounts sheet list uses; no wider |
+| Dependence | the archive follows what Accounts shows, it never feeds back; if Accounts changes a sheet the day mark changes with it |
+
+Owner direction: the registers stay separate from Accounts. Implemented as: separate page, separate route, separate API, no write path either way, Accounts behaviour untouched. **Open question for the Owner:** if "separate" also means a *frozen copy* of each day kept apart from the live Accounts sheet, that needs a new table and a snapshot step (a separate task). Until then these two books mirror the sheet. Real data today: production and staging hold **0** Accounts sheets, so both books honestly show "চালু নয়" there.
 
 ## 5. API (all `hub` = hubs.id, signed-in only)
 
@@ -49,3 +58,10 @@ Errors: `42501` no permission, `22023` bad book / month / future date; messages 
 ## 6. Release notes
 
 Frontend ships with the merge (Cloudflare Pages). **The migration `20261129100000_hk01_register_archive.sql` is additive and read-only but is not applied to any live database by this PR.** Until it is applied, the new pages show "এই সুবিধা এখনো চালু হয়নি" and nothing else changes. Rollback: `drop function public.hk_register_{overview,months,days,day}; drop function private.hk_{can,guard,day_rows};` — no data involved.
+
+## 7. Final release record (2026-11-29)
+
+- **Staging (`xzm-team-staging`, `mbpjvqeizwjjsvnbjerb`):** migration `hk01_register_archive` applied; the seven functions' definitions match the repo (md5 of the normalised definition). Staging was missing `wf_register_day_lock` and `wf_register_duty` (main's #227 migration was never applied there), so those two tables were created first with the same DDL as main (`if not exists`); the rest of #227's functions are still **not** on staging (staging drift, not part of HK-01).
+- **Hosted DEMO check (DB level, real DEMO logins' identities, all rolled back):** Manager `3@`: five books readable, states final/review/draft correct, another hub and another zone → 42501. Zonal `2@`: all five readable on the own zone's hubs, only attendance "live" on `DEMO-HUB-2` (the only book with real data there), other zone → 42501. Staff `4@`, Rider `5@`: no book readable, day read → 42501. Anonymous → 42501. Rollback verified (row counts unchanged).
+- **UI on hosted staging:** not run — no DEMO passwords are available to this session and DEMO accounts were not touched. Substituted by the repo's role-demo walk (real build, real RLS and these functions on a local database, seeded days): rider, hub manager, zonal manager at PC and phone — 29 register pages per manager role, 0 failed database calls, 0 browser errors, no sideways scroll; rider is shown no register row and reaches no register page.
+- **Production (`xzm-team-erp-dev`, `ndgnhvbpmtxrpplgsslz`) before release:** all source tables and the #227 objects exist; no `hk_*` functions yet; 15 hubs, 32 attendance sheets, 0 Accounts sheets, 1 ops row, 0 pending snapshots.
