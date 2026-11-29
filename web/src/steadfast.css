@@ -1,0 +1,17 @@
+/* The manager's Steadfast Courier questions (HK-02) — mobile first, 44px tap targets, theme tokens only. */
+.st-q { display: grid; gap: .35rem; margin: .5rem 0; padding: .5rem .6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--canvas); }
+.st-q > b { font-size: .9rem; }
+.st-yn { display: flex; gap: .4rem; }
+.st-pill { flex: 1 1 0; min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.st-pill:disabled { cursor: default; opacity: .6; }
+.st-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.st-pill.on { box-shadow: 0 0 0 2px var(--primary) inset; font-weight: 700; }
+.st-pill.tone-ok.on { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-fg); }
+.st-pill.tone-bad.on { background: var(--bad-bg); color: var(--bad-fg); border-color: var(--bad-fg); }
+.st-row { display: grid; gap: .2rem; margin: .25rem 0; }
+.st-row > span { font-size: .78rem; color: var(--muted); }
+.st-row input[type="date"], .st-row input[type="text"] { min-height: 44px; padding: 0 .6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; width: 100%; }
+.st-row input:disabled { background: var(--canvas); color: var(--muted); }
+.st-row.st-check { grid-template-columns: auto 1fr; align-items: center; gap: .5rem; min-height: 44px; }
+.st-row.st-check input { width: 1.1rem; height: 1.1rem; }
+.st-help { display: flex; align-items: center; gap: .3rem; margin: .1rem 0; padding: .35rem .55rem; color: var(--warn-fg); background: var(--warn-bg); border: 1px solid var(--warn-fg); border-radius: 8px; font-size: .85rem; }

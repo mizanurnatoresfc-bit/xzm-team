@@ -22,6 +22,7 @@ import { att, FINAL_OPTIONS, LIVE_MONTH, LIVE_SHEET, lineProblem, type LineInput
 import { useLiveLoad, wfFriendly } from '../../lib/workforce'
 import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 import { Badge, useToast } from '../accounts/ui'
+import { SteadfastQuestions } from '../workforce/SteadfastQuestions'
 import { ChipTabs, Loading, fmtDay, fmtLong, fmtStamp, fmtWeekday, monthEnd, monthName, monthStart, prevMonth, useHubList } from '../workforce/shared'
 import '../registers/registers.css'
 import './hub-registers.css'
@@ -184,7 +185,7 @@ function Body({ hub, hubName, date, today, onDate, lang, n, L }: BodyProps) {
     <div className="hk02-list">
       {data.people.length === 0 ? <p className="notice" role="status">
         {L('এই হাবে এখনো কোনো সক্রিয় কর্মী নেই।', 'No active staff at this hub yet.')}
-      </p> : data.people.map(p => <PersonCard key={p.employee_id} person={p} value={valueOf(p)} today={today} editable={editable}
+      </p> : data.people.map(p => <PersonCard key={p.employee_id} person={p} value={valueOf(p)} today={today} date={date} editable={editable}
         locked={locked} canConfirm={!!data.can.confirm_self}
         onPatch={patch => update(p.employee_id, patch)} onReturn={reason => returnMark(p, reason)} onConfirm={() => confirmSelf(p)} L={L} lang={lang} />)}
     </div>
@@ -209,8 +210,8 @@ function Body({ hub, hubName, date, today, onDate, lang, n, L }: BodyProps) {
   </>
 }
 
-function PersonCard({ person, value, today, editable, locked, canConfirm, onPatch, onReturn, onConfirm, L, lang }: {
-  person: SheetPerson; value: LineValue; today: string; editable: boolean; locked: boolean; canConfirm: boolean
+function PersonCard({ person, value, today, date, editable, locked, canConfirm, onPatch, onReturn, onConfirm, L, lang }: {
+  person: SheetPerson; value: LineValue; today: string; date: string; editable: boolean; locked: boolean; canConfirm: boolean
   onPatch: (p: Partial<LineValue>) => void; onReturn: (reason: string) => Promise<void>; onConfirm: () => Promise<void>
   L: LFn; lang: Lng
 }) {
@@ -275,34 +276,9 @@ function PersonCard({ person, value, today, editable, locked, canConfirm, onPatc
         onChange={e => onPatch({ late_time: e.target.value || null })} />
     </label>}
 
-    {value.final_status === 'absent' && <>
-      <label className="hk02-row"><span>{L('বাইরের কোম্পানিতে ছুটির আবেদনের তারিখ', 'Date applied for leave in the outside company')}</span>
-        <input type="date" max={today} value={value.absence_app_date ?? ''} disabled={!editable || value.unauthorized}
-          onChange={e => onPatch({ absence_app_date: e.target.value || null })} />
-      </label>
-      <label className="hk02-row"><span>{L('রেফারেন্স (ঐচ্ছিক)', 'Reference (optional)')}</span>
-        <input type="text" maxLength={60} value={value.absence_app_ref ?? ''} disabled={!editable || value.unauthorized}
-          onChange={e => onPatch({ absence_app_ref: e.target.value || null })} />
-      </label>
-      <label className="hk02-row"><span>{L('আবেদন না থাকলে কারণ', 'Reason, if there is no application')}</span>
-        <input type="text" maxLength={500} value={value.absence_reason ?? ''} disabled={!editable || value.unauthorized}
-          onChange={e => onPatch({ absence_reason: e.target.value || null })} />
-      </label>
-      <label className="hk02-row hk02-check"><input type="checkbox" disabled={!editable}
-        checked={value.unauthorized}
-        onChange={e => onPatch({ unauthorized: e.target.checked, absence_app_date: e.target.checked ? null : value.absence_app_date, absence_app_ref: e.target.checked ? null : value.absence_app_ref, absence_reason: e.target.checked ? null : value.absence_reason })} />
-        <span>{L('না জানিয়ে অনুপস্থিত', 'Absent without telling')}</span>
-      </label>
-    </>}
+    <SteadfastQuestions person={person} value={value} today={today} workDate={date} edit={editable} onChange={onPatch} />
     {value.final_status === 'leave' && value.leave_ref && <p className="muted small">
       {L('অনুমোদিত ছুটি', 'Approved leave')}: {value.leave_ref}{value.leave_applied_on ? ` · ${L('আবেদন', 'applied')} ${fmtDay(value.leave_applied_on, lang)}` : ''}</p>}
-
-    {/* Online-marked comes from the staff's own mark; only a person with none needs a reason. */}
-    {(value.final_status === 'present' || value.final_status === 'late' || value.final_status === 'half_day') && mark?.kind !== 'present' && <label className="hk02-row">
-      <span>{L('অনলাইনে হাজিরা নেই — কারণ', 'No online mark — why')}</span>
-      <input type="text" maxLength={500} value={value.online_reason ?? ''} disabled={!editable}
-        onChange={e => onPatch({ online_reason: e.target.value || null })} />
-    </label>}
 
     <label className="hk02-row"><span>{L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}</span>
       <input type="text" maxLength={500} value={value.note ?? ''} disabled={!editable}
@@ -331,9 +307,9 @@ function toneOf(s: FinalStatus): string {
 /** When a status changes, clear fields that no longer apply so lineProblem reflects the new choice. */
 function resetFor(s: FinalStatus): Partial<LineValue> {
   const base: Partial<LineValue> = { final_status: s }
-  if (s !== 'late') base.late_time = null
-  if (s !== 'absent') { base.absence_app_date = null; base.absence_app_ref = null; base.absence_reason = null; base.unauthorized = false }
-  if (s !== 'present' && s !== 'late' && s !== 'half_day') { base.online_marked = null; base.online_reason = null }
+  if (s !== 'late') { base.late_time = null; base.late_informed = null }
+  // the online answer means "gave attendance" for a present line and "applied" for an absent one: a new status asks again
+  base.online_marked = null; base.online_reason = null; base.absence_app_date = null; base.absence_app_ref = null; base.absence_reason = null; base.unauthorized = false
   return base
 }
 

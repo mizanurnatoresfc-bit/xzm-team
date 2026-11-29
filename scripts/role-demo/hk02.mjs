@@ -92,21 +92,37 @@ try {
     const mark = (await sql(`select status, decide_note from public.attendance_self_marks where employee_id = $1 and work_date = $2`, [rahim.id, today])).rows[0]
     check(mark.status === 'rejected' && /দেখিনি/.test(mark.decide_note ?? ''), `${size}: the staff member's own attendance went back with the reason (${mark.status})`)
 
-    // 3. the manager approves / writes every line: present for all (answer হ্যাঁ/না where a mark exists), one absent with the outside-company date
+    // 3. the manager approves / writes every line and answers the Steadfast Courier questions
     const cards = page.locator('.hk02-card')
+    const yday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
+    const q = (c, text) => c.locator('.st-q', { hasText: text })
     for (let i = 0; i < await cards.count(); i++) {
       const c = cards.nth(i), name = (await c.locator('h3').innerText())
-      if (/Jamal/.test(name)) {
-        await c.getByRole('button', { name: /^(না)$/ }).click()      // the manager does not agree with what Jamal gave
+      if (/Jamal/.test(name)) {              // gave attendance himself, the manager does not agree: absent, did NOT apply online -> the application has to be made
+        await c.getByRole('button', { name: /^(না)$/ }).first().click()
         await c.getByRole('button', { name: 'অনুপস্থিত', exact: true }).click()
-        const yday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
-        await c.locator('input[type=date]').fill(yday)
-        await c.locator('input[maxlength="60"]').fill('OUT-2026-77')
+        await q(c, 'অনলাইনে আবেদন করেছেন').getByRole('button', { name: 'না' }).click()
+        check(await c.locator('input[type=date]').inputValue() === today, `${size}: "no application" selects that day's date by itself`)
+        check(await c.getByText('আবেদন করতে হবে').count() >= 1, `${size}: "the application has to be made" is shown`)
         continue
       }
-      if (await c.getByRole('button', { name: 'হ্যাঁ' }).count()) await c.getByRole('button', { name: /^(না)$/ }).click()   // Rahim: returned, so "না"
+      if (/Karim/.test(name)) {              // late, did NOT tell beforehand -> the person is asked
+        await c.getByRole('button', { name: 'দেরিতে', exact: true }).click()
+        await c.locator('input[type=time]').fill('10:30')
+        await q(c, 'আগে জানিয়েছেন').getByRole('button', { name: 'না' }).click()
+        await q(c, 'অনলাইন হাজিরা দিয়েছেন').getByRole('button', { name: 'হ্যাঁ' }).click()
+        continue
+      }
+      if (await c.getByRole('button', { name: 'হ্যাঁ' }).count() && /Rahim/.test(name)) await c.getByRole('button', { name: /^(না)$/ }).first().click()   // Rahim: returned, so "না"
       await c.getByRole('button', { name: 'উপস্থিত', exact: true }).click()
-      const why = c.locator('label:has-text("অনলাইনে হাজিরা নেই") input'); if (await why.count()) await why.fill('হাবে ডিউটিতে ছিলেন')
+      if (/Kamal/.test(name)) {              // did NOT give attendance online -> the application date is required
+        await q(c, 'অনলাইন হাজিরা দিয়েছেন').getByRole('button', { name: 'না' }).click()
+        check(!(await page.getByRole('button', { name: 'খসড়া সংরক্ষণ' }).isDisabled()) && await page.locator('.hk02-problems', { hasText: 'Kamal' }).count() === 1, `${size}: "not given online" without the date is listed as missing`)
+        await q(c, 'অনলাইন হাজিরা দিয়েছেন').locator('input[type=date]').fill(yday)
+        await q(c, 'অনলাইন হাজিরা দিয়েছেন').locator('input[maxlength="60"]').fill('OUT-2026-77')
+      } else {
+        await q(c, 'অনলাইন হাজিরা দিয়েছেন').getByRole('button', { name: 'হ্যাঁ' }).click()
+      }
     }
     // a draft first (nothing is final yet)
     await page.getByRole('button', { name: 'খসড়া সংরক্ষণ' }).click(); await page.locator('.da-toast', { hasText: 'খসড়া সংরক্ষিত' }).waitFor({ timeout: 10000 })
@@ -121,9 +137,13 @@ try {
     const sheet = (await sql(`select status from public.att_day_sheets where hub_id = $1 and work_date = $2`, [hubA1, today])).rows[0]
     const recs = (await sql(`select e.full_name, r.status from public.attendance_records r join public.employees e on e.id = r.employee_id where r.work_date = $1 and r.employee_id = any($2)`, [today, staff.map(s => s.id)])).rows
     check(sheet.status === 'submitted' && recs.length >= staff.length - 1, `${size}: one submit made the day final and put ${recs.length} lines on the main register`)
+    const kamal = staff.find(x => x.full_name === 'Kamal Rider'), karim = staff.find(x => x.full_name === 'Karim Zonal')
     check(recs.find(r => r.full_name === 'Jamal Rider')?.status === 'absent'
-      && (await sql(`select l.absence_app_date::text d, l.absence_app_ref r from public.att_day_lines l join public.att_day_sheets s on s.id = l.sheet_id where s.hub_id = $1 and s.work_date = $2 and l.employee_id = $3`, [hubA1, today, jamal.id])).rows[0]?.r === 'OUT-2026-77',
-      `${size}: the outside-company application date and reference are on the line`)
+      && (await sql(`select l.absence_app_date::text d, l.absence_app_ref r, l.online_marked om from public.att_day_lines l join public.att_day_sheets s on s.id = l.sheet_id where s.hub_id = $1 and s.work_date = $2 and l.employee_id = $3`, [hubA1, today, kamal.id])).rows[0]?.r === 'OUT-2026-77',
+      `${size}: "not given online" kept the application date and reference on the line`)
+    const asked = (await sql(`select e.full_name n, q.reason r from public.att_explanations q join public.employees e on e.id = q.employee_id where q.work_date = $1 and q.hub_id = $2 order by 1, 2`, [today, hubA1])).rows
+    check(asked.some(x => x.n === 'Jamal Rider' && x.r === 'no_application') && asked.some(x => x.n === 'Karim Zonal' && x.r === 'late'),
+      `${size}: not applied online and not told beforehand: the staff are asked (${asked.map(x => x.n + ':' + x.r).join(', ')})`)
     check(await page.getByRole('button', { name: /জমা দিন/ }).count() === 0 && await page.locator('.hk02-locked').count() === 1, `${size}: the submitted day is locked, no submit button`)
     check(await page.locator('.hk02-unlock').count() === 0, `${size}: the hub manager has no unlock box (only the zonal manager reopens)`)
     await fits('the final day'); await shot('3-final')

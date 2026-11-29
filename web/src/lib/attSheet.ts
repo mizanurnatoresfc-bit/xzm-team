@@ -5,14 +5,17 @@ import { HrError } from './hr'
 import type { IsoDate } from './workforce'
 
 export type FinalStatus = 'present' | 'late' | 'half_day' | 'absent' | 'leave' | 'holiday' | 'weekly_off' | 'pending_leave' | 'unchecked'
-export type ExplainReason = 'not_ok' | 'late' | 'unauthorized'
+export type ExplainReason = 'not_ok' | 'late' | 'unauthorized' | 'no_application'
 
 /** One line of the register as the manager fills it in. */
 export type LineValue = {
   manager_ok: boolean | null
   final_status: FinalStatus | null
   late_time: string | null            // 'HH:MM'
+  /** the manager's answer: gave attendance online on Steadfast Courier (present, late, half day) / applied online (absent) */
   online_marked: boolean | null
+  /** late arrival: told beforehand? (no → the person is asked for the reason) */
+  late_informed?: boolean | null
   online_reason: string | null
   absence_app_date: IsoDate | null
   absence_app_ref: string | null
@@ -126,10 +129,15 @@ export const REASON_META: Record<ExplainReason, { bn: string; en: string }> = {
   not_ok: { bn: 'দেওয়া হাজিরা ঠিক নেই', en: 'Given attendance not right' },
   late: { bn: 'দেরিতে আসা', en: 'Came late' },
   unauthorized: { bn: 'না জানিয়ে অনুপস্থিত', en: 'Absent without telling' },
+  no_application: { bn: 'অনলাইনে আবেদন করা হয়নি — আবেদন করতে হবে', en: 'No online application — apply now' },
 }
 export const isPresentLike = (s: FinalStatus | null) => s === 'present' || s === 'late' || s === 'half_day'
 
-/** The same checks the database makes on submit (private.att_line_gap), so the manager sees what is missing before pressing the button. */
+/** "Gave attendance online on Steadfast Courier?" for a present line: the manager's answer, else the person's own present mark, else not answered yet. */
+export const onlineAnswer = (p: SheetPerson, v: LineValue): boolean | null =>
+  v.online_marked ?? (isPresentLike(v.final_status) && p.mark?.kind === 'present' ? true : null)
+
+/** What is still missing on a line — the manager's page makes every answer compulsory (the database also checks the main ones on submit: private.att_line_gap). */
 export function lineProblem(p: SheetPerson, v: LineValue, lang: 'bn' | 'en'): string | null {
   const t = (bn: string, en: string) => lang === 'bn' ? bn : en
   if (v.final_status === 'leave' && v.leave_ref) return null                                   // approved leave: nothing to answer
@@ -137,8 +145,17 @@ export function lineProblem(p: SheetPerson, v: LineValue, lang: 'bn' | 'en'): st
   if (v.final_status === 'pending_leave') return t('ছুটির আবেদন বিচারাধীন — হাজিরা বাছুন', 'A leave request is waiting — choose the attendance')
   if (p.mark && v.manager_ok === null) return t('হ্যাঁ / না দিন', 'Answer yes / no')
   if (v.final_status === 'late' && !v.late_time) return t('আসার সময় দিন', 'Give the arrival time')
-  // marked online is the person's own mark; only a person with none must say why
-  if (isPresentLike(v.final_status) && p.mark?.kind !== 'present' && !v.online_reason?.trim()) return t('অনলাইনে হাজিরা নেই — কারণ লিখুন', 'No online attendance — write why')
-  if (v.final_status === 'absent' && !v.unauthorized && !v.absence_app_date && !v.absence_reason?.trim()) return t('কারণ বা আবেদনের তারিখ দিন, বা "না জানিয়ে" দিন', 'Give a reason or the application date, or mark "without telling"')
+  if (v.final_status === 'late' && v.late_informed == null) return t('আগে জানিয়েছেন কি না — বলুন', 'Did they tell beforehand? Say yes or no')
+  if (isPresentLike(v.final_status)) {
+    const online = onlineAnswer(p, v)
+    if (online === null) return t('Steadfast Courier-এ অনলাইন হাজিরা দিয়েছেন কি না — বলুন', 'Did they give attendance online on Steadfast Courier? Say yes or no')
+    if (online === false && !v.absence_app_date && !v.online_reason?.trim()) return t('অনলাইনে হাজিরা না দিলে আবেদনের তারিখ দিন', 'No online attendance — give the application date')
+  }
+  if (v.final_status === 'absent' && !v.unauthorized) {
+    if (v.online_marked == null && !v.absence_reason?.trim()) return t('Steadfast Courier-এ অনলাইনে আবেদন করেছেন কি না — বলুন', 'Did they apply online on Steadfast Courier? Say yes or no')
+    if (!v.absence_app_date && !v.absence_reason?.trim()) return v.online_marked === false
+      ? t('আবেদন করতে হবে — সেই দিনের তারিখ বেছে নিন', 'The application has to be made — choose that day\'s date')
+      : t('আবেদনের তারিখ দিন', 'Give the application date')
+  }
   return null
 }

@@ -54,18 +54,38 @@ test('HK-02 UI: one Submit button (= final), no separate "Final Submit"', () => 
   assert.match(page, /আলাদা Final Submit নেই/, 'the page tells the manager there is no separate Final Submit')
 })
 
-test('HK-02 UI: outside-company leave application date uses the existing absence_app_date column', () => {
-  const page = src('pages/hub/HK02Attendance.tsx')
-  // The label is the owner's phrasing
-  assert.match(page, /বাইরের কোম্পানিতে ছুটির আবেদনের তারিখ/)
-  // It writes to absence_app_date (not a new column)
-  assert.match(page, /absence_app_date:/, 'binds to absence_app_date')
-  assert.match(page, /value\.absence_app_date/, 'reads from absence_app_date')
-  // And no new column was added to the lib
+test('HK-02 UI: the Steadfast Courier questions — online attendance, online application, told beforehand — on the existing columns', () => {
+  const q = src('pages/workforce/SteadfastQuestions.tsx')
   const lib = src('lib/attSheet.ts')
+  // present / late / half day: online attendance yes/no; no → the application date
+  assert.match(q, /Steadfast Courier-এ অনলাইন হাজিরা দিয়েছেন\?/)
+  assert.match(q, /না দিলে — আবেদনের তারিখ/)
+  // absent: applied online yes/no; yes → date, no → the application has to be made, that day's date
+  assert.match(q, /Steadfast Courier-এ অনলাইনে আবেদন করেছেন\?/)
+  assert.match(q, /আবেদন করতে হবে/)
+  assert.match(q, /সেই দিনের তারিখ/)
+  // late: told beforehand? no → the person is asked and replies
+  assert.match(q, /আগে জানিয়েছেন\?/)
+  assert.match(q, /কর্মী রিপ্লাই দেবেন/)
+  // the date is the existing column; no new leave system
+  assert.match(q, /absence_app_date/)
   assert.match(lib, /absence_app_date: IsoDate \| null/)
-  // No new field like external_leave_* in the lib
+  assert.doesNotMatch(q, /wf_absence|supabase/)
   assert.doesNotMatch(lib, /external_leave_applied/)
+  // the application date cannot be after today
+  assert.match(q, /max=\{today\}/)
+  // both register pages use the same questions
+  assert.match(src('pages/hub/HK02Attendance.tsx'), /<SteadfastQuestions /)
+  assert.match(src('pages/workforce/FinalSheet.tsx'), /<SteadfastQuestions /)
+})
+
+test('HK-02 UI: every answer is compulsory on the manager page (lineProblem)', () => {
+  const lib = src('lib/attSheet.ts')
+  assert.match(lib, /late_informed == null/)
+  assert.match(lib, /online === null/)
+  assert.match(lib, /online === false && !v\.absence_app_date/)
+  assert.match(lib, /v\.online_marked == null && !v\.absence_reason/)
+  assert.match(lib, /no_application: \{ bn:/, 'the staff panel can show the new question')
 })
 
 test('HK-02 UI: mobile-first CSS — 44px tap targets, phone default, desktop upgrade', () => {
@@ -133,4 +153,13 @@ test('HK-02 backend: one migration, no new table or column, and the guard on the
   assert.match(sql, /e\.status = 'active'/, 'assigned = the hub\'s active staff (plus duty rows)')
   assert.match(sql, /m\.status = 'rejected'/, 'the dashboard counts returned attendance')
   assert.doesNotMatch(sql, /hk_register_(overview|months|days|day)\b/, 'the HK-01 archive functions are not redefined')
+})
+
+test('HK-02 Steadfast backend: one additive column, one reason, nothing else new', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261129190000_hk02_steadfast_questions.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '')
+  assert.match(sql, /add column if not exists late_informed boolean/)
+  assert.doesNotMatch(sql, /\bcreate\s+table\b|\bdrop\s+table\b/i, 'no table')
+  assert.match(sql, /'no_application'/)
+  assert.match(sql, /ln\.late_informed is not true/, 'told beforehand: the person is not asked')
+  assert.match(sql, /and l\.online_marked is null\s+and \(l\.online_marked/, 'the server no longer overwrites the manager\'s answer')
 })
