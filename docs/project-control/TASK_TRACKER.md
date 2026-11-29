@@ -1028,6 +1028,20 @@
 | Rollback | `alter table private.data_entry_shift_settings drop column office_start;` then restore the previous bodies of `data_entry_target_snapshot` (20261128260000) and `data_entry_shift_timing` (20261128290000); drop `data_entry_shift_office_start` and `data_entry_office_started`. |
 | Next Action | Owner (signed in), per hub in Live Control: Schedule form 17:00 / 360 min, and "অফিস শুরু ও হাজিরা গণনা" 10:00. Staging catch-up (11 older Data Entry migrations) is a separate decision. |
 
+### DE-UI-04 — Compact Senior Rank Settings (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (Team and duties page, Senior ranks 1–8 panel only) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Task title from the owner: "Compact Senior Rank Settings" (no further text). Interpreted as a mobile-first compaction of the existing Senior ranks panel; no new function. |
+| Priority | P2 |
+| Assigned AI | Claude |
+| Current Status | **IN REVIEW (this PR)** — frontend only (`DataEntryTeam.tsx` `RankPanel`, `data-entry.css`). The panel is folded by default (summary: "N চালু · অসংরক্ষিত N"). Inside, one line per rank: `#`, name, `%`, on/off (the old card per rank with its own Save is gone). Edited rows are marked; **one Save** sends every edited rank (each with its own revision; a rank that fails keeps its edit and the error names the rank); Discard; % outside 0–300 is refused before any call. Same `data_entry_rank_save` / `data_entry_rank_seed_defaults` calls — no migration, RPC or page. The old note "percentages are not yet applied to target distribution" was out of date (the rank percentage already scales a person's share in `data_entry_target_snapshot`) and is replaced by "100% = a normal share; higher gives a larger share". |
+| Test Evidence | 360px run on mocked RPCs (8 ranks): folded 73px, open 665px (was ≈1500px); one Save sent exactly 2 updates for 2 edited ranks; out-of-range % refused with no call; summary counts correct; no horizontal scroll. `tsc`, node tests and browser smoke pass. Not done: a signed-in run on the real DEMO Hub. |
+| Owner Approval | Owner instructed the task (2026-11-29). |
+| Deployment Status | Frontend only: Cloudflare Worker build after merge. No database change. |
+| Next Action | Owner: tell me if "compact" meant something else (for example hiding rank percentages from some roles). |
+
 ### Quick Release — pending work completion (2026-11-29)
 
 | Item | PR | Status | Evidence |

@@ -99,3 +99,7 @@ Format:
 - **Staging DB** (`mbpjvqeizwjjsvnbjerb`): NOT applied. It has only `data_entry_team`, `smart_targets`, `evening_workflow` and `de_report_presence_gate_fix`; the 11 later Data Entry migrations (`senior_ranks` … `master_audit_fixes`) are missing, so `data_entry_ranks`, `data_entry_shift_departures` and `data_entry_shift_start` do not exist there.
 - **Code:** PR #269 merged to `main` as `c074d59`; checks `website`, `database` and the Workers build were green. Cloudflare Worker deployment `93a100a4` went live at 14:38 UTC (100%); deploy workflow run 46273863547 succeeded. The "অফিস শুরু ও হাজিরা গণনা" section saves to the live RPC. Not opened signed-in by the AI; no hub has an office start set, so behaviour is unchanged until a Zone Manager sets one.
 - **Rollback:** see TASK_TRACKER DE-UI-03 (drop the column and the two functions, restore the previous bodies of `data_entry_target_snapshot` and `data_entry_shift_timing` from 20261128260000 and 20261128290000).
+
+## 2026-11-29 — DE-UI-04 Compact Senior Rank Settings (PR pending)
+- **Code:** frontend only (`DataEntryTeam.tsx`, `data-entry.css`). No migration, no database change.
+- **Rollback:** revert the squash commit; the rank RPCs are unchanged.
