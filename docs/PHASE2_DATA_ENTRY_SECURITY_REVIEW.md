@@ -56,3 +56,22 @@ The following corrections are prepared on the isolated Phase 2 branch; none have
 ### Current release boundary
 - The report-adjustment algorithm is now implemented and unit-tested as a pure helper: per-person deltas are capped at ±20, clamped so no suggested allocation is negative, normalized to zero-sum, and deterministically balanced by employee ID. It preserves the previous total exactly.
 - This helper remains disconnected from the live UI and database. No allocation RPC, persistent snapshot, approval write, migration, or deployment has been added.
+
+
+## Corrected live ledger snapshot — 29 Nov 2026 (latest read-only query)
+
+A fresh catalog query supersedes the earlier 164-row Staging count above:
+- Production: 168 ledger rows.
+- Staging: 166 ledger rows.
+- Repository: 151 migration files.
+- After normalizing Staging's prefixed migration names, 128 names match exactly; 38 Production entries and 38 Staging entries remain unmatched by name. These unmatched groups include known one-to-many and consolidated migrations, so they are not a direct list of missing SQL files.
+- Production has seven later Data Entry migrations beyond the three shared base Data Entry migrations: senior ranks, rank wire split, rank hotfix, staff week, equal-mode protection, attendance sync fix, and live shift-control snapshot.
+- Staging has an extra `de_report_presence_gate_fix` record and six EM02/EM04 employee/profile/access migrations not present in Production. These differences must be mapped to source files and object fingerprints before any replay.
+
+Read-only object comparison confirms:
+- Production has `public.data_entry_ranks` and `rank_id` on `public.data_entry_team_members`; Staging does not.
+- Production exposes `data_entry_rank_save`, `data_entry_rank_assign`, and `data_entry_distribution_mode_set`; Staging does not.
+- The Production and Staging `private.data_entry_target_snapshot` definitions differ.
+- Production `public.data_entry_shift_control` computes its snapshot live; Staging still reads the latest cached snapshot. Their function hashes differ.
+
+**Decision:** Staging is not a safe target for blind replay. Do not apply the seven Production Data Entry migrations or the permission patch until the extra Staging changes are mapped and a disposable clean replay plus regression tests pass. This is a release blocker, not a reason to modify Production directly.
