@@ -27,6 +27,7 @@ import { MyFace } from './MyAvatar'
 import { menuKeys, useDialog, usePageFocus } from '../lib/a11y'
 import { secKey, useMenuLayout, type MenuLayout } from '../lib/menuLayout'
 import { ROUTE_ANY, ROUTE_PAGE } from '../lib/routeAccess'
+import { BOOKS, REGISTER_ANY, REGISTER_PAGE, bookPath } from '../lib/registerBooks'
 
 type Item = { to: string; icon: string; bn: string; en: string; perms: string[] | null; count?: CountKey
   /** The longer description, shown when the mouse rests on the menu row (the row itself keeps a short name). */ hint?: { bn: string; en: string }
@@ -41,7 +42,7 @@ const isHeadCount = (k: CountKey | undefined) => !!k && HEAD_COUNTS.includes(k)
 export const NEW_UNTIL: Record<string, string> = {
   '/app/manpower': '2026-11-30', '/app/attendance': '2026-11-30',
   '/app/staff/list': '2026-12-15', '/app/zonal/requests': '2026-12-15', '/app/employee/records': '2026-12-15',
-  '/app/zonal/hub-ops': '2026-11-30', '/app/menu': '2026-12-15', '/app/menu-roles': '2026-12-15', '/app/office/overview': '2026-11-30', '/app/office/residential/overview': '2026-12-15',
+  '/app/registers': '2026-12-15', '/app/zonal/hub-ops': '2026-11-30', '/app/menu': '2026-12-15', '/app/menu-roles': '2026-12-15', '/app/office/overview': '2026-11-30', '/app/office/residential/overview': '2026-12-15',
 }
 const panel = (key: string, icon: string, bn: string, en: string, secs: Sec[]): Group => ({ key, icon, bn, en, secs, items: secs.flatMap(s => s.items) })
 export type { Group as MenuGroup, Item as MenuItem }
@@ -106,6 +107,8 @@ export const PANEL_PAGES: Group = panel('pages', 'grid', 'মেনুর বা
     { to: '/app/hub/tasks', icon: 'tasks', bn: 'আজকের কাজ', en: "Today's tasks", perms: [...HUB_SECTION_PERMS.tasks] },
     { to: '/app/hub/ops', icon: 'truck', bn: 'আজকের হাব অপারেশন', en: "Today's hub operation", perms: [...HUB_SECTION_PERMS.ops] },
     { to: '/app/hub/logins', icon: 'key', bn: 'লগইন সেটআপ', en: 'Logins', perms: [...HUB_SECTION_PERMS.logins] },
+    // HK-01: the five saved main registers. Their sidebar rows are built from the book list (registerBooks.ts); a role with a page list ticks this one page to get all five.
+    { to: REGISTER_PAGE, icon: 'table', bn: 'মূল খাতা (আর্কাইভ)', en: 'Main registers (archive)', perms: [...REGISTER_ANY] },
   ] },
 ])
 /** Site and role configuration is kept separate from day-to-day zonal operations. */
@@ -462,7 +465,9 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   usePageFocus(loc.pathname, title, h1Ref)
   // One rule for every link (sidebar row, phone tab, quick action, alert, shortcut) — the same one the page routes use (lib/navAccess.ts).
   const access = { can, menu, menuUnavailable }
-  const dailyRegister: Item = { to: '/app/hub-registers', icon: 'table', bn: 'হাবের খাতা', en: 'Hub registers', perms: null }
+  // The writing page (today's entries) and the five saved main registers are two different places (HK-01).
+  const dailyRegister: Item = { to: '/app/hub-registers', icon: 'form', bn: 'খাতা লেখা', en: 'Write registers', perms: null }
+  const bookRows: Item[] = BOOKS.map(b => ({ to: bookPath(b.kind), icon: b.icon, bn: b.bn, en: b.en, perms: [...b.perms] }))
   const canOpen = (to: string) => linkAllowed(to, access)
   const forMe = (i: Item) => (i.to === '/app/staff/list/staff' ? employeePage(employeeAccess, 'staff')
     : i.to === '/app/staff/list/official' ? employeePage(employeeAccess, 'official') : true) && (!nativeApp || i.to !== '/app/attendance') && linkAllowed(i.to, access, i.perms) && (!i.only || (i.only === 'web') === advancedAccessHere())
@@ -555,6 +560,9 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
           {roles.slice(0, 2).map((r, i) => <span key={i} className={`rb ${roleClass(r.code)}`}><Icon name="shield" size={12} />{r.name}</span>)}</div></div></div>
       <PersonalMenu variant="side" hideAttendance={nativeApp} onNavigate={() => setOpen(false)} />
       {canOpen(dailyRegister.to) && hit(dailyRegister) && link(dailyRegister)}
+      {(() => { const rows = bookRows.filter(i => forMe(i) && hit(i))
+        return rows.length ? <div className="ndiv ndiv-books" role="group" aria-label={L('মূল খাতা', 'Main registers')} data-page={REGISTER_PAGE}>
+          <div className="ndiv-h t" aria-hidden="true">{L('মূল খাতা', 'Main registers')}</div>{rows.map(link)}</div> : null })()}
       {layoutItems(HOME, layout).filter(i => forMe(i) && hit(i)).map(link)}
       {zoneRows.map(link)}
       {/* Divisions (owner, 23 Nov 2026): departments, my own panels, then system — each with a heading, so the menu reads like an org chart. */}

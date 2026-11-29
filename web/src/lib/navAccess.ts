@@ -5,6 +5,7 @@
 // read or changed is decided again by the database (RLS / RPC).
 // `menu` null = no limit. A role limited to "শুধু এই কয়টা পাতা" has a list.
 import { ROUTE_ANY, ROUTE_OLD_PAGES, ROUTE_PAGE, ROUTE_PDFS_PAGE, ROUTE_PERMS } from './routeAccess.ts'
+import { REGISTER_ANY, REGISTER_PAGE } from './registerBooks.ts'
 
 /** Always open: the home page, the staff panel and one's own profile, accounts, vehicle, password and device settings.
  *  These show only the person's own things; a role's page list limits the work pages. */
@@ -117,6 +118,8 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/accounts/report-import': ['da.import.create', 'da.sheet.view'],
   '/app/accounts/reports': ['da.report.view'],
   '/app/accounts/settings': ['da.settings.configure'],
+  // HK-01: the main register archive — opens for anyone who may read at least one of the five books (each book checks its own permission)
+  [REGISTER_PAGE]: REGISTER_ANY,
   '/app/employee/duties': ['hr.duty.view', 'hr.duty.edit'],
   '/app/employee/import': ['hr.import.create'],
   '/app/employee/formats': ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'],

@@ -85,6 +85,7 @@ const Notifications = lazy(() => import('./pages/Notifications').then(m => ({ de
 const ChangePassword = lazy(() => import('./pages/ChangePassword').then(m => ({ default: m.ChangePassword })))
 const MyWorkforce = lazy(() => import('./pages/workforce/MyWorkforce').then(m => ({ default: m.MyWorkforce })))
 const HubRegisters = lazy(() => import('./pages/hub/HubRegisters').then(m => ({ default: m.HubRegisters })))
+const RegisterArchive = lazy(() => import('./pages/registers/RegisterArchive').then(m => ({ default: m.RegisterArchive })))
 const RegisterDuties = lazy(() => import('./pages/hub/RegisterDuties').then(m => ({ default: m.RegisterDuties })))
 const AttendancePage = lazy(() => import('./pages/workforce/AttendancePage').then(m => ({ default: m.AttendancePage })))
 
@@ -314,6 +315,8 @@ export default function App() {
           The old addresses (also inside saved notifications) lead here. */}
       <Route path="/app/hub-registers" element={<HubRegisters />} />
       <Route path="/app/hub-registers/duties" element={<RegisterDuties />} />
+      {/* HK-01: the five main registers, read only (year → month → date). The writing page above stays separate. */}
+      <Route path="/app/registers" element={<RegisterArchive />} />
       <Route path="/app/attendance" element={<AttendancePage />} />
       <Route path="/app/workforce" element={<Navigate to="/app/attendance" replace />} />
       <Route path="/app/workforce/attendance" element={<LegacyAttendanceRedirect view="me" />} />

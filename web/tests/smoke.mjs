@@ -117,7 +117,7 @@ try {
     let morningDone = false
     let morningWindow = 'open'
     let morningBoundary = 0
-    const created = [], accounts = [], mobiles = [], removed = [], recoded = [], exported = [], acted = [], posted = [], started = [], pwChanged = [], flowCalls = []
+    const created = [], accounts = [], mobiles = [], removed = [], recoded = [], exported = [], acted = [], posted = [], started = [], pwChanged = [], flowCalls = [], hkCalls = []
     let asEmployee = false, withGaps = false, mineOpen = false, menuNow = null, menuFail = false, plainStaff = false, permsNow = null, homePanels = ['my_work', 'quick_links'], ownInstalled = false, staffSecs = null
     let opsDeadlines = { zone_id: 'z1', pickup: '18:00', pickup_return: null, delivery_return: '19:20', delivery: '21:00' }
     let withOpsDeadlineCard = false
@@ -172,6 +172,31 @@ try {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors })
       if (u.includes('/auth/v1/user')) return j(authenticatedUser)
       if (u.includes('/auth/v1/logout')) return r.fulfill({ status: 204, headers: cors })
+      // HK-01: the five main registers (read-only archive). One hub, a few days; pickup/return has no data, expenses are readable but empty.
+      if (/rpc\/hk_register_/.test(u)) {
+        const body = r.request().postDataJSON() ?? {}, fn = u.split('rpc/')[1].split('?')[0]
+        hkCalls.push({ fn, ...body })
+        if (fn === 'hk_register_overview') return j([
+          { kind: 'delivery_cash', can_view: true, first_date: '2026-11-02', last_date: '2026-11-26', days: 3, final_days: 1, last_state: 'review', live: true },
+          { kind: 'pickup_return', can_view: true, first_date: null, last_date: null, days: 0, final_days: 0, last_state: null, live: false },
+          { kind: 'pending_return', can_view: false, first_date: null, last_date: null, days: 0, final_days: 0, last_state: null, live: false },
+          { kind: 'attendance', can_view: true, first_date: '2025-12-04', last_date: '2026-11-26', days: 6, final_days: 3, last_state: 'draft', live: true },
+          { kind: 'hub_expense', can_view: true, first_date: null, last_date: null, days: 0, final_days: 0, last_state: null, live: false }])
+        if (fn === 'hk_register_months') return j([
+          { month: '2026-11-01', days: 3, final_days: 1, approved_days: 0, review_days: 0, draft_days: 2 },
+          { month: '2026-10-01', days: 2, final_days: 2, approved_days: 0, review_days: 0, draft_days: 0 },
+          { month: '2025-12-01', days: 1, final_days: 0, approved_days: 0, review_days: 0, draft_days: 1 }])
+        if (fn === 'hk_register_days') return j(body.p_month === '2026-11-01' ? [
+          { date: '2026-11-04', state: 'final', entries: 2, figures: { present: 2 }, closed_at: '2026-11-04T12:00:00Z' },
+          { date: '2026-11-25', state: 'draft', entries: 2, figures: { present: 1, unmarked: 1 }, closed_at: null },
+          { date: '2026-11-26', state: 'draft', entries: 2, figures: { present: 1, unmarked: 1 }, closed_at: null }]
+          : body.p_month === '2025-12-01' ? [{ date: '2025-12-04', state: 'draft', entries: 1, figures: { unmarked: 1 }, closed_at: null }] : [])
+        if (fn === 'hk_register_day') return j(body.p_date === '2026-11-04'
+          ? { kind: body.p_kind, date: body.p_date, exists: true, hub_name: 'Natore Sadar', state: 'final', entries: 2, figures: { present: 2, late: 0, half_day: 0, absent: 0, leave: 0, unmarked: 0 }, closed_at: '2026-11-04T12:00:00Z',
+              rows: [{ employee_id: 'e00', name: 'Staff 00', status: 'present', late_time: null, note: null }, { employee_id: 'e01', name: 'Staff 01', status: 'present', late_time: null, note: null }], extra: { sheet_status: 'submitted' } }
+          : { kind: body.p_kind, date: body.p_date, exists: true, hub_name: 'Natore Sadar', state: 'draft', entries: 2, figures: { present: 1, late: 0, half_day: 0, absent: 0, leave: 0, unmarked: 1 }, closed_at: null,
+              rows: [{ employee_id: 'e00', name: 'Staff 00', status: 'present', late_time: null, note: null }, { employee_id: 'e01', name: 'Staff 01', status: null, late_time: null, note: null }], extra: { sheet_status: 'draft' } })
+      }
       if (u.includes('/functions/v1/auth-login') && r.request().postDataJSON()?.email === 'second@example.test') {
         authenticatedUser = { ...session.user, id: 'u2', email: 'second@example.test', user_metadata: { full_name: 'Second user' } }
         const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u2', role: 'authenticated', exp: 4102444800 })}.sig`
@@ -888,6 +913,55 @@ try {
     } finally {
       permsNow = null
       withOpsDeadlineCard = false
+    }
+
+    // HK-01: the five main registers in the sidebar; year → month → date archive; honest states; the writing page stays separate
+    try {
+      permsNow = ['hr.attendance.view', 'ops.staff_daily.view', 'da.sheet.view', 'hr.employee.view']
+      await page.goto(`${BASE}/app/registers`); await page.waitForSelector('.reg-grid', { timeout: 10000 })
+      const books = await page.locator('aside.side .ndiv-books a').evaluateAll(a => a.map(x => x.querySelector('.t')?.textContent ?? ''))
+      check(books.map(t => t.trim()).join('|') === 'ডেলিভারি ও টাকা খাতা|পিকআপ ও মার্চেন্ট ফেরত খাতা|পেন্ডিং ও রিটার্ন খাতা|হাজিরা খাতা|হাবের খরচের খাতা',
+        `${size}: the sidebar lists the five main registers by name (${books.join(' | ')})`)
+      check(await page.locator('aside.side a[href="/app/hub-registers"]').count() === 1 && await page.locator('aside.side .ndiv-books a[href="/app/hub-registers"]').count() === 0,
+        `${size}: the manager's writing page is its own row, outside the five main registers`)
+      check(await page.locator('.reg-card').count() === 5 && await page.locator('.reg-card.reg-live').count() === 2 && await page.locator('.reg-card.reg-empty').count() === 2
+        && await page.locator('.reg-card.reg-no_access').count() === 1, `${size}: the landing says which archives are live, which are empty and which are closed to this person`)
+      check((await page.locator('.reg-card.reg-empty').first().innerText()).includes('চালু নয়') && !(await page.locator('.reg-card.reg-empty').first().innerText()).includes('আর্কাইভ চালু'),
+        `${size}: an archive with no data is not called live`)
+      await fits('main registers landing')
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-registers-landing.png` })
+      await page.locator('.reg-card.reg-live', { hasText: 'হাজিরা খাতা' }).locator('a.reg-open').click()
+      await page.waitForSelector('.reg-years', { timeout: 10000 })
+      check(/book=attendance/.test(page.url()) && await page.locator('.reg-year').count() === 2 && await page.locator('.reg-year.on').innerText().then(t => t.includes('২০২৬')),
+        `${size}: opening a register lists its years and starts on the newest (${page.url()})`)
+      await page.waitForSelector('.reg-cal')
+      check(await page.locator('.reg-cell.st-final').count() === 1 && await page.locator('.reg-cell.st-draft').count() === 2 && await page.locator('.reg-cell.st-final i').innerText() === '✓',
+        `${size}: the newest month's calendar marks final and incomplete days differently`)
+      await fits('register calendar')
+      await page.locator('.reg-year', { hasText: '২০২৫' }).click()
+      await page.waitForSelector('.reg-month'); await page.waitForSelector('.reg-cal', { state: 'detached' })
+      check(/y=2025/.test(page.url()) && await page.locator('.reg-month').count() === 1 && !(await page.locator('.reg-cal').count()),
+        `${size}: choosing an older year shows only that year's months`)
+      await page.locator('.reg-month').first().click(); await page.waitForSelector('.reg-cal')
+      check(/m=2025-12/.test(page.url()) && await page.locator('.reg-cell.st-draft').count() === 1, `${size}: choosing a month shows its days (${page.url()})`)
+      await page.locator('.reg-year', { hasText: '২০২৬' }).click(); await page.locator('.reg-month', { hasText: 'নভেম্বর' }).click(); await page.waitForSelector('.reg-cal')
+      await page.locator('.reg-cell.st-draft').last().click(); await page.waitForSelector('.reg-day .reg-state')
+      const draftText = await page.locator('.reg-day').innerText()
+      check(draftText.includes('অসম্পূর্ণ') && !draftText.includes('চূড়ান্ত') && draftText.includes('১ জনের হাজিরা বাকি'),
+        `${size}: an unsubmitted day says incomplete and why — never final`)
+      await fits('register day')
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-registers-day.png`, fullPage: true })
+      await page.locator('.reg-cell.st-final').click(); await page.waitForFunction(() => document.querySelector('.reg-day .reg-state')?.textContent?.includes('চূড়ান্ত'))
+      check(/d=2026-11-04/.test(page.url()), `${size}: a final day says final (${page.url()})`)
+      await page.goto(`${BASE}/app/registers?book=pickup_return`); await page.waitForSelector('.notice')
+      check(await page.locator('.reg-years').count() === 0 && (await page.locator('.notice').first().innerText()).includes('চালু হয়নি'),
+        `${size}: an empty archive shows no years or dates and says it is not live`)
+      check(hkCalls.length > 0 && hkCalls.every(c => /^hk_register_(overview|months|days|day)$/.test(c.fn)), `${size}: the archive only calls the four read functions`)
+      permsNow = ['hr.attendance.self']
+      await page.goto(`${BASE}/app/registers`); await page.waitForSelector('.center-screen .notice', { timeout: 10000 })
+      check(await page.locator('aside.side .ndiv-books').count() === 0, `${size}: staff has no main-register rows and no page by address`)
+    } finally {
+      permsNow = null
     }
 
     // the shared list: search, sort, filter, pages, views, remembered choice

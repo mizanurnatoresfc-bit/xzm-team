@@ -857,6 +857,27 @@
 | Next Action | ChatGPT independent re-review → owner approval → merge |
 | Conflict check | XZM-014 (Fair Workload) retains its own Task ID and scope; XZM-018 is the Operation Center work. SAFE. |
 
+### HK-01 — Main Register Menu & Archive (XZM-018 slice)
+| Field | Value |
+|---|---|
+| Module | AppShell sidebar + `/app/registers` archive + `hk_register_*` read functions |
+| Category | UX + Hub registers |
+| Requirement | Five main registers named in the sidebar; opening one navigates old registers by year → month → date from existing data; an incomplete register is never shown complete; an archive that is not working/empty is never shown live; the manager's writing page (`/app/hub-registers`, now "খাতা লেখা") stays separate from the main registers; Accounts behaviour untouched. |
+| Business Objective | The owner and managers can open any past day of each of the five hub registers and trust what each day's mark says. |
+| Priority | P1 |
+| Assigned AI | Claude (HK-01 only; HK-02 is another AI's task) |
+| Dependencies | #227 (merged: day lock, queue, duties). #225, #210, #197 are open drafts and **not** relied on (see audit §1). |
+| Current Status | **REVIEW** (separate PR on `claude/hk-01-register-menu-archive-ojbbtp`) |
+| Acceptance Criteria | (1) Sidebar lists the 5 names, only to people holding the book's permission. (2) Archive by year/month/date, each level a bookmarkable address. (3) Day states final/approved/review/draft; no "complete". (4) Empty/no-access books are not called live. (5) Read-only; no schema change; Accounts untouched. (6) Phone-size layout with no sideways scroll. (7) Permission scope per hub proven in SQL. |
+| Test Evidence | TEST_REPORT.md "HK-01" section. |
+| Owner Approval | ⏳ pending |
+| Commit / PR Link | see PR from `claude/hk-01-register-menu-archive-ojbbtp` |
+| GitHub Issue # | — |
+| Deployment Status | Staging: migration applied and verified. Production: see AI_HANDOVER / DEPLOYMENT_LOG (updated at release). |
+| Blockers | Production migration apply needs Owner approval. |
+| Next Action | CI green → merge → Owner approves migration apply → verify with a DEMO manager login. |
+| Conflict check | HK-02 contract in `audits/HK-01_MAIN_REGISTER_ARCHIVE.md` §1. #225 (Codex's five-register rewrite) is dirty and overlaps in concept (locked final submissions) — not merged, not reused; reconcile separately. SAFE for HK-02 as long as it keeps `/app/registers` and the `hk_` prefix out of its changes. |
+
 ### XZM-004R — Central Documentation Recovery & Synchronization *(this task)*
 | Field | Value |
 |---|---|
