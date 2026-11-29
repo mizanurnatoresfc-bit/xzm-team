@@ -31,16 +31,20 @@ export function allocateBasicAndBatches(input: AllocationInput): AllocationResul
   const assigned = batches.flatMap(batch => batch.members.map(member => member.id))
   if (new Set(assigned).size !== assigned.length) throw new Error('An employee can belong to only one active batch per allocation')
   if (assigned.some(id => !present.has(id))) throw new Error('Only present employees may receive batch parcels')
-  if (assigned.length !== presentMembers.length) throw new Error('Every present employee must belong to exactly one batch')
-  if (batches.length) {
-    assertPercentTotal('Batch', batches.map(batch => batch.percent))
-    for (const batch of batches) { if (!batch.id || !batch.members.length) throw new Error('Each active batch needs an ID and at least one present member'); assertPercentTotal('Member in batch ' + batch.id, batch.members.map(member => member.percent)) }
-  } else if (presentMembers.length && basicPoolPercent < 100) throw new Error('A batch configuration is required for the performance pool')
   const basicPoolParcels = Math.floor(totalParcels * basicPoolPercent / 100)
   const performancePoolParcels = totalParcels - basicPoolParcels
   const basicShares = presentMembers.length ? splitByWeights(basicPoolParcels, presentMembers.map(member => ({ id: member.id, weight: 1 }))) : {}
+  if (batches.length) {
+    if (assigned.length !== presentMembers.length) throw new Error('Every present employee must belong to exactly one batch')
+    assertPercentTotal('Batch', batches.map(batch => batch.percent))
+    for (const batch of batches) { if (!batch.id || !batch.members.length) throw new Error('Each active batch needs an ID and at least one present member'); assertPercentTotal('Member in batch ' + batch.id, batch.members.map(member => member.percent)) }
+  } else if (performancePoolParcels > 0 && presentMembers.length) {
+    throw new Error('A batch configuration is required for the performance pool')
+  }
   const batchShares = batches.length && performancePoolParcels ? splitByWeights(performancePoolParcels, batches.map(batch => ({ id: batch.id, weight: batch.percent }))) : Object.fromEntries(batches.map(batch => [batch.id, 0]))
-  const rows: AllocationResult['rows'] = {}; const batchTotals: Record<string, number> = {}
+  const rows: AllocationResult['rows'] = {}
+  for (const member of presentMembers) rows[member.id] = { basic: basicShares[member.id] ?? 0, batch: 0, total: basicShares[member.id] ?? 0, batchId: null }
+  const batchTotals: Record<string, number> = {}
   for (const batch of batches) {
     const batchTotal = batchShares[batch.id] ?? 0; batchTotals[batch.id] = batchTotal
     const memberShares = splitByWeights(batchTotal, batch.members.map(member => ({ id: member.id, weight: member.percent })))
