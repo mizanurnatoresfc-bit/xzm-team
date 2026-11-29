@@ -7,7 +7,7 @@
 - `web/src/lib/dataEntryAllocation.ts` contains the pure calculation and validation helpers.
 - `web/src/pages/data-entry/DataEntryAllocation.tsx` is a local-only preview. It uses four sample workers, sample Batch percentages, and in-memory inputs only.
 - The preview is gated by `data_entry.allocation.manage`; the Targets page only shows its link when the permission is present.
-- The preview does not read employee, attendance, report, or hub data from Supabase. It does not call an RPC and has no save or approval action.
+- The preview demonstrates the yesterday + seven-day-average learning suggestion inside each Batch, with an adjustable yesterday weight (50/50 is only a sample default). It does not read employee, attendance, report, or hub data from Supabase. It does not call an RPC and has no save or approval action.
 - The sample defaults (500 parcels, 30% Basic, Batch A 60%, Batch B 40%) are illustrative only. They are not approved business settings.
 
 ## 2. Proposed persistence model
@@ -69,7 +69,7 @@ The final RPC names and signatures should be frozen only after reviewing the ful
 1. Finish object-level Production/Staging migration mapping and a clean disposable PostgreSQL 16 replay.
 2. Reconcile the Staging leave-exclusion guard with Production's latest-snapshot attendance-evidence guard; the final report submission path must enforce both.
 3. Apply only reviewed additive migrations to Staging, then run authenticated end-to-end tests with a dedicated staging test account.
-4. Confirm the Basic pool percentage interpretation, the learning weights, and whether one-Batch-per-employee is the intended business rule.
+4. Confirm the Basic pool percentage interpretation, the learning weights (the preview's 50/50 default is illustrative only), and whether one-Batch-per-employee is the intended business rule.
 5. Verify permission mapping, audit immutability, concurrency, and mobile/browser UI behavior.
 6. Treat Production migration and deployment as separate release approvals.
 
