@@ -16,7 +16,8 @@
     "test:routes": "node --experimental-strip-types --test tests/routeModule.test.mjs",
     "test:plan": "node --experimental-strip-types --test tests/routePlan.test.mjs",
     "test:checkin": "node --experimental-strip-types --test tests/routeOffline.test.mjs",
-    "test:offline": "node tests/offline.mjs"
+    "test:offline": "node tests/offline.mjs",
+    "test:allocation": "node --experimental-strip-types --test tests/dataEntryAllocation.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

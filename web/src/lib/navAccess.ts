@@ -26,6 +26,7 @@ const WITH: Record<string, string[]> = {
   '/app/accounts/daily': ['/app/accounts/report-import'],
   '/app/accounts/khata': ['/app/accounts/report-import'],
   '/app/zonal': ['/app/accounts/report-import'],
+  '/app/data-entry/targets': ['/app/data-entry/allocation'],
   // the route module replaced four pages: a page list that names an old one still opens the module (its parts follow the old page, see panesFor)
   ...Object.fromEntries(Object.keys(ROUTE_OLD_PAGES).map(p => [p, [ROUTE_PAGE]])),
   [ROUTE_PAGE]: Object.keys(ROUTE_OLD_PAGES),   // and the page itself keeps the old addresses (notification links, bookmarks) open
@@ -107,6 +108,7 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/data-entry/live': ['data_entry.team.edit'],
   '/app/data-entry/team': ['data_entry.team.edit'],
   '/app/data-entry/targets': ['data_entry.team.edit'],
+  '/app/data-entry/allocation': ['data_entry.allocation.manage'],
   '/app/data-entry/reports': ['data_entry.team.edit'],
   '/app/data-entry/updates': ['data_entry.team.edit'],
   '/app/data-entry/performance': ['data_entry.team.edit'],
