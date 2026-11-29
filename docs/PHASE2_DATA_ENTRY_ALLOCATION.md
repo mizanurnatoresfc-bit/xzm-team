@@ -1,6 +1,6 @@
 # XZM-TEAM Phase 2 — Data Entry allocation design
 
-Status: isolated feature-branch prototype. No production data, schema, live UI, or deployment is changed.
+Status: isolated feature-branch prototype with a local-only UI preview. No production data, schema, live RPC, or deployment is changed.
 
 ## Agreed operating rules
 1. The Zonal Manager enters today's actual parcel input. Today's allocation must never exceed it.
@@ -37,4 +37,4 @@ Actual input 500; Basic pool 20%; three present staff.
 - Run unit tests, typecheck, full build, and clean staging replay before production approval.
 
 ## Implementation boundary
-The pure helper web/src/lib/dataEntryAllocation.ts is not yet wired into DataEntryTargets.tsx or any RPC. This is intentional until schema, permission boundary, and approval flow are reviewed. New Basic/Batch configuration and approval RPCs must require data_entry.allocation.manage, granted only to the zonal_manager role (plus the existing Super Admin override). The existing data_entry.team.edit permission is retained for current team workflows pending a separate business-rule review.
+The pure helper web/src/lib/dataEntryAllocation.ts is used by web/src/pages/data-entry/DataEntryAllocation.tsx in a local-only preview page. The preview uses sample workers and in-memory inputs only; it does not read live staff data, call Supabase, or save anything. The page is gated by data_entry.allocation.manage and linked from the Targets page only when that permission is present. This client-side gate is for navigation only: every future server RPC must enforce the same permission independently. New Basic/Batch configuration and approval RPCs must require data_entry.allocation.manage, granted only to the zonal_manager role (plus the existing Super Admin override). The existing data_entry.team.edit permission is retained for current team workflows pending a separate business-rule review.
