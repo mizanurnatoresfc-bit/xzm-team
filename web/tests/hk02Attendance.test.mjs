@@ -57,7 +57,7 @@ test('HK-02 UI: one Submit button (= final), no separate "Final Submit"', () => 
 test('HK-02 UI: outside-company leave application date uses the existing absence_app_date column', () => {
   const page = src('pages/hub/HK02Attendance.tsx')
   // The label is the owner's phrasing
-  assert.match(page, /বাইরের কোম্পানিতে আবেদনের তারিখ/)
+  assert.match(page, /বাইরের কোম্পানিতে ছুটির আবেদনের তারিখ/)
   // It writes to absence_app_date (not a new column)
   assert.match(page, /absence_app_date:/, 'binds to absence_app_date')
   assert.match(page, /value\.absence_app_date/, 'reads from absence_app_date')
@@ -98,4 +98,39 @@ test('HK-02 deep-link appears on the HubRegisters attendance card', () => {
   const page = src('pages/hub/HubRegisters.tsx')
   assert.match(page, /'\/app\/hub-registers\/attendance'/, 'link present')
   assert.match(page, /খাতা লিখুন \(মোবাইল-ফ্রেন্ডলি\)/, 'Bangla label present')
+})
+
+test('HK-02 completion: return, correct after reopening, confirm own line — all on existing database functions', () => {
+  const page = src('pages/hub/HK02Attendance.tsx')
+  const lib = src('lib/attSheet.ts')
+  // return a staff member's own attendance, with a reason
+  assert.match(page, /att\.returnMark\(p\.mark\.id, p\.mark\.marked_at, reason\.trim\(\)\)/)
+  assert.match(lib, /rpc<void>\('wf_review_return_mark'/)
+  assert.match(page, /mayReturn = editable && !!mark && mark\.status === 'waiting' && !person\.record_status/, 'only an attendance that is not on the register yet can be sent back')
+  // the zonal manager reopens a submitted day and confirms the manager's own line
+  assert.match(page, /att\.unlock\(data\.sheet!\.id, why\.trim\(\)\)/)
+  assert.match(page, /data\.can\.unlock/)
+  assert.match(page, /att\.confirmSelf\(p\.line_id\)/)
+  assert.match(lib, /rpc<unknown>\('att_sheet_confirm_self'/)
+  // the manager cannot reopen: the unlock box shows only when the database says so, otherwise it points to the zonal manager
+  assert.match(page, /জোনাল ম্যানেজারকে বলুন খুলে দিতে/)
+})
+
+test('HK-02 completion: daily, monthly and older days; no leave application system', () => {
+  const page = src('pages/hub/HK02Attendance.tsx')
+  assert.match(page, /att\.month\(hub, month\)/, 'monthly view reads att_month_sheet')
+  assert.match(page, /tabs=\{\[\{ key: 'day'.*key: 'month'.*key: 'old'/s, 'three parts')
+  assert.match(page, /BOOK_LINK\(hub\)/, 'older days lead to the HK-01 archive')
+  // no new leave application: nothing here calls the leave functions or writes an application
+  assert.doesNotMatch(page, /wf_absence_apply|att\.apply|absence_apply|wf_absence_/)
+  assert.doesNotMatch(page, /supabase\.from\(/)
+})
+
+test('HK-02 backend: one migration, no new table or column, and the guard on the outside-company date', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261129180000_hk02_attendance_register.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '')
+  assert.doesNotMatch(sql, /\bcreate\s+table\b|\balter\s+table\b|\bdrop\s+table\b|\badd\s+column\b/i, 'no table or column is created or changed')
+  assert.match(sql, /absence_app_date > private\.wf_today\(\)/, 'the date cannot be after today')
+  assert.match(sql, /e\.status = 'active'/, 'assigned = the hub\'s active staff (plus duty rows)')
+  assert.match(sql, /m\.status = 'rejected'/, 'the dashboard counts returned attendance')
+  assert.doesNotMatch(sql, /hk_register_(overview|months|days|day)\b/, 'the HK-01 archive functions are not redefined')
 })
