@@ -148,3 +148,16 @@ Format Only-র test: action-specific ইনপুটসহ তৈরির আ�
 - `hr_make_record_file` (অনুমোদনের স্থায়ী রেকর্ড) অভ্যন্তরীণ আর্কাইভ, `employee_formats`-ভিত্তিক — কোম্পানি ফাইল সবসময় `company_sheets` থেকে। (এটিকেও `company_sheets`-ভিত্তিক করা আলাদা সিদ্ধান্ত, এই PR-এ নয়।)
 - Active/Inactive-এর কোম্পানি নমুনা: Zonal এখন নিজেই আপলোড করে বানাতে পারবেন (সার্ভার প্রস্তুত); কোম্পানির আসল নমুনা এখনও আসেনি।
 - Pulse-এর reminder "অ্যাপ খুললেই ফিরে আসে" + সৃষ্টির notification; আলাদা নির্ধারিত-সময়ের reminder নেই (নতুন ব্যবস্থা বানানো হয়নি)।
+
+## ১১. Frontend (EM-05) — §৮ contract অনুযায়ী বাস্তবায়িত
+
+| §৮ | UI |
+|---|---|
+| ৮.১ access | `useEmployeeManagement()` — `manage_formats`, `manage_fields`, `collect_data`, `company_format` দিয়ে পেজ/বাটন গেট |
+| ৮.২ ফরমেট | `FormatEditor` (Format Studio, `/app/employee/formats`): নমুনা Excel → `learnLayout` → `profile_field_match` → "প্রোফাইলে নেই" হলে নতুন ঘর / টাইপ / খালি; action + default + জোন; ভার্সন ও restore |
+| ৮.৩ ফাইল | `CompanyFormatDialog`: কর্মী বাছাই → `pickSheet(action, zone)` → `hr_sheet_people` → মিসিং চিহ্ন → টাইপ ইনপুট → প্রিভিউ → Excel/Text/PDF; মোড B শুধু ফাইল (শুধু পড়া), A শুধু কাজ, C কাজ+ফাইল (বিদ্যমান `hr_transfer_employee` / `hr_change_status`) |
+| ৮.৪ প্রোফাইল ঘর | `FieldSettings` (কার্ড, Staff/Official, ডুপ্লিকেট আটকানো), `ProfileFill` + `ExtraFields` → `hr_hub_profile_save`, `BoxInput` |
+| ৮.৫ সংগ্রহ | `CollectDataDialog` → `pulse_create`; `PulsePopup` → `pulse_answer` (ঘরের ধরন অনুযায়ী ইনপুট); `PulsePanel` ফল |
+| Manager / Zonal পেজ | অনুমোদিত নকশা; `hr_join_form`; "লোক সেট" = `mp_submit` + `mp_decide`; "আমার লোক" Team পেজ থেকে বাদ |
+
+পুরোনো রিকুয়েস্ট-ভিত্তিক সিড ফরমেট কর্মী-ভিত্তিক ফাইলে ব্যবহার হলে `asPeopleSheet` সেগুলোর `req:` ঘর প্রোফাইলের তথ্য (পুরোনো হাব, নাম, আইডি) বা টাইপ ইনপুটে (নতুন হাব, কারণ, তারিখ) রূপান্তর করে — ফরমেট বদলানোর দরকার নেই।

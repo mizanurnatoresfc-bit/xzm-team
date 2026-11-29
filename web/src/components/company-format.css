@@ -47,3 +47,8 @@
 .fs-vers { display: grid; gap: 6px; }
 .fs-ver { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, #d7dde5); border-radius: 10px; }
 @media (min-width: 720px) { .fs-col .row2 { grid-template-columns: 1fr 1fr; } }
+
+/* the global button:hover paints a dark fill on touch screens that keep :hover after a tap — these cards keep their own look */
+button.cfd-mode, button.cfd-mode:hover:not(:disabled), button.cfd-mode:active:not(:disabled) { background: var(--card, #fff); color: inherit; border-color: var(--line, #d7dde5); }
+button.cfd-mode.on, button.cfd-mode.on:hover:not(:disabled) { background: color-mix(in srgb, var(--brand, #0b6bcb) 9%, var(--card, #fff)); border-color: var(--brand, #0b6bcb); color: inherit; }
+button.cfd-val, button.cfd-val:hover:not(:disabled) { background: transparent; color: inherit; border: 0; }

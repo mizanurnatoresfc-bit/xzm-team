@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-11-29 — EM-05 Dynamic Employee Profile & Universal Company Format (frontend)
+
+- New: `CompanyFormatDialog` (people → company format → modes A/B/C → typed inputs → missing-data marks → preview → Excel / Text / PDF), `FormatEditor` + `/app/employee/formats` (Format Studio, versions, default per action, profile match), `CollectDataDialog` (Pulse data collection), `BoxInput` (any profile box), profile boxes manager with Staff/Official and a duplicate guard, dynamic boxes in the profile fill / "আরও তথ্য", staff popup for a data question.
+- Manager page = owner-approved design (hub card with লোক লাগবে / আবেদন counts, position chips, position badge). Zonal "লোক সেট" (asks and approves in one step). "আমার লোক" removed from the Team page (stays in the personal menu). New-staff form reads `hr_join_form`.
+- Removed: `lib/idCreateFile.ts` (hard-coded ID Create layout) and `components/ExportByFormat.tsx` (superseded). Format choice is by `action` + `is_default`, never by name.
+- Staging only. `auth-login` (staging) now accepts any `*.xzm-team-staging-web.pages.dev` preview origin. Production not touched.
+
 ## 2026-11-29 — EM-04B Dynamic Employee Profile & Universal Company Format (backend)
 
 - Migration `20261129000400`: zone-owned, versioned company sheets (`action`, `is_default`, restore, typed `input:<key>` columns); profile boxes with Staff/Official applicability and a duplicate guard; `hr_hub_profile_save` saves any active box (it saved two hard-coded ones); Pulse data collection whose answer is stored once in the profile; role floor for zonal (profile fields, pulse) and managers (fill the own hub's profiles). No new profile or format system.

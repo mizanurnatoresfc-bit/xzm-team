@@ -175,6 +175,22 @@
 | Blockers | Frontend adoption of audit §8 (PR #243 is `dirty`, ChatGPT Work's branch); production approval. |
 | Next Action | Owner review of PR #246 → ChatGPT Work builds the UI on §8 → Owner approves production apply. |
 
+### EM-05 — Dynamic Employee Profile & Universal Company Format (frontend, mobile first)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Frontend |
+| Category | FE — Frontend & Integration |
+| Requirement | Build the complete mobile-first UI on the final contract (EM-04B audit §8): Format Studio (Excel sample → profile match → typed inputs → versions → default per action), Universal Company Format file maker (Add New / Active / Inactive / Transfer / Employee list / any format; modes A real / B Format Only / C both; missing-data marks; Excel / Text / PDF), Dynamic Profile boxes manager (Staff/Official, no duplicates), Smart Data Collection (Pulse field + staff popup), dynamic boxes in the profile fill, Manager page (owner-approved design), Zonal "লোক সেট". Reuse existing code; no hard-coded format. |
+| Priority | P1 |
+| Assigned AI | Claude (owner assigned the frontend to Claude on 2026-11-29; ChatGPT Work's EM-03 pages are the base) |
+| Dependencies | PR #243 (EM-03, conflict resolved by merging #242), PR #244, PR #246 |
+| Current Status | **REVIEW** — branch `claude/em-05-dynamic-profile-company-format-ui` (draft PR). Deployed to STAGING and tested as DEMO Zonal / Manager / Staff on a 390 px phone. |
+| Test Evidence | TEST_REPORT.md "EM-05". `tsc -b` clean, `vite build` ok, `npm run test:nav` 17/17, parser/routes/plan/checkin tests pass. |
+| Owner Approval | Development + staging test approved 2026-11-29. Production: **not approved, not deployed**. |
+| Deployment Status | STAGING only (Cloudflare Pages `xzm-team-staging-web`, alias `claude-em-05-dynamic-profile`). Production: not deployed. |
+| Blockers | Production approval. Active / Inactive company layouts still need the company's sample Excel (the Zonal Manager uploads it in Format Studio — no code). |
+| Next Action | Owner review → merge order #242 → #243 → #244 → #246 → EM-05 → production approval. |
+
 ### EM-03 — Frontend Integration (PREPARED, not started)
 | Field | Value |
 |---|---|

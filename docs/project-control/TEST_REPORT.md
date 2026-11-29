@@ -120,6 +120,19 @@ Format:
 - Connected mobile browser and physical Android sign-in, lifecycle submits and PDF print/share require acceptance on the EM-03 frontend with staging. Browser PDF uses the system print dialog. The referral picker uses the existing linked-zone directory and hubs otherwise visible to the account.
 - No production deployment, native build or database migration is included.
 
+## EM-05 — Dynamic Employee Profile & Universal Company Format (frontend) — 2026-11-29
+
+- **Build / unit:** `tsc -b` clean; `vite build` ok; `npm run test:nav` 17/17; `test:parser` 11, `test:routes` 22, `test:plan` 16, `test:checkin` 19 pass. `test:smoke` / `test:offline` need a Playwright browser that is not installed here (environment, not code).
+- **Staging UI (Cloudflare Pages `xzm-team-staging-web`, branch alias, Supabase staging), phone 390 × 844, real sign-in as DEMO Zonal (2@), Manager (3@), Staff (4@):**
+  - Zonal Staff page: no "আমার লোক"; "লোক সেট", "Company Format" present. Manager page: hub card with counts, position chips + badges; no Company Format button; `/app/employee/formats` → "অনুমতি নেই". Staff: staff list and formats → "অনুমতি নেই".
+  - Format Studio: uploaded a new sample Excel → columns read, headings matched/guessed (New Hub, Reason → typed inputs), saved as a zone format v1 **with no migration, commit or app update**; the file maker offered it for "Transfer" and produced the Excel with the right columns.
+  - Dynamic profile: duplicate "Blood group" refused with the existing box named; new Staff-only box created; collection sent to 3 staff; DEMO Staff saw the popup, answered once, value appears in the profile and auto-fills the format; others are marked "তথ্য নেই" (with "collect it" link). Manager filled a box for DEMO Rider through "প্রোফাইল পূর্ণ".
+  - Format Only: employees / sensitive / assignments / requests / applications / users / box values unchanged before vs after the file (md5 + counts).
+  - Mode "কাজ + ফাইল" (transfer, one person): hub changed, file shows the OLD hub as present hub and the typed new hub + reason; changed back the same way.
+  - "লোক সেট" (Zonal) → Manager hub card shows 2 needed.
+- **Staging infra:** `auth-login` v4 allows `*.xzm-team-staging-web.pages.dev` origins; Git previews of that project do not build (preview deployments are off), so each test build was started with the Pages deployment API for the branch.
+- **Not tested / stated:** physical Android device; PDF print on a phone (browser print dialog); production (nothing applied).
+
 ## EM-04B — Dynamic Employee Profile & Universal Company Format (backend) — 2026-11-29
 
 - **Local:** PostgreSQL 16, `scripts/test-db.sh`: **102 files, 3,082 assertions, 0 failing** (EM-04: 101 / 3,027). New `…_em04b_dynamic_profile_formats.sql` = 55 assertions (boxes, duplicates, zone formats with versions, gap detection, collection, staff and manager fill, Format Only unchanged state, other zone closed, contract flags). Migration applied twice to one database without error.

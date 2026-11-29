@@ -78,3 +78,5 @@
 .em-hubbtn.warn { border-color: #f5a623; background: color-mix(in srgb, #f5a623 12%, var(--card, #fff)); }
 .em-hubbtn.on { outline: 2px solid var(--brand, #0b6bcb); }
 .em-hubbtn:focus-visible { outline: 2px solid var(--brand, #0b6bcb); outline-offset: 2px; }
+button.em-hubbtn, button.em-hubbtn:hover:not(:disabled) { background: color-mix(in srgb, var(--brand, #0b6bcb) 6%, var(--card, #fff)); color: inherit; border: 1.5px solid var(--line, #d7dde5); }
+button.em-hubbtn.warn, button.em-hubbtn.warn:hover:not(:disabled) { background: color-mix(in srgb, #f5a623 12%, var(--card, #fff)); border-color: #f5a623; }
