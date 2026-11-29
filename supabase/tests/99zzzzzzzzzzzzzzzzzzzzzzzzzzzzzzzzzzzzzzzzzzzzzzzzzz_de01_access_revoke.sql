@@ -42,25 +42,25 @@ insert into private.data_entry_shift_reports(hub_id, work_date, member_id, slot,
 values (tests.id('hub_a1'), current_date - 1, tests.id('de01_member'), 1, 25, 1, 20, 'DE-01 old report', 24, now());
 
 -- === BEFORE REMOVE ========================================================
--- Diagnose first: we need target_snapshot to list the member so my_member()
--- can resolve, and the DE staff's own profile row must be active. Log both
--- so a future CI failure is traceable from the log alone.
-do $diag$ begin
-  raise notice 'de01 profile row: %', (select row_to_json(p) from public.profiles p where p.id = tests.id('de01_user'));
-  raise notice 'de01 employee row: %', (select row_to_json(e) from public.employees e where e.id = tests.id('de01_emp'));
-  raise notice 'de01 team member row: %', (select row_to_json(m) from public.data_entry_team_members m where m.id = tests.id('de01_member'));
-  raise notice 'target_team(hub_a1): %', (select array_agg(t) from private.data_entry_target_team(tests.id('hub_a1')) t);
+-- Diagnostic embedded in the assertion name: if this fails the error line
+-- carries everything we need to debug (target_team list, employee + member
+-- rows) so a future CI failure is self-describing.
+do $diag$
+declare
+  v_tt text := (select coalesce(array_agg(t)::text, '[]')
+                from private.data_entry_target_team(tests.id('hub_a1')) t);
+  v_emp text := (select row_to_json(e)::text from public.employees e where e.id = tests.id('de01_emp'));
+  v_mem text := (select row_to_json(m)::text from public.data_entry_team_members m where m.id = tests.id('de01_member'));
+begin
+  perform set_config('xzm.diag', format('target_team=%s | employee=%s | member=%s', v_tt, v_emp, v_mem), true);
 end $diag$;
 select tests.login(tests.id('de01_user'));
-do $diag$ begin
-  raise notice 'auth.uid() after login: %', auth.uid();
-  raise notice 'my_member(hub_a1) as de01: %', private.data_entry_my_member(tests.id('hub_a1'));
-  raise notice 'shift_mine() as de01: %', (public.data_entry_shift_mine())::text;
-end $diag$;
 select tests.ok(
   jsonb_array_length((public.data_entry_shift_mine())->'hubs') = 1
     and ((public.data_entry_shift_mine())->'hubs'->0->>'id')::uuid = tests.id('hub_a1'),
-  'staff own panel sees their primary hub while assignment is active');
+  'staff own panel sees their primary hub while assignment is active — shift_mine='
+    || (public.data_entry_shift_mine())::text
+    || ' | ' || current_setting('xzm.diag'));
 select tests.logout();
 
 -- === REMOVE (zonal) =======================================================
