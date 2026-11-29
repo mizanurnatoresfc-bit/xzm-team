@@ -214,7 +214,7 @@ function ShiftTimingCard({ timing, now }: { timing: Timing; now: number }) {
     : state === 'running' ? L('চলমান', 'Live')
     : L('শেষ', 'Closed')
   const headline = state === 'waiting' ? L(`শিফট শুরু হতে ${span(-elapsed)} বাকি`, `Shift starts in ${span(-elapsed)}`)
-    : state === 'running' ? L(`${span(left)} বাকি`, `${span(left)} left`)
+    : state === 'running' ? L(`ঘণ্টা গণনা চলছে — ${span(left)} বাকি`, `Hours are counting — ${span(left)} left`)
     : L('আজকের শিফট শেষ', 'Shift has ended')
   const subline = state === 'waiting' ? L('গাড়ি ছাড়ার সময় হলে ঘণ্টা গণনা শুরু হবে।', 'The clock starts the moment the vehicle departs.')
     : state === 'running' ? L(`${span(elapsed)} পার হয়ে গেছে।`, `${span(elapsed)} elapsed.`)
@@ -233,7 +233,7 @@ function ShiftTimingCard({ timing, now }: { timing: Timing; now: number }) {
 
     <div className="dst-range">
       <div className="dst-time">
-        <span className="dst-time-label">{timing.departure ? L('গাড়ি ছাড়া', 'Depart') : L('শুরু', 'Start')}</span>
+        <span className="dst-time-label">{timing.departure ? L('গাড়ি ছাড়ার সময়', 'Vehicle departure') : L('শিফট শুরু', 'Shift start')}</span>
         <strong className="dst-time-value">{clock(timing.starts_at)}</strong>
       </div>
       <span className="dst-arrow" aria-hidden="true">→</span>
