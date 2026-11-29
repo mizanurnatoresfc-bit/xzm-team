@@ -36,6 +36,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: TypeScript check
         run: npm run typecheck
+      - name: Data Entry allocation unit tests
+        run: npm run test:allocation
       - name: Route module tests
         run: npm run test:routes
       - name: Parcel plan tests
