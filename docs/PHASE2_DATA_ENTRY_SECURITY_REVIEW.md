@@ -19,6 +19,8 @@ Checked against Production project metadata and catalog on 29 Nov 2026. Read-onl
 6. Persist immutable allocation snapshots and append-only audit events; include actor, zone, hub, date, input total, all percentages, previous allocation, suggested allocation, approval and revision.
 7. Add tests for cross-zone IDs, unauthorized roles, stale revisions, duplicate batch membership, missing percentages, absent staff, and exact parcel reconciliation.
 
+A fresh catalog-wide filter across the application `public` and `private` schemas found only two app-executable SECURITY DEFINER functions without a pinned `search_path`: `public.is_menu_admin()` and `public.log_position_menu_change()`. Both are also anon-executable. All other app-executable SECURITY DEFINER functions in those schemas have a configured search_path (many use the empty path). This narrows the mutable-search-path warnings to the two functions below; it does not replace the broader per-function authorization review.
+
 ## Production menu SECURITY DEFINER functions
 
 A fresh read-only definition and trigger check found:
