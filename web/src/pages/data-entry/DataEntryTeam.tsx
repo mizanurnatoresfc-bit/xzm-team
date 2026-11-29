@@ -367,10 +367,14 @@ function RankPanel({ zone, ranks, loading, error, onChanged }: {
   error: unknown
   onChanged: () => Promise<void>
 }) {
-  const { L } = usePrefs()
+  const { L, n } = usePrefs()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
+  const [saved, setSaved] = useState(false)
   const [edits, setEdits] = useState<Record<string, { name_bn: string; multiplier: string; active: boolean }>>({})
+  const draftOf = (rank: Rank) => edits[rank.id] ?? { name_bn: rank.name_bn, multiplier: String(rank.target_multiplier_pct), active: rank.is_active }
+  const isDirty = (rank: Rank) => { const d = draftOf(rank); return d.name_bn !== rank.name_bn || d.multiplier !== String(rank.target_multiplier_pct) || d.active !== rank.is_active }
+  const dirty = ranks.filter(isDirty)
 
   async function seed() {
     setBusy(true); setFailure('')
@@ -379,66 +383,69 @@ function RankPanel({ zone, ranks, loading, error, onChanged }: {
     finally { setBusy(false) }
   }
 
-  async function save(rank: Rank) {
-    const draft = edits[rank.id] ?? { name_bn: rank.name_bn, multiplier: String(rank.target_multiplier_pct), active: rank.is_active }
-    const multiplier = Number(draft.multiplier)
-    if (!Number.isFinite(multiplier) || multiplier < 0 || multiplier > 300) {
-      setFailure(L('শতাংশ ০ থেকে ৩০০-এর মধ্যে হতে হবে।', 'Percentage must be between 0 and 300.'))
-      return
+  // One button saves every edited rank (each with its own revision); a rank that fails keeps its edit.
+  async function saveAll() {
+    for (const rank of dirty) {
+      const multiplier = Number(draftOf(rank).multiplier)
+      if (!Number.isFinite(multiplier) || multiplier < 0 || multiplier > 300) {
+        setFailure(L(`র‍্যাংক ${n(rank.rank_number)}: শতাংশ ০ থেকে ৩০০-এর মধ্যে হতে হবে।`, `Rank ${rank.rank_number}: percentage must be between 0 and 300.`))
+        return
+      }
     }
-    setBusy(true); setFailure('')
-    try {
-      await teamRpc('data_entry_rank_save', {
-        p_zone: zone, p_rank_id: rank.id,
-        p_name_bn: draft.name_bn, p_name: null,
-        p_multiplier: multiplier, p_is_active: draft.active, p_version: rank.revision,
-      })
-      setEdits(prev => { const next = { ...prev }; delete next[rank.id]; return next })
-      await onChanged()
-    } catch (e) { setFailure(errorText(e)) }
-    finally { setBusy(false) }
+    setBusy(true); setFailure(''); setSaved(false)
+    const failed: string[] = []
+    for (const rank of dirty) {
+      const draft = draftOf(rank)
+      try {
+        await teamRpc('data_entry_rank_save', {
+          p_zone: zone, p_rank_id: rank.id, p_name_bn: draft.name_bn, p_name: null,
+          p_multiplier: Number(draft.multiplier), p_is_active: draft.active, p_version: rank.revision,
+        })
+        setEdits(prev => { const next = { ...prev }; delete next[rank.id]; return next })
+      } catch (e) { failed.push(L(`র‍্যাংক ${n(rank.rank_number)}: `, `Rank ${rank.rank_number}: `) + errorText(e)) }
+    }
+    try { await onChanged() } finally { setBusy(false) }
+    if (failed.length) setFailure(failed.join(' · ')); else setSaved(true)
   }
 
-  return <section className="panel data-entry-panel">
-    <h2>{L('🏅 সিনিয়র র‍্যাংক ১–৮', '🏅 Senior ranks 1–8')}</h2>
+  return <section className="panel data-entry-panel de-ranks">
     {loading && <p role="status">{L('র‍্যাংক লোড হচ্ছে…', 'Loading ranks…')}</p>}
     {error ? <p className="da-error" role="alert">{errorText(error)}</p> : null}
-    {failure && <p className="da-error" role="alert">{failure}</p>}
     {!loading && !error && ranks.length === 0 && <>
+      <h2>{L('🏅 সিনিয়র র‍্যাংক ১–৮', '🏅 Senior ranks 1–8')}</h2>
       <p>{L('এই জোনে এখনো কোনো র‍্যাংক সেট করা হয়নি।', 'No ranks have been set for this zone yet.')}</p>
       <button type="button" disabled={busy} onClick={() => void seed()}>
         {L('ডিফল্ট ১–৮ র‍্যাংক তৈরি করুন', 'Seed default ranks 1–8')}
       </button>
     </>}
-    {ranks.length > 0 && <div className="data-entry-ranks">
+    {failure && <p className="da-error" role="alert">{failure}</p>}
+    {ranks.length > 0 && <details className="de-ranks-box">
+      <summary>
+        <span>{L('🏅 সিনিয়র র‍্যাংক ১–৮', '🏅 Senior ranks 1–8')}</span>
+        <span className="de-ranks-meta">{L(`${n(ranks.filter(r => r.is_active).length)} চালু`, `${ranks.filter(r => r.is_active).length} on`)}{dirty.length > 0 && ` · ${L('অসংরক্ষিত', 'unsaved')} ${n(dirty.length)}`}</span>
+      </summary>
+      <div className="de-rank-head" aria-hidden="true"><span /><span>{L('নাম', 'Name')}</span><span>%</span><span>{L('চালু', 'On')}</span></div>
       {ranks.map(rank => {
-        const draft = edits[rank.id] ?? { name_bn: rank.name_bn, multiplier: String(rank.target_multiplier_pct), active: rank.is_active }
-        const dirty = draft.name_bn !== rank.name_bn || draft.multiplier !== String(rank.target_multiplier_pct) || draft.active !== rank.is_active
-        return <div className="data-entry-rank-row" key={rank.id}>
-          <strong>#{rank.rank_number}</strong>
-          <label className="data-entry-field">{L('নাম', 'Name')}
-            <input value={draft.name_bn} maxLength={60}
-              onChange={e => setEdits(prev => ({ ...prev, [rank.id]: { ...draft, name_bn: e.currentTarget.value } }))} />
-          </label>
-          <label className="data-entry-field">{L('শতাংশ', 'Percent')}
-            <input type="number" min={0} max={300} step="0.01" value={draft.multiplier}
-              onChange={e => setEdits(prev => ({ ...prev, [rank.id]: { ...draft, multiplier: e.currentTarget.value } }))} />
-          </label>
-          <label className="data-entry-check">
-            <input type="checkbox" checked={draft.active}
-              onChange={e => setEdits(prev => ({ ...prev, [rank.id]: { ...draft, active: e.currentTarget.checked } }))} />
-            {L('সক্রিয়', 'Active')}
-          </label>
-          <button type="button" disabled={!dirty || busy} onClick={() => void save(rank)}>
-            {L('সংরক্ষণ', 'Save')}
-          </button>
+        const draft = draftOf(rank)
+        const set = (patch: Partial<typeof draft>) => setEdits(prev => ({ ...prev, [rank.id]: { ...draft, ...patch } }))
+        return <div className={'de-rank-row' + (isDirty(rank) ? ' de-rank-dirty' : '') + (draft.active ? '' : ' de-rank-off')} key={rank.id}>
+          <b className="de-rank-no">#{n(rank.rank_number)}</b>
+          <input aria-label={L(`র‍্যাংক ${n(rank.rank_number)} নাম`, `Rank ${rank.rank_number} name`)} value={draft.name_bn} maxLength={60}
+            onChange={e => set({ name_bn: e.currentTarget.value })} />
+          <input aria-label={L(`র‍্যাংক ${n(rank.rank_number)} শতাংশ`, `Rank ${rank.rank_number} percent`)} type="number" inputMode="decimal"
+            min={0} max={300} step="0.01" value={draft.multiplier} onChange={e => set({ multiplier: e.currentTarget.value })} />
+          <label className="de-rank-on"><input type="checkbox" checked={draft.active} aria-label={L(`র‍্যাংক ${n(rank.rank_number)} সক্রিয়`, `Rank ${rank.rank_number} active`)}
+            onChange={e => set({ active: e.currentTarget.checked })} /></label>
         </div>
       })}
-      <p className="data-entry-note">{L(
-        'শতাংশ অদ্যই সংরক্ষিত হবে, কিন্তু টার্গেট বণ্টনে এটি এখনো প্রয়োগ হয়নি (পরবর্তী release)।',
-        'Percentages save now but are not yet applied to target distribution (next release).'
-      )}</p>
-    </div>}
+      <div className="de-rank-foot">
+        <button type="button" disabled={dirty.length === 0 || busy} onClick={() => void saveAll()}>
+          {busy ? L('সংরক্ষণ হচ্ছে…', 'Saving…') : dirty.length ? L(`সংরক্ষণ (${n(dirty.length)})`, `Save (${dirty.length})`) : L('সংরক্ষণ', 'Save')}</button>
+        {dirty.length > 0 && !busy && <button type="button" className="secondary" onClick={() => setEdits({})}>{L('বাতিল', 'Discard')}</button>}
+        {saved && dirty.length === 0 && <span role="status">{L('সংরক্ষিত', 'Saved')}</span>}
+      </div>
+      <p className="data-entry-note">{L('১০০% = স্বাভাবিক ভাগ। শতাংশ বেশি হলে আজকের টার্গেটে ওই কর্মী তত বেশি অংশ পান।', '100% is a normal share. A higher percentage gives that person a larger share of the day’s target.')}</p>
+    </details>}
   </section>
 }
 
