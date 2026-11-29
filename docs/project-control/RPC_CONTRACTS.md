@@ -184,3 +184,39 @@ Each `can` flag mirrors the gate of the function doing the work (`hr_staff_join_
 - `hr_export_rows`, `hr_sheet_people`, tables `employee_formats`, `company_sheets` → 42501 / 0 rows unless `can.company_format`.
 - `referral_prospects.target_hub_id` (nullable; 22023 `Choose an active hub for this person.`).
 - New requests are numbered `EM-00001…`; old `HR-…` numbers remain valid.
+
+---
+
+# Company Format & Employee Actions (EM-04)
+
+## `public.hr_join_form(p_hub uuid) → jsonb`
+`{ "columns": [ {"field","label","label_bn"} ] }` — the boxes of the new-staff request form for a hub (the zone's staff format). Needs `hr.request.create` or `hr.application.create` at that hub (42501 otherwise; P0002 unknown hub). Shows no layout name or id. Use it instead of reading `employee_formats` (closed to Staff and Manager since EM-02).
+
+## Company Format surfaces (Company Format holders only; Zonal scope)
+`hr_sheet_people`, `hr_export_rows`, `hr_change_register` → 42501; `company_sheets`, `employee_formats` (own zone + company-wide), `hr_record_files` → 0 rows. Sensitive columns stay blank without `hr.employee_sensitive.view`; another zonal manager's profile is never returned (profile-privacy rule).
+
+## Format Only (no write) — allowed calls
+`company_sheets` / `hr_request_formats` / `hubs` select, `hr_sheet_people`, `hr_export_rows`, `hr_change_register`, `hr_join_form`. Never: `hr_request_submit`, `hr_request_update`, `hr_staff_join_request`, `hr_staff_leave_request`, `hr_start_application`, `hr_change_status`, `hr_transfer_employee`, `hr_remove_wrong_entry`, `hr_request_decide`. Proved by a before/after database comparison in the EM-04 test.
+
+---
+
+# Dynamic Profile & Universal Company Format (EM-04B)
+
+All of this is data + these functions; no code or migration to add a format, a box or a collection.
+
+## Company sheets (`company_sheets`)
+Columns added: `zone_id` (null = company-wide), `version`, `action` (`add_new|active|inactive|transfer|employee_list|custom`), `is_default` (one preferred per owner+action). Write: company-wide = `hr.request.configure`; zone-owned = `hr.profile_field.configure` or `hr.request.configure` in that zone. Read: Company Format holders, own zone + company-wide. A sheet cannot change owner.
+Column source `input:<key>` = typed when the file is made (any sheet); optional `type` (`text|number|date`), `options`.
+`company_sheet_versions(sheet_id, version, snapshot, note)` is read with the sheet's own rule; `company_sheet_restore(p_sheet, p_version, p_note) → new version` (runs as caller).
+
+## Profile boxes
+`employee_custom_fields.applies_to text[]` (`staff|official`). `profile_field_match(p_text) → {kind: standard|custom, code, label} | null` for headings. A new box that duplicates a standard field or an existing box is refused (23505). Boxes of a zone are read only inside that zone.
+`hr_hub_profile_save(p_employee, p jsonb)` saves any active box by code (number/date/list converted; empty never wipes; mismatch 22023); self, Manager (own hub, `hr.employee_profile.edit`), Zonal (zone).
+
+## Data collection (Pulse)
+`pulse_create(p_zone, p_title default null, p_body, p_kind, p_hubs, p_positions, p_closes, p_field uuid, p_employees uuid[], p_required boolean) → id`. With `p_field` the kind becomes `field`, the title defaults to the box name, documents/photos/signatures are refused, a person of another zone is refused. Targets skip people the box does not apply to and people who already have the value.
+`pulse_mine()` adds `field {code,label,label_bn,type,options,validation}` and `required`. `pulse_answer(p_id, p_answer)` for a `field` question writes the profile value once (answers keep `note='profile'`). `pulse_list` adds `field_id`, `required`, `employee_ids`.
+
+## Final frontend contract (EM-04B, verified on staging 2026-11-29)
+The complete, per-call contract (formats, profile boxes, auto fill, data collection, error codes) is section 8 of `audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md`. Addition to `employee_mgmt_access().can`: `manage_formats`, `manage_fields`, `collect_data` (Zonal true; Manager and Staff false). Own profile is always fillable; `edit_profile` is about other people's profiles.
+

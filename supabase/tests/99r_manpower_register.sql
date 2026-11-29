@@ -61,6 +61,7 @@ select tests.ok((select count(*) = 1 from public.hr_change_register(tests.id('zo
 select tests.logout();
 
 select tests.login(tests.id('hub_b_mgr'));
-select tests.ok((select count(*) = 0 from public.hr_change_register(tests.id('zone_a'), current_date - 1, current_date)), 'another zone''s manager sees nothing');
+select tests.throws(format($$select * from public.hr_change_register(%L, current_date - 1, current_date)$$, tests.id('zone_a')),
+  'a hub manager cannot read the change register, whichever zone (EM-04: it feeds the company file)', '42501');
 select tests.logout();
 rollback;
