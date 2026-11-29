@@ -75,3 +75,11 @@ Format:
 - 2026-11-xx — Edge function `osm-fetch-places` deployed।
 - 2026-11-xx — PR #177, PR #178 merged। Hosting chain verified on 2026-11-28 as Cloudflare Pages `xzm-team` (not Netlify); earlier Netlify-attribution lines in older docs are incorrect.
 - 2026-11-28 ≈11:50 UTC — PR #207 (Data Entry Phase 1, commit `008fa7d`) auto-deployed to production via Cloudflare Pages.
+
+## 2026-11-29 — HK-01 Main Register Menu & Archive (PR #254)
+- **Code:** merged to `main` as `96d4f3b` at 05:43 UTC; Cloudflare Workers build `51ca00c0` (branch main) succeeded; Worker `xzm-team` deployment `e85cd9b0` at 100%.
+- **Staging DB** (`mbpjvqeizwjjsvnbjerb`): `hub_registers_fixes_tables_only` (two tables of the #227 migration, `if not exists`), `hk01_register_archive`, `hk01_register_overview_comment_parity`. Definitions identical to the repo.
+- **Production DB** (`ndgnhvbpmtxrpplgsslz`): `hk01_register_archive` (additive; four public read functions + three private helpers; no table touched). Verified: 7 definitions match the repo, STABLE, `authenticated` only (`anon` none), real hub-manager read test OK, anonymous refused.
+- **Rollback:** `drop function public.hk_register_overview(uuid), public.hk_register_months(uuid, text), public.hk_register_days(uuid, text, date), public.hk_register_day(uuid, text, date); drop function private.hk_can(text, uuid), private.hk_guard(text, uuid), private.hk_day_rows(text, uuid, date, date);` — the old pages keep working without them. Revert `96d4f3b` for the frontend.
+- **Advisor note:** the Supabase security advisor lists the four public functions under "SECURITY DEFINER executable by authenticated", the same intentional pattern as every other RPC here (permission is checked inside).
+

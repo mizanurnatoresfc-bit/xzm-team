@@ -867,15 +867,15 @@
 | Priority | P1 |
 | Assigned AI | Claude (HK-01 only; HK-02 is another AI's task) |
 | Dependencies | #227 (merged: day lock, queue, duties). #225, #210, #197 are open drafts and **not** relied on (see audit §1). |
-| Current Status | **REVIEW** (separate PR on `claude/hk-01-register-menu-archive-ojbbtp`) |
+| Current Status | **RELEASED** (merged 2026-11-29 05:43 UTC as `96d4f3b`, PR #254; migration applied to staging and production) |
 | Acceptance Criteria | (1) Sidebar lists the 5 names, only to people holding the book's permission. (2) Archive by year/month/date, each level a bookmarkable address. (3) Day states final/approved/review/draft; no "complete". (4) Empty/no-access books are not called live. (5) Read-only; no schema change; Accounts untouched. (6) Phone-size layout with no sideways scroll. (7) Permission scope per hub proven in SQL. |
 | Test Evidence | TEST_REPORT.md "HK-01" section. |
 | Owner Approval | ⏳ pending |
-| Commit / PR Link | see PR from `claude/hk-01-register-menu-archive-ojbbtp` |
+| Commit / PR Link | PR #254, main `96d4f3b` |
 | GitHub Issue # | — |
-| Deployment Status | Staging: migration applied and verified. Production: see AI_HANDOVER / DEPLOYMENT_LOG (updated at release). |
-| Blockers | Production migration apply needs Owner approval. |
-| Next Action | CI green → merge → Owner approves migration apply → verify with a DEMO manager login. |
+| Deployment Status | Staging: migration applied and verified. Production: Worker build of `96d4f3b` succeeded and is at 100%; DB migration `hk01_register_archive` applied, 7 function definitions identical to the repo. See DEPLOYMENT_LOG. |
+| Blockers | None for HK-01. Production role baseline: the `zonal_manager` role holds none of `hr.attendance.view`, `ops.staff_daily.view`, `da.sheet.view`, and `manager` lacks `da.sheet.view` — see Next Action. |
+| Next Action | Owner decision: add-only grant of the three book permissions to production `zonal_manager` (zone scope) and `da.sheet.view` to the roles that should read the two Accounts books; a signed-in check on the live site by a person (this session's network cannot reach xzmteam.com). |
 | Conflict check | HK-02 contract in `audits/HK-01_MAIN_REGISTER_ARCHIVE.md` §1. #225 (Codex's five-register rewrite) is dirty and overlaps in concept (locked final submissions) — not merged, not reused; reconcile separately. SAFE for HK-02 as long as it keeps `/app/registers` and the `hk_` prefix out of its changes. |
 
 ### XZM-004R — Central Documentation Recovery & Synchronization *(this task)*
