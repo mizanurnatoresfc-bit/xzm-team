@@ -112,7 +112,7 @@ select tests.ok(tests.row_count(format('select * from public.zm_data_completion(
 select tests.logout();
 insert into public.employee_field_sections (code, name) values ('extra', 'Extra information');
 insert into public.employee_custom_fields (section_id, code, label, field_type, is_required, options)
-  select id, 'blood_test', 'Blood group', 'dropdown', true, '[{"value":"o_pos","label":"O+"}]'
+  select id, 'blood_test', 'Test blood box', 'dropdown', true, '[{"value":"o_pos","label":"O+"}]'
   from public.employee_field_sections where code = 'extra';
 select tests.login(tests.id('zonal_a'));
 select tests.ok((select total_checks = 12 and 'field:blood_test' = any(missing)

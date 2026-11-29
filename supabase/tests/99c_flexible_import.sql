@@ -6,7 +6,7 @@ select tests.hr_fixture();
 -- a custom profile field to import into
 insert into public.employee_field_sections (code, name) values ('extra', 'Extra') on conflict do nothing;
 insert into public.employee_custom_fields (section_id, code, label, field_type, options)
-select id, 'blood_test', 'Blood group', 'dropdown', '[{"value":"o_pos","label":"O+"},{"value":"a_pos","label":"A+"}]' from public.employee_field_sections where code = 'extra';
+select id, 'blood_test', 'Test blood box', 'dropdown', '[{"value":"o_pos","label":"O+"},{"value":"a_pos","label":"A+"}]' from public.employee_field_sections where code = 'extra';
 update public.hubs set name_bn = 'হাব এ১' where id = tests.id('hub_a1');
 
 select tests.login(tests.id('super'));
