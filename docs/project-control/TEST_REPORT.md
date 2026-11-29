@@ -218,3 +218,9 @@ Format:
 - **Browser smoke** (`npm run test:smoke`, pre-installed Chromium, PC 1366 and phone 390): all 1,036 checks passed, including the new HK-01 block: five sidebar names, writing page as a separate row, live / not live / no access cards, year → month → date navigation in the URL, final vs incomplete day with the reason, empty archive shows no dates, only the four read RPCs are called, staff has no rows, no sideways scroll. Screenshots reviewed.
 - **Not done / pending:** migration not applied to staging or production; no real-data check on a hosted DEMO hub; no Android WebView device run (no SDK/emulator in this runner).
 
+### HK-01 final release checks — 2026-11-29
+- Main re-merged before release (#251, #252): no conflicts; typecheck, build, node tests and the 1,036-check browser smoke passed again. CI on the final head `6ad4740`: `database`, `website`, Workers build all success.
+- Staging, DEMO identities (all rolled back): Manager `3@` five books readable, other hub/zone 42501; Zonal `2@` own-zone hubs readable, only attendance live on `DEMO-HUB-2`, other zone 42501; Staff `4@`, Rider `5@`, anonymous: 42501.
+- Role-demo walk (real build, real RLS, local database): rider / hub manager / zonal manager, PC and phone — 0 failed calls, 0 browser errors, no sideways scroll; rider reaches no register page.
+- Production read check: see AI_HANDOVER (HK-01 RELEASED). Live-site browser test not possible from this session (network policy blocks `xzmteam.com`).
+
