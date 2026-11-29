@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { usePrefs } from '../../lib/prefs'
@@ -43,7 +44,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 
 export function DataEntryTeam({ page = 'team' }: { page?: EntryPage }) {
   const { L } = usePrefs()
-  const { viewAs } = useAuth()
+  const { viewAs, can } = useAuth()
   const preview = Boolean(viewAs)
   const zones = useLoad(() => preview ? Promise.resolve([]) : teamRpc<Choice[]>('data_entry_team_zones'), [preview])
   const [selection, setSelection] = useState(() => rememberedZone())
@@ -55,6 +56,7 @@ export function DataEntryTeam({ page = 'team' }: { page?: EntryPage }) {
   </AppShell>
 
   return <AppShell title={L(dataEntryPages[page][0], dataEntryPages[page][1])}>
+    {page === 'targets' && can('data_entry.allocation.manage') && <p><Link className="secondary" to="/app/data-entry/allocation">{L('Basic + Batch বণ্টন প্রিভিউ খুলুন', 'Open Basic + Batch allocation preview')}</Link></p>}
     {zones.loading && <p role="status">{L('জোন লোড হচ্ছে…', 'Loading zones…')}</p>}
     {zones.error ? <p className="da-error" role="alert">{errorText(zones.error)}</p> : null}
     {!zones.loading && !zones.error && !zone && <p>{L('এই টিম পরিচালনার জন্য কোনো জোনে আপনার অনুমতি নেই।', 'You do not have access to manage this team in a zone.')}</p>}
