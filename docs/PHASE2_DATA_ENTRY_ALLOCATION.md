@@ -37,4 +37,6 @@ Actual input 500; Basic pool 20%; three present staff.
 - Run unit tests, typecheck, full build, and clean staging replay before production approval.
 
 ## Implementation boundary
+The backend schema/RPC design and authorization contract is documented in [PHASE2_ALLOCATION_BACKEND_CONTRACT.md](./PHASE2_ALLOCATION_BACKEND_CONTRACT.md). It is a design only, not executable migration SQL.
+
 The pure helper web/src/lib/dataEntryAllocation.ts is used by web/src/pages/data-entry/DataEntryAllocation.tsx in a local-only preview page. The preview uses sample workers and in-memory inputs only; it does not read live staff data, call Supabase, or save anything. The page is gated by data_entry.allocation.manage and linked from the Targets page only when that permission is present. This client-side gate is for navigation only: every future server RPC must enforce the same permission independently. New Basic/Batch configuration and approval RPCs must require data_entry.allocation.manage, granted only to the zonal_manager role (plus the existing Super Admin override). The existing data_entry.team.edit permission is retained for current team workflows pending a separate business-rule review.
