@@ -172,27 +172,31 @@ const complexityFields = [field('complex_parcels', 'অনুমোদিত জ
 
 export function DataEntryTargetSettings({ hubs }: { hubs: Choice[] }) {
   const { L } = usePrefs()
-  const [open, setOpen] = useState(false)
   const [hub, setHub] = useState(() => rememberedHub())
   const [date, setDate] = useState(dhakaDay)
   const selected = pickRemembered(hubs, hub)
   function chooseHub(id: string) { setHub(id); rememberHub(id) }
   if (!selected) return null
+  // UI clarity (XZM-020): capacity + rule editor is now visible by default.
+  // It was previously hidden behind a 3-level collapsible, so new zonal
+  // managers never found it, leaving every worker with zero target rules.
   return <section className="panel data-entry-panel">
-    <details onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>{L('সক্ষমতা ও কর্মীদের শুরুর তথ্য', 'Capacity and opening employee records')}</summary>
-      {open && <>
-        {hubs.length > 1 && <label className="data-entry-field">{L('হাব', 'Hub')}
-          <select value={selected.id} onChange={e => chooseHub(e.currentTarget.value)}>
-            {hubs.map(h => <option value={h.id} key={h.id}>{h.name}</option>)}
-          </select>
-        </label>}
-        <label className="data-entry-field">{L('তারিখ', 'Date')}
-          <input type="date" value={date} max={dhakaDay()} onChange={e => setDate(e.currentTarget.value)} />
-        </label>
-        {date && <HubTargetSettings key={selected.id + date} hub={selected.id} date={date} />}
-      </>}
-    </details>
+    <h2>{L('⚙️ সক্ষমতা ও কর্মীদের শুরুর তথ্য', '⚙️ Capacity and opening employee records')}</h2>
+    <p className="data-entry-note">{L(
+      'প্রতি কর্মীর শিফটের সময়, বিরতি, ঘণ্টাপ্রতি ক্ষমতা এখানে থেকে সেট/সম্পাদনা করুন। নতুন কর্মী যোগ হলে ডিফল্ট মান (৪৮০ মিনিট / ৬০ মিনিট বিরতি / ৬০ পার্সেল ও ১২০ পয়েন্ট/ঘণ্টা) আপনা-আপনি বসে। প্রয়োজনে কর্মী ভিত্তিক পরিবর্তন করুন।',
+      'Set or adjust per-worker shift length, break and hourly capacity here. Defaults (480 min / 60 min break / 60 parcels + 120 points per hour) are seeded automatically; adjust per worker as needed.'
+    )}</p>
+    <div className="data-entry-row-wrap">
+      {hubs.length > 1 && <label className="data-entry-field">{L('হাব', 'Hub')}
+        <select value={selected.id} onChange={e => chooseHub(e.currentTarget.value)}>
+          {hubs.map(h => <option value={h.id} key={h.id}>{h.name}</option>)}
+        </select>
+      </label>}
+      <label className="data-entry-field">{L('তারিখ', 'Date')}
+        <input type="date" value={date} max={dhakaDay()} onChange={e => setDate(e.currentTarget.value)} />
+      </label>
+    </div>
+    {date && <HubTargetSettings key={selected.id + date} hub={selected.id} date={date} />}
   </section>
 }
 
@@ -230,55 +234,91 @@ function HubTargetSettings({ hub, date }: { hub: string; date: string }) {
   // The saved mode comes from the hub itself; the latest cached run can be missing or stale (hub off, no run yet).
   const mode = data.distribution_mode ?? data.latest?.distribution_mode ?? 'smart'
   return <fieldset disabled={busy}>
-    <button type="button" className="secondary" onClick={() => void save('hub', { enabled: !data.enabled })}>
-      {data.enabled ? L('অটো বণ্টন বন্ধ করুন', 'Disable automatic distribution') : L('অটো বণ্টন চালু করুন', 'Enable automatic distribution')}
-    </button>
-    <div className="data-entry-mode-toggle">
-      <span>{L('বণ্টন মোড', 'Distribution mode')}:</span>
-      <strong>{mode === 'equal'
-        ? L('সমান (Equal)', 'Equal')
-        : L('স্মার্ট — র‍্যাংক অনুযায়ী (Smart)', 'Smart — rank-weighted')}</strong>
-      {mode === 'smart'
-        ? <button type="button" className="secondary" onClick={() => void setMode('equal')}>
-            {L('সমান বণ্টনে বদলান', 'Switch to equal split')}
-          </button>
-        : <button type="button" className="secondary" onClick={() => void setMode('smart')}>
-            {L('স্মার্ট বণ্টনে ফিরে যান', 'Switch back to smart split')}
-          </button>}
-      {data.latest?.fair_equal_share_parcels != null && <small>
-        {L('সমান ভাগ', 'Equal share')}: {n(Math.round(Number(data.latest.fair_equal_share_parcels)))}
-      </small>}
-    </div>
-    {notice && <p role="status">{L('সংরক্ষণ হয়েছে', 'Saved')}</p>}
+    {/* STEP 1: Hub on/off — the single switch that gates everything else */}
+    <section className="data-entry-step">
+      <h3>{L('① হাব চালু আছে কি না', '① Is this hub turned on')}</h3>
+      <div className="data-entry-step-row">
+        <strong className={data.enabled ? 'data-entry-chip data-entry-chip-present' : 'data-entry-chip data-entry-chip-pending'}>
+          {data.enabled ? L('✅ চালু — এঞ্জিন কাজ করছে', '✅ On — engine is running') : L('⛔ বন্ধ — কোনো টার্গেট বণ্টন হচ্ছে না', '⛔ Off — no target distribution')}
+        </strong>
+        <button type="button" onClick={() => void save('hub', { enabled: !data.enabled })}>
+          {data.enabled ? L('বন্ধ করুন', 'Turn off') : L('চালু করুন', 'Turn on')}
+        </button>
+      </div>
+    </section>
+
+    {/* STEP 2: Distribution mode */}
+    <section className="data-entry-step">
+      <h3>{L('② বণ্টন মোড', '② Distribution mode')}</h3>
+      <div className="data-entry-step-row">
+        <strong>{mode === 'equal'
+          ? L('সমান (সবাই এক ভাগ)', 'Equal (everyone the same share)')
+          : L('স্মার্ট — র‍্যাংক অনুযায়ী', 'Smart — rank-weighted')}</strong>
+        {mode === 'smart'
+          ? <button type="button" className="secondary" onClick={() => void setMode('equal')}>
+              {L('সমানে বদলান', 'Switch to equal')}
+            </button>
+          : <button type="button" className="secondary" onClick={() => void setMode('smart')}>
+              {L('স্মার্টে ফিরুন', 'Switch to smart')}
+            </button>}
+        {data.latest?.fair_equal_share_parcels != null && <small>
+          {L('সমান ভাগ হলে প্রতিজনে', 'Equal share per worker')}: <strong>{n(Math.round(Number(data.latest.fair_equal_share_parcels)))}</strong>
+        </small>}
+      </div>
+    </section>
+
+    {notice && <p role="status" className="data-entry-success">✅ {L('সংরক্ষণ হয়েছে', 'Saved')}</p>}
     {error && <p className="da-error" role="alert">{error}</p>}
-    {data.latest && <p>{L('সম্ভাব্য পিকআপ', 'Forecast pickups')} {data.latest.forecast_pickups ?? '—'} · {L('প্রকৃত পিকআপ', 'Actual pickups')} {data.latest.actual_pickups ?? '—'}
-      {' · '}{L('অবরাদ্দকৃত প্রকৃত কাজ', 'Unassigned actual work')} {data.latest.actual_summary ? n(data.latest.actual_summary.unassigned) : '—'}</p>}
-    <details>
-      <summary>{L('পিকআপের জটিলতা', 'Pickup complexity')}</summary>
-      <InputSection fields={complexityFields} values={{ complex_parcels: data.complex_parcels }} onSave={values => save('complexity', values)} />
-    </details>
-    <label className="data-entry-field">{L('কর্মী', 'Employee')}
-      <select value={member} onChange={e => setMember(e.currentTarget.value)}>
-        <option value="">{L('কর্মী বাছুন', 'Select an employee')}</option>
-        {data.team.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-      </select>
-    </label>
-    {member && <div key={member}>
+
+    {/* STEP 3: Today's numbers at a glance */}
+    {data.latest && <section className="data-entry-step">
+      <h3>{L('③ আজকের হিসাব', '③ Today’s pickups')}</h3>
+      <dl className="data-entry-metrics">
+        <div><dt>{L('সম্ভাব্য পিকআপ', 'Forecast pickups')}</dt><dd>{data.latest.forecast_pickups ?? '—'}</dd></div>
+        <div><dt>{L('প্রকৃত পিকআপ', 'Actual pickups')}</dt><dd>{data.latest.actual_pickups ?? '—'}</dd></div>
+        <div><dt>{L('অবরাদ্দ কাজ', 'Unassigned')}</dt><dd>{data.latest.actual_summary ? n(data.latest.actual_summary.unassigned) : '—'}</dd></div>
+      </dl>
+    </section>}
+
+    {/* STEP 4: Per-worker rule editor — now the primary focus, not hidden */}
+    <section className="data-entry-step">
+      <h3>{L('④ কর্মী ভিত্তিক সক্ষমতা ও সেটিংস', '④ Per-worker capacity and settings')}</h3>
+      <p className="data-entry-note">{L(
+        'কোনো কর্মী select করলে তার শিফটের সময়, বিরতি, ঘণ্টাপ্রতি গতি এখানে সেট/সম্পাদনা করুন। select না করলে ডিফল্ট মান ব্যবহৃত হচ্ছে।',
+        'Pick a worker to view or adjust shift length, break, and hourly rate. If left unset, defaults apply.'
+      )}</p>
+      <label className="data-entry-field">{L('কর্মী', 'Worker')}
+        <select value={member} onChange={e => setMember(e.currentTarget.value)}>
+          <option value="">{L('— কর্মী বাছুন —', '— Pick a worker —')}</option>
+          {data.team.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      {member && <div key={member} className="data-entry-step-inner">
+        <details open>
+          <summary><strong>🕒 {L('স্থায়ী শিফট ও প্রাথমিক সক্ষমতা', 'Standing shift and starting capacity')}</strong></summary>
+          <InputSection fields={ruleFields} values={data.rule} onSave={values => save('rule', values)} />
+        </details>
+        <details>
+          <summary>📋 {L('অনুমোদিত দায়িত্ব ও যাচাইকৃত দিনের কাজ', 'Approved duties and verified daily work')}</summary>
+          <p>{L('এই কর্মীর এই হাব ও তারিখের পূর্ণ দিনের যোগফল লিখুন।', 'Enter the full daily totals for this employee at this hub.')}</p>
+          <InputSection fields={observationFields} values={data.observation} onSave={values => save('observation', values)} />
+        </details>
+        <details>
+          <summary>🏅 {L('পারফরম্যান্স প্রোফাইল', 'Performance profile')}</summary>
+          <InputSection fields={profileFields} values={data.profile} onSave={values => save('profile', values)} />
+        </details>
+      </div>}
+    </section>
+
+    {/* STEP 5: Less-used knobs */}
+    <section className="data-entry-step">
+      <h3>{L('⑤ অতিরিক্ত সেটিংস', '⑤ Advanced settings')}</h3>
       <details>
-        <summary>{L('স্থায়ী শিফট ও প্রাথমিক সক্ষমতা', 'Standing shift and starting capacity')}</summary>
-        <InputSection fields={ruleFields} values={data.rule} onSave={values => save('rule', values)} />
+        <summary>🎯 {L('পিকআপের জটিলতা (আজ)', 'Pickup complexity (today)')}</summary>
+        <InputSection fields={complexityFields} values={{ complex_parcels: data.complex_parcels }} onSave={values => save('complexity', values)} />
       </details>
-      <details>
-        <summary>{L('অনুমোদিত দায়িত্ব ও যাচাইকৃত দিনের কাজ', 'Approved duties and verified daily work')}</summary>
-        <p>{L('এই কর্মীর এই হাব ও তারিখের পূর্ণ দিনের যোগফল লিখুন।', 'Enter the full daily totals for this employee at this hub.')}</p>
-        <InputSection fields={observationFields} values={data.observation} onSave={values => save('observation', values)} />
-      </details>
-      <details>
-        <summary>{L('পারফরম্যান্স প্রোফাইল', 'Performance profile')}</summary>
-        <InputSection fields={profileFields} values={data.profile} onSave={values => save('profile', values)} />
-      </details>
-    </div>}
-    <TargetHistory history={data.history} />
+      <TargetHistory history={data.history} />
+    </section>
   </fieldset>
 }
 

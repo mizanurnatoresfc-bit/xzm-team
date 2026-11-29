@@ -380,6 +380,22 @@
 .dst-step-soon .dst-step-name { color: var(--muted, #475569); }
 .dst-step-badge-soon { background: var(--canvas, #f1f5f9); color: var(--muted, #64748b); }
 
+/* Due: slot time has passed but the worker hasn't submitted yet — red/amber
+   nudge instead of a false green tick. (Owner directive 2026-11-29.) */
+.dst-step-due .dst-step-marker {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+  box-shadow: 0 0 0 4px color-mix(in srgb, #f59e0b 20%, transparent);
+  animation: dst-marker-pulse 1.8s ease-in-out infinite;
+}
+.dst-step-badge-due {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+  font-weight: 700;
+}
+
 @keyframes dst-card-in {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: none; }
@@ -412,6 +428,7 @@
   .dst-card, .dst-step { animation: none; }
   .dst-status-running .dst-dot,
   .dst-step-next .dst-step-marker,
+  .dst-step-due .dst-step-marker,
   .dst-progress-shine { animation: none; }
   .dst-progress-fill { transition: none; }
 }
@@ -439,9 +456,11 @@
 .data-entry-panel .data-entry-metrics dd { margin: .1rem 0 0; font-size: 1.1rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
 .data-entry-panel .data-entry-actions { gap: .4rem; margin-top: .4rem; }
-.data-entry-panel .data-entry-actions button { min-height: 38px; padding-inline: .7rem; font-size: .85rem; }
+/* Owner directive 2026-11-29: keep buttons at 44px min-height for proper touch area
+   (WCAG 2.5.5). Only trim horizontal padding + font-size to stay compact. */
+.data-entry-panel .data-entry-actions button { min-height: 44px; padding-inline: .7rem; font-size: .85rem; }
 .data-entry-panel details { margin-block: .25rem; }
-.data-entry-panel details > summary { min-height: 36px; padding-block: .4rem; font-size: .85rem; }
+.data-entry-panel details > summary { min-height: 44px; padding-block: .55rem; font-size: .85rem; }
 
 /* Hub header: one compact row — name + date + status chip.           */
 .de-hub-head {
@@ -479,4 +498,57 @@
   .data-entry-panel .data-entry-metrics dd { font-size: 1rem; }
   .dst-time-value { font-size: .95rem; }
   .dst-title h3 { font-size: .85rem; }
+/* XZM-020 UI clarity: stepped settings layout */
+.data-entry-step {
+  margin: 1.1rem 0;
+  padding: .9rem 1rem;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: .55rem;
+  background: var(--surface, #fff);
+}
+.data-entry-step h3 {
+  margin: 0 0 .5rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink, #0f172a);
+}
+.data-entry-step-row {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: .6rem .9rem;
+}
+.data-entry-step-row small {
+  color: var(--muted, #475569);
+  font-size: .85em;
+}
+.data-entry-step-inner {
+  margin-top: .5rem;
+  padding-left: .4rem;
+  border-left: 3px solid #16a34a;
+}
+.data-entry-step-inner details { margin: .4rem 0; }
+.data-entry-row-wrap {
+  display: flex; flex-wrap: wrap; gap: .6rem 1rem;
+  margin-bottom: .6rem;
+}
+.data-entry-success {
+  color: #15803d; background: #f0fdf4; border: 1px solid #86efac;
+  padding: .4rem .7rem; border-radius: .4rem; font-weight: 600;
+}
+.data-entry-setup-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+  margin: 0 0 1rem; padding: .7rem .9rem;
+  background: linear-gradient(90deg, #dcfce7, #fef3c7);
+  border: 1px solid #16a34a; border-radius: .5rem;
+  color: #14532d; font-weight: 600;
+}
+.data-entry-setup-banner small {
+  flex-basis: 100%; font-weight: 400; color: #334155; margin-top: .2rem;
+}
+.data-entry-section-title {
+  display: flex; align-items: center; gap: .5rem;
+  margin: 1.2rem 0 .5rem;
+  font-size: 1.02rem; font-weight: 700;
+  color: var(--ink, #0f172a);
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  padding-bottom: .3rem;
 }
