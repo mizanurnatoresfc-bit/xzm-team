@@ -28,9 +28,9 @@ A fresh filename comparison (strip the repository's leading 14-digit timestamp, 
 | `public.data_entry_distribution_mode_set` | Present | Missing |
 | `public.data_entry_staff_week` | Present | Missing |
 | `private.data_entry_target_snapshot` | Newer rank/equal-mode/attendance-evidence version | Earlier smart-target version |
-| `public.data_entry_shift_control` | Computes live snapshot | Reads latest cached snapshot |
+| `public.data_entry_shift_control` | Computes live snapshot | Reads latest cached snapshot |\n| `public.data_entry_shift_action` report gate | Requires latest snapshot attendance in `present` / `late` / `half_day` | Rejects when `wf_leave_on(employee_id, p_day)` finds leave |
 
-Read-only function fingerprints confirm that `private.data_entry_target_require_zone(uuid)` is identical in both environments, but `private.data_entry_target_snapshot(uuid,date)` and `public.data_entry_shift_control(uuid,date)` differ. Production's snapshot includes current-day self-mark and submitted-report attendance evidence plus rank/equal-mode behavior. Staging's snapshot is older. Production shift-control calculates a fresh snapshot; Staging reads the most recent cached run.
+Read-only function fingerprints confirm that `private.data_entry_target_require_zone(uuid)` is identical in both environments, but `private.data_entry_target_snapshot(uuid,date)`, `public.data_entry_shift_control(uuid,date)`, and `public.data_entry_shift_action(uuid,date,text,jsonb)` differ. The current hashes are: target_require_zone `3476506ea08dc96a362e1c6f373e0405` in both; target_snapshot Production `aec4553d4909fbb503baeb823fbb0fa9` / Staging `5fb84efae80241cce23068b965d84f76`; shift_control Production `acb848f9d73052eb237f596514a6cb8c` / Staging `f1aafd4c1e598fa859cd9bdb40035c1a`; shift_action Production `e5a1eeedaf3bea1aa1bdfe2a45052d7d` / Staging `4aa1a725631907f03509f6a5cd61edfa`. Production's snapshot includes current-day self-mark and submitted-report attendance evidence plus rank/equal-mode behavior. Staging's snapshot is older. Production shift-control calculates a fresh snapshot; Staging reads the most recent cached run.
 
 Production's later Data Entry migration sequence in the repository is:
 1. `20261128190000_data_entry_senior_ranks.sql`
@@ -41,7 +41,7 @@ Production's later Data Entry migration sequence in the repository is:
 6. `20261128240000_data_entry_attendance_sync_fix.sql`
 7. `20261128250000_data_entry_shift_control_live_snapshot.sql`
 
-Staging also contains `de_report_presence_gate_fix` and module-release / EM02 / EM04 migrations that do not appear in Production's ledger or repository filenames. The seven-file Production sequence cannot be assumed safe to replay over those Staging-specific changes. The exact Staging-only report-presence gate SQL is not available from the migration ledger; preserve its behavior until independently reviewed.
+Staging also contains `de_report_presence_gate_fix` and module-release / EM02 / EM04 migrations that do not appear in Production's ledger or repository filenames. The seven-file Production sequence cannot be assumed safe to replay over those Staging-specific changes. A fresh read-only function-definition comparison identifies the current behavior difference: Staging `public.data_entry_shift_action` rejects a report when `private.wf_leave_on(employee_id, p_day)` returns a leave record; Production instead requires the latest `data_entry_target_runs` snapshot to show attendance `present`, `late`, or `half_day`. These are distinct guards. The reconciled function must preserve both leave exclusion and current attendance evidence rather than overwriting either behavior.
 
 ## Required safe reconciliation
 
