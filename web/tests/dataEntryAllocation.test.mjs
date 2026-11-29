@@ -19,7 +19,7 @@ test('Yesterday and seven-day learning yields normalized suggested weights only'
 })
 test('Report adjustment is bounded to plus or minus twenty parcels', () => { assert.equal(boundedReportDelta(35), 20); assert.equal(boundedReportDelta(-28), -20); assert.equal(boundedReportDelta(12), 12) })
 test('Invalid percentages, duplicate membership, and missing batch membership fail closed', () => {
- assert.throws(() => allocateBasicAndBatches({ totalParcels: 100, basicPoolPercent: 30, presentMembers: people, batches }))
+ assert.throws(() => allocateBasicAndBatches({ totalParcels: 100, basicPoolPercent: 30, presentMembers: people, batches: [{ ...batches[0], percent: 80 }, { ...batches[1], percent: 40 }] }))
  assert.throws(() => allocateBasicAndBatches({ totalParcels: 100, basicPoolPercent: 30, presentMembers: people, batches: [{ id: 'one', percent: 80, members: [{ id: 'a', percent: 100 }, { id: 'a', percent: 0 }] }, { id: 'two', percent: 20, members: [{ id: 'b', percent: 100 }, { id: 'c', percent: 100 }] }] }))
  assert.throws(() => allocateBasicAndBatches({ totalParcels: 100, basicPoolPercent: 30, presentMembers: people, batches: [{ id: 'one', percent: 100, members: [{ id: 'a', percent: 100 }, { id: 'b', percent: 100 }] }] }))
 })
