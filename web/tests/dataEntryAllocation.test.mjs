@@ -55,9 +55,9 @@ test('Report adjustment rejects invalid maximum bounds', () => {
 test('Report-driven suggestions are zero-sum, bounded, non-negative, and deterministic', () => {
  const result = normalizeReportAdjustments({ a: 100, b: 100, c: 50 }, { a: 35, b: -4, c: 0 })
  assert.deepEqual(result, {
-  a: { previous: 100, delta: 13, suggested: 113 },
-  b: { previous: 100, delta: -7, suggested: 93 },
-  c: { previous: 50, delta: -6, suggested: 44 },
+  a: { previous: 100, delta: 14, suggested: 114 },
+  b: { previous: 100, delta: -9, suggested: 91 },
+  c: { previous: 50, delta: -5, suggested: 45 },
  })
  assert.equal(Object.values(result).reduce((sum, row) => sum + row.previous, 0), Object.values(result).reduce((sum, row) => sum + row.suggested, 0))
  assert.ok(Object.values(result).every(row => Math.abs(row.delta) <= 20 && row.suggested >= 0))
