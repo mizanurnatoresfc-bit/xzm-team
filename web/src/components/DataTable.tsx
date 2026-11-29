@@ -33,7 +33,7 @@ const VIEW_ICON: Record<ViewKind, string> = { table: 'table', card: 'grid', list
 
 /** One list, several views: table, cards or compact lines of the same rows — with search, sorting, quick filters,
  *  pages, mark / unmark, print, Excel and PDF. Search, filters and sorting also decide what is printed or exported. */
-export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, empty, file, prefKey, views = ['table', 'card', 'list'], search = true, bulk, phoneView, canExport = true, canPrint = true, beforeOutput, quickFilters = true }: {
+export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, empty, file, prefKey, views = ['table', 'card', 'list'], search = true, bulk, phoneView, canExport = true, canPrint = true, beforeOutput, quickFilters = true, phoneCard }: {
   title: string; rows: T[] | null | undefined; cols: Array<Col<T>>; rowKey: (r: T) => string; onRowClick?: (r: T) => void; empty?: ReactNode; file?: string
   /** Name under which this list's view choices are remembered (default: `file`). */
   prefKey?: string; views?: ViewKind[]
@@ -50,6 +50,9 @@ export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, e
    *  Two sets of filters on one page let a filter remembered on this device hide rows the page's own
    *  counts and "clear filters" button know nothing about. */
   quickFilters?: boolean
+  /** On a phone, in the card view only: draws the whole card of a row instead of the standard title + label/value card.
+   *  A wide screen never uses it, so the desktop layout stays as it is. */
+  phoneCard?: (r: T, ctx: { marked: boolean; canMark: boolean; toggle: () => void }) => ReactNode
 }) {
   const { L, n } = usePrefs()
   // Per role (রোল ও অনুমতি): who may switch the view, and who may mark rows. Print and the files come from the page (canPrint / canExport).
@@ -198,7 +201,10 @@ export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, e
       <tbody>{shown.map((r, j) => { const i = pg * size + j; const k = rowKey(r); const on = mk.has(k); return <tr key={k} className={`${onRowClick ? 'click' : ''}${on ? ' marked' : ''}`} onClick={() => onRowClick?.(r)}>
         {canMark && <td className="ck no-print" onClick={e => e.stopPropagation()}>{mark(r, i)}</td>}
         <td className="muted sl">{n(i + 1)}</td>{cols.map(c => <td key={c.key} className={c.className} data-label={c.label || undefined}>{show(c, r)}</td>)}</tr> })}</tbody></table></div>}
-    {view === 'card' && <div className="dv-cards">{shown.map((r, j) => { const i = pg * size + j; const k = rowKey(r); return <article key={k} className={`dv-card${onRowClick ? ' click' : ''}${mk.has(k) ? ' marked' : ''}`} onClick={() => onRowClick?.(r)}>
+    {view === 'card' && <div className={`dv-cards${onPhone && phoneCard ? ' sc-list' : ''}`}>{shown.map((r, j) => { const i = pg * size + j; const k = rowKey(r)
+      if (onPhone && phoneCard) return <article key={k} className={`sc${onRowClick ? ' click' : ''}${mk.has(k) ? ' marked' : ''}`} onClick={() => onRowClick?.(r)}>
+        {phoneCard(r, { marked: mk.has(k), canMark, toggle: () => toggleMark(k, !mk.has(k)) })}</article>
+      return <article key={k} className={`dv-card${onRowClick ? ' click' : ''}${mk.has(k) ? ' marked' : ''}`} onClick={() => onRowClick?.(r)}>
       <header><span className="no-print">{mark(r, i)}</span><b>{show(titleCol, r)}</b><span className="muted small">{n(i + 1)}</span></header>
       <dl>{cols.filter(c => c !== titleCol).map(c => <div key={c.key} className={c.noExport ? 'act' : ''}>{c.label && !c.noExport ? <dt>{c.label}</dt> : null}<dd>{show(c, r)}</dd></div>)}</dl>
     </article> })}</div>}

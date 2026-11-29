@@ -3213,14 +3213,32 @@ aside.side .side-find input.side-search.side-search.side-search{width:100%;margi
 .zm-acts a{display:inline-flex;align-items:center;gap:4px;text-decoration:none}
 @media (max-width:520px){.zm-acts{margin-left:56px;width:100%}}
 
-/* Android app download card (bottom of every dashboard) */
-.app-dl{margin-top:16px}
-.app-dl h2{display:flex;align-items:center;gap:8px}
-.app-dl-row{flex-wrap:wrap;gap:8px;margin-top:6px}
-.app-dl-row button{display:inline-flex;align-items:center;gap:6px}
-.app-dl .ic-down{transform:rotate(180deg)}
-.app-dl-link{margin-top:10px}
-.app-dl-link input{width:100%;font-size:13px}
+/* Android app download card — compact footer-style card at the bottom of every dashboard.
+   Row on wide containers, stacked (identity / big green button / 3 small actions) on a phone. */
+.apk-card{container-type:inline-size;margin-top:20px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:14px}
+.apk-body{display:grid;gap:12px}
+.apk-id{display:flex;align-items:center;gap:12px;min-width:0}
+.apk-icon{flex:none;width:52px;height:52px;border-radius:14px;box-shadow:0 1px 3px rgba(10,77,39,.25)}
+.apk-meta{min-width:0;display:flex;flex-direction:column;gap:4px}
+.apk-name{font:700 1.05rem/1.2 var(--font-display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.apk-sub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:0.8rem;line-height:1.2}
+.apk-ver{background:var(--primary-50);color:var(--ok-fg);font-weight:600;border-radius:999px;padding:3px 9px;font-size:0.75rem;font-variant-numeric:tabular-nums}
+.apk-actions{display:grid;gap:10px}
+.apk-card .apk-main{width:100%;min-height:48px;border-radius:16px;padding:0 20px;font-size:0.95rem;font-weight:700;gap:8px;box-shadow:none}
+.apk-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.apk-card .apk-sec{min-height:40px;border-radius:12px;padding:0 6px;border:0;background:var(--primary-50);color:var(--text);font-size:0.8rem;font-weight:600;gap:6px;white-space:nowrap;box-shadow:none}
+.apk-card .apk-sec:hover:not(:disabled){background:color-mix(in srgb,var(--primary) 20%,var(--surface));color:var(--text);border:0}
+.apk-sec .ic{color:var(--primary)}
+.apk-card .ic-down{transform:rotate(180deg)}
+.apk-toast{margin:10px 0 0;font-size:0.8rem;font-weight:600;background:var(--ok-bg);color:var(--ok-fg);border-radius:10px;padding:8px 12px;text-align:center}
+@container (min-width:480px){
+  .apk-body{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px}
+  .apk-actions{grid-template-columns:auto auto;align-items:center;gap:12px}
+  .apk-card .apk-main{width:auto;min-height:44px;border-radius:14px}
+  .apk-tools{display:flex;gap:6px}
+  .apk-card .apk-sec{width:40px;padding:0}
+  .apk-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
 
 /* ============ নিজের ছবি: my photo or the Steadfast hoodie avatar, with a camera button to put up my own photo ============ */
 .hoodie-av{width:100%;height:100%;display:block}
@@ -3316,7 +3334,7 @@ button.avatar-btn .hoodie-av,.me-pop .me-av .hoodie-av{border-radius:50%}
 :root{--r-card:16px;--r-tile:12px}
 .home-dash .panel,.home-dash .greet,.home-dash .alert-card,.home-dash .wf-alert,.home-dash .view-switch,.home-dash .first-steps{border-radius:var(--r-card)!important;box-shadow:none!important}
 .home-dash .da-stat,.home-dash .myday-box,.home-dash .myday-acts .ma,.home-dash .myday-att,.home-dash .myapp .ma-sum button,.home-dash .ap-row,
-.home-dash .view-switch button,.home-dash .da-tabs button,.home-dash .dash-edit,.home-dash .app-dl-row button{border-radius:var(--r-tile)!important;box-shadow:none!important}
+.home-dash .view-switch button,.home-dash .da-tabs button,.home-dash .dash-edit{border-radius:var(--r-tile)!important;box-shadow:none!important}
 .home-dash .view-switch{border:1px solid var(--border)}
 /* the + button keeps its round shape; a ring in the menu colour separates it instead of a drop shadow */
 @media (max-width:960px){.bn-plus>span{box-shadow:0 0 0 4px var(--surface)!important}}

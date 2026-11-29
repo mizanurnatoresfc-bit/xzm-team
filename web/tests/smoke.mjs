@@ -1446,7 +1446,7 @@ try {
         && await inPanel('accounts', 'নতুন ভাউচার') === 1 && await inPanel('accounts', 'হিসাব সেটিংস') === 0,
         `${size}: a hub manager has no staff or manager panel; the zonal pages they may open are plain main rows`)
       if (process.env.SHOTS && size === 'pc') await page.locator('.side').screenshot({ path: `${process.env.SHOTS}/menu-manager.png` })
-      { const dl = page.locator('.app-dl'); await dl.waitFor({ timeout: 5000 }).catch(() => {})
+      { const dl = page.locator('.apk-card'); await dl.waitFor({ timeout: 5000 }).catch(() => {})
         check(await dl.count() === 1 && await dl.locator('input').count() === 0 && await dl.locator('button').count() === 4,
           `${size}: the dashboard ends with the Android app card (download, WhatsApp, share, copy link)`)
         if (process.env.SHOTS) await dl.screenshot({ path: `${process.env.SHOTS}/${size}-app-download.png` }) }
@@ -1764,13 +1764,19 @@ try {
     // A hub filter this device remembered from the list's own filter bar (before the page had its own filters)
     // must not hide staff: it once left 2 rows on screen while the page's cards said 145.
     await page.evaluate(() => { try { const all = JSON.parse(localStorage.getItem('xzm_dataview') || '{}'); all.employees = { ...all.employees, filters: { hub: ['Natore Sadar #80'] } }; localStorage.setItem('xzm_dataview', JSON.stringify(all)) } catch { /* ignore */ } })
-    await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .dv-card, .emp-board .dv-list > li'   // cards on a PC, compact list on a phone
+    await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .dv-card, .emp-board .dv-list > li, .emp-board .sc'   // cards on a PC, the compact 3-line card on a phone
     await page.waitForSelector(staffSel, { timeout: 15000 }).catch(async e => { console.log('DEBUG-URL', page.url()); console.log('DEBUG-BODY', (await page.locator('main').first().innerText().catch(() => 'no main')).replace(/\s+/g, ' ').slice(0, 900)); throw e })
     const staffRowsShown = () => page.locator(staffSel).count()
     check(await staffRowsShown() === 12 && (await page.locator('.eb-chips').innerText()).includes('Rider'), `${size}: the staff list shows everyone with a chip per post (${await staffRowsShown()})`)
     check(await page.locator('.emp-board .dv-fbtn').count() === 0 && (await page.locator('.eb-count').innerText()).includes('১২ জনের মধ্যে ১২ জন'),
       `${size}: the staff list has one set of filters, and its heading counts what is on screen`)
-    check(await page.locator(staffSel).first().getByRole('button', { name: 'দেখুন' }).count() === 1 && await page.locator(staffSel).first().locator('.row-acts').count() === 1, `${size}: every row has its actions menu and a View button`)
+    // A phone shows the compact card: exactly three lines, with call, WhatsApp and Edit always visible and the actions in the ⋮ menu.
+    const scCards = await page.locator('.emp-board .sc').count() > 0, firstRow = page.locator(staffSel).first()
+    check(scCards
+      ? await firstRow.locator(':scope > div').count() === 3 && await firstRow.getByRole('button', { name: /Edit/ }).count() === 1 && await firstRow.locator('.row-menu-btn').count() === 1
+        && await firstRow.locator('a[href^="tel:"]').count() >= 2 && await firstRow.locator('a[href*="wa.me"]').count() === 1
+      : await firstRow.getByRole('button', { name: 'দেখুন' }).count() === 1 && await firstRow.locator('.row-acts').count() === 1,
+      `${size}: every row has its actions menu and a View / Edit button${scCards ? ' (three-line card)' : ''}`)
     // Company Format: one dialog for every format — it lists the actions and the zone's formats, nothing is hard-coded in the page
     { await page.getByRole('button', { name: 'Company Format' }).first().click(); await page.waitForSelector('.cfd', { timeout: 8000 }).catch(() => {})
       const acts = await page.locator('.cfd-pills .chip-toggle').count()
@@ -1784,7 +1790,9 @@ try {
     check(await staffRowsShown() === 1, `${size}: the staff search finds an ID typed in Bangla digits`)
     await page.locator('.emp-board .emp-search input').fill(''); await fits('staff list')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-list.png`, fullPage: true })
-    await page.locator('.emp-board input[aria-label^="সারি"]').nth(0).check(); await page.locator('.emp-board input[aria-label^="সারি"]').nth(1).check()
+    // a phone card is marked by tapping its avatar; a PC card has a tick box
+    if (scCards) { await page.locator('.emp-board .sc .sc-av').nth(0).click(); await page.locator('.emp-board .sc .sc-av').nth(1).click() }
+    else { await page.locator('.emp-board input[aria-label^="সারি"]').nth(0).check(); await page.locator('.emp-board input[aria-label^="সারি"]').nth(1).check() }
     await page.waitForSelector('.dv-bulk')
     await page.locator('.dv-bulk button.danger').click(); await page.waitForSelector('.da-modal input')
     await page.locator('.da-modal input').fill('একই লোক দুবার'); await page.locator('.da-modal-acts button.danger').click()
@@ -1861,7 +1869,7 @@ try {
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
     await page.waitForFunction(() => document.querySelector('.sp')?.textContent?.includes('১ জন'), null, { timeout: 5000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-panel.png`, fullPage: true })
-    check(await page.locator('.app-dl').count() === 1, `${size}: the staff panel ends with the Android app card`)
+    check(await page.locator('.apk-card').count() === 1, `${size}: the staff panel ends with the Android app card`)
     { const sp = await page.locator('.sp').innerText()
       // Today's attendance is not given yet, so it comes first; the rest keep the owner's order.
       const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => sp.indexOf(x))
