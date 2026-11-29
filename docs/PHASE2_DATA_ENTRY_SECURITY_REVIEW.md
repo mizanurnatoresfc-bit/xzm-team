@@ -19,6 +19,19 @@ Checked against Production project metadata and catalog on 29 Nov 2026. Read-onl
 6. Persist immutable allocation snapshots and append-only audit events; include actor, zone, hub, date, input total, all percentages, previous allocation, suggested allocation, approval and revision.
 7. Add tests for cross-zone IDs, unauthorized roles, stale revisions, duplicate batch membership, missing percentages, absent staff, and exact parcel reconciliation.
 
+## Production sidebar view — high-priority review item
+
+A read-only definition check confirms the Security Advisor warning for `public.v_user_sidebar` is substantive:
+
+- View owner is `postgres`; `reloptions` is null (not marked `security_invoker=true`).
+- `authenticated` has SELECT; `anon` does not.
+- The view returns `employees.profile_id` as `user_id`, position details, and menu rows for every active employee whose menu item is active and visible.
+- The view definition has no `auth.uid()` / current-user filter. Therefore any authenticated caller with view SELECT can potentially enumerate other active users' profile IDs, positions, and visible menu assignments through this view.
+- This is a cross-user metadata exposure, not evidence of password or direct employee-record exposure. The Security Advisor warning is valid and should be treated as a high-priority hardening item.
+- No matching reference to `v_user_sidebar` was found in the current repository search, and no use appeared in the last 24 hours of available Postgres/PostgREST logs. Log coverage is not a complete proof that no client consumes it.
+
+**Safe remediation decision:** do not alter or revoke this view blindly in Production. First confirm whether any external/legacy client uses it. If it is unused, revoke authenticated SELECT and retire it through a reviewed migration. If it is required, replace direct cross-user access with a self-scoped `security_invoker` view or a dedicated SECURITY DEFINER RPC that filters to `auth.uid()` and checks explicit admin permission for any cross-user query. Validate underlying table RLS and client compatibility in Staging before applying.
+
 ## Release gate
 Production and Staging migration histories have known divergence, including later Data Entry migrations. Do not run db push or apply a new migration until every live migration is mapped to repository files and a clean staging replay passes. No production changes were made during this review.
 
