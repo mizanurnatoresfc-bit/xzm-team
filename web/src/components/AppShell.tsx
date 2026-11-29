@@ -169,7 +169,7 @@ export const ROUTES: Group = panel('routes', 'map', 'অপারেশন স�
   { bn: 'অপারেশন কেন্দ্র', en: 'Operation centre', items: [
     { to: '/app/zonal/hub-ops', icon: 'dash', bn: 'আজকের অপারেশন', en: "Today's operations", hint: { bn: 'জোনের কেন্দ্রীয় অপারেশন ড্যাশবোর্ড — সব হাব, কর্মী, পার্সেল, কাজ ও অনুমোদন এক পাতায়', en: 'Central operations dashboard — all hubs, staff, parcels, tasks and approvals in one place' }, perms: ['zonal.hub_ops.view', 'zonal.hub_ops.create'] },
     { to: '/app/zonal/hub-ops?tab=hubs', icon: 'hub', bn: 'হাব মনিটরিং', en: 'Hub monitoring', perms: ['zonal.hub_ops.view'] },
-    { to: '/app/hr/duties?from=opsctr', icon: 'tasks', bn: 'কর্মী ও দায়িত্ব', en: 'Staff & duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
+    { to: '/app/employee/duties?from=opsctr', icon: 'tasks', bn: 'কর্মী ও দায়িত্ব', en: 'Staff & duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
   ] },
   { bn: 'রুট ও পরিকল্পনা', en: 'Routes & planning', items: [
     { to: ROUTE_PAGE, icon: 'map', bn: 'রুট কেন্দ্র', en: 'Route centre', hint: { bn: 'রুট ও জনবল পরিকল্পনা — ম্যাপ, লোকেশন, পরিকল্পনা, চেক-ইন, সর্টিং রুট', en: 'Routes & manpower planning — map, locations, planning, check-ins, sorting routes' }, perms: [...ROUTE_ANY] },
