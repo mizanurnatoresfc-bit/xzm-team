@@ -291,14 +291,19 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
         <input type="date" value={date || data.operating_day} max={data.operating_day} onChange={e => setDate(e.target.value)} />
       </label>}
     {page === 'live' && <>
-      <p>{data.day} · {data.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}</p>
+      <p className="data-entry-section-title">📅 {data.day} · {data.running
+        ? <span className="data-entry-chip data-entry-chip-present">{L('শিফট চলছে', 'Shift active')}</span>
+        : <span className="data-entry-chip data-entry-chip-pending">{L('শিফট বন্ধ', 'Shift closed')}</span>}</p>
+      <h3 className="data-entry-section-title">⏱ {L('শিফট টাইমিং', 'Shift timing')}</h3>
       <LiveTiming hub={hub} owner={data.is_owner} onChanged={reload} />
+      <h3 className="data-entry-section-title">📊 {L('আজকের সংখ্যা', 'Today’s numbers')}</h3>
       <EntryMetrics metrics={[
         { label: L('সম্ভাব্য পিকআপ', 'Forecast pickups'), value: data.forecast },
         { label: L('প্রকৃত পিকআপ', 'Actual pickups'), value: data.actual },
         { label: L('বরাদ্দ বাকি', 'Unassigned'), value: data.unassigned },
-        ...(data.can_review ? [{ label: L('যাচাইয়ের অপেক্ষায়', 'Awaiting review'), value: (data.reports ?? []).filter(report => !report.reviewed_at).length }] : []),
+        ...(data.can_review ? [{ label: L('যাচাইয়ের অপেক্ষায়', 'Awaiting review'), value: (data.reports ?? []).filter(report => !report.reviewed_at).length }] : []),
       ]} />
+      <h3 className="data-entry-section-title">📈 {L('চার্ট ও অগ্রগতি', 'Charts and progress')}</h3>
       <LiveCharts data={data} />
     </>}
     {page === 'targets' && <p>
@@ -326,10 +331,11 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       <DutyList duties={data.duties ?? []} onAction={save} />
     </>}
     {page === 'live' && !delegated && data.can_review && <section>
-      <h3>{L('যাচাইয়ের অপেক্ষায়', 'Awaiting review')}</h3>
+      <h3 className="data-entry-section-title">✅ {L('যাচাইয়ের অপেক্ষায়', 'Awaiting review')}</h3>
       <ReportList reports={(data.reports ?? []).filter(report => !report.reviewed_at)} save={save}
         empty={L('যাচাইয়ের অপেক্ষায় কোনো রিপোর্ট নেই।', 'No reports are awaiting review.')} />
     </section>}
+    {page === 'live' && data.is_owner && <h3 className="data-entry-section-title">⚙ {L('জোনাল সেটিংস ও ওভাররাইড', 'Zonal settings and overrides')}</h3>}
     {page === 'live' && data.is_owner && <details>
       <summary>{L('সন্ধ্যার শিফটে কর্মীর উপস্থিতি নিশ্চিত করুন', 'Confirm availability for the evening shift')}</summary>
       <ActionForm onSave={form => save('availability',{member_id:fieldValue(form,'member'),state:fieldValue(form,'state'),note:fieldValue(form,'note')})}>
