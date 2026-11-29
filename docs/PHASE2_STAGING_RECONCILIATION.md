@@ -67,6 +67,23 @@ The current schema comparison also shows three material Production-only features
 
 The role-menu RPCs `public.role_menu_list/save` have identical definitions in both projects, and `private.is_self_employee(uuid)` has identical logic (line-ending-only hash difference). Employee RLS policies are also identical. These findings partially explain live-only ledger names but do not replace source recovery.
 
+## Full public/private object inventory and Staging-only security checks
+
+A fresh read-only inventory compared base tables, views, and function signatures in `public` and `private`:
+
+- Production: 1,021 objects.
+- Staging: 1,086 objects.
+- Production-only: 37 objects.
+- Staging-only: 65 objects.
+
+This inventory excludes column-level differences, indexes, constraints, triggers, policies, grants, and role assignments; it is not a complete schema diff. The exact object lists are in the audit working data and the notable deltas above.
+
+Staging-only security checks:
+- The four `private.release_*` tables have RLS enabled and no direct anon/authenticated SELECT/INSERT/UPDATE privileges or policies.
+- The public `module_release_*` SECURITY DEFINER RPCs use an empty search_path and are not anon-executable. Admin/history/save operations check `auth.uid()` and `private.is_super_admin()`; module access checks `private.release_api_allowed`; evidence recording is not executable by anon/authenticated.
+- `public.company_sheet_versions` has RLS enabled, no anon access, authenticated SELECT only, and no direct INSERT/UPDATE. Its SELECT policy is scoped through the parent `company_sheets` row, whose read policy checks `private.can_company_format()` for the relevant zone.
+- A catalog filter found no app-executable SECURITY DEFINER function in Staging's public/private schemas without a pinned search_path. This is a positive configuration result, not a substitute for authorization testing.
+
 ## Required safe reconciliation
 
 1. Map every unmatched ledger row to a repository migration, verified consolidated/split group, or documented live-only patch.
