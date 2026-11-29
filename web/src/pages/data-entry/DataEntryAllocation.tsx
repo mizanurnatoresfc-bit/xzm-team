@@ -4,6 +4,7 @@ import { AppShell } from '../../components/AppShell'
 import { usePrefs } from '../../lib/prefs'
 import {
   allocateBasicAndBatches,
+  blendedPerformanceWeights,
   normalizeReportAdjustments,
   type AllocationBatch,
   type AllocationMember,
@@ -12,14 +13,14 @@ import {
 } from '../../lib/dataEntryAllocation'
 import './data-entry.css'
 
-type DemoWorker = { id: string; name: string; batchId: string; memberPercent: number; present: boolean }
+type DemoWorker = { id: string; name: string; batchId: string; memberPercent: number; present: boolean; yesterdayWork: number; sevenDayAverage: number }
 type DemoBatch = { id: string; name: string; percent: number }
 
 const initialWorkers: DemoWorker[] = [
-  { id: 'worker-1', name: 'কর্মী ১', batchId: 'batch-a', memberPercent: 60, present: true },
-  { id: 'worker-2', name: 'কর্মী ২', batchId: 'batch-a', memberPercent: 40, present: true },
-  { id: 'worker-3', name: 'কর্মী ৩', batchId: 'batch-b', memberPercent: 55, present: true },
-  { id: 'worker-4', name: 'কর্মী ৪', batchId: 'batch-b', memberPercent: 45, present: true },
+  { id: 'worker-1', name: 'কর্মী ১', batchId: 'batch-a', memberPercent: 60, present: true, yesterdayWork: 120, sevenDayAverage: 140 },
+  { id: 'worker-2', name: 'কর্মী ২', batchId: 'batch-a', memberPercent: 40, present: true, yesterdayWork: 100, sevenDayAverage: 130 },
+  { id: 'worker-3', name: 'কর্মী ৩', batchId: 'batch-b', memberPercent: 55, present: true, yesterdayWork: 110, sevenDayAverage: 120 },
+  { id: 'worker-4', name: 'কর্মী ৪', batchId: 'batch-b', memberPercent: 45, present: true, yesterdayWork: 90, sevenDayAverage: 100 },
 ]
 
 /**
@@ -31,6 +32,7 @@ export function DataEntryAllocation() {
   const { can, viewAs } = useAuth()
   const [totalParcels, setTotalParcels] = useState(500)
   const [basicPoolPercent, setBasicPoolPercent] = useState(30)
+  const [yesterdayWeightPercent, setYesterdayWeightPercent] = useState(50)
   const [batches, setBatches] = useState<DemoBatch[]>([
     { id: 'batch-a', name: 'Batch A', percent: 60 },
     { id: 'batch-b', name: 'Batch B', percent: 40 },
@@ -47,6 +49,25 @@ export function DataEntryAllocation() {
   }
 
   const present = workers.filter(worker => worker.present)
+  const learningSuggestions: Record<string, number> = {}
+  let learningFailure = ''
+  try {
+    for (const batch of batches) {
+      const members = present.filter(worker => worker.batchId === batch.id)
+      const weights = blendedPerformanceWeights(
+        Object.fromEntries(members.map(worker => [worker.id, worker.yesterdayWork])),
+        Object.fromEntries(members.map(worker => [worker.id, worker.sevenDayAverage])),
+        yesterdayWeightPercent / 100,
+      )
+      Object.assign(learningSuggestions, weights)
+    }
+  } catch (error) {
+    learningFailure = error instanceof Error ? error.message : String(error)
+  }
+  const learningValid = batches.length > 0 && batches.every(batch => {
+    const members = present.filter(worker => worker.batchId === batch.id)
+    return members.length > 0 && members.some(worker => worker.yesterdayWork > 0 || worker.sevenDayAverage > 0)
+  })
   const allocationBatches: AllocationBatch[] = batches.map(batch => ({
     id: batch.id,
     percent: batch.percent,
@@ -135,6 +156,27 @@ export function DataEntryAllocation() {
     </section>
 
     <section className="panel data-entry-panel">
+      <h2>{L('গতকাল + ৭ দিনের গড় থেকে শেখার প্রস্তাব', 'Learning suggestions from yesterday + seven-day average')}</h2>
+      <label className="data-entry-field">{L('গতকালের কাজের ওজন (%)', 'Yesterday work weight (%)')}
+        <input type="number" min={0} max={100} step={1} value={yesterdayWeightPercent}
+          onChange={event => setYesterdayWeightPercent(Number(event.currentTarget.value))} />
+      </label>
+      <p className="data-entry-note">{L('বাকি ওজন ৭ দিনের গড় থেকে আসে। এই হিসাব শুধু Batch-এর ভেতরে প্রস্তাবিত কর্মী % দেখায়; আজকের প্রকৃত ইনপুট বাড়ায় না। ৫০/৫০ কেবল নমুনা ওজন।', 'The remaining weight comes from the seven-day average. This only suggests member percentages within each Batch; it never increases today’s actual input. The 50/50 split is illustrative.')}</p>
+      {learningFailure && <p className="da-error" role="alert">{learningFailure}</p>}
+      {batches.map(batch => <div className="data-entry-allocation-batch" key={batch.id}>
+        <strong>{batch.name}</strong>
+        {present.filter(worker => worker.batchId === batch.id).map(worker => <p key={worker.id}>
+          {worker.name} · {L('প্রস্তাবিত কর্মী %', 'Suggested member %')}: <strong>{learningSuggestions[worker.id] == null ? '—' : n(Number(learningSuggestions[worker.id].toFixed(2))) + '%'}</strong>
+        </p>)}
+      </div>)}
+      <button type="button" className="secondary" disabled={!learningValid || !!learningFailure}
+        onClick={() => setWorkers(current => current.map(worker => learningSuggestions[worker.id] == null
+          ? worker : { ...worker, memberPercent: learningSuggestions[worker.id] }))}>
+        {L('প্রস্তাবিত কর্মী % প্রিভিউতে প্রয়োগ করুন', 'Apply suggested member % to this preview')}
+      </button>
+    </section>
+
+    <section className="panel data-entry-panel">
       <h2>{L('কর্মী ও হাজিরা', 'Workers and attendance')}</h2>
       {workers.map(worker => <div className="data-entry-allocation-worker" key={worker.id}>
         <label className="data-entry-field">{L('কর্মীর নাম', 'Worker name')}
@@ -152,8 +194,16 @@ export function DataEntryAllocation() {
           </select>
         </label>
         <label className="data-entry-field">{L('Batch-এর ভেতরে কর্মী %', 'Member % within Batch')}
-          <input type="number" min={0} max={100} step={0.01} value={worker.memberPercent}
+          <input type="number" min={0} max={100} step={0.01} value={Number(worker.memberPercent.toFixed(2))}
             onChange={event => updateWorker(worker.id, { memberPercent: Number(event.currentTarget.value) })} />
+        </label>
+        <label className="data-entry-field">{L('গতকালের যাচাইকৃত কাজ', 'Yesterday verified work')}
+          <input type="number" min={0} step={1} value={worker.yesterdayWork}
+            onChange={event => updateWorker(worker.id, { yesterdayWork: Number(event.currentTarget.value) })} />
+        </label>
+        <label className="data-entry-field">{L('গত ৭ দিনের দৈনিক গড়', 'Seven-day daily average')}
+          <input type="number" min={0} step={1} value={worker.sevenDayAverage}
+            onChange={event => updateWorker(worker.id, { sevenDayAverage: Number(event.currentTarget.value) })} />
         </label>
         <button type="button" className="secondary" onClick={() => {
           setWorkers(current => current.filter(item => item.id !== worker.id))
@@ -168,7 +218,7 @@ export function DataEntryAllocation() {
       </div>)}
       <button type="button" className="secondary" onClick={() => {
         const id = 'worker-' + nextWorker
-        setWorkers(current => [...current, { id, name: 'নতুন কর্মী', batchId: batches[0]?.id ?? '', memberPercent: 0, present: true }])
+        setWorkers(current => [...current, { id, name: 'নতুন কর্মী', batchId: batches[0]?.id ?? '', memberPercent: 0, present: true, yesterdayWork: 0, sevenDayAverage: 0 }])
         setNextWorker(value => value + 1)
       }}>{L('কর্মী যোগ করুন', 'Add worker')}</button>
     </section>
