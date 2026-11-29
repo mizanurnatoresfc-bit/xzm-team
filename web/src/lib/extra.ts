@@ -3,11 +3,12 @@ import { supabase } from './supabase'
 import { HrError } from './hr'
 
 export type Section = { id: string; code: string; name: string; name_bn: string | null; sort_order: number }
-export type FieldType = 'text' | 'textarea' | 'number' | 'date' | 'dropdown' | 'multi_select' | 'checkbox'
+export type FieldType = 'text' | 'textarea' | 'number' | 'date' | 'dropdown' | 'multi_select' | 'checkbox' | 'photo' | 'document' | 'signature' | 'employee_ref' | 'hub_ref'
+export type AppliesTo = 'staff' | 'official'
 export type Option = { value: string; label: string; label_bn?: string }
 export type CField = { id: string; section_id: string; code: string; label: string; label_bn: string | null; field_type: FieldType | string
   is_required: boolean; is_visible: boolean; view_permission: string | null; edit_permission: string | null
-  options: Option[]; sort_order: number; zone_id: string | null; archived_at: string | null }
+  options: Option[]; sort_order: number; zone_id: string | null; archived_at: string | null; applies_to?: AppliesTo[] | null }
 export type FieldValue = { field_id: string; value: unknown }
 export type Referral = { id: string; employee_code: string | null; full_name: string; position_name: string | null; hub_name: string | null
   zone_name: string | null; status: string; joining_date: string | null }
@@ -83,7 +84,14 @@ export const referrals = {
 export const TYPE_LABEL: Record<string, [string, string]> = {
   text: ['লেখা (এক লাইন)', 'Text'], textarea: ['লম্বা লেখা', 'Long text'], number: ['সংখ্যা', 'Number'], date: ['তারিখ', 'Date'],
   dropdown: ['তালিকা থেকে একটি', 'Choose one'], multi_select: ['তালিকা থেকে কয়েকটি', 'Choose several'], checkbox: ['হ্যাঁ / না', 'Yes / No'],
+  photo: ['ছবি', 'Photo'], document: ['ডকুমেন্ট', 'Document'], signature: ['স্বাক্ষর', 'Signature'], employee_ref: ['কর্মী (বাছাই)', 'Employee'], hub_ref: ['হাব (বাছাই)', 'Hub'],
 }
+/** The boxes a person can type or pick in a form; photo / document / signature are uploaded in the profile. */
+export const UPLOAD_TYPES = ['photo', 'document', 'signature']
+export const APPLIES: Record<string, [string, string]> = { staff: ['স্টাফ', 'Staff'], official: ['অফিসিয়াল', 'Official'] }
+/** Does this box apply to a person of this employee category? (no list = everybody) */
+export const appliesTo = (f: Pick<CField, 'applies_to'>, category: string | null | undefined) =>
+  !f.applies_to?.length || !category || f.applies_to.includes(category as AppliesTo)
 export const PROSPECT_STATUS: Record<Prospect['status'], [string, 'ok' | 'warn' | 'bad' | 'info' | 'neutral']> = {
   available: ['আছে / প্রস্তুত', 'info'], contacted: ['যোগাযোগ হয়েছে', 'warn'], joined: ['যোগ দিয়েছেন', 'ok'], not_interested: ['আগ্রহী নন', 'neutral'],
 }
@@ -117,7 +125,8 @@ export function extraFriendly(err: unknown): string {
   if (/configured options|one of/i.test(m)) return 'তালিকা থেকে বেছে নিন'
   if (/Not allowed to edit field/i.test(m)) return 'এই ঘর বদলানোর অনুমতি আপনার নেই'
   if (/row-level security|42501|Not authorised/i.test(m)) return 'এই কাজের অনুমতি আপনার নেই'
-  if (/duplicate key|unique/i.test(m)) return 'এই নামে আগেই আছে'
+  if (/already (exists|has)|duplicate/i.test(m) && /box|field|ঘর/i.test(m)) return `এই ঘর আগেই আছে — ${m.replace(/^.*?:\s*/, '')}`
+  if (/duplicate key|unique|23505/i.test(m)) return 'এই নামে আগেই আছে'
   return m
 }
 

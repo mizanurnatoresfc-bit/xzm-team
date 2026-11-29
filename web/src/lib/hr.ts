@@ -35,8 +35,9 @@ export type EmployeeManagementAccess = {
   employee_id: string | null
   view: 'staff' | 'manager' | 'zonal'
   pages: Record<'staff_self' | 'manager_staff' | 'manager_official' | 'zonal_staff' | 'zonal_official', boolean>
-  scope: { hubs: { id: string; zone_id: string; code: string; name: string }[] }
+  scope: { global?: boolean; zone_ids?: string[]; hubs: { id: string; zone_id: string; code: string; name: string }[] }
   can: Record<'view_list' | 'see_sensitive' | 'edit_profile' | 'request_new' | 'request_exit' | 'decide_requests' | 'add_new_direct' | 'issue_id' | 'change_status' | 'transfer' | 'delete_wrong_entry' | 'bring_people' | 'company_format' | 'export_list', boolean>
+    & Partial<Record<'manage_formats' | 'manage_fields' | 'collect_data', boolean>>
 }
 export type Position = { id: string; employee_category?: EmployeeCategory; department_id: string; code: string; name: string; name_bn: string | null; status: string; archived_at: string | null; level?: 'hub' | 'zone' | 'head_office'; focus_options?: WorkFocus[]
   /** The role a login made for this post gets. */ default_role_id?: string | null }

@@ -194,6 +194,7 @@ export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস�
       { to: '/app/rollout', icon: 'key', bn: 'চালু করার অগ্রগতি (লগইন)', en: 'Launch progress (logins)', perms: ['hr.employee.view'] },
   ] },
   { bn: 'কর্মী ব্যবস্থাপনা সেটআপ', en: 'Employee setup', items: [
+      { to: '/app/employee/formats', icon: 'xls', bn: 'কোম্পানি ফরমেট', en: 'Company formats', perms: ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'] },
       { to: '/app/employee/fields', icon: 'form', bn: 'প্রোফাইলের ঘর ও কলাম', en: 'Profile fields', perms: ['hr.profile_field.configure', 'hr.referral.configure'] },
       { to: '/app/employee/import', icon: 'upload', bn: 'কর্মী ইমপোর্ট (এক্সেল)', en: 'Import employees', perms: ['hr.import.create'] },
   ] },

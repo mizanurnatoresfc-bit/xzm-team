@@ -119,6 +119,7 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/accounts/settings': ['da.settings.configure'],
   '/app/employee/duties': ['hr.duty.view', 'hr.duty.edit'],
   '/app/employee/import': ['hr.import.create'],
+  '/app/employee/formats': ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'],
   '/app/employee/profile-gaps': ['hr.employee.view'],
   '/app/employee/referrals': ['hr.referral.view'],
   '/app/manpower': ['hr.employee.view', 'hr.request.create', 'hr.request.approve'],
