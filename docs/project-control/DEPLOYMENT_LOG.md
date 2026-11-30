@@ -16,11 +16,11 @@ Format:
 
 ---
 
-## 2026-11-30 — HK-04 Pickup & Merchant Return Register (draft PR #280) — NOT DEPLOYED
-- Environment: none. The PR is a draft; nothing is merged and no migration has been applied to staging or production.
-- Preview builds on the PR (Cloudflare Workers branch preview) succeeded; they run the new page against the real backend, where the `hk4_*` functions do not exist yet, so the page shows an error there until the migration is applied.
-- Migration to apply when the owner approves: `20261130110000_hk04_pickup_return_register.sql` (additive: five new tables, `hk4_*` functions, one cron job `hk4-autoclose`).
-- Rollback plan: the header of the migration lists the drops; no other object depends on them. `select cron.unschedule('hk4-autoclose')`.
+## 2026-11-30 — HK-04 Pickup & Merchant Return Register (PR #280, `290388b`) — FRONTEND MERGED, DATABASE NOT APPLIED
+- Environment: frontend = main (Cloudflare build triggered by the merge); database = none yet. The owner asked for the merge on 2026-11-30; the migration was not part of that instruction.
+- Effect until the migration is applied: `/app/hub-registers/pickup-return` (and the new link on the pickup card of "খাতা লেখা") opens but every call answers "function not found"; nothing else is affected (HK-01, HK-02, Accounts, Data Entry untouched).
+- Migration to apply next (needs the owner's approval): `20261130110000_hk04_pickup_return_register.sql` — additive: five new tables, `hk4_*` functions, one cron job `hk4-autoclose`.
+- Rollback plan: the header of the migration lists the drops; no other object depends on them. `select cron.unschedule('hk4-autoclose')`. Frontend rollback: revert `290388b`.
 
 ---
 
