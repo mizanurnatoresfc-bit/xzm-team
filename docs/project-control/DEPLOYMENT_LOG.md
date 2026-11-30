@@ -136,7 +136,8 @@ Format:
 - **Rollback:** revert `73bb815` (frontend only); nothing in the database changes.
 
 ## DE-S02 — Smart Data Entry 2.0 · Part 02 (2026-11-30)
-- **Not deployed.** Draft PR #291. Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` has not been applied to staging or production; the Part 02 switch (`smart_pickup`) is off for every hub until the Zonal Manager turns it on. Rollback: `docs/DE_S02_ROLLBACK.sql`.
-- Staging check done by Supabase MCP on 2026-11-30: `xzm-team-staging` already holds migrations up to `20261130120000` (DE-S01), so Part 02 applies on top without a gap. Production's state was not queried by this task (the DE-S01 deployment entry is missing from this log; the Owner should confirm it before DE-S02).
-- Release order: Owner approves → apply to staging → DEMO Hub run → switch the DEMO hub → Owner approves production → apply → switch one hub first.
-
+- **Staging only; NOT in production.** Draft PR #291. On the Owner's instruction ("demo hub e chalao") the migration was applied to `xzm-team-staging` (`mbpjvqeizwjjsvnbjerb`) in 11 ordered parts through the Supabase tools (names `de_s02_part01_schema` … `de_s02_part11_payload_mine_timing`); the repository file `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` is the single source. Staging already held everything up to `20261130120000` (DE-S01). Function text checked equal to the local build (62 functions).
+- DEMO Hub scenario run on staging as the real DEMO accounts, all writes rolled back (see TEST_REPORT DE-S02). `pg_cron` job `data-entry-smart-targets` is active on staging and now drives the Part 02 tick (3 report rounds, 3 notices and 3 notifications for the DEMO hub exist from real cron).
+- **Production:** not touched. The Part 02 switch (`smart_pickup`) is off for every hub, including the DEMO hub, until the Zonal Manager turns it on. Rollback: `docs/DE_S02_ROLLBACK.sql` (tested locally; run on staging only if the Owner asks).
+- The DE-S01 deployment entry is still missing from this log; the Owner should confirm production's state before DE-S02 is applied.
+- Release order from here: Owner approves → switch the DEMO hub in the staging app and run the screens → Owner approves production → apply in production → switch one hub first.
