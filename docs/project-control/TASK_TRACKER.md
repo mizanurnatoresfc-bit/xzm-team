@@ -72,6 +72,25 @@
 
 ## 4. Task Records
 
+### HK-A02 — Hub register foundation fix (2026-12-01, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Hub registers: global switch, pickup book in the main archive, day closing and day state (`hk4_*`, `hk_*`, `wf_pending_*`, `att_*` guards) |
+| Category | Hub registers · Backend + small frontend wording |
+| Requirement | HK-A01 master audit, Release 1 (F-01, F-03, F-06) and the Owner instruction of 2026-12-01: complete HK-A02 with real code and test proof of Backend Write Protection, Pickup Archive Connection, Auto Posting and Incomplete Day Status; prepare CI, migration and staging release; no production deploy. |
+| Business Objective | A switched-off register cannot be written by any road; the main register shows the approved HK-04 numbers; a day is never called final while somebody is missing; approval is posting. |
+| Priority | P0 |
+| Assigned AI | Claude |
+| Dependencies | #227, HK-01 (#254, #256), HK-02 (#266), HK-04 (#280), #288, #294. |
+| Current Status | **IN REVIEW — draft PR #300** (PR #298's HK-A02 commits are included unchanged, plus RR-01). Code and tests complete. **Not applied to staging** (the Supabase connector's confirmation question was not answered — see `docs/HK_A02_STAGING_RELEASE.md`). **Not on production.** |
+| Acceptance Criteria | (1) Switch off = the database refuses every write to that register's tables (12 tables, statement trigger, errcode 55000); reading and settings keep working; the two server jobs skip it. (2) Archive, day view and dashboard of the pickup book read `hk4_entries`, approved numbers only; older dates with only `wf_daily_ops` still show (source = legacy). (3) Closed day with somebody missing = incomplete, never final; month cards count calendar days with no register. (4) No separate final submit: approval or the manager's own save puts the numbers on the register; an old day closes by its writing window; the zonal manager reopens with a reason. (5) No table created or altered, nothing deleted, draft attendance sheets and waiting marks untouched. |
+| Test Evidence | TEST_REPORT "HK-A02". |
+| Owner Approval | ⏳ pending: (a) the connector confirmation for the staging apply, (b) merge of PR #300, (c) production apply of the one migration. |
+| Commit / PR Link | PR #300; PR #298 is superseded by it (close on the Owner's word). |
+| Deployment Status | Staging: not applied. Production: not applied. |
+| Blockers | Staging apply needs a person to answer the Supabase confirmation prompt. Live and staging sites are not reachable from the AI's network; no real Android device. |
+| Next Action | Owner: approve the staging apply → Claude applies the four files, runs the parity check and `hk_a02_staging_e2e.sql`. Then Owner approval for merge and for the production apply of `20261201090000`. |
+
 ### RR-01 — Immediate Release & Recovery: attendance register usable on phone (2026-12-01, Asia/Dhaka)
 | Field | Value |
 |---|---|

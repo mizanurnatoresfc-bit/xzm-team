@@ -328,3 +328,17 @@ Format:
 - Evidence: `docs/screenshots/rr-01/` (attendance-register-phone, attendance-register-android, attendance-final-sheet-phone, hub-registers-phone, pickup-return-phone, main-registers-phone).
 - Not verified: the live site and the staging site (blocked by the session's network policy, and no DEMO passwords); a real Android device.
 - Outcome: PASS for what was run; PARTIAL overall because of the two items above.
+
+## HK-A02 — Hub register foundation fix — 2026-12-01 (Asia/Dhaka)
+- Test environment: isolated — local PostgreSQL 16 with every migration including `20261201090000_hk_a02_register_foundation.sql`; the real site build in Chromium with the database's real RLS and functions. Staging and production: not changed.
+- Database: `scripts/test-db.sh` — 3,912 assertions passed, 0 failing files (HK-A02 file: 52). The HK-A02 file `…_hk_a02_register_foundation.sql` holds 52 assertions.
+- Backend write protection: SQL — 12 tables carry the guard; rider, manager and a direct table write are refused with 55000 while the switch is off; reads, duty and time settings still work; both server jobs write nothing. Browser (`hka02.mjs` 1a–1f) — the rider's page says "শীঘ্রই", a direct call from the signed-in rider and from the manager is refused (55000, Bangla reason), nothing is written, the archive still opens, the same call is accepted after switching on.
+- Pickup archive connection: SQL — the archive day is read from HK-04, only the approved entry is in the four totals, one row per person, the dashboard counts HK-04 entries, legacy `wf_daily_ops` days still show. Browser (3a, 3b) — `figures.source = hk4`, the archive page shows the four HK-04 columns and the rider by name.
+- Auto posting: SQL — approval puts 5 + 3 parcels on the register with no final submit; an old complete day is final by itself. Browser (2a–2d, 4b).
+- Incomplete day status: SQL — closed with a rider missing is "incomplete", the archive names the rider, the closed day cannot be written, the zonal manager reopens with a reason, the other zone's manager cannot. Browser (4a–4g) — the archive page says "অসম্পূর্ণ" and "লেখেননি" beside the rider; after the reopen and the manager's entry nobody is missing.
+- Web results: `hka02.mjs` 21/21 at 390 px. Regression with HK-A02 in the database: `hk04.mjs` all passed, `hk02final.mjs` all passed (phone, PC). Unit tests nav 18, registers 14, hk02 20, hk04 13, switch 6; TypeScript and build clean.
+- Android results: `hk04.mjs` and `hk02final.mjs` include an Android device profile; no real device.
+- Role-wise results: Rider, Hub Manager, Zonal Manager, Super Admin (switch). Data-isolation: other hub's manager and other zone's zonal manager refused; rider cannot read the hub register; tables closed to direct reads; signed-out reads nothing.
+- Evidence: `docs/screenshots/hk-a02/` (1-switched-off-rider, 3-archive-today, 4-archive-incomplete-day, 5-archive-month).
+- Not verified: staging (the apply was not approved at the connector's confirmation prompt, so `hk_a02_staging_e2e.sql` has not run there today); the live site; a real Android device.
+- Outcome: PASS locally; staging PENDING.

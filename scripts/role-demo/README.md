@@ -59,3 +59,14 @@ Same set-up (a fresh `xzm_demo` for each run). Zone Manager, admin (two zones), 
 PORT=4193 CHROME=/opt/pw-browsers/chromium node scripts/role-demo/der01.mjs      # screenshots + der01-report.json in web/role-demo-out/der01/
 ```
 
+
+## HK-A02 — register foundation in a real browser (`hka02.mjs`)
+
+Same set-up. Rider, Hub Manager and Zonal Manager at 390 px: with the pickup register switched off the page says "শীঘ্রই" and a direct write
+is refused by the database (55000); approval alone puts the numbers on the main register; the archive of the pickup book shows the HK-04
+numbers; a closed old day that one rider never wrote is "অসম্পূর্ণ" and names the rider, a complete one is final by itself; the Zonal
+Manager reopens it with a reason. 21 checks.
+
+```bash
+PORT=4196 CHROME=/opt/pw-browsers/chromium node scripts/role-demo/hka02.mjs      # screenshots in web/role-demo-out/hka02/
+```
