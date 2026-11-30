@@ -4,6 +4,11 @@
 
 ---
 
+## 2026-11-30 — HK-04 Pickup & Merchant Return Register (draft PR #280)
+
+- New page `/app/hub-registers/pickup-return` (পিকআপ ও মার্চেন্ট রিটার্ন খাতা): the rider writes four numbers (pickup parcels / merchants, return parcels / merchants) and a note in one tap (zero accepted, empty refused); the hub manager approves, corrects, sends back with a reason or writes for a rider — that is what reaches the register, there is no separate Final Submit; a dashboard of six numbers with the names behind each; the day, month (per person and per date, four separate totals, merchants summed) and older days; the zonal manager assigns duty, sets each hub's report time, sees every hub, and opens a closed day again only with a reason. The day closes by itself at the report time. Bangladesh time throughout. Small yellow hub chip in the header; no hub / zone selector in the page.
+- Migration `20261130110000_hk04_pickup_return_register.sql` (additive; not applied to any live database). HK-01, HK-02, Accounts and Data Entry unchanged.
+
 ## 2026-11-29 — EM-05 Dynamic Employee Profile & Universal Company Format (frontend)
 
 - New: `CompanyFormatDialog` (people → company format → modes A/B/C → typed inputs → missing-data marks → preview → Excel / Text / PDF), `FormatEditor` + `/app/employee/formats` (Format Studio, versions, default per action, profile match), `CollectDataDialog` (Pulse data collection), `BoxInput` (any profile box), profile boxes manager with Staff/Official and a duplicate guard, dynamic boxes in the profile fill / "আরও তথ্য", staff popup for a data question.
