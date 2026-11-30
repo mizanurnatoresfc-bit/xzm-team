@@ -18,8 +18,10 @@ function YesNo({ value, onPick, label, disabled }: { value: boolean | null; onPi
   </div>
 }
 
-export function SteadfastQuestions({ person, value, today, workDate, edit, onChange }: {
+export function SteadfastQuestions({ person, value, today, workDate, edit, onChange, withUnauthorized = true }: {
   person: SheetPerson; value: LineValue; today: string; workDate: string; edit: boolean; onChange: (patch: Partial<LineValue>) => void
+  /** the older register page has the "absent without telling" box here; the HK-02 page has it as a button inside "absent" */
+  withUnauthorized?: boolean
 }) {
   const { L } = usePrefs()
   const status = value.final_status
@@ -47,9 +49,9 @@ export function SteadfastQuestions({ person, value, today, workDate, edit, onCha
   if (status === 'absent') {
     const applied = value.online_marked ?? null
     return <>
-      <label className="st-row st-check"><input type="checkbox" disabled={!edit} checked={value.unauthorized}
+      {withUnauthorized && <label className="st-row st-check"><input type="checkbox" disabled={!edit} checked={value.unauthorized}
         onChange={e => onChange({ unauthorized: e.target.checked, ...(e.target.checked ? { online_marked: null, absence_app_date: null, absence_app_ref: null, absence_reason: null } : {}) })} />
-        <span>{L('না জানিয়ে অনুপস্থিত (কারণ অজানা)', 'Absent without telling (reason unknown)')}</span></label>
+        <span>{L('না জানিয়ে অনুপস্থিত (কারণ অজানা)', 'Absent without telling (reason unknown)')}</span></label>}
       {!value.unauthorized && <div className="st-q"><b>{L('Steadfast Courier-এ অনলাইনে আবেদন করেছেন?', 'Did they apply online on Steadfast Courier?')}</b>
         <YesNo value={applied} disabled={!edit} label={L('অনলাইনে আবেদন', 'Online application')}
           onPick={b => onChange({ online_marked: b, absence_app_date: b ? (value.online_marked === false ? null : value.absence_app_date) : (workDate <= today ? workDate : today) })} />

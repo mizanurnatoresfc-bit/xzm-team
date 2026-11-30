@@ -18,19 +18,23 @@ import { Icon } from '../../components/Icon'
 import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
 import { addDays, todayDhaka } from '../../lib/dailyAccounts'
-import { att, FINAL_OPTIONS, LIVE_MONTH, LIVE_SHEET, lineProblem, type LineInput, type LineValue, type SheetPerson, type FinalStatus, type MonthCell } from '../../lib/attSheet'
+import { att, LIVE_SHEET, lineProblem, type HubTimes, type LineInput, type LineValue, type SheetPerson } from '../../lib/attSheet'
+import { clockShort } from '../../lib/attClock'
 import { useLiveLoad, wfFriendly } from '../../lib/workforce'
 import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 import { Badge, useToast } from '../accounts/ui'
 import { SteadfastQuestions } from '../workforce/SteadfastQuestions'
-import { ChipTabs, Loading, fmtDay, fmtLong, fmtStamp, fmtWeekday, monthEnd, monthName, monthStart, prevMonth, useHubList } from '../workforce/shared'
+import { ChipTabs, Loading, fmtDay, fmtLong, fmtStamp, fmtWeekday, monthStart, useHubList } from '../workforce/shared'
+import { ArrivalNote, StatusPicker } from './HK02Status'
+import { MonthView } from './HK02Month'
+import { TimesView } from './HK02Times'
 import '../registers/registers.css'
 import './hub-registers.css'
 
 const BOOK_LINK = (hub: string, date?: string) =>
   date ? `/app/registers?book=attendance&hub=${hub}&d=${date}` : `/app/registers?book=attendance&hub=${hub}`
 
-type Tab = 'day' | 'month' | 'old'
+type Tab = 'day' | 'month' | 'old' | 'times'
 type Lng = 'bn' | 'en'
 type LFn = (bn: string, en: string) => string
 const ISO = /^\d{4}-\d{2}-\d{2}$/
@@ -50,7 +54,8 @@ export function HK02Attendance() {
   const askedMonth = (sp.get('month') ?? '').slice(0, 7)
   const month = /^\d{4}-\d{2}$/.test(askedMonth) && `${askedMonth}-01` <= today ? `${askedMonth}-01` : monthStart(today)
   const asked = sp.get('tab')
-  const tab: Tab = asked === 'month' || asked === 'old' ? asked : 'day'
+  const mayTime = can('hr.attendance.configure')
+  const tab: Tab = asked === 'month' || asked === 'old' || (asked === 'times' && mayTime) ? asked : 'day'
   const mayView = can('hr.attendance.view')
   const go = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(sp)
@@ -74,11 +79,13 @@ export function HK02Attendance() {
       : <>
         <ChipTabs<Tab> label={L('হাজিরা খাতার অংশ', 'Parts of the attendance register')} value={tab}
           onChange={t => go({ tab: t === 'day' ? null : t })}
-          tabs={[{ key: 'day', label: L('দৈনিক', 'Daily') }, { key: 'month', label: L('মাসিক', 'Monthly') }, { key: 'old', label: L('পুরোনো', 'Older days') }]} />
+          tabs={[{ key: 'day', label: L('দৈনিক', 'Daily') }, { key: 'month', label: L('মাসিক', 'Monthly') }, { key: 'old', label: L('পুরোনো', 'Older days') },
+            ...(mayTime ? [{ key: 'times' as const, label: L('সময়', 'Times') }] : [])]} />
         {tab === 'day' && <Body key={`${hub.id}:${date}`} hub={hub.id} hubName={hub.name} date={date} today={today}
           onDate={d => go({ date: d === today ? null : d })} lang={lang} n={n} L={L} />}
         {tab === 'month' && <MonthView key={`${hub.id}:${month}`} hub={hub.id} month={month} today={today} lang={lang} n={n} L={L}
           onMonth={m => go({ month: m.slice(0, 7) })} onDay={d => go({ tab: null, date: d === today ? null : d })} />}
+        {tab === 'times' && <TimesView zone={list.find(h => h.id === hub.id)?.zone_id ?? null} lang={lang} n={n} L={L} />}
         {tab === 'old' && <OldView hub={hub.id} today={today} lang={lang} L={L}
           onDay={d => go({ tab: null, date: d === today ? null : d })} onMonth={m => go({ tab: 'month', month: m.slice(0, 7) })} />}
       </>}
@@ -87,7 +94,7 @@ export function HK02Attendance() {
 
 type BodyProps = {
   hub: string; hubName: string | null; date: string; today: string; onDate: (d: string) => void
-  lang: Lng; n: (v: number) => string; L: LFn
+  lang: Lng; n: (v: number | string) => string; L: LFn
 }
 
 // ------------------------------------------------------------------ the day
@@ -157,6 +164,7 @@ function Body({ hub, hubName, date, today, onDate, lang, n, L }: BodyProps) {
       <p className="muted small">{L('হাব:', 'Hub:')} {hubName ?? data.hub.name ?? '—'}
         {locked && data.sheet && <> · {L('জমা দিয়েছেন:', 'Submitted by:')} {data.sheet.mode === 'auto' ? L('সিস্টেম (সময়সীমা শেষে)', 'the system (at the deadline)') : data.sheet.submitted_by_name ?? '—'} · {fmtStamp(data.sheet.submitted_at, lang)}{data.sheet.version > 1 ? ` · ${L('সংস্করণ', 'version')} ${n(data.sheet.version)}` : ''}</>}
         {!locked && data.due && <> · {L('জমার সময়সীমা:', 'Due:')} {fmtStamp(data.due, lang)}</>}</p>
+      <TimesLine times={data.times} L={L} n={n} />
       {data.sheet?.unlock_note && !locked && <p className="small hk02-reopened"><Icon name="alert" size={14} /> {L('সংশোধনের জন্য খোলা:', 'Opened for correction:')} {data.sheet.unlock_note}
         {data.window && <> · {L('শেষ হবে', 'until')} {fmtStamp(data.window.expires_at, lang)}</>}</p>}
       <dl className="hk02-counts" aria-label={L('সারাংশ', 'Counts')}>
@@ -185,7 +193,7 @@ function Body({ hub, hubName, date, today, onDate, lang, n, L }: BodyProps) {
     <div className="hk02-list">
       {data.people.length === 0 ? <p className="notice" role="status">
         {L('এই হাবে এখনো কোনো সক্রিয় কর্মী নেই।', 'No active staff at this hub yet.')}
-      </p> : data.people.map(p => <PersonCard key={p.employee_id} person={p} value={valueOf(p)} today={today} date={date} editable={editable}
+      </p> : data.people.map(p => <PersonCard key={p.employee_id} person={p} value={valueOf(p)} times={data.times} today={today} date={date} editable={editable}
         locked={locked} canConfirm={!!data.can.confirm_self}
         onPatch={patch => update(p.employee_id, patch)} onReturn={reason => returnMark(p, reason)} onConfirm={() => confirmSelf(p)} L={L} lang={lang} />)}
     </div>
@@ -210,8 +218,8 @@ function Body({ hub, hubName, date, today, onDate, lang, n, L }: BodyProps) {
   </>
 }
 
-function PersonCard({ person, value, today, date, editable, locked, canConfirm, onPatch, onReturn, onConfirm, L, lang }: {
-  person: SheetPerson; value: LineValue; today: string; date: string; editable: boolean; locked: boolean; canConfirm: boolean
+function PersonCard({ person, value, times, today, date, editable, locked, canConfirm, onPatch, onReturn, onConfirm, L, lang }: {
+  person: SheetPerson; value: LineValue; times?: HubTimes; today: string; date: string; editable: boolean; locked: boolean; canConfirm: boolean
   onPatch: (p: Partial<LineValue>) => void; onReturn: (reason: string) => Promise<void>; onConfirm: () => Promise<void>
   L: LFn; lang: Lng
 }) {
@@ -263,23 +271,9 @@ function PersonCard({ person, value, today, date, editable, locked, canConfirm, 
     </div>}
     {err && <p className="da-error" role="alert">{err}</p>}
 
-    <fieldset className="hk02-status" disabled={!editable}>
-      <legend className="visually-hidden">{L('হাজিরা', 'Status')}</legend>
-      {FINAL_OPTIONS.map(o => <button key={o.key} type="button"
-        className={`hk02-pill tone-${toneOf(o.key)}${value.final_status === o.key ? ' on' : ''}`}
-        onClick={() => onPatch(resetFor(o.key))}>{L(o.bn, o.en)}</button>)}
-    </fieldset>
-
-    {value.final_status === 'late' && <label className="hk02-row">
-      <span>{L('আসার সময়', 'Arrival time')}</span>
-      <input type="time" value={value.late_time ?? ''} disabled={!editable}
-        onChange={e => onPatch({ late_time: e.target.value || null })} />
-    </label>}
-
-    <SteadfastQuestions person={person} value={value} today={today} workDate={date} edit={editable} onChange={onPatch} />
-    {value.final_status === 'leave' && value.leave_ref && <p className="muted small">
-      {L('অনুমোদিত ছুটি', 'Approved leave')}: {value.leave_ref}{value.leave_applied_on ? ` · ${L('আবেদন', 'applied')} ${fmtDay(value.leave_applied_on, lang)}` : ''}</p>}
-
+    <ArrivalNote person={person} value={value} times={times} lang={lang} L={L} />
+    <StatusPicker person={person} value={value} editable={editable} today={today} onPatch={onPatch} L={L} />
+    <SteadfastQuestions person={person} value={value} today={today} workDate={date} edit={editable} onChange={onPatch} withUnauthorized={false} />
     <label className="hk02-row"><span>{L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}</span>
       <input type="text" maxLength={500} value={value.note ?? ''} disabled={!editable}
         onChange={e => onPatch({ note: e.target.value || null })} />
@@ -299,75 +293,14 @@ function PersonCard({ person, value, today, date, editable, locked, canConfirm, 
   </article>
 }
 
-function toneOf(s: FinalStatus): string {
-  return s === 'present' ? 'ok' : s === 'late' ? 'warn' : s === 'half_day' ? 'warn'
-    : s === 'absent' ? 'bad' : s === 'leave' ? 'info' : 'neutral'
-}
-
-/** When a status changes, clear fields that no longer apply so lineProblem reflects the new choice. */
-function resetFor(s: FinalStatus): Partial<LineValue> {
-  const base: Partial<LineValue> = { final_status: s }
-  if (s !== 'late') { base.late_time = null; base.late_informed = null }
-  // the online answer means "gave attendance" for a present line and "applied" for an absent one: a new status asks again
-  base.online_marked = null; base.online_reason = null; base.absence_app_date = null; base.absence_app_ref = null; base.absence_reason = null; base.unauthorized = false
-  return base
-}
-
-// ------------------------------------------------------------------ the month
-const CELL: Record<MonthCell, { cls: string; bn: string; en: string }> = {
-  '': { cls: 'blank', bn: 'খাতা নেই', en: 'no register' },
-  P: { cls: 'p', bn: 'উপস্থিত', en: 'present' },
-  A: { cls: 'a', bn: 'অনুপস্থিত', en: 'absent' },
-  O: { cls: 'o', bn: 'ছুটি', en: 'off / leave' },
-  U: { cls: 'u', bn: 'না জানিয়ে অনুপস্থিত', en: 'absent without telling' },
-}
-
-function MonthView({ hub, month, today, onMonth, onDay, lang, n, L }: {
-  hub: string; month: string; today: string; onMonth: (m: string) => void; onDay: (d: string) => void
-  lang: Lng; n: (v: number) => string; L: LFn
-}) {
-  const q = useLiveLoad(() => att.month(hub, month), [hub, month], LIVE_MONTH)
-  const data = q.data
-  const current = monthStart(today)
-  const next = monthStart(addDays(monthEnd(month), 1))
-  const submitted = new Set((data?.days ?? []).filter(d => d.status === 'submitted').map(d => d.date))
-  const drafts = (data?.days ?? []).filter(d => d.status === 'draft').length
-
-  return <>
-    <section className="panel hk02-head">
-      <div className="hk02-datebar">
-        <button type="button" className="secondary hk02-btn hk02-step" aria-label={L('আগের মাস', 'Previous month')} onClick={() => onMonth(prevMonth(month))}>‹</button>
-        <label className="hk02-date">
-          <span className="visually-hidden">{L('মাস', 'Month')}</span>
-          <input type="month" value={month.slice(0, 7)} max={current.slice(0, 7)}
-            onChange={e => { if (/^\d{4}-\d{2}$/.test(e.target.value) && `${e.target.value}-01` <= current) onMonth(`${e.target.value}-01`) }} aria-label={L('মাস বদলান', 'Change month')} />
-        </label>
-        <button type="button" className="secondary hk02-btn hk02-step" aria-label={L('পরের মাস', 'Next month')} disabled={next > current} onClick={() => onMonth(next)}>›</button>
-        <strong className="hk02-monthname">{monthName(month, lang)}</strong>
-      </div>
-      <p className="muted small">{L('শুধু জমা দেওয়া (চূড়ান্ত) দিনগুলো মাসিক খাতায় গোনা হয়।', 'Only submitted (final) days count in the monthly register.')}
-        {data && <> {L(`চূড়ান্ত ${n(submitted.size)} দিন`, `${submitted.size} final days`)}{drafts > 0 ? ` · ${L(`খসড়া ${n(drafts)} দিন`, `${drafts} draft days`)}` : ''}</>}</p>
-      <ul className="hk02-key small" aria-label={L('চিহ্নের মানে', 'Key')}>
-        {(['P', 'A', 'O', 'U'] as const).map(c => <li key={c}><span className={`hk02-cell ${CELL[c].cls}`} aria-hidden="true">{c}</span>{L(CELL[c].bn, CELL[c].en)}</li>)}
-      </ul>
-    </section>
-    {q.error && !data ? <p className="da-error" role="alert">{wfFriendly(q.error)}</p> : !data ? <Loading /> : <>
-      {data.people.length === 0 ? <p className="notice" role="status">{L('এই মাসে খাতায় কোনো কর্মী নেই।', 'No staff on the register this month.')}</p>
-        : <div className="hk02-list hk02-month-list">
-          {data.people.map(p => <article key={p.employee_id} className="panel hk02-card">
-            <header className="hk02-who"><div><h3>{p.name} {p.code && <span className="muted small">· {p.code}</span>}</h3>
-              {p.position && <p className="muted small">{p.position}</p>}</div>
-              <p className="small hk02-tally"><b>{n(p.present)}</b> {L('উপস্থিত', 'present')} · <b>{n(p.absent)}</b> {L('অনুপস্থিত', 'absent')} · <b>{n(p.off)}</b> {L('ছুটি', 'off')}</p></header>
-            <div className="hk02-days" role="group" aria-label={L('দিনভিত্তিক হাজিরা', 'Day by day')}>
-              {data.dates.map((d, i) => { const c = (p.cells[i] ?? '') as MonthCell
-                return <button key={d} type="button" className={`hk02-cell ${CELL[c].cls}${submitted.has(d) ? '' : ' open'}`}
-                  aria-label={`${fmtDay(d, lang)} ${fmtWeekday(d, lang)}: ${L(CELL[c].bn, CELL[c].en)}`} title={`${fmtDay(d, lang)} — ${L(CELL[c].bn, CELL[c].en)}`}
-                  onClick={() => onDay(d)}><small>{n(Number(d.slice(8)))}</small><b>{c || '·'}</b></button> })}
-            </div>
-          </article>)}
-        </div>}
-    </>}
-  </>
+/** The hub's attendance time, said in one line (set by the zonal manager; none = nothing is marked late automatically). */
+function TimesLine({ times, L, n }: { times?: HubTimes; L: LFn; n: (v: number | string) => string }) {
+  if (!times) return null
+  return <p className="small hk02-times"><Icon name="clock" size={14} /> {times.set
+    ? L(`হাজিরার সময় ${clockShort(times.start, 'bn')} · অতিরিক্ত ${n(times.grace)} মিনিট · দেরির সীমা ${clockShort(times.limit, 'bn')} (বাংলাদেশ সময়)`,
+        `Attendance time ${clockShort(times.start, 'en')} · ${times.grace} extra minutes · late after ${clockShort(times.limit, 'en')} (Bangladesh time)`)
+    : L('হাজিরার সময় সেট করা নেই — জোনাল ম্যানেজার সেট করলে অনলাইন হাজিরা অনুযায়ী দেরি অটো ধরা হবে।', 'No attendance time is set — once the zonal manager sets it, late is marked automatically from the online attendance.')}
+</p>
 }
 
 // ------------------------------------------------------------------ older days

@@ -26,6 +26,8 @@ export type LineValue = {
   leave_ref?: string | null           // the approved leave that put the line there
   leave_applied_on?: IsoDate | null   // the date that leave was applied for — it goes into the report
   leave_pending?: { state: 'pending'; ref: string; applied_on: IsoDate } | null
+  /** what the hub's time made of the person's own online mark (never typed): on time or late */
+  auto_status?: 'present' | 'late' | null
 }
 export type SelfMark = { id: string; kind: 'present' | 'absent'; note: string | null; status: 'waiting' | 'approved' | 'rejected'; marked_at: string
   applied_on_site: boolean | null; site_applied_on: IsoDate | null; site_ref: string | null; application_no: string | null }
@@ -36,8 +38,10 @@ export type SheetPerson = { employee_id: string; code: string | null; name: stri
   line_id?: string | null; self_pending?: boolean; confirmed_at?: string | null }
 export type PositionCount = { position: string; total: number; not_given: number; present: number; late: number; absent: number; unauthorized: number; off: number; blank: number }
 export type SheetCheck = { profile_id: string; name: string | null; sent_at: string; ok_at: string | null; returned_at: string | null; return_reason: string | null; version_no: number }
+/** The hub's attendance time on a day: start, extra minutes and the late limit (start + extra). Not set = nothing is decided automatically. */
+export type HubTimes = { set: false } | { set: true; start: string; grace: number; limit: string; since: IsoDate }
 export type DaySheet = {
-  hub: { id: string; name: string | null }; date: IsoDate; today: IsoDate
+  hub: { id: string; name: string | null }; date: IsoDate; today: IsoDate; times?: HubTimes
   sheet: null | { id: string; status: 'draft' | 'submitted'; submitted_at: string | null; submitted_by_name: string | null
     unlocked_at: string | null; unlock_note: string | null; sent_at: string | null; version: number; mode: 'manager' | 'auto' | null }
   due: string
@@ -62,9 +66,21 @@ export type ZoneDay = {
     final_status: FinalStatus | null; late_time: string | null; absence_app_date: IsoDate | null }>
 }
 export type MonthCell = '' | 'P' | 'A' | 'O' | 'U'
+/** The exact kind of a day in the monthly register ('' = no register that day). */
+export type MonthKind = '' | 'present' | 'late' | 'half_day' | 'absent' | 'unauthorized' | 'leave' | 'holiday' | 'weekly_off' | 'unchecked' | 'pending_leave'
+export type MonthTotals = { days: number; attended: number; present: number; late: number; half_day: number; absent: number; unauthorized: number
+  leave: number; holiday: number; weekly_off: number; unchecked: number }
 export type MonthSheet = { hub: { id: string; name: string | null }; month: IsoDate; today: IsoDate; dates: IsoDate[]
   days: Array<{ date: IsoDate; status: 'draft' | 'submitted' }>
-  people: Array<{ employee_id: string; code: string | null; name: string; position: string | null; cells: MonthCell[]; present: number; absent: number; off: number }> }
+  people: Array<{ employee_id: string; code: string | null; name: string; position: string | null; cells: MonthCell[]; present: number; absent: number; off: number
+    marks?: MonthKind[]; totals?: MonthTotals }>
+  /** the hub's counts day by day (final days only) and for the whole month */
+  by_date?: Array<{ date: IsoDate; status: 'draft' | 'submitted' | null; present: number; late: number; half_day: number; absent: number; unauthorized: number; off: number }>
+  summary?: Omit<MonthTotals, 'days' | 'attended'> & { lines: number } }
+/** One hub's attendance time as the zonal manager sees it (att_hub_times_get). */
+export type HubTimeRow = { hub_id: string; name: string | null; zone_id: string | null; set: boolean; start: string | null; grace: number | null; limit: string | null
+  since: IsoDate | null; morning_cutoff: string; morning_extra: number; morning_end: string; gap_min: number | null; can_edit: boolean
+  history: Array<{ from: IsoDate; start: string; grace: number }> }
 
 export type ReopenWindow = { id: string; from: IsoDate; to: IsoDate; expires_at: string; reason: string; by: string | null; status: 'open' | 'expired' | 'closed'
   created_at: string; closed_at: string | null; can_close: boolean }
@@ -115,10 +131,13 @@ export const att = {
   reply: (id: string, reply: string) => rpc<void>('att_explain_reply', { p_id: id, p_reply: reply }),
   zoneDay: (zone: string | null, date: IsoDate) => rpc<ZoneDay>('att_zone_day', { p_zone: zone, p_date: date }),
   month: (hub: string, month: IsoDate) => rpc<MonthSheet>('att_month_sheet', { p_hub: hub, p_month: month }),
+  hubTimes: (zone?: string | null) => rpc<{ today: IsoDate; hubs: HubTimeRow[] }>('att_hub_times_get', { p_zone: zone ?? null }),
+  hubTimeSave: (hub: string, start: string, grace: number) => rpc<HubTimeRow>('att_hub_time_save', { p_hub: hub, p_start: start, p_grace: grace }),
 }
 
 export const LIVE_SHEET = ['att_day_sheets', 'att_day_lines', 'att_explanations', 'att_sheet_checks', 'attendance_self_marks']
 export const LIVE_MONTH = ['att_day_sheets']
+export const LIVE_TIMES = ['att_hub_times']
 
 export const FINAL_OPTIONS: Array<{ key: FinalStatus; bn: string; en: string }> = [
   { key: 'present', bn: 'উপস্থিত', en: 'Present' }, { key: 'late', bn: 'দেরিতে', en: 'Late' }, { key: 'half_day', bn: 'অর্ধদিবস', en: 'Half day' },

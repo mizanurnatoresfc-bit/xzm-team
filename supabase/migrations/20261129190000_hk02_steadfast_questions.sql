@@ -89,9 +89,9 @@ begin
             v_st, v_late,
             v_online, case when v_online and v_mark.kind = 'present' and v_st in ('present', 'late', 'half_day') then v_mark.marked_at end,
             case when v_online is false then private.wf_clean(x ->> 'online_reason') end,
-            case when v_st = 'leave' then (v_leave ->> 'applied_on')::date
+            case when v_st = 'leave' then coalesce((v_leave ->> 'applied_on')::date, nullif(x ->> 'absence_app_date', '')::date)   -- a paid leave written by hand keeps the date it was applied for
                  when v_st = 'absent' or (v_st in ('present', 'late', 'half_day') and v_online is false) then nullif(x ->> 'absence_app_date', '')::date end,
-            case when v_st = 'leave' then v_leave ->> 'ref'
+            case when v_st = 'leave' then coalesce(v_leave ->> 'ref', private.wf_clean(x ->> 'absence_app_ref', 60))
                  when v_st = 'absent' or (v_st in ('present', 'late', 'half_day') and v_online is false) then private.wf_clean(x ->> 'absence_app_ref', 60) end,
             case when v_st = 'absent' and not coalesce((x ->> 'unauthorized')::boolean, false) then private.wf_clean(x ->> 'absence_reason') end,
             coalesce((x ->> 'unauthorized')::boolean and v_st = 'absent', false),
