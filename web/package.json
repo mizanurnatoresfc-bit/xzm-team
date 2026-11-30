@@ -17,6 +17,7 @@
     "test:plan": "node --experimental-strip-types --test tests/routePlan.test.mjs",
     "test:registers": "node --experimental-strip-types --test tests/registerBooks.test.mjs",
     "test:hk02": "node --experimental-strip-types --test tests/hk02Attendance.test.mjs",
+    "test:hk04": "node --experimental-strip-types --test tests/hk04Pickup.test.mjs",
     "test:checkin": "node --experimental-strip-types --test tests/routeOffline.test.mjs",
     "test:offline": "node tests/offline.mjs"
   },
