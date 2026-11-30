@@ -1098,6 +1098,24 @@
 | Limits | Not run on a hosted staging web build or the live site (no DEMO passwords; `xzmteam.com` not reachable from the AI session): the browser tests ran on the local demo database with real RLS. Android was imitated with a mobile user agent and touch, not a physical device or the real WebView. A Zone Manager still gets `data_entry.team.edit` through the `zonal_manager` role (migration `20261129160000`); changing that is the R-05 permission work, not R-01. |
 | Next Action | Owner (signed in, phone): open Data Entry and check the header selector and the hub switch once on the live site; say whether to close draft #278. Then R-02 per the owner's plan. |
 
+### DE-S01 — Smart Data Entry 2.0 · Part 01: Independent Smart Operations (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing module upgraded; no new module, no new page) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "Smart Data Entry 2.0 — Part 01/03" (reference PR #279 and `main` `1724782`): Data Entry independent under the Zonal Manager; own hub attendance; automatic shift opening at the hub's time; Asia/Dhaka; Hub + Person + Permission assignment and removal; 1–2 responsible workers per hub (reuse Head appointment); junior / senior / team leader / person Basic Target; a team leader may do data entry but never verifies own work, the Zonal Manager verifies the team leader; keep the header Hub/Zone selector; old targets and reports keep working. Part 02 / 03 features not started. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #285, main `a833e56`, 2026-11-30; migration applied to staging and production on the Owner's go-live; the independent audit was not run and remains open).** The new attendance mode is OFF on every hub until the Zonal Manager switches it. Migration `20261130120000_data_entry_s01_independent_operations.sql` (additive); rollback `docs/DE_S01_ROLLBACK.sql` (tested: restores byte-identical function bodies, old suites pass). |
+| What already existed | Team + hub assignment (`data_entry_team_save`), one Head per hub (`appoint_head`), per-hub schedule in Asia/Dhaka, three-slot reports, target engine (equal/smart, ranks 1–8, per-person rule), office start, header Hub/Zone selector (DE-R01). The engine read the general attendance register, the morning register, online self-marks and HR leave. |
+| What changed | (1) **Own attendance**: per-hub switch (default off = unchanged); in own mode the engine and the report gate ignore the general register, morning register, self-marks and HR leave; states present/late/half_day/absent/leave/off from worker self-mark (present within the hub grace, late after), Head or Zonal Manager; applies from the switch day, history untouched, the switch day is carried over. (2) **Automatic shift opening**: one record per hub and day, opened by the existing one-minute tick at the hub's start time, first worker action as fallback. (3) **1–2 Heads** per hub, each with own flags; third refused. (4) **Levels** junior/senior/team_leader and **Basic Target** per level with person override and clear. (5) **Team leader rule**: no self-verification (reports and duties); a Head cannot verify a team leader. (6) **Own volume** entry (Zonal Manager or Head) used before the pickup register. UI inside existing pages only: staff panel "আমার হাজিরা", Live Control (attendance, source switch, volume, shift-opened), Team page (levels, Basic Target panel, Heads 1–2), reports (team leader marking). |
+| Acceptance Criteria | See TEST_REPORT DE-S01. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md#de-s01--smart-data-entry-20-part-01--2026-11-30-asiadhaka). |
+| Owner Approval | Development approved by the Owner's brief. Go-live approved by the Owner (2026-11-30). Independent audit still open. |
+| Rollback | `docs/DE_S01_ROLLBACK.sql`; or per hub, switch back to the general register from Live Control (own attendance is kept). |
+| Remaining / not claimed | Staging apply and DEMO Hub run on the hosted staging; real Android device; `pg_cron` job check on staging/production (shift opening needs the existing `data-entry-smart-targets` job; without cron the first worker action opens it); pickup register is still read as a fallback when no own volume is entered (Part 02 decides); Zonal Manager still gets `data_entry.team.edit` through the role (R-05 permission split); Notifications and report return/correction (audit items 3–4) are Part 02/03; no hub has an office start set; hubs must be switched to own attendance by the Zonal Manager. |
+| Next Action | Owner: check Live Control on a phone, switch the DEMO hub to own attendance first, then real hubs; set office start per hub. Independent audit. |
+
 ### Quick Release — pending work completion (2026-11-29)
 
 | Item | PR | Status | Evidence |
