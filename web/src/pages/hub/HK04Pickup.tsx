@@ -55,6 +55,11 @@ export function HK04Pickup() {
       : !hubsQ.data ? <Loading />
       : !hub ? <p className="notice" role="status">{list.length ? L('হেডার থেকে কাজের হাব বেছে নিন।', 'Choose a working hub in the header.') : L('আপনার দেখার মতো কোনো হাব নেই।', 'There is no hub you can see.')}</p>
       : <>
+        {/* Hub + date banner — makes the working hub obvious even when the subtitle chip wraps on narrow screens */}
+        <div className="hk4-banner" role="group" aria-label={L('কাজের হাব', 'Working hub')}>
+          <span className="hk4-banner-hub"><Icon name="hub" size={14} />{hub.name}</span>
+          <span className="hk4-banner-date">{date === today ? L('আজ', 'Today') : date}</span>
+        </div>
         {/* the person's own panel — shown only to a rider assigned to this register at this hub */}
         <RiderPanel key={`${hub.id}:${date}`} hub={hub.id} date={date} today={today} lang={lang} n={n} L={L}
           fallback={!mayView ? <p className="notice" role="status">{L('এই হাবের পিকআপ ও মার্চেন্ট রিটার্ন খাতায় আপনাকে দায়িত্ব দেওয়া হয়নি। দায়িত্ব পেতে ম্যানেজারকে বলুন।', 'You are not assigned to this register at this hub. Ask your manager.')}</p> : null} />

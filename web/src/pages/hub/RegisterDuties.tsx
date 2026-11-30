@@ -1,14 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { AppShell } from '../../components/AppShell'
 import { usePrefs } from '../../lib/prefs'
-import { sortingApi } from '../../lib/sorting'
+import { sorting } from '../../lib/sorting'
 import { useLiveLoad, wf, wfFriendly, type DutyRow, type RegisterKind } from '../../lib/workforce'
 import { Field } from '../accounts/ui'
 import { useHubList } from '../workforce/shared'
 
 /** খাতাভিত্তিক কর্মীর দায়িত্ব নির্ধারণ — hub manager assigns primary + backup staff per খাতা.
  *  The RPC gates on ops.staff_daily.edit for the hub's zone, so only hub manager, zonal reviewer and super admin can edit.
- *  The staff picker shows this hub's active employees by name; UUIDs are not typed by hand. */
+ *  Each section is color-coded by খাতা, shows a count chip, and offers a live-search staff dropdown (no UUID typing). */
 const KINDS: ReadonlyArray<[RegisterKind, string, string]> = [
   ['delivery_cash', 'ডেলিভারি ও টাকা খাতা', 'Delivery & cash register'],
   ['pickup_return', 'পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup & merchant return'],
@@ -17,7 +17,7 @@ const KINDS: ReadonlyArray<[RegisterKind, string, string]> = [
   ['hub_expense', 'হাবের খরচের খাতা', 'Hub expense register'],
 ]
 
-type HubStaff = { id: string; employee_code: string | number | null; full_name: string }
+type HubStaff = { id: string; employee_code: string | number | null; full_name: string; position_id?: string | null }
 
 export function RegisterDuties() {
   const { L } = usePrefs()
@@ -26,7 +26,7 @@ export function RegisterDuties() {
   const list = hubs.data?.hubs ?? []
   const hub = list.find(h => h.id === selected)?.id ?? list[0]?.id ?? ''
   const duties = useLiveLoad(() => hub ? wf.dutyList(hub) : Promise.resolve([] as DutyRow[]), [hub])
-  const staff = useLiveLoad<HubStaff[]>(() => hub ? sortingApi.employeesByHub(hub) as Promise<HubStaff[]> : Promise.resolve([]), [hub])
+  const staff = useLiveLoad<HubStaff[]>(() => hub ? sorting.employeesByHub(hub) as Promise<HubStaff[]> : Promise.resolve([]), [hub])
   const rows = duties.data ?? []
   const byKind: Record<RegisterKind, DutyRow[]> = {
     delivery_cash: [], pickup_return: [], pending_return: [], attendance: [], hub_expense: [],
@@ -54,13 +54,18 @@ function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, 
   const [employee, setEmployee] = useState('')
   const [isBackup, setIsBackup] = useState(false)
   const [note, setNote] = useState('')
+  const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const primary = rows.filter(r => !r.is_backup)
   const backup = rows.filter(r => r.is_backup)
-  // Filter the dropdown: someone already on this খাতা with the SAME role (primary / backup) does not appear again.
+  // Someone already on this খাতা at the SAME role (primary / backup) is dropped from the dropdown.
   const taken = useMemo(() => new Set(rows.filter(r => r.is_backup === isBackup).map(r => r.employee_id)), [rows, isBackup])
-  const options = useMemo(() => staff.filter(s => !taken.has(s.id)), [staff, taken])
+  const q = search.trim().toLowerCase()
+  const options = useMemo(() => staff
+    .filter(s => !taken.has(s.id))
+    .filter(s => !q || s.full_name.toLowerCase().includes(q) || String(s.employee_code ?? '').toLowerCase().includes(q))
+  , [staff, taken, q])
 
   async function add(event: FormEvent) {
     event.preventDefault()
@@ -68,7 +73,7 @@ function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, 
     setBusy(true); setErr('')
     try {
       await wf.dutyAssign(hub, kind, employee, isBackup, note.trim() || undefined)
-      setEmployee(''); setNote(''); setIsBackup(false)
+      setEmployee(''); setNote(''); setIsBackup(false); setSearch('')
       onChange()
     } catch (e) { setErr(wfFriendly(e)) }
     finally { setBusy(false) }
@@ -81,35 +86,48 @@ function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, 
     finally { setBusy(false) }
   }
 
-  return <section className="panel hub-duty-section">
-    <h3>{title}</h3>
+  return <section className={`panel hub-duty-section k-${kind}`}>
+    <h3>{title}
+      <span className="hub-duty-count" aria-label={L('দায়িত্বপ্রাপ্ত সংখ্যা', 'Duty count')}>
+        {primary.length}{backup.length > 0 ? `+${backup.length}` : ''}
+      </span>
+    </h3>
     <div className="hub-duty-list">
       <div>
         <h4>{L('মূল দায়িত্ব', 'Primary duty')}</h4>
         {primary.length === 0 ? <p className="muted">{L('কেউ নির্ধারিত নেই', 'No one assigned')}</p>
-          : <ul>{primary.map(r => <li key={r.id}>{r.name}
-              {r.note && <> · <em>{r.note}</em></>}
-              {' '}<button type="button" className="secondary" disabled={busy}
-                onClick={() => void retire(r.id)}>{L('সরান', 'Remove')}</button></li>)}</ul>}
+          : <ul>{primary.map(r => <li key={r.id}>
+              <span>{r.name}{r.note && <> · <em>{r.note}</em></>}</span>
+              <button type="button" className="secondary" disabled={busy}
+                onClick={() => void retire(r.id)}>{L('সরান', 'Remove')}</button>
+            </li>)}</ul>}
       </div>
       <div>
         <h4>{L('ব্যাকআপ', 'Backup')}</h4>
         {backup.length === 0 ? <p className="muted">{L('ব্যাকআপ কেউ নেই', 'No backup')}</p>
-          : <ul>{backup.map(r => <li key={r.id}>{r.name}
-              {r.note && <> · <em>{r.note}</em></>}
-              {' '}<button type="button" className="secondary" disabled={busy}
-                onClick={() => void retire(r.id)}>{L('সরান', 'Remove')}</button></li>)}</ul>}
+          : <ul>{backup.map(r => <li key={r.id}>
+              <span>{r.name}{r.note && <> · <em>{r.note}</em></>}</span>
+              <button type="button" className="secondary" disabled={busy}
+                onClick={() => void retire(r.id)}>{L('সরান', 'Remove')}</button>
+            </li>)}</ul>}
       </div>
     </div>
     <form onSubmit={add} className="hub-duty-add">
+      {staff.length > 8 && <div className="hub-duty-search">
+        <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+          placeholder={L('নাম বা কোড দিয়ে খুঁজুন', 'Search by name or code')} aria-label={L('কর্মী খুঁজুন', 'Search staff')} />
+      </div>}
       <Field label={L('কর্মী', 'Staff')}>
         {staffLoading
           ? <p className="muted">{L('তালিকা আসছে…', 'Loading…')}</p>
           : staffError
             ? <p role="alert">{staffError}</p>
             : options.length === 0
-              ? <p className="muted">{L('যোগ করার মতো আর কেউ বাকি নেই', 'No one left to add')}</p>
-              : <select value={employee} onChange={e => setEmployee(e.target.value)} required>
+              ? <p className="muted">{q
+                  ? L('এই খোঁজায় কেউ মেলেনি', 'No match for this search')
+                  : L('যোগ করার মতো আর কেউ বাকি নেই', 'No one left to add')}</p>
+              : <select value={employee} onChange={e => setEmployee(e.target.value)} required
+                  size={options.length > 6 ? 6 : undefined}>
                   <option value="">{L('— বাছুন —', '— choose —')}</option>
                   {options.map(s => <option key={s.id} value={s.id}>
                     {s.full_name}{s.employee_code ? ` · ${s.employee_code}` : ''}

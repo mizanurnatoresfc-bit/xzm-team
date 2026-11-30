@@ -1,6 +1,17 @@
 /* HK-04 — পিকআপ ও মার্চেন্ট রিটার্ন খাতা. Mobile first: one column, 44px touch targets, small cards. Colours come from the theme tokens (light, dark, high contrast). */
 .hk4-hubchip { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; padding: .05rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 1.5;
   background: #FDE047; color: #422006; border: 1px solid #EAB308; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Prominent working-hub banner so riders and managers always see the scope at a glance. */
+.hk4-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap;
+  padding: .55rem .75rem; margin: 0 0 .75rem; border-radius: 12px;
+  background: var(--ok-bg, #DCFCE7); color: var(--ok-fg, #16A34A);
+  border: 1px solid var(--ok-fg, #16A34A); font-weight: 700;
+}
+.hk4-banner-hub { display: inline-flex; align-items: center; gap: .3rem; font-size: .95rem; }
+.hk4-banner-date { font-size: .82rem; opacity: .9; padding: .1rem .5rem; border-radius: 999px; background: rgba(255,255,255,.4); }
+:root[data-theme="dark"] .hk4-banner-date { background: rgba(0,0,0,.25); }
 :root[data-theme="dark"] .hk4-hubchip { background: #854D0E; color: #FEF9C3; border-color: #CA8A04; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hk4-hubchip { background: #854D0E; color: #FEF9C3; border-color: #CA8A04; } }
 
@@ -43,9 +54,10 @@
 
 /* the smart dashboard: six numbers, two per row on a phone */
 .hk4-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0 0 .5rem; }
-.hk4-kpi { display: grid; gap: .1rem; justify-items: start; align-content: center; min-height: 64px; padding: .5rem .75rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
-.hk4-kpi b { font-size: 1.6rem; line-height: 1.1; }
-.hk4-kpi span { font-size: .8rem; color: var(--muted); line-height: 1.2; }
+.hk4-kpi { display: grid; gap: .05rem; justify-items: start; align-content: center; min-height: 56px; padding: .4rem .6rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; transition: border-color .12s ease, background .12s ease; }
+.hk4-kpi:hover { background: var(--canvas); }
+.hk4-kpi b { font-size: 1.25rem; line-height: 1.1; font-weight: 800; }
+.hk4-kpi span { font-size: .72rem; color: var(--muted); line-height: 1.15; }
 .hk4-kpi.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-50); background: var(--primary-50); }
 .hk4-kpi.k-approved b { color: var(--ok-fg); } .hk4-kpi.k-returned b { color: var(--bad-fg); } .hk4-kpi.k-pending b { color: var(--warn-fg); }
 .hk4-namelist { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
