@@ -3,7 +3,9 @@ import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { usePrefs } from '../../lib/prefs'
 import { supabase } from '../../lib/supabase'
-import { pickRemembered, rememberZone, rememberedZone } from '../../lib/zoneHubMemory'
+import { org, type Hub as OrgHub } from '../../lib/hr'
+import { useWorkHub } from '../../lib/workHub'
+import { dataEntryZone } from '../../lib/workScope'
 import { Modal, useLoad } from '../accounts/ui'
 import { DataEntryTargetSettings } from './DataEntryTargets'
 import { DataEntryShiftHub, dataEntryPages, type EntryPage } from './DataEntryShift'
@@ -43,12 +45,13 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 
 export function DataEntryTeam({ page = 'team' }: { page?: EntryPage }) {
   const { L } = usePrefs()
-  const { viewAs } = useAuth()
+  const { viewAs, session } = useAuth()
   const preview = Boolean(viewAs)
   const zones = useLoad(() => preview ? Promise.resolve([]) : teamRpc<Choice[]>('data_entry_team_zones'), [preview])
-  const [selection, setSelection] = useState(() => rememberedZone())
-  const zone = pickRemembered(zones.data, selection)
-  function chooseZone(id: string) { setSelection(id); rememberZone(id) }
+  // Zone and hub are chosen once, in the app header: the zone is the working hub's zone (no selector on this page).
+  const workHub = useWorkHub(session?.user.id ?? '')
+  const allHubs = useLoad(() => preview ? Promise.resolve([] as OrgHub[]) : org.hubs().catch(() => [] as OrgHub[]), [preview, session?.user.id])
+  const zone = zones.data && !allHubs.loading ? dataEntryZone(zones.data, allHubs.data ?? [], workHub) ?? null : null
 
   if (preview) return <AppShell title={L(dataEntryPages[page][0], dataEntryPages[page][1])}>
     <p>{L('টিম পরিচালনার জন্য নিজের অ্যাকাউন্টের ভিউতে ফিরুন।', 'Return to your own account view to manage the team.')}</p>
@@ -59,11 +62,6 @@ export function DataEntryTeam({ page = 'team' }: { page?: EntryPage }) {
     {zones.error ? <p className="da-error" role="alert">{errorText(zones.error)}</p> : null}
     {!zones.loading && !zones.error && !zone && <p>{L('এই টিম পরিচালনার জন্য কোনো জোনে আপনার অনুমতি নেই।', 'You do not have access to manage this team in a zone.')}</p>}
     {zone && <>
-      {(zones.data?.length ?? 0) > 1 && <label className="data-entry-field">{L('জোন', 'Zone')}
-        <select value={zone.id} onChange={e => chooseZone(e.currentTarget.value)}>
-          {zones.data?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>}
       <ZoneTeam key={zone.id + page} zone={zone.id} page={page} />
     </>}
   </AppShell>
@@ -104,7 +102,7 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
     if (team.error) return <p role="alert">{errorText(team.error)}</p>
     if (!team.data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
     return <DataEntryShiftHub hubs={team.data.hubs.filter(hub => hub.available)} page={page}
-      renderTargetSettings={page === 'targets' ? hub => <DataEntryTargetSettings key={hub.id} hubs={[hub]} /> : undefined} />
+      renderTargetSettings={page === 'targets' ? hub => <DataEntryTargetSettings key={hub.id} hub={hub} /> : undefined} />
   }
   const members = team.data?.members ?? []
   const ranks_ready = (ranks.data ?? []).length > 0

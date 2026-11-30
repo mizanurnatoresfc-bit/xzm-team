@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
 import { supabase } from '../../lib/supabase'
-import { pickRemembered, rememberHub, rememberedHub } from '../../lib/zoneHubMemory'
+import { useWorkHub } from '../../lib/workHub'
+import { dataEntryHub } from '../../lib/workScope'
 import { Modal, useLoad } from '../accounts/ui'
 import { TargetExplanation, useOwnDataEntryTargets } from './DataEntryTargets'
 import './data-entry.css'
@@ -115,14 +116,13 @@ export function DataEntryShiftHub({ hubs, page, delegated = false, renderTargetS
   hubs: Choice[]; page: EntryPage; delegated?: boolean; renderTargetSettings?: (hub: Choice) => ReactNode
 }) {
   const { L } = usePrefs()
-  const [selected, setSelected] = useState(() => rememberedHub())
-  const hub = pickRemembered(hubs, selected)
-  if (!hub) return <p>{L('এই জোনে সক্রিয় হাব নেই।', 'This zone has no active hubs.')}</p>
-  function chooseHub(id: string) { setSelected(id); rememberHub(id) }
+  const { session } = useAuth()
+  // The hub is chosen once, in the app header (working hub). There is no selector on the page itself.
+  const { hub, exact } = dataEntryHub(hubs, useWorkHub(session?.user.id ?? ''))
+  if (!hub) return <p>{L('এই জোনে সক্রিয় হাব নেই।', 'This zone has no active hubs.')}</p>
   return <section className="panel data-entry-panel">
-    <label className="data-entry-field">{L('হাব', 'Hub')}<select value={hub.id} onChange={e => chooseHub(e.target.value)}>
-      {hubs.map(h => <option value={h.id} key={h.id}>{h.name}</option>)}
-    </select></label>
+    <p className="data-entry-scope" role="status">🟡 {L('হাব', 'Hub')}: <b>{hub.name}</b>
+      {!exact && <small> · {L('হেডারে বাছাই করা হাব এখানে পাওয়া যায়নি; হেডার থেকে হাব বদলান।', 'The hub picked in the header is not available here; change it in the header.')}</small>}</p>
     <ShiftPanel key={hub.id + page} hub={hub.id} page={page} delegated={delegated} />
     {renderTargetSettings?.(hub)}
   </section>
@@ -615,7 +615,9 @@ function OwnShift({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer)
   }, [reload, reloadTargets])
   const hubKey = (h: OwnHub, slot: number) => [h.id,h.day,slot].join(':')
-  const due = (state.data?.hubs ?? []).flatMap(hub => ['present','late','half_day'].includes(hub.attendance ?? '')
+  // A worker whose attendance is not recorded yet ('pending') is offered the due report too: the server accepts it
+  // and the report itself confirms them as present. Absent and leave are not offered a report.
+  const due = (state.data?.hubs ?? []).flatMap(hub => ['present','late','half_day','pending'].includes(hub.attendance ?? '')
     ? hub.due_slots.map(slot => ({ hub, slot })) : [])
   const popup = due.find(({hub,slot}) => !dismissed.includes(hubKey(hub,slot)))
   const unmatched = (targets.data ?? []).filter(report =>
