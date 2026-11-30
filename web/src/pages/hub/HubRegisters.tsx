@@ -64,7 +64,7 @@ export function HubRegisters() {
   return <AppShell title={L('খাতা লেখা', 'Write registers')}>
     {canManage && <RegisterProgressStrip />}
     <div className="hub-register-grid">
-      {books.map(book => {
+      {[...books].sort((a, b) => Number(a.status === 'coming') - Number(b.status === 'coming')).map(book => {
         const links = book.links.filter(([to]) => linkAllowed(to, access))
         // Delivery/cash and expense books are not connected to Accounts yet; they stay visible as "coming" with no links.
         if (!links.length && book.status !== 'coming') return null
