@@ -857,6 +857,26 @@
 | Next Action | ChatGPT independent re-review → owner approval → merge |
 | Conflict check | XZM-014 (Fair Workload) retains its own Task ID and scope; XZM-018 is the Operation Center work. SAFE. |
 
+### HK-04 — Pickup & Merchant Return Register (পিকআপ ও মার্চেন্ট রিটার্ন খাতা)
+| Field | Value |
+|---|---|
+| Module | `/app/hub-registers/pickup-return` — rider, hub-manager and zonal-manager panels, main register (day / month / older days) |
+| Category | Hub registers (পিকআপ ও মার্চেন্ট ফেরত খাতা) |
+| Requirement | Owner brief 2026-11-30 (Bangla): four rider inputs (pickup parcels, pickup merchants, return parcels, return merchants) + optional note, zero accepted, empty is not zero, rider name automatic; manager approves / corrects / sends back with a reason / writes for a rider, and approval or the manager's own save puts the numbers on the main register — no separate Final Submit; smart dashboard of six numbers with names; day, month, older-day register with per-person and per-date totals and four separate totals (monthly merchants = sum of the daily numbers); zonal manager assigns / removes duty, sets the report time, watches every hub, the day closes by itself at the time and opens again only with a reason; Bangladesh time; mobile first, small yellow hub chip in the header, no hub/zone selector inside the page; no connection to Data Entry; HK-01 and HK-02 unchanged. |
+| Business Objective | A rider on a phone reports the day's pickups and merchant returns in one tap; the hub manager reviews on a phone; the zonal manager sees every hub and controls the cut-off. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | HK-01 (#254, #256), HK-02 (#258, #263, #266), the duty list `wf_register_duty` (#227), existing permissions `ops.staff_daily.view/edit`, `hr.attendance.configure`. PR #225 (ChatGPT draft) reviewed, not reused. |
+| Current Status | **IN REVIEW — draft PR #280** (not merged; no staging or production migration applied). |
+| Acceptance Criteria | (1) Four boxes; zero accepted; an empty box refused by the page and the database. (2) Merchants cannot exceed parcels and parcels need a merchant. (3) One row per person per date (duplicate = same row, revision +1; stale revision refused). (4) Manager: approve, correct, send back (reason), write for a rider; manager cannot approve his own entry. (5) Only approved / manager-written rows are on the register totals. (6) Dashboard: assigned, wrote himself, not sent, manager wrote, approved, sent back — names behind each. (7) Month: per person and per date, four totals apart, merchants summed. (8) Report time per hub (06:00–23:59, Dhaka), closes by itself, reopened only by the zonal manager with a reason, closes again when the hours end. (9) RLS: tables closed to direct access; cross-hub and cross-zone refused. (10) HK-01, HK-02, Accounts, Data Entry and `wf_daily_ops` untouched. |
+| Test Evidence | See TEST_REPORT “HK-04”. |
+| Owner Approval | ⏳ pending |
+| Commit / PR Link | PR #280 |
+| Deployment Status | N/A (not deployed) |
+| Blockers | Real Android WebView and hosted staging / production runs are not possible from this environment. |
+| Design decision to confirm | HK-04 keeps its own rows (`hk4_entries`) instead of writing into `wf_daily_ops`, because the old row has no merchant counts and cannot tell "empty" from "zero", and writing through would put a false approved zero into the pending / return register. Consequence: the HK-01 archive card for this book still reads the old `wf_daily_ops` data; pointing it at HK-04 is a one-function change in HK-01 that was not made because HK-01 must stay unchanged. |
+| Next Action | Owner review of PR #280; decide the HK-01 archive hookup; apply the migration to staging, then production. |
+
 ### HK-02 — Attendance Register writing page (mobile-first, single-submit = final)
 | Field | Value |
 |---|---|
