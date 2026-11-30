@@ -136,7 +136,7 @@ for (const size of ['pc', 'phone']) {
 // ---- B. Targets page
 {
   const { page, errs } = await mk('zonal_a', 'phone', 'en')
-  await go(page, '/app/data-entry/targets')
+  await go(page, '/app/data-entry/team')
   const t = await text(page)
   check(/Forecast 600/.test(t) && /Equal share per worker: 150/.test(t), 'B1 Targets page: hub forecast 600 and the equal-share figure 150', (/Forecast (\S+)/.exec(t) ?? [])[1])
   check(/Distribution mode.*Smart/.test(t), 'B2 Targets page: smart (rank-weighted) mode is shown')

@@ -236,7 +236,20 @@ Notices (table `notifications`, `kind='data_entry'`, push through the existing `
 ### Part 03 feed (read only)
 `data_entry_performance_feed(p_zone, p_from, p_to)` (Zonal Manager, ≤ 31 days): `{contract:'data_entry_performance_feed/1', rows:[{member_id, name, level, hub_id, date, attendance, reports:{submitted, verified, returned, entries, verified_entries}, duties:{assigned, verified, returned, not_done, late, impact_verified, impact_missed}, allocation:{entitled, completed, excess, shortfall_by_others, protected, rule_break, approved_extra}, transfers:{in, out}}]}`. Impact weights: high 3, medium 2, low 1, none 0. The Performance Engine adds no data of its own.
 
-## Change log for this file
+## DE-S03 — Smart Data Entry 2.0 · Part 03 (Smart Performance)
+
+Migration `20261130210000_data_entry_s03_performance.sql` (requires DE-S02, `20261130180000`); rollback `docs/DE_S03_ROLLBACK.sql`. All `security definer`, empty search path, signed-in only; the eight new tables are closed to API roles.
+
+- **Switch:** `settings.enabled` (default `false`) and `settings.enabled_since` (date, set when switched on). While off, or for a day before `enabled_since`: nothing is computed, `data_entry_perf_refresh` and `data_entry_duty_check` raise `22023`, the overview returns no rows. `data_entry_perf_settings_save` takes `settings.enabled`.
+- `data_entry_perf_settings_get(p_zone)` → `{settings:{min_weight,max_weight,max_daily_step,met_pct,miss_pct,min_reports,need_attendance,need_duties_approved,need_vehicle}, rules:[{factor,enabled,weight,reward,penalty,name_bn,name_en,sort}]}` (nine factors: `attendance, on_time, assigned_done, daily_duties, big_parcel, team_support, vehicle_load, report_accuracy, fair_distribution`). Zone owner only (`42501`).
+- `data_entry_perf_settings_save(p_zone, p_values)` — `{settings:{…}, rules:[{factor,enabled?,weight?,reward?,penalty?}]}`; invalid → `22023`. Takes effect on the next calculation; a recompute applies it to earlier days.
+- `data_entry_perf_refresh(p_hub, p_day)` — zone owner; last 60 days; recomputes performance, duty day and the target chain → `{hub_id, day, workers}`.
+- `data_entry_perf_overview(p_hub, p_days default 7)` — zone owner or a Head (`read`); computes missing days lazily; → `{hub_id, today, from, is_owner, self_member, settings, rules, members:[{member_id,name,code,level,weight_today,duty_days_month}], rows:[{member_id,work_date,status,score,delta,duty_status,duty_why,pending,components}], weights:[…], flags:[{id,work_date,member_id,name,kind,status,detail,note,decided_at,revision}], checks:[…]}`.
+- `data_entry_fairness_decide(p_flag, p_decision 'confirmed'|'dismissed', p_note 3–500 chars, p_revision)` — zone owner only, never about oneself; stale revision `40001`; recomputes. One incident (hub, day, worker, kind) is one flag, so it is penalised at most once however often it is decided.
+- `data_entry_duty_check(p_hub, p_day, p_member, p_kind 'vehicle_load'|'vehicle_departure', p_done, p_note)` — zone owner or a Head with the duty permission; never one's own; a team leader's only by the zone owner; last 7 days.
+- `data_entry_perf_mine(p_days default 7)` — the signed-in worker only → `{member_id, today, weight_today, weight, history, rows, duty_days_month, flags_open}`.
+- Engine: the snapshot has a new per-worker key `target_weight_pct` (Daily Weight; 100 when nothing moved). `public.att_month_sheet` people rows carry one extra number `de_duty_days`.
+- Statuses: performance `running | incomplete | final | excused`; duty `completed | pending | incomplete | excused`. Only `final` days change a target; only `completed` counts as a duty day.## Change log for this file
 
 - 2026-11-28 — initial publication alongside DE-V2-R1.1 (PR #231) to coordinate with the newly-split frontend ownership.
 - 2026-11-28 — R2.A (PR #232): add `data_entry_staff_week(p_days)` for ChatGPT's staff-dashboard charts; document the full Phase 1 shift-popup / extra-duty / zonal-override surface so the frontend branch doesn't rebuild existing RPCs.
@@ -305,3 +318,4 @@ The complete, per-call contract (formats, profile boxes, auto fill, data collect
 
 ## HK-01 — Main register archive (read only)
 `hk_register_overview(p_hub) → [{kind, can_view, first_date, last_date, days, final_days, last_state, live}]` (five books). `hk_register_months(p_hub, p_kind) → [{month, days, final_days, approved_days, review_days, draft_days}]`. `hk_register_days(p_hub, p_kind, p_month) → [{date, state, entries, figures, closed_at}]`. `hk_register_day(p_hub, p_kind, p_date) → {kind, date, exists, hub_name, state, entries, figures, closed_at, rows, extra}`. `p_kind` ∈ `delivery_cash|pickup_return|pending_return|attendance|hub_expense`; `state` ∈ `final|approved|review|draft`. Permission per book: `hr.attendance.view` / `ops.staff_daily.view` / `da.sheet.view` at the hub. Errors 42501, 22023. Full contract: `audits/HK-01_MAIN_REGISTER_ARCHIVE.md`.
+- 2026-11-30 — DE-S03 (Smart Data Entry 2.0 · Part 03): seven performance RPCs, `target_weight_pct` in the engine output, `de_duty_days` in `att_month_sheet`. See the DE-S03 section above.
