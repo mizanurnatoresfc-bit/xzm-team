@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { AppShell } from '../../components/AppShell'
 import { usePrefs } from '../../lib/prefs'
+import { sortingApi } from '../../lib/sorting'
 import { useLiveLoad, wf, wfFriendly, type DutyRow, type RegisterKind } from '../../lib/workforce'
 import { Field } from '../accounts/ui'
 import { useHubList } from '../workforce/shared'
 
-/** খাতাভিত্তিক কর্মীর দায়িত্ব নির্ধারণ — hub manager assigns primary + backup rider per খাতা.
- *  The RPC gates on ops.staff_daily.edit for the hub's zone, so only hub manager & zonal reviewer can edit. */
+/** খাতাভিত্তিক কর্মীর দায়িত্ব নির্ধারণ — hub manager assigns primary + backup staff per খাতা.
+ *  The RPC gates on ops.staff_daily.edit for the hub's zone, so only hub manager, zonal reviewer and super admin can edit.
+ *  The staff picker shows this hub's active employees by name; UUIDs are not typed by hand. */
 const KINDS: ReadonlyArray<[RegisterKind, string, string]> = [
   ['delivery_cash', 'ডেলিভারি ও টাকা খাতা', 'Delivery & cash register'],
   ['pickup_return', 'পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup & merchant return'],
@@ -15,14 +17,17 @@ const KINDS: ReadonlyArray<[RegisterKind, string, string]> = [
   ['hub_expense', 'হাবের খরচের খাতা', 'Hub expense register'],
 ]
 
+type HubStaff = { id: string; employee_code: string | number | null; full_name: string }
+
 export function RegisterDuties() {
   const { L } = usePrefs()
   const hubs = useHubList()
   const [selected, setSelected] = useState('')
   const list = hubs.data?.hubs ?? []
   const hub = list.find(h => h.id === selected)?.id ?? list[0]?.id ?? ''
-  const query = useLiveLoad(() => hub ? wf.dutyList(hub) : Promise.resolve([] as DutyRow[]), [hub])
-  const rows = query.data ?? []
+  const duties = useLiveLoad(() => hub ? wf.dutyList(hub) : Promise.resolve([] as DutyRow[]), [hub])
+  const staff = useLiveLoad<HubStaff[]>(() => hub ? sortingApi.employeesByHub(hub) as Promise<HubStaff[]> : Promise.resolve([]), [hub])
+  const rows = duties.data ?? []
   const byKind: Record<RegisterKind, DutyRow[]> = {
     delivery_cash: [], pickup_return: [], pending_return: [], attendance: [], hub_expense: [],
   }
@@ -34,13 +39,16 @@ export function RegisterDuties() {
       </select>
     </Field>}
     {hub && KINDS.map(([kind, bn, en]) => <DutySection key={kind} hub={hub} kind={kind}
-      title={L(bn, en)} rows={byKind[kind]} onChange={() => void query.reload()} />)}
-    {Boolean(query.error) && <p role="alert">{wfFriendly(query.error)}</p>}
+      title={L(bn, en)} rows={byKind[kind]} staff={staff.data ?? []} staffLoading={!staff.data && !staff.error}
+      staffError={staff.error ? wfFriendly(staff.error) : ''}
+      onChange={() => void duties.reload()} />)}
+    {Boolean(duties.error) && <p role="alert">{wfFriendly(duties.error)}</p>}
   </AppShell>
 }
 
-function DutySection({ hub, kind, title, rows, onChange }: {
-  hub: string; kind: RegisterKind; title: string; rows: DutyRow[]; onChange: () => void
+function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, onChange }: {
+  hub: string; kind: RegisterKind; title: string; rows: DutyRow[]
+  staff: HubStaff[]; staffLoading: boolean; staffError: string; onChange: () => void
 }) {
   const { L } = usePrefs()
   const [employee, setEmployee] = useState('')
@@ -50,13 +58,16 @@ function DutySection({ hub, kind, title, rows, onChange }: {
   const [err, setErr] = useState('')
   const primary = rows.filter(r => !r.is_backup)
   const backup = rows.filter(r => r.is_backup)
+  // Filter the dropdown: someone already on this খাতা with the SAME role (primary / backup) does not appear again.
+  const taken = useMemo(() => new Set(rows.filter(r => r.is_backup === isBackup).map(r => r.employee_id)), [rows, isBackup])
+  const options = useMemo(() => staff.filter(s => !taken.has(s.id)), [staff, taken])
 
   async function add(event: FormEvent) {
     event.preventDefault()
-    if (!employee.trim() || busy) return
+    if (!employee || busy) return
     setBusy(true); setErr('')
     try {
-      await wf.dutyAssign(hub, kind, employee.trim(), isBackup, note.trim() || undefined)
+      await wf.dutyAssign(hub, kind, employee, isBackup, note.trim() || undefined)
       setEmployee(''); setNote(''); setIsBackup(false)
       onChange()
     } catch (e) { setErr(wfFriendly(e)) }
@@ -91,15 +102,26 @@ function DutySection({ hub, kind, title, rows, onChange }: {
       </div>
     </div>
     <form onSubmit={add} className="hub-duty-add">
-      <Field label={L('কর্মীর ID', 'Employee ID')}>
-        <input value={employee} onChange={e => setEmployee(e.target.value)} />
+      <Field label={L('কর্মী', 'Staff')}>
+        {staffLoading
+          ? <p className="muted">{L('তালিকা আসছে…', 'Loading…')}</p>
+          : staffError
+            ? <p role="alert">{staffError}</p>
+            : options.length === 0
+              ? <p className="muted">{L('যোগ করার মতো আর কেউ বাকি নেই', 'No one left to add')}</p>
+              : <select value={employee} onChange={e => setEmployee(e.target.value)} required>
+                  <option value="">{L('— বাছুন —', '— choose —')}</option>
+                  {options.map(s => <option key={s.id} value={s.id}>
+                    {s.full_name}{s.employee_code ? ` · ${s.employee_code}` : ''}
+                  </option>)}
+                </select>}
       </Field>
       <Field label={L('নোট (ঐচ্ছিক)', 'Note (optional)')}>
         <input maxLength={200} value={note} onChange={e => setNote(e.target.value)} />
       </Field>
       <label><input type="checkbox" checked={isBackup}
         onChange={e => setIsBackup(e.target.checked)} /> {L('ব্যাকআপ হিসেবে', 'As backup')}</label>
-      <button type="submit" disabled={busy || !employee.trim()}>{L('যোগ করুন', 'Add')}</button>
+      <button type="submit" disabled={busy || !employee || options.length === 0}>{L('যোগ করুন', 'Add')}</button>
     </form>
     {err && <p role="alert">{err}</p>}
   </section>
