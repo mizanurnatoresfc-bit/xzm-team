@@ -13,14 +13,14 @@
 - Zonal Manager panel is four pages (Live control · Team and settings · Work and verification · Performance and history); old links redirect. Staff panel gets "আমার পারফরম্যান্স ও টার্গেট".
 - Migration `20261130210000_data_entry_s03_performance.sql` (additive; not applied anywhere) and `docs/DE_S03_ROLLBACK.sql`. Part 02 was never delivered as code.
 
-## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (draft PR, not released)
+## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (PR #285, released)
 
 - Data Entry attendance can run on its own, per hub, switched by the Zonal Manager: worker "আমি উপস্থিত" (present, or late after the hub's grace), Head or Zonal Manager decisions (present, late, half day, absent, leave, off). In own mode the general attendance register, morning register, online self-mark and HR leave are not read. Earlier days keep their old sources.
 - The shift opens by itself at the hub's own Asia/Dhaka start time (one record per hub and day).
 - One or two responsible workers (Heads) per hub, each with their own permission flags.
 - Team levels junior / senior / team leader; Basic Target per level with a personal override; a team leader does data entry but never verifies own work, and the Zonal Manager verifies the team leader.
 - Zonal Manager or a Head can enter the hub's own pickup volume; it is used before the pickup register.
-- Migration `20261130120000_data_entry_s01_independent_operations.sql` (additive; not applied anywhere) and `docs/DE_S01_ROLLBACK.sql`. No new page. Part 02 / 03 not started.
+- Migration `20261130120000_data_entry_s01_independent_operations.sql` (additive; applied to staging and production, new mode off until switched) and `docs/DE_S01_ROLLBACK.sql`. No new page. Part 02 / 03 not started.
 
 ## 2026-11-30 — HK-04 Pickup & Merchant Return Register (draft PR #280)
 

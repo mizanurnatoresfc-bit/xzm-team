@@ -6,17 +6,20 @@ import { useLiveLoad, wf, wfFriendly, type PendingHubRow } from '../../lib/workf
 import { Field } from '../accounts/ui'
 import { PendingMonthReport } from './PendingMonthReport'
 import { useHubList } from '../workforce/shared'
+import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 
 const ABSENT_STATES = new Set(['absent', 'leave', 'on_leave', 'absent_applied', 'half', 'unknown'])
 
 export function ManagerPendingCard() {
   const { L } = usePrefs()
-  const { can } = useAuth()
+  const { can, session } = useAuth()
   const [monthly, setMonthly] = useState(false)
   const options = useHubList()
   const [selected, setSelected] = useState('')
   const hubs = options.data?.hubs ?? []
-  const hub = hubs.find(item => item.id === selected)?.id ?? hubs[0]?.id ?? ''
+  const saved = useWorkHub(session?.user.id ?? '')
+  // starts on the working hub chosen in the header; the person may still look at another hub here
+  const hub = hubs.find(item => item.id === selected)?.id ?? resolveWorkHub(hubs, saved, null)?.id ?? ''
 
   return <div>
     {Boolean(options.error) && <p role="alert">{wfFriendly(options.error)}</p>}
@@ -142,7 +145,7 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
       <button type="button" disabled={busy || !anyChecked} onClick={() => void bulkOnLeave()}>
         {L('নির্বাচিতদের ছুটি/অনুপস্থিত হিসেবে ০ জমা দিন', 'Submit selected as 0 (on leave/absent)')}
       </button>
-      <button type="button" className="secondary" disabled={busy || (sumRow?.not_submitted_count ?? 1) + (sumRow?.review_pending ?? 1) > 0}
+      <button type="button" className="secondary" disabled={busy || (sumRow?.not_submitted_count ?? 1) + (sumRow?.review_pending ?? 1) + (sumRow?.returned ?? 1) > 0}
         onClick={() => void lockDay()}>{L('খাতা সম্পূর্ণ করে লক করুন', 'Complete and lock day')}</button>
     </div>}
     {sumRow?.locked && canUnlock && <form onSubmit={event => { event.preventDefault(); void unlockDay() }} className="hub-pending-unlock">

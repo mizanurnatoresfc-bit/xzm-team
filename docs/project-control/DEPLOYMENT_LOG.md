@@ -143,3 +143,11 @@ Format:
 - **Not checked:** the live site signed in (not reachable from the AI session); a physical Android device.
 - **Rollback:** revert `73bb815` (frontend only); nothing in the database changes.
 
+
+## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01 (PR #285)
+- **Owner approval:** "ওকে লাইভ", then "#284 ঠিক হয়েছে, এখন লাইভ করো" and "তুমি ঠিক করে লাইভ করো" (2026-11-30). The independent audit was not run before release; it remains open.
+- **Staging** (`mbpjvqeizwjjsvnbjerb`): migration `20261130120000_data_entry_s01_independent_operations` applied from commit `29c67fc` (text fetched from GitHub at that commit; md5 `29ee6bfe0177b895a1a191f8efee206a` checked in the database before it ran). DEMO Hub test in a rolled-back transaction: attendance mode switched on, Zonal Manager marked a worker present, the engine reported present; nothing left behind. The old hub behaviour was unchanged (forecast 380, mode off).
+- **Production** (`ndgnhvbpmtxrpplgsslz`): same migration, same commit, same md5 check. Before and after, the one enabled hub (Natore Shorting Centre) is identical: forecast 580, 6 workers, each worker's attendance, working minutes and forecast target unchanged, `independent=false` (the new mode is off everywhere, so no user sees a change until the Zonal Manager switches a hub). `pg_cron` and `pg_net` were present.
+- **Code:** PR #285 squash-merged to `main` as `a833e56`; `database` and `website` green on its head `29c67fc`. `main` was first repaired by #286 (the `sortingApi` import).
+- **Rollback:** `docs/DE_S01_ROLLBACK.sql` (tested); or per hub, switch back to the general register in Live Control.
+- **Owner actions:** open Data Entry on a phone and check the new "ডাটা এন্ট্রির নিজস্ব হাজিরা" section; switch the DEMO hub first (Live Control → হাজিরার উৎস), then the real hubs; set the office start per hub.

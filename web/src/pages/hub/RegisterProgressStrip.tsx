@@ -1,4 +1,6 @@
+import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
+import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 import { useLiveLoad, wf, wfFriendly } from '../../lib/workforce'
 import { useHubList } from '../workforce/shared'
 
@@ -7,8 +9,10 @@ import { useHubList } from '../workforce/shared'
  *  without having to drill into the review queue first. */
 export function RegisterProgressStrip() {
   const { L, n } = usePrefs()
+  const { session } = useAuth()
   const hubs = useHubList()
-  const first = hubs.data?.hubs[0]
+  const saved = useWorkHub(session?.user.id ?? '')
+  const first = resolveWorkHub(hubs.data?.hubs ?? [], saved, null)
   const query = useLiveLoad(() => first ? wf.pendingQueueSummary(first.id) : Promise.resolve(null),
     [first?.id])
   const data = query.data
