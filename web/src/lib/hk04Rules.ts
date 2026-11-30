@@ -61,13 +61,15 @@ export const ENTRY_META: Record<EntryStatus, { bn: string; en: string; tone: 'ok
   approved:  { bn: 'অনুমোদিত — মূল খাতায় উঠেছে', en: 'Approved — on the main register', tone: 'ok' },
   returned:  { bn: 'সংশোধনের জন্য ফেরত', en: 'Sent back for correction', tone: 'bad' },
 }
-/** The day, as the database words it. "empty" has no entry; "final" is only a closed book with nothing waiting. */
-export type DayState = 'final' | 'approved' | 'review' | 'draft' | 'empty'
+/** The day, as the database words it. "empty" has no entry; "final" is only a closed book with nothing waiting and nobody missing;
+ *  "incomplete" is a closed book that somebody never wrote (HK-A02). */
+export type DayState = 'final' | 'approved' | 'review' | 'draft' | 'incomplete' | 'empty'
 export const DAY_META: Record<DayState, { bn: string; en: string; tone: 'ok' | 'info' | 'warn' | 'neutral' }> = {
   final:    { bn: 'চূড়ান্ত — খাতা বন্ধ', en: 'Final — register closed', tone: 'ok' },
   approved: { bn: 'সব অনুমোদিত', en: 'All approved', tone: 'info' },
   review:   { bn: 'যাচাই বাকি', en: 'Under review', tone: 'warn' },
   draft:    { bn: 'চলছে', en: 'In progress', tone: 'neutral' },
+  incomplete: { bn: 'অসম্পূর্ণ — বন্ধ, সবাই লেখেননি', en: 'Incomplete — closed, not everybody wrote', tone: 'warn' },
   empty:    { bn: 'কিছু লেখা হয়নি', en: 'Nothing written', tone: 'neutral' },
 }
 

@@ -28,12 +28,12 @@ export const BOOKS: readonly Book[] = [
     finalIs: { bn: 'অ্যাকাউন্টস ম্যানেজার শীট যাচাই করে অনুমোদন দিয়েছেন', en: 'The accounts manager verified and approved the sheet' } },
   { kind: 'pickup_return', icon: 'box', bn: 'পিকআপ ও মার্চেন্ট ফেরত খাতা', en: 'Pickup and merchant return register',
     perms: ['ops.staff_daily.view'],
-    source: { bn: 'কর্মীর দৈনিক চার সংখ্যা (পিকআপ, পিকআপ ফেরত)', en: 'Staff daily numbers (pickup, pickup return)' },
-    finalIs: { bn: 'সব এন্ট্রি অনুমোদিত এবং ম্যানেজার দিনটি লক করেছেন', en: 'Every entry approved and the manager locked the day' } },
+    source: { bn: 'পিকআপ ও মার্চেন্ট ফেরত খাতার অনুমোদিত চার সংখ্যা (আগের দিনগুলোতে কর্মীর দৈনিক সংখ্যা)', en: 'Approved numbers of the pickup & merchant return register (older days: staff daily numbers)' },
+    finalIs: { bn: 'দিন বন্ধ হয়েছে (রিপোর্টের সময় বা লেখার সময় শেষে), সবাই লিখেছেন এবং সব অনুমোদিত', en: 'The day closed (report time or writing window over), everybody wrote and everything is approved' } },
   { kind: 'pending_return', icon: 'back', bn: 'পেন্ডিং ও রিটার্ন খাতা', en: 'Pending and return register',
     perms: ['ops.staff_daily.view'],
     source: { bn: 'কর্মীর পেন্ডিং জমা + ডেলিভারি ও ডেলিভারি রিটার্ন', en: 'Staff pending counts + delivery and delivery return' },
-    finalIs: { bn: 'পেন্ডিং ও রিটার্ন সব অনুমোদিত এবং ম্যানেজার দিনটি লক করেছেন', en: 'All pending and return entries approved and the manager locked the day' } },
+    finalIs: { bn: 'দিন বন্ধ হয়েছে (লেখার সময় শেষে বা ম্যানেজার লক করায়), সবার পেন্ডিং ও রিটার্ন অনুমোদিত', en: 'The day closed (writing window over or locked by the manager) and every pending and return entry is approved' } },
   { kind: 'attendance', icon: 'table', bn: 'হাজিরা খাতা', en: 'Attendance register',
     perms: ['hr.attendance.view'],
     source: { bn: 'ম্যানেজারের দৈনিক হাজিরা খাতা', en: "Manager's daily attendance register" },
@@ -82,7 +82,11 @@ export function parseArchiveAt(search: string | URLSearchParams): { kind: BookKi
   return { kind, hub, year, month, date }
 }
 
-export type MonthRow = { month: string; days: number; final_days: number; approved_days: number; review_days: number; draft_days: number }
+export type MonthRow = { month: string; days: number; final_days: number; approved_days: number; review_days: number; draft_days: number
+  /** HK-A02: calendar days of the month (from the book's first day up to today) and how many of them hold no register at all. */
+  calendar_days?: number; missing_days?: number }
+/** Days of a month that are not final: days with a register that is not final, plus calendar days with no register at all. */
+export const notFinalDays = (m: MonthRow): number => Math.max(0, m.days - m.final_days) + Math.max(0, m.missing_days ?? 0)
 /** Months (newest first, as the database sends them) grouped by year, newest year first. */
 export function groupByYear(months: readonly MonthRow[]): Array<{ year: string; months: MonthRow[]; days: number }> {
   const years = new Map<string, MonthRow[]>()
@@ -97,9 +101,9 @@ export type StateMeta = { bn: string; en: string; tone: 'ok' | 'info' | 'warn' |
 /** Words and colours of a day. "সম্পূর্ণ" is deliberately not one of them: only a person closing the day makes it চূড়ান্ত. */
 export const STATE_META: Record<DayState, StateMeta> = {
   final: { bn: 'চূড়ান্ত', en: 'Final', tone: 'ok', hint: { bn: 'দায়িত্বপ্রাপ্ত ব্যক্তি দিনটি শেষ করেছেন', en: 'The responsible person closed the day' } },
-  approved: { bn: 'অনুমোদিত, লক হয়নি', en: 'Approved, not locked', tone: 'info', hint: { bn: 'সব এন্ট্রি অনুমোদিত, কিন্তু কেউ দিনটি বন্ধ করেননি', en: 'Every entry is approved, but nobody closed the day' } },
+  approved: { bn: 'অনুমোদিত, দিন খোলা', en: 'Approved, day still open', tone: 'info', hint: { bn: 'সব এন্ট্রি অনুমোদিত, দিন এখনো বন্ধ হয়নি', en: 'Every entry is approved; the day has not closed yet' } },
   review: { bn: 'যাচাই বাকি', en: 'Under review', tone: 'warn', hint: { bn: 'কিছু এন্ট্রি অপেক্ষায় বা ফেরত গেছে', en: 'Some entries are waiting or sent back' } },
-  draft: { bn: 'অসম্পূর্ণ', en: 'Incomplete', tone: 'neutral', hint: { bn: 'কাজ শুরু হয়েছে, জমা হয়নি', en: 'Started, not submitted' } },
+  draft: { bn: 'অসম্পূর্ণ', en: 'Incomplete', tone: 'neutral', hint: { bn: 'কেউ কেউ এখনো লেখেননি বা জমা হয়নি', en: 'Somebody has not written yet, or it was not submitted' } },
 }
 export const DAY_STATES: readonly DayState[] = ['final', 'approved', 'review', 'draft']
 
