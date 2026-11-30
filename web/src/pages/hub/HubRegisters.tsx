@@ -30,11 +30,8 @@ export function HubRegisters() {
     hub && access.can('ops.staff_daily.view') ? '/app/attendance?view=hub&tab=ops' : '/app/staff'
   const books: ReadonlyArray<Book> = [
     {
-      key: 'delivery', icon: 'truck', title: L('ডেলিভারি ও টাকা খাতা', 'Delivery and cash register'), status: 'legacy',
-      links: [
-        ['/app/accounts/mine', L('আমার ডেলিভারির হিসাব', 'My delivery accounts'), 'primary'],
-        ['/app/accounts/daily', L('হাবের দৈনিক হিসাব', 'Hub daily accounts'), 'secondary'],
-      ],
+      key: 'delivery', icon: 'truck', title: L('ডেলিভারি ও টাকা খাতা', 'Delivery and cash register'), status: 'coming',
+      links: [],
     },
     {
       key: 'pickup', icon: 'box', title: L('পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup and merchant return register'), status: 'live',
@@ -59,11 +56,8 @@ export function HubRegisters() {
       ],
     },
     {
-      key: 'expense', icon: 'receipt', title: L('হাবের খরচের খাতা', 'Hub expense register'), status: 'legacy',
-      links: [
-        ['/app/accounts/center?tab=expenses', L('হাবের খরচ ও ভাউচার', 'Hub expenses and vouchers'), 'primary'],
-        ['/app/accounts/mine?bill=1', L('নিজের খরচ জমা দিন', 'Submit my expense'), 'secondary'],
-      ],
+      key: 'expense', icon: 'receipt', title: L('হাবের খরচের খাতা', 'Hub expense register'), status: 'coming',
+      links: [],
     },
   ]
 
@@ -72,7 +66,8 @@ export function HubRegisters() {
     <div className="hub-register-grid">
       {books.map(book => {
         const links = book.links.filter(([to]) => linkAllowed(to, access))
-        if (!links.length) return null
+        // Delivery/cash and expense books are not connected to Accounts yet; they stay visible as "coming" with no links.
+        if (!links.length && book.status !== 'coming') return null
         const statusLabel = book.status === 'live' ? L('চালু', 'Live')
           : book.status === 'coming' ? L('শীঘ্রই', 'Soon')
           : L('পুরোনো ফ্লো', 'Legacy flow')
@@ -94,6 +89,7 @@ export function HubRegisters() {
               {showQueue && <ManagerPendingCard />}
             </>}
           </>}
+          {book.status === 'coming' && <p className="muted">{L('এই খাতা শীঘ্রই এখানে লেখা যাবে।', 'This register will be written here soon.')}</p>}
           <div className="hub-reg-links">
             {links.map(([to, label, role]) => <Link key={to} to={to}
               className={`hub-register-link hub-reg-${role}`}>
