@@ -135,3 +135,8 @@ Format:
 - **Not checked:** the live site signed in (not reachable from the AI session); a physical Android device.
 - **Rollback:** revert `73bb815` (frontend only); nothing in the database changes.
 
+## DE-S02 — Smart Data Entry 2.0 · Part 02 (2026-11-30)
+- **Not deployed.** Draft PR #291. Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` has not been applied to staging or production; the Part 02 switch (`smart_pickup`) is off for every hub until the Zonal Manager turns it on. Rollback: `docs/DE_S02_ROLLBACK.sql`.
+- Staging check done by Supabase MCP on 2026-11-30: `xzm-team-staging` already holds migrations up to `20261130120000` (DE-S01), so Part 02 applies on top without a gap. Production's state was not queried by this task (the DE-S01 deployment entry is missing from this log; the Owner should confirm it before DE-S02).
+- Release order: Owner approves → apply to staging → DEMO Hub run → switch the DEMO hub → Owner approves production → apply → switch one hub first.
+
