@@ -32,7 +32,10 @@ export function HubRegisters() {
     },
     {
       icon: 'box', title: L('পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup and merchant return register'),
-      links: [[operations, L('পিকআপ ও ফেরতের এন্ট্রি', 'Pickup and return entries')]],
+      links: [
+        ['/app/hub-registers/pickup-return', L('খাতা লিখুন (মোবাইল-ফ্রেন্ডলি)', 'Write the register (mobile)')],
+        [operations, L('পিকআপ ও ফেরতের এন্ট্রি (পুরোনো)', 'Pickup and return entries (older page)')],
+      ],
     },
     {
       icon: 'back', title: L('পেন্ডিং ও রিটার্ন খাতা', 'Pending and return register'),
