@@ -899,7 +899,7 @@ try {
       check(await settingsLink('/app/me/permissions').count() === 1 && await settingsLink('/app/org/hubs').count() === 0
         && await settingsLink('/app/employee/duties').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
         `${size}: staff Settings shows personal links and omits setup`)
-      permsNow = ['hr.attendance.view', 'hr.attendance.create', 'org.hub.view', 'hr.duty.view', 'da.settings.configure']
+      permsNow = ['hr.attendance.view', 'hr.attendance.create', 'org.hub.view', 'org.hub.edit', 'hr.duty.view', 'da.settings.configure']
       await page.goto(`${BASE}/app/settings`)
       await page.getByText(/পরদিন দৈনিক হাজিরা খাতা জমা|Next-day attendance register/).waitFor()
       check(await settingsLink('/app/org/hubs').count() === 1 && await settingsLink('/app/employee/duties').count() === 1
@@ -1455,7 +1455,7 @@ try {
       await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp'); await page.waitForSelector('.nodi-fab', { timeout: 6000 }).catch(() => {})
       check(fabOff === 0 && await page.locator('.nodi-fab').count() === 1 && await page.locator('.side a.nl[href="/app/nodi/chat"]').count() === 1,
         `${size}: the floating Nodi button turns off on the chat screen and back on in Setting; the menu entry stays`)
-      permsNow = ['hr.employee.view', 'hr.attendance.view', 'hr.attendance.create', 'da.sheet.view', 'da.sheet.create', 'org.hub.view', 'sorting.parcel.view', 'nodi.assistant.view']
+      permsNow = ['hr.employee.view', 'hr.attendance.view', 'hr.attendance.create', 'da.sheet.view', 'da.sheet.create', 'org.hub.view', 'org.hub.edit', 'sorting.parcel.view', 'nodi.assistant.view']
       await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp'); await page.waitForSelector('.da-main .greet h2')
       check(await extras() === '0,0,0' && await page.locator('.first-steps').count() === 0, `${size}: a manager's screen has no training centre, AI helper or first-steps box`)
       const managerPanels = (await panels()).split(',')
