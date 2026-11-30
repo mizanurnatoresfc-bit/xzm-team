@@ -8,9 +8,9 @@ A real Chromium, signed in as the real app users (Zonal Manager and a staff work
 
 Fixture (hub A1, shift clock fixed at 16:05 Dhaka): six Data Entry workers, 600 approved parcels a day for the previous 7 days, one absent (register), one on approved leave, one online self-mark that no manager approved, three pending (one of them senior rank 1 at 110%), all with the same shift rules (480 min, 60 break).
 
-## Result: 44 of 44 checks pass, 1 finding
+## Result: 48 of 48 checks pass; the one finding (F1) is fixed
 
-Run at PC (1366 px) and phone (390 px) size; English for the assertions, Bengali for the screenshots. 169 Data Entry requests, all answered without error; no script errors; no sideways scrolling on any page.
+First run (before the fix): 44 of 44 checks pass, 1 finding (F1). After the F1 fix: 48 of 48, no finding (section "Finding F1"). Run at PC (1366 px) and phone (390 px) size; English for the assertions, Bengali for the screenshots. 169 Data Entry requests, all answered without error; no script errors; no sideways scrolling on any page.
 
 | Area | Checked in the browser | Result |
 |---|---|---|
@@ -24,25 +24,25 @@ Run at PC (1366 px) and phone (390 px) size; English for the assertions, Bengali
 | Staff own panel (pending worker) | forecast target 147 shown (not 0 or a dash); 7-day hub history 600 a day | pass |
 | | "Why did I receive this target?" shows the new note ("Attendance is not confirmed yet. You are counted in the forecast plan…") and the planned minutes 480 − 60 − 0 → 420 | pass |
 | Actual pickups (150 arrive) | the one confirmed worker gets all 150; pending, absent and leave workers 0; nothing unassigned; forecast targets unchanged | pass |
-| Report flow | once attendance is confirmed: "Reports due 1", "Opening report Due now", the form pops up, the worker submits 40 entries / 3 merchants / 30 minutes in the browser; one row stored; the manager sees "Awaiting review 1"; actual work is shared 75 / 75 between the two confirmed workers | pass |
+| Report flow (after the F1 fix) | the worker is still **pending**: no register entry, no self-mark. The panel shows "Reports due 1" and "Opening report Due now", the form pops up, the worker submits 40 entries / 3 merchants / 30 minutes in the browser; one row stored; his panel then shows an allocation of 75; Live Control shows him Present (the report is his only evidence) and "Awaiting review 1"; actual work is shared 75 / 75 between the two confirmed workers | pass |
 | Bengali, phone | Live Control loads, no errors, no sideways scrolling | pass |
 
 Screenshots are written to `web/role-demo-out/de03/` (git-ignored): `A-zonal-live-{pc,phone}-en`, `A-zonal-live-phone-bn`, `B-zonal-targets-phone-en`, `C-staff-pending-phone-en`, `D-zonal-live-actual-pc-en`, `E-staff-report-form-phone-en`, `E-staff-after-report-phone-en`, `E-zonal-live-after-report-pc-en`.
 
-## Finding F1 — a pending worker cannot reach the report from the screen
+## Finding F1 — a pending worker could not reach the report from the screen (FIXED)
 
-DE-02 made the **database** accept a due report from a worker whose attendance is still pending (the report then confirms them). The **staff panel** does not offer it: `OwnShift` in `web/src/pages/data-entry/DataEntryShift.tsx` builds its list of due reports only for `hub.attendance` in `present`, `late`, `half_day`. That list drives both the automatic popup and the "Open report / Submit" buttons.
+DE-02 made the **database** accept a due report from a worker whose attendance is still pending (the report then confirms them). The **staff panel** did not offer it: `OwnShift` in `web/src/pages/data-entry/DataEntryShift.tsx` built its list of due reports only for `hub.attendance` in `present`, `late`, `half_day`, and that list drives both the automatic popup and the "Open report / Submit" buttons.
 
-Seen in the browser, same worker, same moment:
+Seen in the browser, same worker, same moment, before the fix:
 
 | Attendance | Server `data_entry_shift_mine` | Screen |
 |---|---|---|
 | pending | `due_slots=[1]`, `next_slot=1` | "Opening report: Not currently due", no button, no popup |
 | present (a manager marks him) | `due_slots=[1]` | "Reports due 1", "Opening report: Due now", the form pops up |
 
-So "a valid report also identifies presence" is true for the database but cannot be started from the app by a pending worker. Nothing is broken or unsafe, and the worker is shown correctly as pending with a target; they just are not prompted. This was not visible in the database tests or the earlier SQL run, only in the browser.
+**Fix:** one filter. `pending` is added to the list (`present`, `late`, `half_day`, `pending`); absent and leave are still not offered a report (the server refuses leave). No database change, no other screen change. The manager-side "working" counts (lines 358 and 534) are left as they are: a worker who submits a report becomes present, so he is counted from then on.
 
-**Proposed fix (not applied, it changes the staff UI):** include `pending` in that one filter (still excluding absent and leave, which the server already refuses or does not prompt), plus a browser check in `de03.mjs`. It is a one-line frontend change; no database change.
+**Proof, red then green, same script:** run against the old build the script reports `FINDING F1` and fails E1; run against the fixed build 48 of 48 pass with no finding. `tsc` 0 errors, node tests and the browser smoke test (PC and phone) pass.
 
 ## Limits
 
@@ -50,4 +50,4 @@ So "a valid report also identifies presence" is true for the database but cannot
 - The shift clock is fixed inside the database (16:05), while the browser's own clock is real, so the "Shift starts in 4 h 54 min" countdown on the timing card is a fixture artefact, not an app fault. The shift state ("Shift active") and the report prompts come from the server clock and are consistent.
 - Android is the same web build loaded from `https://xzmteam.com`; the WebView itself was not exercised.
 - Bengali was checked for loading, errors and layout (screenshot), not line by line.
-- Staff report submission with attendance pending (the route F1 hides) was not run in the browser, for the reason above. It is covered at database level (22-assertion DE-02 test and the staging run).
+- The screen offering the report to a worker on leave or marked absent is excluded by the list itself (they are not in it); the server refusal for leave is covered by the DE-02 database test and the staging run, not by an extra browser case.
