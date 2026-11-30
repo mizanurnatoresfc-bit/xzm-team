@@ -875,6 +875,7 @@
 | Deployment Status | Frontend: Cloudflare Worker build of `9ed79cf`. Database: migration `hk02_attendance_register` applied to staging and production; definitions equal the repo (md5). See DEPLOYMENT_LOG. |
 | Blockers | None. |
 | Conflict check | HK-01 contract preserved: `hk_` prefix untouched, `/app/registers` untouched, `att_*` tables read by HK-01 and written only through existing `att_sheet_*` RPCs. Open ChatGPT drafts #197/#210/#225 not touched. |
+| Follow-up (owner, 2026-11-29) — Steadfast Courier questions | **In review (PR: HK-02 Steadfast questions).** Manager's register asks per line: present / late / half day → "Steadfast Courier-এ অনলাইন হাজিরা দিয়েছেন? হ্যাঁ/না", না → the application date is compulsory; absent → "অনলাইনে আবেদন করেছেন? হ্যাঁ/না", হ্যাঁ → the application date, না → "আবেদন করতে হবে": that day's date is chosen and the staff member is asked (new reason `no_application`) and replies in the staff panel; late → "আগে জানিয়েছেন? হ্যাঁ/না", না → the staff member is asked the reason and replies (told beforehand: no question). One additive column `att_day_lines.late_informed`; the reason list of `att_explanations` gains `no_application`. Both register pages (writing page and the older day register) use the same questions component. The database stays tolerant of older-shaped lines so the server's own submit at the deadline keeps working. |
 
 ### HK-01D — Main Register Dashboard (follow-up to HK-01)
 | Field | Value |

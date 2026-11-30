@@ -47,8 +47,9 @@ select tests.ok((select online_marked and online_at is not null from public.att_
             and (select online_at = m.marked_at from public.att_day_lines l join public.att_day_sheets s on s.id = l.sheet_id, public.attendance_self_marks m
                   where s.hub_id = tests.id('hub_a1') and s.work_date = :'t'::date and l.employee_id = tests.id('s1') and m.employee_id = l.employee_id and m.work_date = s.work_date),
   'marked online and its time are the person''s own mark (server time)');
-select tests.ok((select not online_marked and online_at is null and online_reason = 'net was down' from public.att_day_lines l join public.att_day_sheets s on s.id = l.sheet_id
-                  where s.hub_id = tests.id('hub_a1') and s.work_date = :'t'::date and l.employee_id = tests.id('mg')), 'a person with no mark of their own is "not marked online", whatever the manager types, and the reason stays');
+-- HK-02: the manager answers "did the person give attendance on Steadfast Courier?" himself; a "yes" with no mark of the person's own is a yes (and has no server time)
+select tests.ok((select online_marked and online_at is null and online_reason is null from public.att_day_lines l join public.att_day_sheets s on s.id = l.sheet_id
+                  where s.hub_id = tests.id('hub_a1') and s.work_date = :'t'::date and l.employee_id = tests.id('mg')), 'the manager''s yes counts as marked online; with no mark of the person''s own there is no server time and no reason is kept');
 select tests.ok((select final_status = 'leave' and leave_ref like 'LR-%' and leave_applied_on = :'t'::date and absence_app_date = :'t'::date from public.att_day_lines l join public.att_day_sheets s on s.id = l.sheet_id
                   where s.hub_id = tests.id('hub_a1') and s.work_date = :'t'::date and l.employee_id = tests.id('s2'))
             and (select status = 'leave' from public.attendance_records where employee_id = tests.id('s2') and work_date = :'t'::date), 'the leave stays leave whatever the manager typed; the application date is on the report row');

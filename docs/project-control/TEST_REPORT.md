@@ -241,3 +241,8 @@ Format:
 - **Staging** (`xzm-team-staging`): migration applied; the three function definitions equal the repo's. DEMO identities (Staff, Rider, Manager, Zonal), rolled back, 0 rows left: 3 staff = 3 on the register = 3 assigned; staff write 42501; return → returned 1; future date 22023; submit → submitted, 2 lines on the register (the manager's own waits), HK-01 day `final`; second submit P0001; manager unlock 42501; other-zone hub 42501; zonal unlock → draft.
 - **Not run:** a signed-in browser session on hosted staging or live (no DEMO passwords; `xzmteam.com` is blocked from this session's network); real Android WebView.
 
+## HK-02 Steadfast Courier questions — 2026-11-29 (Asia/Dhaka)
+- **SQL:** 3,201 assertions, 0 failing files. New `…hk02_steadfast_questions.sql` (14): present not given online needs the application date; the date after today is refused; absent applied online keeps date + reference and asks nobody; absent not applied online keeps the day's date and the staff member is asked (`no_application`) and replies; late told beforehand asks nobody; late not told asks and the person replies. One older test (`att_versions_windows`) changed on purpose: the manager's own yes/no on online attendance now counts.
+- **Node:** `test:hk02` 14, registers 14, nav 17, parser 11, routes 24, plan 16, checkin 19. **Smoke:** 1,036.
+- **Real browser, phone + PC (`scripts/role-demo/hk02.mjs`):** returned mark, "no application" selects that day's date by itself and shows "the application has to be made", "not given online" without the date is listed as missing, with the date + reference it is kept, late not told → asked; one submit = final; all earlier checks still pass; 0 failed calls, 0 browser errors.
+

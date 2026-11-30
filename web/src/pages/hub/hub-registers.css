@@ -222,3 +222,52 @@
 .hk02-monthname { flex-basis: 100%; }
 .hk02-datebar .hk02-date { flex: 1 1 auto; }
 .hk02-datebar .hk02-date input { width: 100%; }
+
+/* ---- HK-02 final: the three main buttons, arrival line, hub time, month calendar and totals ---- */
+.hk02-main { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; padding: 0; border: 0; margin: .4rem 0 .5rem; }
+.hk02-main:disabled, .hk02-sub:disabled { opacity: .55; }
+.hk02-bigpill { min-height: 52px; font-weight: 700; font-size: 1rem; border-radius: 14px; padding: 0 .4rem; }
+.hk02-sub { display: flex; flex-wrap: wrap; gap: .35rem; padding: .4rem .5rem; margin: 0 0 .5rem; border: 1px dashed var(--border); border-radius: 12px; background: var(--canvas); }
+.hk02-sub legend { padding: 0 .3rem; }
+.hk02-pill.tone-neutral.on { background: var(--canvas); color: var(--text); border-color: var(--text); }
+.hk02-arrive { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; margin: .1rem 0 .4rem; font-size: .9rem; }
+.hk02-arrive.ok b { color: var(--ok-fg); }
+.hk02-arrive.late b { color: var(--warn-fg); }
+.hk02-arrive.none { color: var(--muted); }
+.hk02-arrive small { color: var(--muted); }
+.hk02-times, .hk02-two { display: flex; align-items: flex-start; gap: .3rem; margin: .3rem 0 0; color: var(--muted); }
+
+.hk02-totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr)); gap: .4rem; margin: .4rem 0 0; }
+.hk02-totals.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; margin: 0 0 .4rem; }
+.hk02-total { padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 10px; background: var(--canvas); }
+.hk02-total dt { font-size: .72rem; color: var(--muted); margin: 0; }
+.hk02-total dd { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.hk02-total.zero { opacity: .55; }
+.hk02-total.p { background: var(--ok-bg); border-color: var(--ok-fg); } .hk02-total.p dd { color: var(--ok-fg); }
+.hk02-total.l, .hk02-total.h { background: var(--warn-bg); border-color: var(--warn-fg); } .hk02-total.l dd, .hk02-total.h dd { color: var(--warn-fg); }
+.hk02-total.a, .hk02-total.u { background: var(--bad-bg); border-color: var(--bad-fg); } .hk02-total.a dd, .hk02-total.u dd { color: var(--bad-fg); }
+.hk02-total.v { background: var(--info-bg); border-color: var(--info-fg); } .hk02-total.v dd { color: var(--info-fg); }
+.hk02-total.zero.p, .hk02-total.zero.l, .hk02-total.zero.h, .hk02-total.zero.a, .hk02-total.zero.u, .hk02-total.zero.v { background: var(--canvas); border-color: var(--border); }
+
+.hk02-cell.l { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-fg); }
+.hk02-cell.h { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-fg); border-style: dashed; }
+.hk02-cell.v { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-fg); }
+.hk02-cell.g, .hk02-cell.w { background: var(--canvas); color: var(--text); border-color: var(--text); }
+.hk02-cell.w { border-style: dashed; }
+.hk02-cell.q { color: var(--muted); background: var(--canvas); border-style: dashed; }
+
+.hk02-cal { list-style: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0; margin: .4rem 0 0; }
+.hk02-cal .pad { min-height: 0; }
+.hk02-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; width: 100%; min-height: 54px; padding: .2rem 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.hk02-day small { font-size: .72rem; color: var(--muted); }
+.hk02-day.final { border-color: var(--ok-fg); }
+.hk02-day.draft { border-style: dotted; }
+.hk02-day.none { background: var(--canvas); color: var(--muted); }
+.hk02-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hk02-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.hk02-dots i { font-style: normal; font-size: .66rem; font-weight: 700; padding: 0 .25rem; border-radius: 6px; line-height: 1.25; }
+.hk02-dots i.p { background: var(--ok-bg); color: var(--ok-fg); }
+.hk02-dots i.l { background: var(--warn-bg); color: var(--warn-fg); }
+.hk02-dots i.a { background: var(--bad-bg); color: var(--bad-fg); }
+.hk02-dots i.v { background: var(--info-bg); color: var(--info-fg); }
+@media (min-width: 720px) { .hk02-totals.compact { grid-template-columns: repeat(5, minmax(0, 1fr)); } .hk02-day { min-height: 64px; } }
