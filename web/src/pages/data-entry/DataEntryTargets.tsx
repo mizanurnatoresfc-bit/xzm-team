@@ -21,7 +21,7 @@ type Summary = {
 }
 type Detail = {
   attendance: string; hub_count: number; working_minutes: number | null; break_minutes: number | null
-  duty_minutes: number; assigned_duty_minutes?: number; daily_limit?: number | null; entry_minutes: number; duty_detail: Record<string, number>
+  duty_minutes: number; assigned_duty_minutes?: number; daily_limit?: number | null; entry_minutes: number; planned_minutes?: number; attendance_confirmed?: boolean; duty_detail: Record<string, number>
   forecast_hub_minutes: number | null; remaining_hub_minutes: number | null; worked_minutes: number
   parcel_rate: number | null; point_rate: number | null; parcel_rate_source: string; point_rate_source: string
   parcel_sample_days: number; parcel_sample_minutes: number; point_sample_days: number; point_sample_minutes: number
@@ -109,7 +109,8 @@ export function TargetExplanation({ report, compact = false }: { report: Report;
         <p>{L('হাজিরা', 'Attendance')} <strong>{localized(attendanceNames, w.attendance)}</strong>
           {' · '}{L('হাবের সংখ্যা', 'Assigned hubs')} {show(w.hub_count)}</p>
         <p>{L('উপলব্ধ মিনিট = কাজের মিনিট − বিরতি − অনুমোদিত দায়িত্ব', 'Available minutes = shift − breaks − approved duties')}
-          {' · '}{show(w.working_minutes)} − {show(w.break_minutes)} − {show(w.duty_minutes)} → {show(w.entry_minutes)}</p>
+          {' · '}{show(w.working_minutes)} − {show(w.break_minutes)} − {show(w.duty_minutes)} → {show(w.planned_minutes ?? w.entry_minutes)}</p>
+        {w.attendance === 'pending' && <p>{L('হাজিরা এখনও নিশ্চিত হয়নি। সম্ভাব্য বণ্টনে আপনাকে ধরা হয়েছে; প্রকৃত পিকআপের বণ্টন হাজিরা নিশ্চিত হলে শুরু হবে।', 'Attendance is not confirmed yet. You are counted in the forecast plan; the actual pickup split starts once attendance is confirmed.')}</p>}
         {w.daily_limit != null && <p>{L('জোনাল ম্যানেজারের নির্ধারিত সীমা', 'Limit set by the Zonal Manager')} {show(w.daily_limit)}</p>}
         {!!w.assigned_duty_minutes && <p>{L('এই শিফটে অতিরিক্ত দায়িত্বের মিনিট', 'Extra duty minutes assigned this shift')} {show(w.assigned_duty_minutes)}</p>}
         <ul>{duties.map(([key, bn, en]) => <li key={key}>{L(bn, en)} · {show(w.duty_detail[key.replace(/_minutes$/, '')])}</li>)}</ul>

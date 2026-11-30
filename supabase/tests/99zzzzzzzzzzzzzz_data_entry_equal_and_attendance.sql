@@ -67,7 +67,8 @@ select tests.ok((select private.data_entry_target_snapshot(tests.id('hub_a1'), p
 select tests.ok((select private.data_entry_target_snapshot(tests.id('hub_a1'), private.wf_today())->'workers'->tests.id('eq_member_f')::text->>'attendance') = 'present',
   'a waiting self-mark still counts when the register has no row');
 
--- Equal mode: the four eligible workers (a, b, d half day, f) share all 500 forecast parcels, 125 each.
+-- Equal mode: the five expected workers (a, b, c whose rejected self-mark leaves attendance pending, d half day, f) share all
+-- 500 forecast parcels, 100 each. e is absent in the register and gets nothing (DE-02: pending is expected, absent is not).
 select tests.login(tests.id('zonal_a'));
 select public.data_entry_distribution_mode_set(tests.id('hub_a1'), 'equal');
 select tests.logout();
@@ -75,10 +76,10 @@ select tests.ok((select (s->>'distribution_mode') = 'equal' and (s->>'forecast_p
   and (s#>>'{forecast_summary,assignable}') = '500' and (s#>>'{forecast_summary,unassigned}') = '0'
   from (select private.data_entry_target_snapshot(tests.id('hub_a1'), private.wf_today()) s) x),
   'equal mode assigns every forecast parcel');
-select tests.ok((select count(*) = 4 and bool_and((w.value#>>'{forecast,parcels}')::integer = 125)
+select tests.ok((select count(*) = 5 and bool_and((w.value#>>'{forecast,parcels}')::integer = 100)
   from jsonb_each(private.data_entry_target_snapshot(tests.id('hub_a1'), private.wf_today())->'workers') w
   where (w.value#>>'{forecast,parcels}')::integer > 0),
-  'equal mode gives each of the four eligible workers 125 parcels');
+  'equal mode gives each of the five expected workers 100 parcels');
 select tests.ok((select bool_and(not (w.value->>'under_assigned')::boolean)
   from jsonb_each(private.data_entry_target_snapshot(tests.id('hub_a1'), private.wf_today())->'workers') w
   where (w.value#>>'{forecast,parcels}')::integer > 0),
