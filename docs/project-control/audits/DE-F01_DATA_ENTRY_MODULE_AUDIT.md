@@ -98,7 +98,7 @@ These remember their choice in `lib/zoneHubMemory.ts` (its own localStorage keys
 
 ## 6. Other risks and documentation drift
 
-1. Production has `data_entry_grant_admin_de_permission` (`20261129151538`) with no file in the repo; staging has the older `de_report_presence_gate_fix`.
+1. Production has `data_entry_grant_admin_de_permission` (`20261129151538`) with no file in the repo; staging has the older `de_report_presence_gate_fix`. **Correction (DE-R02):** this is a record difference, not a behaviour difference. Production granted `data_entry.team.edit` to `zonal_manager` in `data_entry_master_audit_fixes` and to `admin` in that follow-up; the repo's `20261129160000_data_entry_master_audit_fixes.sql` grants both in one file, so a fresh database ends in the same state. No extra migration file is needed.
 2. Applied migration timestamps differ from the repo filenames (names match).
 3. `TASK_TRACKER` still shows DE-01 and DE-V2-R1 as REVIEW and DE-01-F as "PR #TBD"; DE-03 has no entry. `AI_HANDOVER` says EM-02 is "production untouched" while production lists `em02*` and `em04*` migrations.
 4. Office start is not set on any hub, so the attendance cut-off is inactive.
