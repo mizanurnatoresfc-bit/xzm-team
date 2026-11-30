@@ -240,6 +240,7 @@ Notices (table `notifications`, `kind='data_entry'`, push through the existing `
 
 Migration `20261130210000_data_entry_s03_performance.sql` (requires DE-S02, `20261130180000`); rollback `docs/DE_S03_ROLLBACK.sql`. All `security definer`, empty search path, signed-in only; the eight new tables are closed to API roles.
 
+- **Switch:** `settings.enabled` (default `false`) and `settings.enabled_since` (date, set when switched on). While off, or for a day before `enabled_since`: nothing is computed, `data_entry_perf_refresh` and `data_entry_duty_check` raise `22023`, the overview returns no rows. `data_entry_perf_settings_save` takes `settings.enabled`.
 - `data_entry_perf_settings_get(p_zone)` → `{settings:{min_weight,max_weight,max_daily_step,met_pct,miss_pct,min_reports,need_attendance,need_duties_approved,need_vehicle}, rules:[{factor,enabled,weight,reward,penalty,name_bn,name_en,sort}]}` (nine factors: `attendance, on_time, assigned_done, daily_duties, big_parcel, team_support, vehicle_load, report_accuracy, fair_distribution`). Zone owner only (`42501`).
 - `data_entry_perf_settings_save(p_zone, p_values)` — `{settings:{…}, rules:[{factor,enabled?,weight?,reward?,penalty?}]}`; invalid → `22023`. Takes effect on the next calculation; a recompute applies it to earlier days.
 - `data_entry_perf_refresh(p_hub, p_day)` — zone owner; last 60 days; recomputes performance, duty day and the target chain → `{hub_id, day, workers}`.

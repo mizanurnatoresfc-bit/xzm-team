@@ -387,6 +387,6 @@ drop function if exists private.data_entry_perf_tick(), private.data_entry_perf_
   private.data_entry_perf_member(uuid, date, uuid, jsonb, jsonb, bigint, boolean), private.data_entry_fairness_scan(uuid, date, jsonb),
   private.data_entry_scan_rows(uuid, date, jsonb), private.data_entry_assigned_basis(uuid, date, jsonb), private.data_entry_shift_closed(uuid, date),
   private.data_entry_perf_put(jsonb, jsonb, text, text, numeric, text, text), private.data_entry_perf_judge(numeric, numeric, numeric),
-  private.data_entry_target_weight(uuid, date), private.data_entry_perf_rules_for(uuid), private.data_entry_perf_cfg(uuid),
+  private.data_entry_target_weight(uuid, date), private.data_entry_perf_rules_for(uuid), private.data_entry_perf_on(uuid, date), private.data_entry_perf_cfg(uuid),
   private.data_entry_perf_factors(), private.data_entry_log_append_only();
 commit;

@@ -46,6 +46,14 @@ create function tests.s3_wlog_all() returns bigint language sql security definer
   select count(*) from private.data_entry_target_weight_log $$;
 create function tests.s3_month_duty(p_member uuid) returns bigint language sql security definer set search_path = '' as $$
   select count(*) from private.data_entry_duty_days d where d.member_id = p_member and d.counted and d.work_date >= date_trunc('month', current_date) $$;
+create function tests.s3_since(p_day date) returns void language sql security definer set search_path = '' as $$
+  update private.data_entry_perf_settings set enabled_since = p_day where zone_id = tests.id('zone_a') $$;
+create function tests.s3_on(p_day date) returns boolean language sql security definer set search_path = '' as $$
+  select private.data_entry_perf_on(tests.id('hub_a1'), p_day) $$;
+create function tests.s3_tick() returns integer language sql security definer set search_path = '' as $$
+  select private.data_entry_perf_tick() $$;
+create function tests.s3_perf_rows() returns bigint language sql security definer set search_path = '' as $$
+  select count(*) from private.data_entry_daily_performance $$;
 create function tests.s3_count(p_table text) returns bigint language plpgsql security definer set search_path = '' as $$
 declare n bigint; begin execute format('select count(*) from private.%I', p_table) into n; return n; end $$;
 create function tests.s3_audit(p_table text) returns bigint language sql security definer set search_path = '' as $$
@@ -125,8 +133,35 @@ select tests.logout();
 insert into private.data_entry_seed_pickups select tests.id('hub_a1'), current_date - g, 200, 20, tests.id('zonal_a') from generate_series(1,14) g;
 select set_config('tests.de_now', (current_date + time '03:00')::text || '+06', true);
 
--- ===== A. Rules and settings ================================================================================
+-- ===== A0. The switch: off for every zone until the Zonal Manager turns it on ===================================
+select private.data_entry_target_refresh(tests.id('hub_a1'), current_date, 'start');
+select tests.ok((select count(*) from private.data_entry_target_runs where hub_id = tests.id('hub_a1') and work_date = current_date) >= 1
+  and not tests.s3_on(current_date) and tests.s3_tick() = 0 and tests.s3_perf_rows() = 0,
+  'A0a Smart Performance is off by default: with a calculated day on file the tick computes nothing and no row exists');
 select tests.login(tests.id('zonal_a'));
+select tests.throws(format('select public.data_entry_perf_refresh(%L,current_date-1)', tests.id('hub_a1')), 'A0b a recompute is refused while the zone is off', '22023');
+select tests.ok(jsonb_array_length(public.data_entry_perf_overview(tests.id('hub_a1'), 7)->'rows') = 0
+  and (public.data_entry_perf_overview(tests.id('hub_a1'), 7)->'settings'->>'enabled')::boolean = false,
+  'A0c opening the overview while off calculates nothing and says the engine is off');
+select tests.throws(format('select public.data_entry_duty_check(%L,current_date,%L,%L,true)', tests.id('hub_a1'), tests.id('s3m_a'), 'vehicle_load'),
+  'A0d a vehicle check is refused while off', '22023');
+select tests.login(tests.id('hub_mgr'));
+select tests.throws(format('select public.data_entry_perf_settings_save(%L,%L)', tests.id('zone_a'), '{"settings":{"enabled":true}}'),
+  'A0e only the Zonal Manager can switch it on (Hub Manager refused)', '42501');
+select tests.login(tests.id('zonal_a'));
+select public.data_entry_perf_settings_save(tests.id('zone_a'), '{"settings":{"enabled":true}}');
+select tests.ok((public.data_entry_perf_settings_get(tests.id('zone_a'))->'settings'->>'enabled')::boolean
+  and (public.data_entry_perf_settings_get(tests.id('zone_a'))->'settings'->>'enabled_since')::date = current_date,
+  'A0f the Zonal Manager switches the zone on; it applies from the switch day');
+select tests.throws(format('select public.data_entry_perf_refresh(%L,current_date-1)', tests.id('hub_a1')), 'A0g a day before the switch day is never judged', '22023');
+select tests.logout();
+select tests.ok(tests.s3_on(current_date) and not tests.s3_on(current_date - 1) and tests.s3_perf_rows() = 0, 'A0h on from today only; history untouched');
+-- the rest of this file works on earlier days, so the switch day is moved back (owner role, test only)
+select tests.s3_since(current_date - 30);
+select tests.login(tests.id('zonal_a'));
+select public.data_entry_perf_settings_save(tests.id('zone_a'), '{"settings":{"max_daily_step":2}}');
+select tests.ok((public.data_entry_perf_settings_get(tests.id('zone_a'))->'settings'->>'enabled_since')::date = current_date - 30,
+  'A0i saving other settings keeps the switch and its day');
 select tests.ok((public.data_entry_perf_settings_get(tests.id('zone_a'))->'settings'->>'max_daily_step')::numeric = 2
   and (public.data_entry_perf_settings_get(tests.id('zone_a'))->'settings'->>'min_weight')::numeric = 80
   and (public.data_entry_perf_settings_get(tests.id('zone_a'))->'settings'->>'max_weight')::numeric = 120
@@ -541,6 +576,21 @@ select tests.throws('update private.data_entry_target_weight_log set weight = 1'
 select tests.ok(tests.s3_audit('data_entry_perf_settings') >= 1 and tests.s3_audit('data_entry_perf_factor_rules') >= 1 and tests.s3_audit('data_entry_duty_checks') >= 1,
   'H34 rule changes and duty checks are in the audit log');
 select tests.ok(tests.s3_count('data_entry_target_hubs') = 2 and tests.s3_count('data_entry_target_runs') > 0, 'H35 the existing engine tables are intact');
+
+-- switching off stops everything; nothing already recorded is lost
+select tests.login(tests.id('zonal_a'));
+select public.data_entry_perf_settings_save(tests.id('zone_a'), '{"settings":{"enabled":false}}');
+select tests.throws(format('select public.data_entry_perf_refresh(%L,current_date-1)', tests.id('hub_a1')), 'H36 after switching off a recompute is refused', '22023');
+select tests.logout();
+select set_config('tests.rows', tests.s3_perf_rows()::text, true);
+select tests.ok(tests.s3_tick() = 0 and tests.s3_perf_rows()::text = current_setting('tests.rows') and tests.s3_weight(tests.id('s3m_a'), current_date) <> 100,
+  'H37 switched off: the tick does nothing, recorded rows stay, and weights already earned keep applying');
+select tests.login(tests.id('zonal_a'));
+select public.data_entry_perf_settings_save(tests.id('zone_a'), '{"settings":{"enabled":true}}');
+select tests.ok((public.data_entry_perf_settings_get(tests.id('zone_a'))->'settings'->>'enabled_since')::date = current_date,
+  'H38 switching on again starts from that day');
+select tests.logout();
+select tests.s3_since(current_date - 30);
 
 -- ===== I. Built on Part 02 (allocation ledger, duty items, queue) =========================================================
 -- D-5: a Part 02 hub-day. The ledger says: Alpha entitled 50 / completed 50; Beta entitled 50 / completed 20 and received less because of

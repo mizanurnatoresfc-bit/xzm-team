@@ -175,7 +175,7 @@ export function perfSettingsPayload(raw: { settings: Record<string, string | boo
     rules.push({ factor, enabled: r.enabled !== false, weight, reward, penalty })
   }
   return {
-    settings: { min_weight: min, max_weight: max, max_daily_step: step, met_pct: met, miss_pct: miss, min_reports: reports,
+    settings: { enabled: s.enabled === true, min_weight: min, max_weight: max, max_daily_step: step, met_pct: met, miss_pct: miss, min_reports: reports,
       need_attendance: s.need_attendance !== false, need_duties_approved: s.need_duties_approved !== false, need_vehicle: s.need_vehicle === true },
     rules,
   }

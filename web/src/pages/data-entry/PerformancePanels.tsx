@@ -12,7 +12,7 @@ import './data-entry.css'
 /** DE-S03 screens. Every number comes from the database (data_entry_perf_* functions); nothing is calculated here. */
 
 type Rule = { factor: string; enabled: boolean; weight: number; reward: number; penalty: number; name_bn: string; name_en: string; sort: number }
-type Settings = { min_weight: number; max_weight: number; max_daily_step: number; met_pct: number; miss_pct: number; min_reports: number
+type Settings = { enabled?: boolean; enabled_since?: string | null; min_weight: number; max_weight: number; max_daily_step: number; met_pct: number; miss_pct: number; min_reports: number
   need_attendance: boolean; need_duties_approved: boolean; need_vehicle: boolean }
 type Member = { member_id: string; name: string; code: string | null; level: string; weight_today: number; duty_days_month: number }
 type Component = { state: string; ratio: number; weight: number; delta: number; bn: string; en: string }
@@ -64,7 +64,7 @@ export function PerformanceSettings({ zone }: { zone: string }) {
     const f = new FormData(event.currentTarget)
     const get = (k: string) => String(f.get(k) ?? '')
     const payload = perfSettingsPayload({
-      settings: { min_weight: get('min_weight'), max_weight: get('max_weight'), max_daily_step: get('max_daily_step'), met_pct: get('met_pct'),
+      settings: { enabled: f.has('enabled'), min_weight: get('min_weight'), max_weight: get('max_weight'), max_daily_step: get('max_daily_step'), met_pct: get('met_pct'),
         miss_pct: get('miss_pct'), min_reports: get('min_reports'), need_attendance: f.has('need_attendance'),
         need_duties_approved: f.has('need_duties_approved'), need_vehicle: f.has('need_vehicle') },
       rules: Object.fromEntries(factorKeys.map(k => [k, { enabled: f.has(k + '_enabled'), weight: get(k + '_weight'), reward: get(k + '_reward'), penalty: get(k + '_penalty') }])),
@@ -82,6 +82,12 @@ export function PerformanceSettings({ zone }: { zone: string }) {
         'Change weights, rewards and penalties (in target-weight points). The Basic Target stays permanent; only the next working day’s Daily Weight moves, inside these limits.')}</p>
       <form onSubmit={submit}>
         <fieldset disabled={busy} className="data-entry-action">
+          <label className="data-entry-check de-perf-switch"><input type="checkbox" name="enabled" defaultChecked={settings.enabled === true} />
+            <b> {L('স্মার্ট পারফরম্যান্স চালু', 'Smart Performance on')}</b></label>
+          <p role="status">{settings.enabled
+            ? L(`চালু আছে — ${settings.enabled_since ?? ''} থেকে হিসাব হচ্ছে।`, `On — calculating from ${settings.enabled_since ?? ''}.`)
+            : L('বন্ধ আছে — চালু না করা পর্যন্ত কোনো হিসাব, টার্গেট পরিবর্তন বা নোটিফিকেশন হবে না। চালু করলে সেই দিন থেকে প্রযোজ্য; আগের দিন ধরা হয় না।',
+                'Off — nothing is calculated, no target moves and nobody is notified until you switch it on. It applies from the switch day; earlier days are not judged.')}</p>
           <div className="data-entry-target-fields">
             {num('min_weight', L('সর্বনিম্ন টার্গেট ওয়েট %', 'Minimum target weight %'), settings.min_weight, '1', 100)}
             {num('max_weight', L('সর্বোচ্চ টার্গেট ওয়েট %', 'Maximum target weight %'), settings.max_weight, '1', 300)}
@@ -131,6 +137,8 @@ export function PerformanceHistory({ hub }: { hub: string }) {
   const days = [...new Set(o.rows.map(r => r.work_date))].sort().reverse()
   return <section className="panel data-entry-panel de-perf" aria-label={L('পারফরম্যান্স ও ইতিহাস', 'Performance and history')}>
     <h2>{L('📈 দৈনিক পারফরম্যান্স ও ইতিহাস', '📈 Daily performance and history')}</h2>
+    {o.settings.enabled !== true && <p className="data-entry-setup-banner" role="status">{L('স্মার্ট পারফরম্যান্স এই জোনে বন্ধ আছে। "টিম ও সেটিংস" → "পারফরম্যান্স নিয়ম" থেকে জোনাল ম্যানেজার চালু করবেন।',
+      'Smart Performance is off for this zone. The Zonal Manager switches it on under "Team and settings" → "Performance rules".')}</p>}
     <p>{L('চূড়ান্ত স্কোর শুধু যাচাইকৃত তথ্য থেকে। যাচাই বাকি থাকলে দিনটি "যাচাই বাকি" থাকে — তাতে কোনো শাস্তি বা টার্গেট পরিবর্তন হয় না।',
       'A final score uses verified facts only. While anything awaits verification the day stays "Verification pending" — no penalty and no target change.')}</p>
     <ul className="data-entry-rows de-perf-members">
@@ -223,7 +231,8 @@ export function FairnessAndChecks({ hub, canAssign, owner }: { hub: string; canA
     {error && <p className="da-error" role="alert">{error}</p>}
 
     <h3>{L('🚚 গাড়ি লোড ও ছাড়া পর্যন্ত দায়িত্ব', '🚚 Vehicle load and departure duty')}</h3>
-    {!(owner || canAssign) ? <p>{L('যাচাইয়ের অনুমতি নেই।', 'You cannot verify this duty.')}</p> : <ul className="data-entry-rows">
+    {o.settings.enabled !== true ? <p>{L('স্মার্ট পারফরম্যান্স চালু হলে এখানে গাড়ি লোডের দায়িত্ব যাচাই করা যাবে।', 'Vehicle duty checks open here once Smart Performance is switched on.')}</p>
+    : !(owner || canAssign) ? <p>{L('যাচাইয়ের অনুমতি নেই।', 'You cannot verify this duty.')}</p> : <ul className="data-entry-rows">
       {o.members.map(m => {
         const day = o.today
         const allowed = canCheckVehicle({ isOwner: owner, canAssign, selfMember: o.self_member, target: m.member_id, targetIsLeader: m.level === 'team_leader' })

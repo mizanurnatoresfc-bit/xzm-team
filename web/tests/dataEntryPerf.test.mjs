@@ -58,6 +58,8 @@ test('settings payload: valid values pass, impossible ones are refused before th
   const ok = { settings: { min_weight: '80', max_weight: '120', max_daily_step: '2', met_pct: '90', miss_pct: '60', min_reports: '1', need_vehicle: true }, rules }
   const p = perfSettingsPayload(ok)
   assert.ok(p && p.rules.length === 9 && p.settings.need_vehicle === true && p.settings.need_attendance === true)
+  assert.equal(p.settings.enabled, false, 'the switch stays off unless ticked')
+  assert.equal(perfSettingsPayload({ ...ok, settings: { ...ok.settings, enabled: true } }).settings.enabled, true)
   assert.equal(perfSettingsPayload({ ...ok, settings: { ...ok.settings, min_weight: '120', max_weight: '110' } }), null)
   assert.equal(perfSettingsPayload({ ...ok, settings: { ...ok.settings, miss_pct: '95' } }), null)
   assert.equal(perfSettingsPayload({ ...ok, settings: { ...ok.settings, max_daily_step: '' } }), null)

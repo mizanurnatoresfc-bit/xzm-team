@@ -16,6 +16,7 @@
 --     penalty; a corrected decision recomputes performance and the target chain.
 --  5. Daily duty completion by a Zonal-Manager rule; vehicle load / departure checks by a Head or the Zonal Manager,
 --     never for one's own work, a team leader's only by the Zonal Manager.
+--  0. Switch: the whole engine is OFF for every zone until its Zonal Manager turns it on (then it applies from that day).
 --  6. Monthly duty-day count: one day = one duty day however many reports; shown in the existing hub monthly
 --     register as a single number. Data Entry never reads the register; the register only reads this count.
 --
@@ -26,6 +27,10 @@
 -- ---------------------------------------------------------------------------------------------------------
 create table private.data_entry_perf_settings (
   zone_id uuid primary key references public.zones(id),
+  -- Off by default: nothing is calculated, no target moves and nobody is notified until the Zonal Manager switches
+  -- the zone on. It applies from the switch day (enabled_since); earlier days are never judged.
+  enabled boolean not null default false,
+  enabled_since date,
   min_weight numeric(6,2) not null default 80 check (min_weight between 10 and 100),
   max_weight numeric(6,2) not null default 120 check (max_weight between 100 and 300),
   max_daily_step numeric(6,2) not null default 2 check (max_daily_step between 0 and 50),
@@ -185,12 +190,20 @@ $$;
 
 create function private.data_entry_perf_cfg(p_zone uuid)
 returns table (min_weight numeric, max_weight numeric, max_daily_step numeric, met_pct numeric, miss_pct numeric,
-  min_reports integer, need_attendance boolean, need_duties_approved boolean, need_vehicle boolean)
+  min_reports integer, need_attendance boolean, need_duties_approved boolean, need_vehicle boolean, enabled boolean, enabled_since date)
 language sql stable set search_path = '' as $$
   select coalesce(s.min_weight, 80), coalesce(s.max_weight, 120), coalesce(s.max_daily_step, 2),
          coalesce(s.met_pct, 90), coalesce(s.miss_pct, 60), coalesce(s.min_reports, 1),
-         coalesce(s.need_attendance, true), coalesce(s.need_duties_approved, true), coalesce(s.need_vehicle, false)
+         coalesce(s.need_attendance, true), coalesce(s.need_duties_approved, true), coalesce(s.need_vehicle, false),
+         coalesce(s.enabled, false), s.enabled_since
   from (select 1) x left join private.data_entry_perf_settings s on s.zone_id = p_zone
+$$;
+
+-- The engine runs for a hub day only when the hub's zone is switched on and the day is on or after the switch day.
+create function private.data_entry_perf_on(p_hub uuid, p_day date)
+returns boolean language sql stable set search_path = '' as $$
+  select coalesce((select s.enabled and p_day >= coalesce(s.enabled_since, 'infinity'::date)
+    from public.hubs h join private.data_entry_perf_settings s on s.zone_id = h.zone_id where h.id = p_hub), false)
 $$;
 
 create function private.data_entry_perf_rules_for(p_zone uuid)
@@ -643,6 +656,7 @@ create function private.data_entry_perf_compute(p_hub uuid, p_day date)
 returns integer language plpgsql security definer set search_path = '' as $$
 declare run jsonb; run_id bigint; closed boolean; n integer := 0; w record;
 begin
+  if not private.data_entry_perf_on(p_hub, p_day) then return 0; end if;
   -- a verification made after the shift moved on refreshes only the new day: settle this day's figures first
   perform private.data_entry_target_refresh(p_hub, p_day, 'performance_settle');
   select r.id, r.snapshot into run_id, run from private.data_entry_target_runs r
@@ -661,7 +675,8 @@ end $$;
 -- True when a hub day has no fresh, settled performance rows yet.
 create function private.data_entry_perf_needs(p_hub uuid, p_day date)
 returns boolean language sql stable set search_path = '' as $$
-  select exists (select 1 from private.data_entry_target_runs r where r.hub_id = p_hub and r.work_date = p_day)
+  select private.data_entry_perf_on(p_hub, p_day)
+    and exists (select 1 from private.data_entry_target_runs r where r.hub_id = p_hub and r.work_date = p_day)
     and (not exists (select 1 from private.data_entry_daily_performance p where p.hub_id = p_hub and p.work_date = p_day)
       or exists (select 1 from private.data_entry_daily_performance p where p.hub_id = p_hub and p.work_date = p_day and p.status in ('running','incomplete'))
       or exists (select 1 from private.data_entry_daily_performance p where p.hub_id = p_hub and p.work_date = p_day
@@ -1086,13 +1101,19 @@ begin
     me := coalesce((s->>'met_pct')::numeric, cur.met_pct); mi := coalesce((s->>'miss_pct')::numeric, cur.miss_pct);
     if mn not between 10 and 100 or mx not between 100 and 300 or mn > mx then raise exception 'bad range'; end if;
     if st not between 0 and 50 or me not between 1 and 100 or mi not between 0 and 99 or mi >= me then raise exception 'bad values'; end if;
-    insert into private.data_entry_perf_settings(zone_id, min_weight, max_weight, max_daily_step, met_pct, miss_pct,
+    insert into private.data_entry_perf_settings(zone_id, enabled, enabled_since, min_weight, max_weight, max_daily_step, met_pct, miss_pct,
       min_reports, need_attendance, need_duties_approved, need_vehicle, updated_by, updated_at)
-    values (p_zone, mn, mx, st, me, mi,
+    values (p_zone, coalesce((s->>'enabled')::boolean, cur.enabled),
+      case when coalesce((s->>'enabled')::boolean, cur.enabled) then coalesce(cur.enabled_since, private.wf_today()) end,
+      mn, mx, st, me, mi,
       coalesce((s->>'min_reports')::integer, cur.min_reports), coalesce((s->>'need_attendance')::boolean, cur.need_attendance),
       coalesce((s->>'need_duties_approved')::boolean, cur.need_duties_approved), coalesce((s->>'need_vehicle')::boolean, cur.need_vehicle),
       auth.uid(), now())
-    on conflict (zone_id) do update set min_weight = excluded.min_weight, max_weight = excluded.max_weight,
+    on conflict (zone_id) do update set enabled = excluded.enabled,
+      -- switching on again after a pause starts from that day; an unchanged switch keeps its day
+      enabled_since = case when excluded.enabled and not private.data_entry_perf_settings.enabled then private.wf_today()
+                           when excluded.enabled then private.data_entry_perf_settings.enabled_since end,
+      min_weight = excluded.min_weight, max_weight = excluded.max_weight,
       max_daily_step = excluded.max_daily_step, met_pct = excluded.met_pct, miss_pct = excluded.miss_pct,
       min_reports = excluded.min_reports, need_attendance = excluded.need_attendance,
       need_duties_approved = excluded.need_duties_approved, need_vehicle = excluded.need_vehicle,
@@ -1121,6 +1142,9 @@ begin
   end if;
   if p_day is null or p_day not between private.wf_today() - 60 and private.wf_today() then
     raise exception 'Choose a day within the last 60 days' using errcode = '22023';
+  end if;
+  if not private.data_entry_perf_on(p_hub, p_day) then
+    raise exception 'Smart Performance is switched off for this zone, or the day is before the switch day' using errcode = '22023';
   end if;
   n := private.data_entry_perf_compute(p_hub, p_day);
   return jsonb_build_object('hub_id', p_hub, 'day', p_day, 'workers', n);
@@ -1212,6 +1236,9 @@ begin
      or not exists (select 1 from private.data_entry_target_team(p_hub) where member_id = p_member) then
     raise exception 'Choose a worker of this hub, a duty and a day within the last seven days' using errcode = '22023';
   end if;
+  if not private.data_entry_perf_on(p_hub, p_day) then
+    raise exception 'Smart Performance is switched off for this zone, or the day is before the switch day' using errcode = '22023';
+  end if;
   insert into private.data_entry_duty_checks(hub_id, work_date, member_id, kind, done, note, checked_by)
   values (p_hub, p_day, p_member, p_kind, p_done, left(coalesce(p_note, ''), 250), actor)
   on conflict (hub_id, work_date, member_id, kind) do update set done = excluded.done, note = excluded.note,
@@ -1260,7 +1287,7 @@ do $private$
 declare fn record;
 begin
   for fn in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'private' and p.proname in ('data_entry_perf_factors','data_entry_perf_cfg','data_entry_perf_rules_for',
+    where n.nspname = 'private' and p.proname in ('data_entry_perf_factors','data_entry_perf_cfg','data_entry_perf_on','data_entry_perf_rules_for',
       'data_entry_target_weight','data_entry_perf_judge','data_entry_perf_put','data_entry_shift_closed','data_entry_fairness_scan',
       'data_entry_perf_member','data_entry_assigned_basis','data_entry_scan_rows','data_entry_duty_day_sync','data_entry_duty_count','data_entry_weight_chain','data_entry_perf_compute',
       'data_entry_perf_needs','data_entry_perf_tick','data_entry_log_append_only')

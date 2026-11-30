@@ -127,6 +127,11 @@ await sql(`insert into tests.ids values ('s3m_alpha','${member.alpha.id}'),('s3m
   insert into private.data_entry_seed_pickups select '${A1}', '${today}'::date - g, 200, 20, '${zonal}' from generate_series(1,14) g`)
 // 03:00 today: the shifts of the days before have closed
 await sql(`create or replace function private.data_entry_shift_now() returns timestamptz language sql stable set search_path = '' as $$ select ('${today}'::date + time '03:00') at time zone 'Asia/Dhaka' $$`)
+// Smart Performance is off by default: the Zonal Manager switches the zone on (the switch day is then moved back, test only)
+check((await sql(`select private.data_entry_perf_tick() as v`)).rows[0].v === 0 && (await one(`select count(*)::int as v from private.data_entry_daily_performance`)).v === 0,
+  'S1 off by default: the scheduler calculates nothing before the Zonal Manager switches the zone on')
+await asUser(zonal, `select public.data_entry_perf_settings_save('${zoneA}', '{"settings":{"enabled":true}}')`)
+await sql(`update private.data_entry_perf_settings set enabled_since = '${today}'::date - 30 where zone_id = '${zoneA}'`)
 // D-1: Alpha 50/50, Beta 20/20, Gamma 90/90 (took Beta's work), Kamal 40/40, Leader 40/40
 await sql(`select tests.s3_stage('${today}'::date - 1, 250, jsonb_build_array(
   jsonb_build_object('e','${emp.alpha}','m','${member.alpha.id}','a',50,'c',50), jsonb_build_object('e','${emp.beta}','m','${member.beta.id}','a',20,'c',20),
@@ -168,6 +173,7 @@ await go(z.page, '/app/data-entry/team')
 t = await text(z.page)
 check(/Performance rules and target range/.test(t) && /Targets/.test(t), 'B1 Team and settings carries the targets and the performance rules in one page')
 await z.page.getByText('Performance rules and target range').click()
+check(await z.page.locator('input[name=enabled]').isChecked() && /On — calculating from/.test(await text(z.page)), 'B1b the page shows the Smart Performance switch (on) and since when')
 await z.page.locator('input[name=max_daily_step]').fill('3')
 await z.page.locator('input[name=team_support_weight]').fill('8')
 await z.page.getByRole('button', { name: 'Save rules' }).click()

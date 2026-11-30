@@ -6,6 +6,7 @@
 
 ## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (draft PR, not released)
 
+- **Off by default.** The Zonal Manager switches Smart Performance on per zone (Team and settings → Performance rules); it applies from that day.
 - Daily performance from verified facts (nine factors; weight, reward and penalty set by the Zonal Manager); a day stays "verification pending" until everything is verified — no penalty and no target change meanwhile.
 - Next working day's Daily Weight moves within the Zonal Manager's minimum/maximum and a daily step, with the reasons shown to the worker and the manager; Basic Target stays permanent.
 - Fairness: suspicious distribution is flagged, only the Zonal Manager decides, one incident = one penalty, a corrected decision recomputes performance, target and duty days; low hub volume and a smaller share received because of someone else never reduce performance or target.
