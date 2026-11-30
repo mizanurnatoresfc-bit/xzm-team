@@ -1,7 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { AppShell } from '../../components/AppShell'
+import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
 import { sorting } from '../../lib/sorting'
+import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 import { useLiveLoad, wf, wfFriendly, type DutyRow, type RegisterKind } from '../../lib/workforce'
 import { Field } from '../accounts/ui'
 import { useHubList } from '../workforce/shared'
@@ -21,10 +23,13 @@ type HubStaff = { id: string; employee_code: string | number | null; full_name: 
 
 export function RegisterDuties() {
   const { L } = usePrefs()
+  const { session } = useAuth()
   const hubs = useHubList()
+  const saved = useWorkHub(session?.user.id ?? '')
   const [selected, setSelected] = useState('')
   const list = hubs.data?.hubs ?? []
-  const hub = list.find(h => h.id === selected)?.id ?? list[0]?.id ?? ''
+  // starts on the working hub chosen in the header; the person may still pick another hub here
+  const hub = list.find(h => h.id === selected)?.id ?? resolveWorkHub(list, saved, null)?.id ?? ''
   const duties = useLiveLoad(() => hub ? wf.dutyList(hub) : Promise.resolve([] as DutyRow[]), [hub])
   const staff = useLiveLoad<HubStaff[]>(() => hub ? sorting.employeesByHub(hub) as Promise<HubStaff[]> : Promise.resolve([]), [hub])
   const rows = duties.data ?? []
