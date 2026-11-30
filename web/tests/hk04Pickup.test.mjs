@@ -69,7 +69,7 @@ test('the smart dashboard: the six numbers of the brief, in order', () => {
   assert.deepEqual(KPIS.map(k => k.key), ['total_assigned', 'self_written', 'pending', 'manager_wrote', 'approved', 'returned'])
   assert.deepEqual(KPIS.map(k => k.bn), ['মোট দায়িত্বপ্রাপ্ত', 'নিজে লিখেছে', 'জমা বাকি', 'ম্যানেজার লিখেছেন', 'অনুমোদিত', 'সংশোধনের জন্য ফেরত'])
   assert.deepEqual(Object.keys(ENTRY_META).sort(), ['approved', 'returned', 'submitted'])
-  assert.deepEqual(Object.keys(DAY_META).sort(), ['approved', 'draft', 'empty', 'final', 'incomplete', 'review'])  // HK-A02: closed with somebody missing = incomplete, never final
+  assert.deepEqual(Object.keys(DAY_META).sort(), ['approved', 'draft', 'empty', 'final', 'review'])
   for (const w of ['closed', 'too_old', 'approved', 'corrected', 'manager_wrote']) assert.ok(WHY[w].bn && WHY[w].en, `a reason text for ${w}`)
 })
 

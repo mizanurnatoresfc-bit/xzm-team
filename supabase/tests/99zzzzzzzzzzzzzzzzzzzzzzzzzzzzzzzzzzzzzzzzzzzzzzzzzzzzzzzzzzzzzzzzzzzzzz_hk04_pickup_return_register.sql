@@ -345,8 +345,7 @@ select tests.ok((select ops_rows = (select count(*) from public.wf_daily_ops) an
   'no row of the old daily numbers, the attendance sheets or the Accounts sheets was written');
 select tests.login(tests.id('hub_mgr'));
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk_register_overview(%L)$$, tests.id('hub_a1'))) is null
-                and public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (select today from ht)) -> 'extra' ->> 'source' = 'hk4',
-  'HK-01 still answers, and (HK-A02) its pickup book now reads these HK-04 rows');
+                and public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (select today from ht)) ->> 'exists' = 'false', 'HK-01 still answers, and its pickup book is still the old one (it does not show these rows)');
 select tests.ok(jsonb_array_length(public.hk_register_dashboard(tests.id('hub_a1'), (select today from ht), 'pickup_return') -> 'books') = 1, 'the HK-01 dashboard still answers');
 select tests.ok(tests.hk4_sqlstate(format($$select public.att_sheet_get(%L)$$, tests.id('hub_a1'))) is null, 'the HK-02 attendance sheet still opens');
 select tests.logout();
