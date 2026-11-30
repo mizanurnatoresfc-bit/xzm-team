@@ -59,8 +59,10 @@ This undoes the owner-approved EM-02A grants (2026-11-29), the route-plan and hu
 open Employee Management, ID applications, requests, transfers, route plans, hub operations,
 pulse questions or Data Entry team settings. Not reproduced in a browser in this audit.
 
-**Needs an owner answer:** was this delete intended? If not, the 37 rows should be restored
-by a tracked migration.
+**Owner response (2026-11-30, ~19:35 Dhaka):** the owner had this done through a Claude session
+rather than the Super Admin panel, and will re-grant each role what it needs later. Nothing is
+restored by this audit. Until then the page-level effects above stay in place, and the change
+is still not recorded in a migration or in DEPLOYMENT_LOG.
 
 ### F2 — HIGH — Role editor and SQL migrations overwrite each other
 
@@ -176,7 +178,7 @@ until 18:58).
 
 ## 6. Suggested order of work
 
-1. Owner decides on F1: restore the 37 grants or confirm the removal.
+1. Owner re-grants what each role needs (F1, owner's own action); record the 18:58 change in DEPLOYMENT_LOG.
 2. Owner-approved role-permission matrix, applied by one tracked migration (F2, F3).
 3. Clean up assignments (F6) and drop the position-menu subsystem (F5).
 4. Bring the two missing live migrations and the live role list into the repo (F4).
