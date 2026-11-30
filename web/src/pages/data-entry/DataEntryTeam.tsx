@@ -8,6 +8,8 @@ import { useWorkHub } from '../../lib/workHub'
 import { dataEntryZone } from '../../lib/workScope'
 import { Modal, useLoad } from '../accounts/ui'
 import { DataEntryTargetSettings } from './DataEntryTargets'
+import { BasicTargetPanel, MemberLevelTarget } from './BasicTargets'
+import { levelNames, type EntryLevel } from '../../lib/dataEntryOps'
 import { DataEntryShiftHub, dataEntryPages, type EntryPage } from './DataEntryShift'
 import './data-entry.css'
 
@@ -24,6 +26,7 @@ type Member = Choice & {
   revision: number
   rank_id: string | null
   rank_number: number | null
+  level?: EntryLevel
 }
 type Snapshot = { hubs: Hub[]; members: Member[] }
 type Rank = {
@@ -164,6 +167,8 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
           await team.reload() }} />}
       {ranking && <Modal title={ranking.name} onClose={() => setRanking(null)}
         actions={<button type="button" className="secondary" onClick={() => setRanking(null)}>{L('বন্ধ করুন', 'Close')}</button>}>
+        <MemberLevelTarget zone={zone} member={{ id: ranking.id, level: team.data.members.find(m => m.id === ranking.id)?.level ?? ranking.level ?? 'junior',
+          revision: team.data.members.find(m => m.id === ranking.id)?.revision ?? ranking.revision }} onChanged={async () => { await team.reload() }} />
         {(ranks.data ?? []).some(r => r.is_active)
           ? <RankAssign zone={zone} member={team.data.members.find(m => m.id === ranking.id) ?? ranking} ranks={(ranks.data ?? []).filter(r => r.is_active)}
               onSaved={async () => { await team.reload() }} />
@@ -184,6 +189,7 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
         }} />
       <RankPanel zone={zone} ranks={ranks.data ?? []} loading={ranks.loading}
         error={ranks.error} onChanged={async () => { await Promise.all([ranks.reload(), team.reload()]) }} />
+      <BasicTargetPanel zone={zone} />
     </>}
   </>
 }
@@ -306,6 +312,7 @@ function TeamRoster({ members, hubs, loading, onRefresh, onHubs, onRank, onRemov
         <strong>{member.name}</strong>{member.code && <span className="de-row-code"> · {member.code}</span>}
         <div className="de-row-sub">
           <span>{hubName(member.primary_hub_id)}{member.additional_hubs.length > 0 && ` +${n(member.additional_hubs.length)}`}</span>
+          <span className={'de-chip' + (member.level === 'team_leader' ? ' de-level-chip-leader' : '')}>{L(...levelNames[member.level ?? 'junior'])}</span>
           <span className={'de-chip' + (member.rank_number == null ? ' de-chip-warn' : '')}>
             {member.rank_number != null ? L(`র‍্যাংক ${n(member.rank_number)}`, `Rank ${n(member.rank_number)}`) : L('র‍্যাংক নেই', 'No rank')}</span>
         </div>
@@ -316,7 +323,7 @@ function TeamRoster({ members, hubs, loading, onRefresh, onHubs, onRank, onRemov
           onClick={e => { e.stopPropagation(); setMenuUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < 260); setMenu(menu === member.id ? null : member.id) }}>⋮</button>
         {menu === member.id && <div className={'de-menu' + (menuUp ? ' de-menu-up' : '')} role="menu" onClick={e => e.stopPropagation()}>
           <button type="button" role="menuitem" onClick={() => { setMenu(null); onHubs(member) }}>{L('হাব পরিবর্তন', 'Change hub')}</button>
-          <button type="button" role="menuitem" onClick={() => { setMenu(null); onRank(member) }}>{L('দায়িত্ব / র‍্যাংক পরিবর্তন', 'Change duty / rank')}</button>
+          <button type="button" role="menuitem" onClick={() => { setMenu(null); onRank(member) }}>{L('স্তর, টার্গেট ও র‍্যাংক', 'Level, target and rank')}</button>
           <button type="button" role="menuitem" className="de-menu-danger" onClick={() => { setMenu(null); onRemove(member) }}>{L('সরিয়ে দিন', 'Remove')}</button>
         </div>}
       </div>
