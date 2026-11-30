@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { usePrefs } from '../../lib/prefs'
 import { supabase } from '../../lib/supabase'
-import { pickRemembered, rememberHub, rememberedHub } from '../../lib/zoneHubMemory'
 import { useLoad } from '../accounts/ui'
 import './data-entry.css'
 
@@ -171,13 +170,10 @@ const profileFields = [
 ]
 const complexityFields = [field('complex_parcels', 'অনুমোদিত জটিল পার্সেল', 'Approved complex parcels')]
 
-export function DataEntryTargetSettings({ hubs }: { hubs: Choice[] }) {
+// The hub comes from the app header (working hub) through the page; there is no hub selector here.
+export function DataEntryTargetSettings({ hub: selected }: { hub: Choice }) {
   const { L } = usePrefs()
-  const [hub, setHub] = useState(() => rememberedHub())
   const [date, setDate] = useState(dhakaDay)
-  const selected = pickRemembered(hubs, hub)
-  function chooseHub(id: string) { setHub(id); rememberHub(id) }
-  if (!selected) return null
   // UI clarity (XZM-020): capacity + rule editor is now visible by default.
   // It was previously hidden behind a 3-level collapsible, so new zonal
   // managers never found it, leaving every worker with zero target rules.
@@ -188,11 +184,6 @@ export function DataEntryTargetSettings({ hubs }: { hubs: Choice[] }) {
       'Set or adjust per-worker shift length, break and hourly capacity here. Defaults (480 min / 60 min break / 60 parcels + 120 points per hour) are seeded automatically; adjust per worker as needed.'
     )}</p>
     <div className="data-entry-row-wrap">
-      {hubs.length > 1 && <label className="data-entry-field">{L('হাব', 'Hub')}
-        <select value={selected.id} onChange={e => chooseHub(e.currentTarget.value)}>
-          {hubs.map(h => <option value={h.id} key={h.id}>{h.name}</option>)}
-        </select>
-      </label>}
       <label className="data-entry-field">{L('তারিখ', 'Date')}
         <input type="date" value={date} max={dhakaDay()} onChange={e => setDate(e.currentTarget.value)} />
       </label>

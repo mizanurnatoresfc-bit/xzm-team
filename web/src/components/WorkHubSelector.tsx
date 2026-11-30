@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
-import { hubLabel, org, type Hub } from '../lib/hr'
+import { hubLabel, org, type Hub, type Zone } from '../lib/hr'
 import { usePrefs } from '../lib/prefs'
 import { isWorkHubBlocked, resolveWorkHub, saveWorkHub, useWorkHub } from '../lib/workHub'
+import { hubAfterZoneChange, hubsInZone, zoneIdsOf } from '../lib/workScope'
 import './work-hub-selector.css'
 
 export function WorkHubSelector() {
   const { session, grants, viewAs } = useAuth()
-  const { L } = usePrefs()
+  const { L, lang } = usePrefs()
   const user = session?.user.id ?? ''
   const saved = useWorkHub(user)
-  const [result, setResult] = useState<{ user: string; grants: typeof grants; hubs: Hub[] }>()
+  const [result, setResult] = useState<{ user: string; grants: typeof grants; hubs: Hub[]; zones: Zone[] }>()
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState(false)
 
@@ -20,9 +21,10 @@ export function WorkHubSelector() {
     let active = true
     const load = () => {
       const id = ++request
-      void org.hubs().then(hubs => {
+      // The zone list only supplies zone names; if it fails the zone selector falls back to a numbered label.
+      void Promise.all([org.hubs(), org.zones().catch(() => [] as Zone[])]).then(([hubs, zones]) => {
         if (!active || request !== id) return
-        setResult({ user, grants, hubs: hubs.filter(hub => !hub.archived_at) })
+        setResult({ user, grants, hubs: hubs.filter(hub => !hub.archived_at), zones })
         setFailed(false)
       }).catch(() => {
         if (!active || request !== id) return
@@ -43,24 +45,41 @@ export function WorkHubSelector() {
   if (!hubs.length) return failed ? <span role="status" className="small muted">{L('হাব লোড হয়নি', 'Hubs unavailable')}</span> : null
   const current = resolveWorkHub(hubs, saved)
   const label = L('কাজের হাব', 'Working hub')
+  const zoneLabel = L('জোন', 'Zone')
+  // Two or more zones: show a zone selector too. The zone is the zone of the working hub (never stored separately).
+  const zoneIds = zoneIdsOf(hubs)
+  const multiZone = zoneIds.length > 1
+  const zone = current?.zone_id ?? zoneIds[0] ?? ''
+  const shownHubs = multiZone ? hubsInZone(hubs, zone) : hubs
+  const zoneName = (id: string, index: number) => {
+    const z = result?.zones.find(item => item.id === id)
+    return z ? (lang === 'bn' && z.name_bn ? z.name_bn : z.name) : L(`জোন ${index + 1}`, `Zone ${index + 1}`)
+  }
+  function choose(id: string) {
+    if (!id || !hubs.some(hub => hub.id === id)) return
+    if (isWorkHubBlocked(user)) {
+      setMessage(L('হাব বদলানোর আগে বর্তমান কাজ সেভ করুন।', 'Save your current work before switching hubs.'))
+    } else if (!saveWorkHub(user, id)) {
+      setMessage(L('এই ডিভাইসে হাব সেভ করা যায়নি।', 'Could not save the hub on this device.'))
+    } else {
+      setMessage('')
+    }
+  }
 
   return <>
-    <select className="work-hub-select" aria-label={label} title={current ? hubLabel(current) : label}
-      value={current?.id ?? ''} disabled={hubs.length === 1 && !!current}
-      onChange={event => {
-        const id = event.currentTarget.value
-        if (!hubs.some(hub => hub.id === id)) return
-        if (isWorkHubBlocked(user)) {
-          setMessage(L('হাব বদলানোর আগে বর্তমান কাজ সেভ করুন।', 'Save your current work before switching hubs.'))
-        } else if (!saveWorkHub(user, id)) {
-          setMessage(L('এই ডিভাইসে হাব সেভ করা যায়নি।', 'Could not save the hub on this device.'))
-        } else {
-          setMessage('')
-        }
-      }}>
-      {!current && <option value="" disabled>{label}</option>}
-      {hubs.map(hub => <option key={hub.id} value={hub.id}>{hubLabel(hub)}</option>)}
-    </select>
+    <span className={`work-scope${multiZone ? ' two' : ''}`}>
+      {multiZone && <select className="work-zone-select" aria-label={zoneLabel} title={zoneName(zone, Math.max(0, zoneIds.indexOf(zone)))}
+        value={zone} onChange={event => choose(hubAfterZoneChange(hubs, event.currentTarget.value, saved)?.id ?? '')}>
+        {zoneIds.map((id, index) => <option key={id} value={id}>{zoneName(id, index)}</option>)}
+      </select>}
+      <select className="work-hub-select" aria-label={label} title={current ? hubLabel(current) : label}
+        value={current?.id ?? ''} disabled={shownHubs.length === 1 && !!current}
+        onChange={event => choose(event.currentTarget.value)}>
+        {!current && <option value="" disabled>{label}</option>}
+        {/* A small yellow mark shows the current hub, both in the closed control and in the opened list. */}
+        {shownHubs.map(hub => <option key={hub.id} value={hub.id}>{hub.id === current?.id ? '🟡 ' : ''}{hubLabel(hub)}</option>)}
+      </select>
+    </span>
     {message && <div className="da-toast" role="status" onClick={() => setMessage('')}>{message}</div>}
   </>
 }

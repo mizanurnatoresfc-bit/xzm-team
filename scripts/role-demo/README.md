@@ -49,3 +49,11 @@ Same set-up as above (a fresh `xzm_demo` each run: the script adds a Data Entry 
 CHROME=/opt/pw-browsers/chromium node scripts/role-demo/de03.mjs      # screenshots + de03-report.json in web/role-demo-out/de03/
 ```
 
+## DE-R01 — header Hub/Zone selector and Data Entry assignment rules (`der01.mjs`)
+
+Same set-up (a fresh `xzm_demo` for each run). Zone Manager, admin (two zones), Hub Manager and staff in a real browser at 320, 360, 390 and 430 px (and an Android-like context): one Zone/Hub selector in the app header and none inside any Data Entry page, hub changes in the header change every Data Entry page, a Hub Manager has nothing until appointed Head, a worker's Data Entry card follows assignment. Use a free `PORT=` for each run; a leftover `vite preview` on the same port makes the script test the wrong build.
+
+```bash
+PORT=4193 CHROME=/opt/pw-browsers/chromium node scripts/role-demo/der01.mjs      # screenshots + der01-report.json in web/role-demo-out/der01/
+```
+

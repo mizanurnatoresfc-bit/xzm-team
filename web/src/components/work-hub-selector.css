@@ -1,5 +1,33 @@
+.top .work-scope { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 4.5rem; }
 .top .work-hub-select {
-  width: clamp(5rem, 25vw, 13rem);
-  min-width: 0;
+  width: clamp(4.5rem, 25vw, 13rem);
+  min-width: 4.5rem;
   text-overflow: ellipsis;
+}
+.top .work-zone-select {
+  width: clamp(4.5rem, 18vw, 10rem);
+  min-width: 4.5rem;
+  text-overflow: ellipsis;
+}
+/* Two zones or more (admin, owner): the Zone and Hub selectors take their own full-width row under the header icons on
+   phones (up to 640 px), side by side, so neither the title nor the icons are squeezed at 320 px. A person with one zone
+   keeps the single hub selector in the normal header row, exactly as before. Sticky bars that sit under the header move
+   down by the extra row. */
+@media (max-width: 640px) {
+  .top:has(.work-scope.two) { flex-wrap: wrap; }
+  .top:has(.work-scope.two) .top-title { flex: 1 1 0; }
+  .top .work-scope.two { order: 20; flex: 1 0 100%; }
+  .top .work-scope.two .work-zone-select,
+  .top .work-scope.two .work-hub-select { flex: 1 1 0; width: auto; min-height: 40px; }
+  body:has(.top .work-scope.two) :is(.da-jump, .da-tabs, .emp-tabs, .emp-board .dv-bulk) { top: 118px; }
+}
+/* The very narrowest phones (320-359 px): even one hub selector would leave the page title almost no room, so there too the
+   selector gets its own full-width row, like the Zone + Hub pair. */
+@media (max-width: 359px) {
+  .top:has(.work-scope) { flex-wrap: wrap; }
+  .top:has(.work-scope) .top-title { flex: 1 1 0; }
+  .top .work-scope { order: 20; flex: 1 0 100%; }
+  .top .work-scope .work-zone-select,
+  .top .work-scope .work-hub-select { flex: 1 1 0; width: auto; min-height: 40px; }
+  body:has(.top .work-scope) :is(.da-jump, .da-tabs, .emp-tabs, .emp-board .dv-bulk) { top: 118px; }
 }

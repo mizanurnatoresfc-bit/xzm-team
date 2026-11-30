@@ -591,3 +591,7 @@ button.de-danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 .de-rank-dirty { box-shadow: inset 3px 0 0 #d97706; background: #fffbeb; }
 .de-rank-off input[type="text"], .de-rank-off input:not([type]), .de-rank-off input[type="number"] { opacity: .6; }
 .de-rank-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }
+
+/* DE-R01: the hub is chosen once in the app header; the page only says which hub it is showing (plain text, not a control). */
+.data-entry-scope { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .45rem; margin: 0 0 .65rem; font-size: .9rem; }
+.data-entry-scope small { color: var(--muted, #64748b); }

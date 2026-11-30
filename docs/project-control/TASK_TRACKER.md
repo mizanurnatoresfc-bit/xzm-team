@@ -1060,6 +1060,24 @@
 | Rollback | `docs/DE02_ROLLBACK.sql` (restores the four previous bodies; tested). |
 | Next Action | Owner: set the office start per hub in Live Control (no hub has one yet). Reports: `docs/DE02_ATTENDANCE_TARGET_REPORT.md`, `docs/DE02_FINAL_RELEASE_REPORT.md`. |
 
+### DE-R01 — F1 fix, global Hub/Zone selector, assignment rules (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (header selector, four Data Entry pages, staff panel Head box) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner approval R-01 (audit reference PR #279). (1) F1: a worker whose attendance is still pending can give the due report. (2) Hub and Zone selector in the main app header only; no duplicate selector inside any daily Data Entry page; a hub change in the header changes every related page; the current hub is marked with a small yellow mark; mobile first. (3) Assignment rules: Hub + Person + Permission assigned and removed with the existing functions; only an assigned worker gets Data Entry for the assigned hub; a Manager post alone gives no Data Entry permission. New permission architecture is R-05. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **READY FOR PRODUCTION APPROVAL — not merged, not deployed.** Frontend only: no migration, no new function, no new table. (1) F1: the same one-line change as draft #278 (reviewed, CI green there) is on this branch; `de03.mjs` now submits as the pending worker. (2) `WorkHubSelector` (app header) now also shows a Zone selector when the person can see two or more zones; the zone is the zone of the working hub (nothing new is stored); the current hub is marked 🟡 inside the control and in its list. The Zone/Hub selectors in `DataEntryTeam`, `DataEntryShiftHub` and `DataEntryTargetSettings` are removed; each page shows a plain line "🟡 Hub: name" taken from the header hub (with a note if the saved hub is not in the page's zone). `lib/zoneHubMemory.ts` (separate storage) is deleted; pure logic is in `lib/workScope.ts`. Phones: with two zones the selectors take their own row (≤640 px), with one zone the hub selector stays in the header row (own row only ≤359 px); sticky bars under the header move down by that row. (3) No code change was needed for the rules: the existing `data_entry_team_save` and `appoint_head` / `revoke_head` already enforce them; a regression test now proves it. |
+| Acceptance Criteria | One selector in the header and none in the page on all six Data Entry pages; header hub change updates every page and persists across reload; yellow mark on the current hub; no sideways scrolling and a usable header at 320, 360, 390 and 430 px; Hub Manager not appointed has no Data Entry menu, page, Head box or database access; an appointed Head has only the appointed hub and the given flags; revoke / remove take effect at once; pending worker can submit the due report. |
+| Test Evidence | See [TEST_REPORT](TEST_REPORT.md#de-r01--f1-fix-global-hubzone-selector-assignment-rules--2026-11-30-asia-dhaka). New: `web/tests/workScope.test.mjs` (6), `supabase/tests/…_de_r01_assignment_rules.sql` (18), `scripts/role-demo/der01.mjs` (70 browser checks; against the old build it reports the in-page selectors and the missing yellow mark). Full DB suite 3,319 assertions, 0 failing files; smoke 1,036; `de03.mjs` 48/48. Staging DEMO role test (rolled back, 0 rows left). |
+| Owner Approval | R-01 development approved by the owner (2026-11-30). **Production release approval: requested, not given.** |
+| Commit / PR Link | Branch `claude/data-entry-module-audit-nt8rg1`, draft PR #279 (it also holds the DE-F01 audit report). Draft #278 holds only the F1 line; merging this PR makes #278 redundant. |
+| Deployment Status | Not deployed. Merging to `main` publishes the web build through Cloudflare (production); the Android app loads the same site, so no APK is needed. No database step. |
+| Rollback | Revert the merge commit (frontend only). Nothing in the database changes. |
+| Limits | Not run on a hosted staging web build or the live site (no DEMO passwords; `xzmteam.com` not reachable from the AI session): the browser tests ran on the local demo database with real RLS. Android was imitated with a mobile user agent and touch, not a physical device or the real WebView. A Zone Manager still gets `data_entry.team.edit` through the `zonal_manager` role (migration `20261129160000`); changing that is the R-05 permission work, not R-01. |
+| Next Action | Owner: approve the production release (merge PR #279). Then R-02 per the owner's plan. |
+
 ### Quick Release — pending work completion (2026-11-29)
 
 | Item | PR | Status | Evidence |
