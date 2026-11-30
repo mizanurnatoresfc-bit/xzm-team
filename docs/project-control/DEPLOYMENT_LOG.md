@@ -127,3 +127,11 @@ Format:
 - **Code:** PR #274 merged to `main` as `7a0df39` (squash); CI `database`, `website` and the Workers build were green on its head `57ad4e2`. The frontend change (one explanatory line and planned minutes on the Targets page) deploys from `main` through the Cloudflare build (deployment not separately confirmed here); the page works with or without the migration. Android loads `https://xzmteam.com`, so no APK is needed.
 - **Rollback:** apply `docs/DE02_ROLLBACK.sql` (restores the four previous bodies; tested locally against production's exact hashes; no data involved). Rolling back restores the old report gate.
 - **Not done / owner actions:** no hub has an office start set yet (Zone Manager sets it in Live Control); production still has `data_entry_grant_admin_de_permission` (20261129151538) with no file in the repo; staging keeps its older `de_report_presence_gate_fix` history row.
+
+## 2026-11-30 — DE-R01 header Hub/Zone selector, F1, assignment-rule tests (PR #279)
+- **Code:** PR #279 squash-merged to `main` as `73bb815` on the owner's production approval. Frontend only; **no database change, no migration**.
+- **CI on the PR head `1d38ece`:** `website`, `database` and the Workers build succeeded. **After merge on `73bb815`:** `database`, `apk`, Cloudflare Pages `xzm-team` (production), Workers Builds and Pages `xzm-team-staging-web` succeeded.
+- **Android:** same site loaded by the app (`https://xzmteam.com`); no APK was built for release.
+- **Not checked:** the live site signed in (not reachable from the AI session); a physical Android device.
+- **Rollback:** revert `73bb815` (frontend only); nothing in the database changes.
+
