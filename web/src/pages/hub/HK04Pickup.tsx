@@ -13,6 +13,8 @@ import { usePrefs } from '../../lib/prefs'
 import { todayDhaka } from '../../lib/dailyAccounts'
 import { wfFriendly } from '../../lib/workforce'
 import { resolveWorkHub, saveWorkHub, useWorkHub } from '../../lib/workHub'
+import { useRegisterSwitches } from '../../lib/registerSwitches'
+import { RegisterComingSoon } from './RegisterSwitch'
 import { ChipTabs, Loading, monthStart, useHubList } from '../workforce/shared'
 import { RiderPanel } from './HK04Rider'
 import { ManagerDay } from './HK04Manager'
@@ -30,6 +32,7 @@ export function HK04Pickup() {
   const user = session?.user.id ?? ''
   const [sp, setSp] = useSearchParams()
   const hubsQ = useHubList()
+  const sw = useRegisterSwitches()
   const saved = useWorkHub(user)
   const list = hubsQ.data?.hubs ?? []
   const hub = resolveWorkHub(list, saved, null)
@@ -48,6 +51,8 @@ export function HK04Pickup() {
     setSp(next, { replace: true })
   }
   const dayTo = (d: string) => go({ tab: null, date: d === today ? null : d })
+
+  if (!sw.ready || !sw.switches.pickup_return) return <RegisterComingSoon ready={sw.ready} title={L('পিকআপ ও মার্চেন্ট রিটার্ন খাতা', 'Pickup and merchant return register')} />
 
   return <AppShell title={L('পিকআপ ও মার্চেন্ট রিটার্ন খাতা', 'Pickup and merchant return register')}
     subtitle={hub ? <span className="hk4-hubchip" title={L('কাজের হাব — হেডার থেকে বদলান', 'Working hub — change it in the header')}><Icon name="hub" size={12} />{hub.name}</span> : undefined}>

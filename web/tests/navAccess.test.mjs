@@ -175,10 +175,20 @@ test('every tab leads to a page of its own tab (the link itself lights its tab)'
 })
 
 test('hasPageAccess and pageLinkAllowed agree for a page under a listed page (report upload under accounts)', () => {
-  const a = acc('zonalManager', ['/app/accounts/daily'])
-  assert.equal(pageLinkAllowed('/app/accounts/report-import', a), true)
-  assert.equal(pageLinkAllowed('/app/accounts/report-import', acc('staff', ['/app/accounts/daily'])), false, 'needs da.import.create or da.sheet.view')
-  assert.equal(hasPageAccess('/app/accounts/report-import', ROLES.zonalManager), true)
+  const importer = canOf('da.sheet.create', 'da.import.create')
+  assert.equal(pageLinkAllowed('/app/accounts/report-import', { can: importer, menu: ['/app/accounts/daily'] }), true)
+  assert.equal(pageLinkAllowed('/app/accounts/report-import', acc('staff', ['/app/accounts/daily'])), false, 'needs da.import.create')
+  assert.equal(hasPageAccess('/app/accounts/report-import', importer), true)
+  assert.equal(hasPageAccess('/app/accounts/report-import', ROLES.zonalManager), false, 'da.sheet.view alone is not enough')
+})
+
+test('da.sheet.view alone opens the register archive, not the Accounts menu, tab or pages', () => {
+  const viewOnly = canOf('da.sheet.view', 'ops.staff_daily.view', 'hr.attendance.view', 'org.hub.view')
+  for (const to of ['/app/accounts/daily', '/app/accounts/center', '/app/accounts/learn', '/app/accounts/report-import'])
+    assert.equal(hasPageAccess(to, viewOnly), false, `${to} stays closed`)
+  assert.equal(hasPageAccess('/app/registers', viewOnly), true, 'the register archive opens')
+  assert.equal(hasPageAccess('/app/accounts/daily', canOf('da.sheet.create')), true, 'making the sheet still opens accounts')
+  assert.equal(src('components/AppShell.tsx').includes("const DA = ['da.sheet.create']"), true, 'the Accounts menu follows the same rule')
 })
 
 test('every menu row, tab and quick action opens a real page, not a redirect or a missing route', () => {

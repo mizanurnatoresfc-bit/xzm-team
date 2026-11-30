@@ -6,17 +6,20 @@ import { useLiveLoad, wf, wfFriendly, type PendingHubRow } from '../../lib/workf
 import { Field } from '../accounts/ui'
 import { PendingMonthReport } from './PendingMonthReport'
 import { useHubList } from '../workforce/shared'
+import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 
 const ABSENT_STATES = new Set(['absent', 'leave', 'on_leave', 'absent_applied', 'half', 'unknown'])
 
 export function ManagerPendingCard() {
   const { L } = usePrefs()
-  const { can } = useAuth()
+  const { can, session } = useAuth()
   const [monthly, setMonthly] = useState(false)
   const options = useHubList()
   const [selected, setSelected] = useState('')
   const hubs = options.data?.hubs ?? []
-  const hub = hubs.find(item => item.id === selected)?.id ?? hubs[0]?.id ?? ''
+  const saved = useWorkHub(session?.user.id ?? '')
+  // starts on the working hub chosen in the header; the person may still look at another hub here
+  const hub = hubs.find(item => item.id === selected)?.id ?? resolveWorkHub(hubs, saved, null)?.id ?? ''
 
   return <div>
     {Boolean(options.error) && <p role="alert">{wfFriendly(options.error)}</p>}
@@ -123,13 +126,14 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
 
   return <div>
     {sumRow && <div className="hub-pending-summary" role="status">
-      <strong>{L('অগ্রগতি', 'Progress')}</strong> ·
-      {' '}{L('মোট', 'Total')} {n(sumRow.total_staff)} ·
-      {' '}{L('অনুমোদিত', 'Approved')} <strong>{n(sumRow.approved)}</strong> ·
-      {' '}{L('যাচাই বাকি', 'Review due')} <strong>{n(sumRow.review_pending)}</strong> ·
-      {' '}{L('জমা হয়নি', 'Not submitted')} <strong>{n(sumRow.not_submitted_count)}</strong> ·
-      {' '}{L('ফেরত', 'Returned')} <strong>{n(sumRow.returned)}</strong>
-      {sumRow.locked && <> · <strong className="hub-locked-badge">{L('🔒 লক', '🔒 Locked')}</strong></>}
+      <p className="hub-progress-line">{L(`মোট ${n(sumRow.total_staff)} জন`, `${sumRow.total_staff} people in total`)}
+        {sumRow.locked && <> · <strong className="hub-locked-badge">{L('🔒 লক', '🔒 Locked')}</strong></>}</p>
+      <dl className="hub-progress-stats">
+        <div className="ok"><dd>{n(sumRow.approved)}</dd><dt>{L('অনুমোদিত', 'Approved')}</dt></div>
+        <div className="warn"><dd>{n(sumRow.review_pending)}</dd><dt>{L('যাচাই বাকি', 'Review due')}</dt></div>
+        <div className="bad"><dd>{n(sumRow.not_submitted_count)}</dd><dt>{L('জমা হয়নি', 'Not submitted')}</dt></div>
+        <div className="info"><dd>{n(sumRow.returned)}</dd><dt>{L('ফেরত', 'Returned')}</dt></div>
+      </dl>
     </div>}
 
     {sumRow && sumRow.not_submitted_people.length > 0 && <details className="hub-pending-missing">
@@ -142,7 +146,7 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
       <button type="button" disabled={busy || !anyChecked} onClick={() => void bulkOnLeave()}>
         {L('নির্বাচিতদের ছুটি/অনুপস্থিত হিসেবে ০ জমা দিন', 'Submit selected as 0 (on leave/absent)')}
       </button>
-      <button type="button" className="secondary" disabled={busy || (sumRow?.not_submitted_count ?? 1) + (sumRow?.review_pending ?? 1) > 0}
+      <button type="button" className="secondary" disabled={busy || (sumRow?.not_submitted_count ?? 1) + (sumRow?.review_pending ?? 1) + (sumRow?.returned ?? 1) > 0}
         onClick={() => void lockDay()}>{L('খাতা সম্পূর্ণ করে লক করুন', 'Complete and lock day')}</button>
     </div>}
     {sumRow?.locked && canUnlock && <form onSubmit={event => { event.preventDefault(); void unlockDay() }} className="hub-pending-unlock">
@@ -156,7 +160,8 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
     <ul className="hub-pending-rows">
       {data.rows.map(row => {
         const absent = row.leave_applied_on || ABSENT_STATES.has(row.attendance)
-        return <li key={row.employee_id} className={absent ? 'hub-pending-row absent' : 'hub-pending-row'}>
+        const state = row.count === null ? 'none' : row.approved ? 'approved' : row.return_reason ? 'returned' : 'review'
+        return <li key={row.employee_id} className={`hub-pending-row st-${state}${absent ? ' absent' : ''}`}>
           <strong>{row.name}</strong>
           {row.attendance !== 'unknown' && <span className="hub-att-tag">{row.attendance}</span>}
           {row.leave_applied_on && <span className="hub-att-tag">{L('ছুটি আবেদন', 'Leave applied')} · {row.leave_applied_on}</span>}
