@@ -208,7 +208,7 @@
 | Priority | P1 |
 | Assigned AI | ChatGPT Work |
 | Dependencies | PR #207, project-control rules, current main at `6831f29`. |
-| Current Status | **REVIEW** — DE-01 validation recorded on the existing draft. |
+| Current Status | **DONE — superseded by the Data Entry releases.** PR #207 merged (`008fa7d`); the validation is kept in the inventory and the Test Report. (Status corrected in DE-R02; it still said REVIEW.) |
 | Acceptance Criteria | Feature and RPC inventory, conflict check, build, regression evidence and handover. |
 | Test Evidence | [DE-01 inventory](audits/DE-01_DATA_ENTRY_INVENTORY.md) and [Test Report](TEST_REPORT.md#de-01--data-entry-integration--2026-11-28). |
 | Owner Approval | ✅ DE-01 only, 2026-11-28 (Asia/Dhaka). |
@@ -987,7 +987,7 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | PR #207 (Data Entry Phase 1 — merged) |
-| Current Status | REVIEW |
+| Current Status | **RELEASED** — PR #228 merged 2026-11-28; migrations applied to production (see DEPLOYMENT_LOG, DE-V2-R1). Status corrected in DE-R02; it still said REVIEW. |
 | Acceptance Criteria | Migration applies cleanly; seeding creates ranks 1–8 per zone; frontend lets Zonal Manager edit name_bn/multiplier/active and assign a rank to a member; existing Phase 1 flows unchanged; `target_split` calculation NOT modified in R1. |
 | Test Evidence | Pending — draft PR, no CI run yet; `npm install` blocked by offline network in session. |
 | Owner Approval | ⏳ pending (DE-V2 full-ownership handover 2026-11-28) |
@@ -1029,7 +1029,7 @@
 | Acceptance Criteria | 1–5 add/assign/correct/remove/preserve (DE-UI-02 scope). 6 the DE-assigned staff's `/app/staff` shows the DE card (`data_entry_shift_mine` returns their hub). 7 removing drops the card the next time they open the app. 8 only the Zone Manager of the zone can toggle; hub manager + cross-zone refused. 9 web and Android behave the same (same React app, same RPCs). 10 add → assign → login → see → remove → login → gone → re-add → see, on DEMO Hub. |
 | Test Evidence | **Live staging DEMO Hub end-to-end (2026-11-29 Asia/Dhaka, rolled back, 0 rows leaked) — 11/11 PASS:** staff 4@ sees DEMO Hub before remove; zonal 2@ remove succeeds (member inactive, revision 1→2); staff 4@ `shift_mine.hubs` empty after remove; zonal 2@ re-add succeeds; staff 4@ sees DEMO Hub again; employee row still active; attendance rows unchanged; past shift report preserved; hub manager 3@ refused with "Data entry team permission required"; staff 4@ refused cross-zone. **New DB regression** `supabase/tests/99zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz_de01_access_revoke.sql` (10 assertions) wraps the same remove/re-add/correct flow around `data_entry_shift_mine` (the own-panel RPC the DE-UI-02 test did not cover) so the access flip is protected forever. |
 | Owner Approval | Owner-directed 2026-11-29 ("DE-01 Final Employee Assignment & Access Fix"). |
-| Commit / PR Link | PR #TBD once opened. |
+| Commit / PR Link | PR #271, main `83d298c`. |
 | Deployment Status | Regression test + docs only — no migration, no code change. |
 | Blockers | none |
 | Next Action | Owner (optional): sign in on live DEMO Hub via https://xzmteam.com and spot-check once more. |
@@ -1097,6 +1097,30 @@
 | Rollback | Revert the merge commit (frontend only). Nothing in the database changes. |
 | Limits | Not run on a hosted staging web build or the live site (no DEMO passwords; `xzmteam.com` not reachable from the AI session): the browser tests ran on the local demo database with real RLS. Android was imitated with a mobile user agent and touch, not a physical device or the real WebView. A Zone Manager still gets `data_entry.team.edit` through the `zonal_manager` role (migration `20261129160000`); changing that is the R-05 permission work, not R-01. |
 | Next Action | Owner (signed in, phone): open Data Entry and check the header selector and the hub switch once on the live site; say whether to close draft #278. Then R-02 per the owner's plan. |
+
+### DE-03 — Signed-in browser verification of DE-02 (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (verification only) |
+| Category | AU — Audit |
+| Requirement | Check DE-02 (attendance → target) in a real signed-in browser at PC and phone size. |
+| Current Status | **DONE (PR #277, `main` `37ed4d8`).** 44 of 44 checks passed with one finding, F1: a worker with pending attendance was not offered the due report on screen. F1 was fixed in DE-R01 (PR #279); the same script now runs 48 of 48 with no finding. |
+| Test Evidence | `docs/DE03_BROWSER_VERIFICATION.md`, `scripts/role-demo/de03.mjs`. Local demo database with real RLS; not the hosted DEMO Hub (no passwords). |
+
+### DE-R02 — Cumulative merchant count and record corrections (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (report rule, one function) and project records |
+| Category | EDM — Employee Duty Management |
+| Requirement | Scope taken from the DE-F01 audit report (release R-2), because the owner gave no separate R-02 text and answered "no preference" when asked: (1) the distinct-merchant count of a check-in must be cumulative like entries and minutes; (2) the audit found that production holds `data_entry_grant_admin_de_permission` without a repo file; (3) correct stale tracker and handover records. No other Data Entry change. |
+| Priority | P2 |
+| Assigned AI | Claude |
+| Current Status | **READY FOR STAGING AND PRODUCTION APPROVAL — nothing applied to staging or production yet.** (1) New migration `20261130150000_data_entry_merchants_cumulative.sql`: one `create or replace function public.data_entry_shift_action`, the `20261130090000` body plus one check in the report branch (merchants lower than an earlier check-in or higher than a later one is refused, errcode 22023; an empty count is not compared). Rollback `docs/DE_R02_ROLLBACK.sql`. (2) No migration file is needed for the admin grant: production's `data_entry_master_audit_fixes` granted the permission to `zonal_manager` and its follow-up `data_entry_grant_admin_de_permission` added `admin`; the repo's single `20261129160000_data_entry_master_audit_fixes.sql` already grants both, so a fresh database ends in the same state. A duplicate file would only add noise. (3) Records corrected: DE-01 and DE-V2-R1 status, DE-01-F PR link, DE-03 entry added. |
+| Acceptance Criteria | Fewer merchants than an earlier check-in, or more than a later one, is refused and nothing is stored; equal or higher is accepted; empty is accepted and stays empty; entries and minutes rules, grants and everything else in the function unchanged; the rollback restores the old behaviour. |
+| Test Evidence | New DB test `…_de_r02_merchants_cumulative.sql` (9 assertions): fails on the old function (first assertion: "statement succeeded but should have failed"), passes with the migration, fails again after the rollback script, passes after re-applying; `anon` has no execute, `authenticated` has. Full suite: see TEST_REPORT. |
+| Owner Approval | Development started on the owner's "R-02 start" with the scope above (owner: no preference). **Staging and production application: approval requested.** |
+| Rollback | `docs/DE_R02_ROLLBACK.sql` (no data involved). |
+| Next Action | Owner: confirm the scope, then approve staging, then production. |
 
 ### Quick Release — pending work completion (2026-11-29)
 
