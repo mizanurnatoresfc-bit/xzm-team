@@ -8,12 +8,14 @@ import { usePrefs } from '../../lib/prefs'
 import { ManagerPendingCard } from './ManagerPendingCard'
 import { StaffPendingCard } from './StaffPendingCard'
 import { MyHubRegisterMonth } from './MyHubRegisterMonth'
+import { ComingSoonNote, RegisterSwitchPanel } from './RegisterSwitch'
+import { useRegisterSwitches, type SwitchKind } from '../../lib/registerSwitches'
 import { RegisterProgressStrip } from './RegisterProgressStrip'
 import './hub-registers.css'
 
 type BookLink = readonly [string, string, 'primary' | 'secondary']
 type Book = {
-  key: string; icon: string; title: string; status: 'live' | 'legacy' | 'coming'
+  key: string; kind: SwitchKind; icon: string; title: string; status: 'live' | 'legacy' | 'coming'
   links: ReadonlyArray<BookLink>; pending?: boolean
 }
 
@@ -23,30 +25,31 @@ export function HubRegisters() {
   const [showQueue, setShowQueue] = useState(false)
   const [showPending, setShowPending] = useState(false)
   const [showMonth, setShowMonth] = useState(false)
+  const sw = useRegisterSwitches()
   const zone = ATTENDANCE_ZONE.some(access.can)
   const hub = ATTENDANCE_HUB.some(access.can)
   const canManage = access.can('ops.staff_daily.view')
   const operations = zone ? '/app/attendance?view=zone&tab=ops' :
     hub && access.can('ops.staff_daily.view') ? '/app/attendance?view=hub&tab=ops' : '/app/staff'
-  const books: ReadonlyArray<Book> = [
+  const baseBooks: ReadonlyArray<Book> = [
     {
-      key: 'delivery', icon: 'truck', title: L('ডেলিভারি ও টাকা খাতা', 'Delivery and cash register'), status: 'coming',
+      key: 'delivery', kind: 'delivery_cash', icon: 'truck', title: L('ডেলিভারি ও টাকা খাতা', 'Delivery and cash register'), status: 'live',
       links: [],
     },
     {
-      key: 'pickup', icon: 'box', title: L('পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup and merchant return register'), status: 'live',
+      key: 'pickup', kind: 'pickup_return', icon: 'box', title: L('পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup and merchant return register'), status: 'live',
       links: [
         ['/app/hub-registers/pickup-return', L('খাতা লিখুন', 'Open the register'), 'primary'],
         [operations, L('দিনের বিস্তারিত এন্ট্রি', 'Daily entries (detail)'), 'secondary'],
       ],
     },
     {
-      key: 'pending', icon: 'back', title: L('পেন্ডিং ও রিটার্ন খাতা', 'Pending and return register'), status: 'legacy',
+      key: 'pending', kind: 'pending_return', icon: 'back', title: L('পেন্ডিং ও রিটার্ন খাতা', 'Pending and return register'), status: 'legacy',
       links: [[operations, L('ডেলিভারি রিটার্নের এন্ট্রি', 'Delivery return entries'), 'primary']],
       pending: true,
     },
     {
-      key: 'attendance', icon: 'table', title: L('হাজিরা খাতা', 'Attendance register'), status: 'live',
+      key: 'attendance', kind: 'attendance', icon: 'table', title: L('হাজিরা খাতা', 'Attendance register'), status: 'live',
       links: [
         ...(access.can('hr.attendance.view') ? [['/app/hub-registers/attendance', L('খাতা লিখুন', 'Open the register'), 'primary'] as BookLink] : []),
         [zone ? '/app/attendance?view=zone&tab=final' : hub ? '/app/attendance?view=hub&tab=final' : '/app/attendance?view=me',
@@ -56,18 +59,24 @@ export function HubRegisters() {
       ],
     },
     {
-      key: 'expense', icon: 'receipt', title: L('হাবের খরচের খাতা', 'Hub expense register'), status: 'coming',
+      key: 'expense', kind: 'hub_expense', icon: 'receipt', title: L('হাবের খরচের খাতা', 'Hub expense register'), status: 'live',
       links: [],
     },
   ]
 
+  // The global switch decides: off = "coming soon" with no links (the same words as the register's own page); on = the book's own status.
+  const books: ReadonlyArray<Book> = baseBooks.map(book => sw.switches[book.kind] ? book
+    : { ...book, status: 'coming' as const, links: [], pending: false })
+  const switchOn = (book: Book) => sw.switches[book.kind]
+
   return <AppShell title={L('খাতা লেখা', 'Write registers')}>
     {canManage && <RegisterProgressStrip />}
-    <div className="hub-register-grid">
+    {access.can('system.settings.configure') && <RegisterSwitchPanel switches={sw.switches} available={sw.available} onChange={sw.apply} />}
+    {!sw.ready ? <p role="status" className="muted">{L('লোড হচ্ছে…', 'Loading…')}</p> : <div className="hub-register-grid">
       {[...books].sort((a, b) => Number(a.status === 'coming') - Number(b.status === 'coming')).map(book => {
         const links = book.links.filter(([to]) => linkAllowed(to, access))
-        // Delivery/cash and expense books are not connected to Accounts yet; they stay visible as "coming" with no links.
-        if (!links.length && book.status !== 'coming') return null
+        // A book that has links but none this person may open is hidden. A book with no links at all (off, or no writing page yet) stays visible.
+        if (book.links.length > 0 && !links.length) return null
         const statusLabel = book.status === 'live' ? L('চালু', 'Live')
           : book.status === 'coming' ? L('শীঘ্রই', 'Soon')
           : L('চালু', 'Live')
@@ -89,7 +98,9 @@ export function HubRegisters() {
               {showQueue && <ManagerPendingCard />}
             </>}
           </>}
-          {book.status === 'coming' && <p className="muted">{L('এই খাতা শীঘ্রই এখানে লেখা যাবে।', 'This register will be written here soon.')}</p>}
+          {book.status === 'coming' && <ComingSoonNote />}
+          {book.status !== 'coming' && book.links.length === 0 && switchOn(book) &&
+            <p className="muted hub-coming-note">{L('খাতা চালু আছে — লেখার পাতা এখনো যুক্ত হয়নি।', 'The register is on — its writing page is not added yet.')}</p>}
           <div className="hub-reg-links">
             {links.map(([to, label, role]) => <Link key={to} to={to}
               className={`hub-register-link hub-reg-${role}`}>
@@ -99,7 +110,7 @@ export function HubRegisters() {
           </div>
         </section>
       })}
-    </div>
+    </div>}
     <div className="hub-register-month">
       <button type="button" className="secondary" aria-expanded={showMonth} onClick={() => setShowMonth(value => !value)}>
         <Icon name="cal" size={16} />{L('আমার মাসের কাজের হিসাব', 'My monthly work entries')}
