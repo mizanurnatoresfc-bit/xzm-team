@@ -105,6 +105,10 @@ export const HUB_SECTION_PERMS = {
   logins: ['system.user_hub.create'],
 } as const satisfies Record<string, readonly string[]>
 
+/** Organisation pages (areas, hubs & posts, hub list & map): for people who manage the set-up. `org.hub.view` alone only lets the register pages read the
+ *  person's own hub name (the database rule on `hubs`); it does not open these pages, their menu rows or the home network panel. */
+export const ORG_PAGES = ['org.hub.edit', 'org.zone.view', 'org.department.view'] as const
+
 /** Daily-accounts pages: the person must be able to make the sheet. `da.sheet.view` alone only opens the delivery-cash and hub-expense books
  *  in the register archive (registerBooks.ts); it does not open the Accounts menu or its pages. */
 export const DA_SHEET = ['da.sheet.create'] as const
@@ -112,6 +116,8 @@ const sheetPermissions = DA_SHEET
 /** What a work page needs: the person must hold at least one of the permissions. A page that is not here needs none beyond its role's page list
  *  (it shows the person's own things). Every menu row, tab and quick action that points to one of these pages is checked against it, and so is the route. */
 const pagePermissions: Record<string, readonly string[]> = {
+  '/app/org': ORG_PAGES,
+  '/app/org/hubs': ORG_PAGES,
   '/app/accounts/khata': ['da.sheet.create'],
   '/app/accounts/center': sheetPermissions,
   '/app/accounts/daily': sheetPermissions,

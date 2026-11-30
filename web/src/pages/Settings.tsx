@@ -13,6 +13,7 @@ import { resolveWorkHub, useWorkHub } from '../lib/workHub'
 import { wfFriendly } from '../lib/workforce'
 import { useLoad } from './accounts/ui'
 import { useHubList } from './workforce/shared'
+import { ORG_PAGES } from '../lib/navAccess'
 
 type Level = 0 | 1 | 2 | 3
 type Row = [to: string, icon: string, bn: string, en: string, perms: string[], minimum?: Level]
@@ -26,8 +27,8 @@ const SETUP: Array<[bn: string, en: string, minimum: Level, rows: Row[]]> = [
     ['/app/nodi', 'gear', 'নদী AI (API ও সীমা)', 'Nodi AI (API & limits)', ['nodi.settings.configure']],
   ]],
   ['প্রতিষ্ঠান', 'Organisation', 1, [
-    ['/app/org', 'org', 'এরিয়া, হাব ও পদ', 'Areas, hubs & posts', ['org.zone.view', 'org.hub.view', 'org.department.view']],
-    ['/app/org/hubs', 'map', 'হাব তালিকা ও ম্যাপ', 'Hub list & map', ['org.hub.view']],
+    ['/app/org', 'org', 'এরিয়া, হাব ও পদ', 'Areas, hubs & posts', [...ORG_PAGES]],
+    ['/app/org/hubs', 'map', 'হাব তালিকা ও ম্যাপ', 'Hub list & map', [...ORG_PAGES]],
     ['/app/sorting/centers', 'hub', 'শটিং সেন্টার ও হাব', 'Sorting centers & hubs', ['sorting.center.view', 'sorting.center.create'], 2],
     ['/app/office/places', 'home', 'অফিস ও আবাসিক', 'Offices & residences', ['office.property.view', 'office.property.create'], 2],
     ['/app/employee/duties', 'tasks', 'কাজের দায়িত্ব', 'Duties', ['hr.duty.view', 'hr.duty.edit']],

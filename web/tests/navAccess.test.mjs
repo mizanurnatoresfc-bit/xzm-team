@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PAGE_PERMISSION_PATHS, hasPageAccess, linkAllowed, pageLinkAllowed, pageNeeds, pageState, panelLevel, tabActive } from '../src/lib/navAccess.ts'
+import { ORG_PAGES, PAGE_PERMISSION_PATHS, hasPageAccess, linkAllowed, pageLinkAllowed, pageNeeds, pageState, panelLevel, tabActive } from '../src/lib/navAccess.ts'
 import { QUICK, TABS, VIEW_TABS, tabsFor } from '../src/lib/navTabs.ts'
 
 const src = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
@@ -239,4 +239,13 @@ test('employee category pages inherit a saved legacy team menu without broadenin
   assert.equal(pageState('/app/staff/list/staff', official), 'not-listed')
   assert.equal(pageState('/app/employee/profile/demo', official), 'open')
   assert.equal(pageState('/app/employee/requests', { ...acc('staff'), menu: ['/app/hr/requests'] }), 'open')
+})
+
+test('org.hub.view alone lets the registers read the hub, but does not open the organisation pages', () => {
+  const rider = canOf('org.hub.view')
+  for (const to of ['/app/org', '/app/org/hubs']) {
+    assert.equal(hasPageAccess(to, rider), false, `${to} stays closed`)
+    assert.equal(hasPageAccess(to, canOf('org.zone.view')), true, `${to} opens for area managers`)
+  }
+  assert.equal(ORG_PAGES.includes('org.hub.view'), false)
 })

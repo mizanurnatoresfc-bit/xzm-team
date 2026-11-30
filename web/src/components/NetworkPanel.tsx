@@ -6,6 +6,7 @@ import { usePrefs } from '../lib/prefs'
 import { useLoad } from '../pages/accounts/ui'
 import { Icon } from './Icon'
 import { OsmMap, num, type MapPin } from './OsmMap'
+import { ORG_PAGES } from '../lib/navAccess'
 
 type H = { id: string; zone_id: string; code: string; name: string; status: string; latitude: number | null; longitude: number | null }
 const isNum = (c: string) => /^\d+$/.test(String(c ?? '').trim())
@@ -44,7 +45,7 @@ export function NetworkPanel() {
     return m
   }, [d])
 
-  if (!can('org.hub.view')) return null
+  if (!ORG_PAGES.some(can)) return null
   if (!d) return <section className="panel"><p className="muted">{L('হাবের তথ্য লোড হচ্ছে…', 'Loading hubs…')}</p></section>
 
   const active = d.hubs.filter(h => h.status === 'active')
