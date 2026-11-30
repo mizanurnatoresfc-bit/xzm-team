@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { AppShell } from '../../components/AppShell'
 import { usePrefs } from '../../lib/prefs'
-import { sortingApi } from '../../lib/sorting'
+import { sorting } from '../../lib/sorting'
 import { useLiveLoad, wf, wfFriendly, type DutyRow, type RegisterKind } from '../../lib/workforce'
 import { Field } from '../accounts/ui'
 import { useHubList } from '../workforce/shared'
@@ -26,7 +26,7 @@ export function RegisterDuties() {
   const list = hubs.data?.hubs ?? []
   const hub = list.find(h => h.id === selected)?.id ?? list[0]?.id ?? ''
   const duties = useLiveLoad(() => hub ? wf.dutyList(hub) : Promise.resolve([] as DutyRow[]), [hub])
-  const staff = useLiveLoad<HubStaff[]>(() => hub ? sortingApi.employeesByHub(hub) as Promise<HubStaff[]> : Promise.resolve([]), [hub])
+  const staff = useLiveLoad<HubStaff[]>(() => hub ? sorting.employeesByHub(hub) as Promise<HubStaff[]> : Promise.resolve([]), [hub])
   const rows = duties.data ?? []
   const byKind: Record<RegisterKind, DutyRow[]> = {
     delivery_cash: [], pickup_return: [], pending_return: [], attendance: [], hub_expense: [],
@@ -86,7 +86,6 @@ function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, 
     finally { setBusy(false) }
   }
 
-  const total = primary.length + backup.length
   return <section className={`panel hub-duty-section k-${kind}`}>
     <h3>{title}
       <span className="hub-duty-count" aria-label={L('দায়িত্বপ্রাপ্ত সংখ্যা', 'Duty count')}>
