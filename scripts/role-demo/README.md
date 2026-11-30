@@ -40,3 +40,12 @@ PATHS=/app,/app/staff OUT=/tmp/ux PORT=4201 ROLES=rider_login node ../scripts/ro
 ```
 
 Full-page screenshots and `report-<role>-<size>.json` land in `OUT`. Result of 23 Nov 2026: `docs/UI_UX_AUDIT_2026-11-23.md`.
+
+## DE-03 — Data Entry attendance → target, signed in (`de03.mjs`)
+
+Same set-up as above (a fresh `xzm_demo` each run: the script adds a Data Entry fixture and fixes the shift clock at 16:05 Dhaka inside that throwaway database). It opens Live Control, Targets and the staff panel as the Zonal Manager and a staff worker at PC and phone size, checks the DE-02 behaviour on screen (pending counted in the forecast, absent/leave at 0, actual only for confirmed attendance, the report flow) and prints `ok` / `FAIL` / `FINDING` lines. See `docs/DE03_BROWSER_VERIFICATION.md`.
+
+```bash
+CHROME=/opt/pw-browsers/chromium node scripts/role-demo/de03.mjs      # screenshots + de03-report.json in web/role-demo-out/de03/
+```
+
