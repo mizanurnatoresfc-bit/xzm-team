@@ -101,12 +101,13 @@ export const HUB_SECTION_PERMS = {
   pickup: ['ops.pickup.view', 'ops.pickup_as_hub_manager.create', 'ops.pickup_as_pickup_manager.create', 'ops.pickup_as_rider.create'],
   tasks: ['zonal.task.view', 'zonal.task.create'],
   ops: ['zonal.hub_metric.view', 'zonal.hub_metric.create'],
-  accounts: ['da.sheet.view', 'da.sheet.create'],
+  accounts: ['da.sheet.create'],
   logins: ['system.user_hub.create'],
 } as const satisfies Record<string, readonly string[]>
 
-/** Daily-accounts pages: the sheet may be seen or made. */
-export const DA_SHEET = ['da.sheet.view', 'da.sheet.create'] as const
+/** Daily-accounts pages: the person must be able to make the sheet. `da.sheet.view` alone only opens the delivery-cash and hub-expense books
+ *  in the register archive (registerBooks.ts); it does not open the Accounts menu or its pages. */
+export const DA_SHEET = ['da.sheet.create'] as const
 const sheetPermissions = DA_SHEET
 /** What a work page needs: the person must hold at least one of the permissions. A page that is not here needs none beyond its role's page list
  *  (it shows the person's own things). Every menu row, tab and quick action that points to one of these pages is checked against it, and so is the route. */
@@ -115,7 +116,7 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/accounts/center': sheetPermissions,
   '/app/accounts/daily': sheetPermissions,
   '/app/accounts/learn': sheetPermissions,
-  '/app/accounts/report-import': ['da.import.create', 'da.sheet.view'],
+  '/app/accounts/report-import': ['da.import.create'],
   '/app/accounts/reports': ['da.report.view'],
   '/app/accounts/settings': ['da.settings.configure'],
   // HK-01: the main register archive — opens for anyone who may read at least one of the five books (each book checks its own permission)

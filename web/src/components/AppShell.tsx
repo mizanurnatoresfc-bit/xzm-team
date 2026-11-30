@@ -229,12 +229,12 @@ export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস�
  * হিসাব — a menu of its own (owner, 17 Nov 2026): every SteadFast accounts part one tap away, in the order of the day's work.
  * It is not one of the three level panels: anyone whose role may do accounts work sees it, at the top.
  */
-const DA = ['da.sheet.view', 'da.sheet.create']
+const DA = ['da.sheet.create'] // da.sheet.view alone opens only the register archive, not this menu
 export const ACCOUNTS: Group = panel('accounts', 'ledger', 'হিসাব ও শেখা', 'Accounts & learning', [
   { bn: 'প্রতিদিনের হিসাব', en: 'Every day', items: [
     { to: '/app/accounts/khata', icon: 'form', bn: 'আজকের হিসাব খাতা (আমার)', en: 'My sheet today', perms: ['da.sheet.create'] },
     { to: '/app/accounts/daily', icon: 'ledger', bn: 'হাবের দৈনিক হিসাব খাতা', en: 'Hub daily sheets', perms: DA, count: 'sheets' },
-    { to: '/app/accounts/report-import', icon: 'upload', bn: 'ডেইলি রিপোর্ট ইম্পোর্ট', en: 'Daily report import', perms: ['da.import.create', 'da.sheet.view'] },
+    { to: '/app/accounts/report-import', icon: 'upload', bn: 'ডেইলি রিপোর্ট ইম্পোর্ট', en: 'Daily report import', perms: ['da.import.create'] },
     { to: '/app/accounts/center', icon: 'chart', bn: 'হিসাব কেন্দ্র (সব হাবের চিত্র)', en: 'Accounts centre', perms: DA },
   ] },
   { bn: 'হিসাবের অংশ', en: 'Accounts parts', items: [

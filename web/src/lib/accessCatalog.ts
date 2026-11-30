@@ -31,7 +31,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'accounts', icon: 'ledger', bn: 'হিসাব', en: 'Accounts', db: ['da'], subs: [
     { to: '/app/accounts/khata', codes: ['da.sheet.create'] },
     { to: '/app/accounts/daily', res: ['da.sheet', 'da.correction', 'da.import'] },
-    { to: '/app/accounts/center', codes: ['da.sheet.view', 'da.sheet.create'] },
+    { to: '/app/accounts/center', codes: ['da.sheet.create'] },
     { to: '/app/accounts/reports', res: ['da.report'] },
     { to: '/app/accounts/settings', res: ['da.settings'] },
     { to: '/app/accounts/learn' },
