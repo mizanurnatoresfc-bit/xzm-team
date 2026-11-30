@@ -615,7 +615,9 @@ function OwnShift({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer)
   }, [reload, reloadTargets])
   const hubKey = (h: OwnHub, slot: number) => [h.id,h.day,slot].join(':')
-  const due = (state.data?.hubs ?? []).flatMap(hub => ['present','late','half_day'].includes(hub.attendance ?? '')
+  // A worker whose attendance is not recorded yet ('pending') is offered the due report too: the server accepts it
+  // and the report itself confirms them as present. Absent and leave are not offered a report.
+  const due = (state.data?.hubs ?? []).flatMap(hub => ['present','late','half_day','pending'].includes(hub.attendance ?? '')
     ? hub.due_slots.map(slot => ({ hub, slot })) : [])
   const popup = due.find(({hub,slot}) => !dismissed.includes(hubKey(hub,slot)))
   const unmatched = (targets.data ?? []).filter(report =>
