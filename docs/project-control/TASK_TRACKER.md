@@ -867,9 +867,9 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | HK-01 (#254, #256), HK-02 (#258, #263, #266), the duty list `wf_register_duty` (#227), existing permissions `ops.staff_daily.view/edit`, `hr.attendance.configure`. PR #225 (ChatGPT draft) reviewed, not reused. |
-| Current Status | **IN REVIEW — draft PR #280** (not merged; no staging or production migration applied). |
+| Current Status | **IN REVIEW — draft PR #280** (not merged; no staging or production migration applied). Built and verified locally and in a real browser; waiting for the owner's review and the decision below. |
 | Acceptance Criteria | (1) Four boxes; zero accepted; an empty box refused by the page and the database. (2) Merchants cannot exceed parcels and parcels need a merchant. (3) One row per person per date (duplicate = same row, revision +1; stale revision refused). (4) Manager: approve, correct, send back (reason), write for a rider; manager cannot approve his own entry. (5) Only approved / manager-written rows are on the register totals. (6) Dashboard: assigned, wrote himself, not sent, manager wrote, approved, sent back — names behind each. (7) Month: per person and per date, four totals apart, merchants summed. (8) Report time per hub (06:00–23:59, Dhaka), closes by itself, reopened only by the zonal manager with a reason, closes again when the hours end. (9) RLS: tables closed to direct access; cross-hub and cross-zone refused. (10) HK-01, HK-02, Accounts, Data Entry and `wf_daily_ops` untouched. |
-| Test Evidence | See TEST_REPORT “HK-04”. |
+| Test Evidence | Local PostgreSQL 16: full suite 3,445 assertions, 0 failing files (144 new). Web: `test:hk04` 13, nav 17, registers 14, hk02 20, routes 24, plan 16, checkin 19, parser 11; TypeScript and build clean. Real browser workflow (`scripts/role-demo/hk04.mjs`, Rider + Hub Manager + Zonal Manager; phone, PC, Android-sized with a Capacitor stand-in): 159 checks, 0 failed. Details: TEST_REPORT “HK-04”. |
 | Owner Approval | ⏳ pending |
 | Commit / PR Link | PR #280 |
 | Deployment Status | N/A (not deployed) |
