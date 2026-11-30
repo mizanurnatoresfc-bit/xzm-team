@@ -154,9 +154,12 @@ await go(staff.page, '/app')
   check(/Seven-day hub pickups Forecast pickups: 600/.test(t), 'C2 own panel shows the 7-day hub pickup history (600 a day)')
   const dueByServer = await sql(`begin; select set_config('request.jwt.claims', '${JSON.stringify({ sub: staff.user.id, role: 'authenticated' })}', true); set local role authenticated; select (public.data_entry_shift_mine()->'hubs'->0->>'due_slots') as due, (public.data_entry_shift_mine()->'hubs'->0->>'attendance') as att; rollback;`)
   const srv = dueByServer.find?.(r => r.rows?.[0]?.due)?.rows?.[0] ?? dueByServer.rows?.[0]
-  const uiDue = /Opening report Due now/.test(t)
-  if (srv?.due === '[1]' && srv.att === 'pending' && !uiDue) finding('F1 staff panel hides the report for a pending worker', `server: attendance=pending, due_slots=${srv.due}; screen: "Opening report Not currently due", no Submit button`)
-  else check(uiDue, 'C3 pending worker is offered the due opening report', JSON.stringify(srv))
+  check(srv?.att === 'pending' && srv.due === '[1]', 'C3a server: the pending worker has the opening report due (due_slots [1])', JSON.stringify(srv))
+  // F1 (found by DE-03): the staff panel used to hide the report from a pending worker; it must offer it now
+  const uiDue = /Reports due 1/.test(t) && /Opening report Due now/.test(t)
+  if (!uiDue) finding('F1 staff panel hides the report for a pending worker', `server: attendance=pending, due_slots=${srv?.due}; screen: "Opening report Not currently due", no Submit button`)
+  else check(true, 'C3 the pending worker is offered the due opening report on screen ("Reports due 1", "Due now")')
+  if (await staff.page.getByRole('dialog').count()) { await staff.page.getByRole('button', { name: 'Submit later' }).click(); await staff.page.waitForTimeout(400) }
   await staff.page.locator('details', { hasText: 'Why did I receive this target?' }).locator('summary').click()
   await staff.page.waitForTimeout(500)
   const t2 = await text(staff.page)
@@ -182,23 +185,26 @@ await sql(`insert into public.pickup_consolidations (pickup_date, hub_id, zone_i
   await shot(page, 'D-zonal-live-actual-pc-en')
 }
 
-// ---- E. Rahim becomes confirmed (register); the staff panel then offers the report and he submits it in the browser
-await sql(`insert into public.attendance_records(employee_id, work_date, status, source) values ('${await tid('e_staff')}', '${today}', 'present', 'manual')`)
+// ---- E. Rahim is still PENDING (no register entry, no self-mark): he submits the opening report in the browser and the report confirms him
 {
+  const none = (await one(`select count(*)::int as n from public.attendance_records where employee_id = $1 and work_date = $2::date`, [await tid('e_staff'), today])).n
+  const marks = (await one(`select count(*)::int as n from public.attendance_self_marks where employee_id = $1 and work_date = $2::date`, [await tid('e_staff'), today])).n
+  check(none === 0 && marks === 0, 'E0 the worker has no attendance record and no self-mark: attendance can only come from the report')
   await go(staff.page, '/app')
   const t = await text(staff.page)
-  check(/Reports due 1/.test(t) && /Opening report Due now/.test(t), 'E1 once attendance is confirmed the panel shows "Reports due 1" and "Opening report Due now"')
-  check(/Today’s allocation (\d+)/.test(t) && Number(/Today’s allocation (\d+)/.exec(t)[1]) > 0, 'E2 own panel shows today’s allocation of actual work', (/Today’s allocation (\S+)/.exec(t) ?? [])[1])
-  // the opening report pops up by itself once attendance is confirmed; "Open report" is only the way back after "Submit later"
+  check(/Reports due 1/.test(t) && /Opening report Due now/.test(t), 'E1 pending worker: "Reports due 1" and "Opening report Due now"')
+  check(/Today’s allocation 0/.test(t), 'E2 pending worker: no actual work yet (today’s allocation 0) while another worker holds all 150', (/Today’s allocation (\S+)/.exec(t) ?? [])[1])
+  // the opening report pops up by itself; "Open report" is only the way back after "Submit later"
   if (!(await staff.page.getByRole('dialog').count())) { await staff.page.getByRole('button', { name: 'Open report' }).first().click(); await staff.page.waitForTimeout(500) }
-  check(await staff.page.getByRole('dialog').count() === 1, 'E2b the opening-report form is open (popup)')
+  check(await staff.page.getByRole('dialog').count() === 1, 'E2b the opening-report form is open (popup) for the pending worker')
   await shot(staff.page, 'E-staff-report-form-phone-en')
   const dlg = staff.page.getByRole('dialog')
   await dlg.locator('input[name=attempted]').fill('40'); await dlg.locator('input[name=merchants]').fill('3'); await dlg.locator('input[name=minutes]').fill('30')
   await dlg.getByRole('button', { name: 'Submit report' }).click()
-  await staff.page.waitForTimeout(1500)
+  await staff.page.waitForTimeout(1800)
   const t2 = await text(staff.page)
-  check(!(await staff.page.getByRole('dialog').count()) && /Reported entries 40/.test(t2), 'E3 report submitted in the browser: popup closes and "Reported entries 40" shows', (/Reported entries (\S+)/.exec(t2) ?? [])[1])
+  check(!(await staff.page.getByRole('dialog').count()) && /Reported entries 40/.test(t2), 'E3 report submitted in the browser by the pending worker: popup closes, "Reported entries 40" shows', (/Reported entries (\S+)/.exec(t2) ?? [])[1])
+  check(/Today’s allocation 75/.test(t2), 'E3b the report confirmed him present: his panel now shows an actual allocation of 75', (/Today’s allocation (\S+)/.exec(t2) ?? [])[1])
   const reports = (await one(`select count(*)::int as n from private.data_entry_shift_reports where work_date = '${today}'`)).n
   check(reports === 1, 'E4 exactly one report row was stored', String(reports))
   await shot(staff.page, 'E-staff-after-report-phone-en')
@@ -206,7 +212,7 @@ await sql(`insert into public.attendance_records(employee_id, work_date, status,
   await go(page, '/app/data-entry/live')
   const t3 = await text(page)
   const r = Object.fromEntries(Object.entries(who).map(([k, v]) => [k, row(t3, v)]))
-  check(r.rahim?.state === 'Present', 'E5 Live Control shows Rahim as Present', r.rahim?.state)
+  check(r.rahim?.state === 'Present', 'E5 Live Control shows Rahim as Present (his only evidence is the report)', r.rahim?.state)
   check(Number(r.rahim?.remaining) > 0 && Number(r.rahim.remaining) + Number(r.kamal?.remaining) === 150, 'E6 actual work is now shared between the two confirmed workers (adds up to 150)', `${r.rahim?.remaining}+${r.kamal?.remaining}`)
   check(/Awaiting review 1/.test(t3), 'E7 the manager sees one report awaiting review', (/Awaiting review (\S+)/.exec(t3) ?? [])[1])
   await shot(page, 'E-zonal-live-after-report-pc-en')
