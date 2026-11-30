@@ -24,7 +24,7 @@ insert into tests.ids values
   ('a2_r1', tests.active_employee('A2 Rider One', '8801', tests.id('hub_a1'), '01711008801', '8800000001', 15000, tests.id('a2_u1'))),
   ('a2_r2', tests.active_employee('A2 Rider Two', '8802', tests.id('hub_a1'), '01711008802', '8800000002', 15000, tests.id('a2_u2')));
 create temp table t2 as select private.wf_today() as today, private.wf_backdate() as back;
-grant select on t2 to authenticated;
+grant select on t2 to authenticated, anon;
 select tests.logout();
 delete from public.system_settings where key = 'hub_registers.switches';
 

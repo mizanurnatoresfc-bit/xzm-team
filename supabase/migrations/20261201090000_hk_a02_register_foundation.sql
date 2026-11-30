@@ -672,7 +672,11 @@ revoke all on function private.hk4_day_info(uuid, date) from public, anon, authe
 revoke all on function private.hk4_state(boolean, integer, integer, integer, integer, integer) from public, anon, authenticated;
 revoke all on function private.hk_day_rows(text, uuid, date, date) from public, anon, authenticated;
 revoke all on function private.hk_dashboard_one(text, uuid, date) from public, anon, authenticated;
-revoke all on function private.wf_day_locked(uuid, date) from public, anon, authenticated;
+do $$ begin   -- private.wf_day_locked comes from 20261130120000 (#288); a database without it has nothing to revoke
+  if to_regprocedure('private.wf_day_locked(uuid, date)') is not null then
+    revoke all on function private.wf_day_locked(uuid, date) from public, anon, authenticated;
+  end if;
+end $$;
 revoke all on function public.hk_register_months(uuid, text) from public, anon;
 revoke all on function public.hk_register_day(uuid, text, date) from public, anon;
 grant execute on function public.hk_register_months(uuid, text) to authenticated;
