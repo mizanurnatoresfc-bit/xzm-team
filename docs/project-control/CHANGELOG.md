@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (draft PR, not released)
+
+- **Off by default.** The Zonal Manager switches Smart Performance on per zone (Team and settings → Performance rules); it applies from that day.
+- Daily performance from verified facts (nine factors; weight, reward and penalty set by the Zonal Manager); a day stays "verification pending" until everything is verified — no penalty and no target change meanwhile.
+- Next working day's Daily Weight moves within the Zonal Manager's minimum/maximum and a daily step, with the reasons shown to the worker and the manager; Basic Target stays permanent.
+- Fairness: suspicious distribution is flagged, only the Zonal Manager decides, one incident = one penalty, a corrected decision recomputes performance, target and duty days; low hub volume and a smaller share received because of someone else never reduce performance or target.
+- Daily duty completion by a Zonal Manager rule, vehicle load/departure verification; the existing hub monthly register shows one number: the worker's data entry duty days.
+- Zonal Manager panel is four pages (Live control · Team and settings · Work and verification · Performance and history); old links redirect. Staff panel gets "আমার পারফরম্যান্স ও টার্গেট".
+- Migration `20261130210000_data_entry_s03_performance.sql` (additive; not applied anywhere) and `docs/DE_S03_ROLLBACK.sql`. Built on Part 02 (PR #291): reads its allocation ledger, queue and duties; merge #291 first.
 ## 2026-11-30 — DE-S02 Smart Data Entry 2.0 · Part 02: Smart Duty, Parcel & Report Engine (draft PR #291, not released)
 
 - **Dynamic duties:** the Zonal Manager creates daily / weekday / one-time duties for the whole team, hubs, levels (junior, senior, team leader) or named people, with a due time, minutes, importance and performance impact. Workers see them in their panel, report and add proof; a Head or the Zonal Manager verifies or sends back. Nobody verifies their own work; a team leader's work is the Zonal Manager's.

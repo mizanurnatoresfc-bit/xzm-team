@@ -92,7 +92,8 @@ export function MonthView({ hub, month, today, onMonth, onDay, lang, n, L }: {
           {data.people.map(p => <article key={p.employee_id} className="panel hk02-card">
             <header className="hk02-who"><div><h3>{p.name} {p.code && <span className="muted small">· {p.code}</span>}</h3>
               {p.position && <p className="muted small">{p.position}</p>}</div>
-              <p className="small hk02-tally"><b>{n(p.totals?.attended ?? p.present)}</b> {L('হাজির', 'attended')}</p></header>
+              <p className="small hk02-tally"><b>{n(p.totals?.attended ?? p.present)}</b> {L('হাজির', 'attended')}
+                {p.de_duty_days != null && p.de_duty_days > 0 && <> · <b data-testid="de-duty-days">{n(p.de_duty_days)}</b> {L('ডাটা এন্ট্রি ডিউটির দিন', 'data entry duty days')}</>}</p></header>
             {p.totals && <dl className="hk02-totals compact">
               {KEY_ORDER.map(k => <div key={k} className={`hk02-total ${KIND[k].cls}${total(p.totals, k) === 0 ? ' zero' : ''}`}>
                 <dt>{L(KIND[k].bn, KIND[k].en)}</dt><dd>{n(total(p.totals, k))}</dd></div>)}
