@@ -24,6 +24,18 @@ Format:
 
 ---
 
+## 2026-11-30 — Hub registers: audit fixes + global চালু / শীঘ্রই switch (PR #288, #290, #294)
+- Environment: production (`xzmteam.com` → Supabase `ndgnhvbpmtxrpplgsslz`, named xzm-team-erp-dev). Applied on the owner's instruction ("লাইভ", "xzmteam.com"); staging skipped.
+- Code: squash-merged to `main` (#288 `450abb5`, #290 `334a832`, #294 `df45d32`); site build, Cloudflare Workers and Pages deployments succeeded on `df45d32`.
+- Migrations applied with the Supabase tool, in this order: `hub_registers_audit_fixes` (repo file `20261130120000_hub_registers_audit_fixes.sql`), then `hub_register_switches` (repo file `20261130130000_hub_register_switches.sql`).
+- Preflight (read-only, just before): no duplicate active duty rows (8 active), 0 day locks, no switch row, the six replaced functions matched the repo versions apart from comments (three by hash, three by reading the source).
+- Verified after: still 8 active and 0 retired duty rows (the dedupe step retired nothing); unique index `wf_register_duty_active_uq` present; `private.wf_day_locked` present and used by the five pending functions; `authenticated` can run all eight functions, `anon` none; `hub_register_switches()` read as a signed-in user returns today's defaults (delivery_cash and hub_expense off, the other three on) and writes no row.
+- Who can change a switch: a person holding `system.settings.configure`. On production no role row grants it (only the super admin through the super flag); give it to another role with the role builder if wanted.
+- Smoke tests (CI on the PRs): `database` 3572 assertions (local run), `website` incl. `test:switch`, `test:smoke` 1036 checks.
+- Rollback plan: `docs/HUB_REGISTERS_ROLLBACK.sql` (one transaction: drops the switch functions, the setting row, the index and `private.wf_day_locked`, and restores the six functions). No data was deleted, so nothing else needs restoring.
+
+---
+
 ## Hosting architecture (verified 2026-11-28)
 
 - Production host: **Cloudflare Pages** project `xzm-team` (NOT Netlify). Serves `https://xzmteam.com` + `https://www.xzmteam.com`.
