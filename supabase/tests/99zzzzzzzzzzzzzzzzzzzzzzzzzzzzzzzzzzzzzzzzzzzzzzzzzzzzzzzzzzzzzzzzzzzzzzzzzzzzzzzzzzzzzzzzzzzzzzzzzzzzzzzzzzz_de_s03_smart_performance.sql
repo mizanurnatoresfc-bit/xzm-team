@@ -541,4 +541,67 @@ select tests.throws('update private.data_entry_target_weight_log set weight = 1'
 select tests.ok(tests.s3_audit('data_entry_perf_settings') >= 1 and tests.s3_audit('data_entry_perf_factor_rules') >= 1 and tests.s3_audit('data_entry_duty_checks') >= 1,
   'H34 rule changes and duty checks are in the audit log');
 select tests.ok(tests.s3_count('data_entry_target_hubs') = 2 and tests.s3_count('data_entry_target_runs') > 0, 'H35 the existing engine tables are intact');
+
+-- ===== I. Built on Part 02 (allocation ledger, duty items, queue) =========================================================
+-- D-5: a Part 02 hub-day. The ledger says: Alpha entitled 50 / completed 50; Beta entitled 50 / completed 20 and received less because of
+-- others (shortfall_by_others); Gamma entitled 50 / completed 90 with an extra-work question still open; the Leader entitled 50 / completed 50.
+create function tests.s3_p2_stage(p_day date) returns void language plpgsql security definer set search_path = '' as $$
+declare hub uuid := tests.id('hub_a1'); def uuid;
+begin
+  perform tests.s3_stage(p_day, 200, jsonb_build_array(
+    jsonb_build_object('e', tests.id('s3_a'), 'm', tests.id('s3m_a'), 'a', 50, 'c', 50),
+    jsonb_build_object('e', tests.id('s3_b'), 'm', tests.id('s3m_b'), 'a', 20, 'c', 20),
+    jsonb_build_object('e', tests.id('s3_c'), 'm', tests.id('s3m_c'), 'a', 90, 'c', 90),
+    jsonb_build_object('e', tests.id('s3_t'), 'm', tests.id('s3m_t'), 'a', 50, 'c', 50)));
+  insert into private.data_entry_alloc(hub_id, work_date, member_id, entitled, completed, remaining, excess, shortfall_by_others)
+  values (hub, p_day, tests.id('s3m_a'), 50, 50, 0, 0, 0), (hub, p_day, tests.id('s3m_b'), 50, 20, 30, 0, 30),
+         (hub, p_day, tests.id('s3m_c'), 50, 90, 0, 40, 0), (hub, p_day, tests.id('s3m_t'), 50, 50, 0, 0, 0);
+  insert into private.data_entry_queue(hub_id, work_date, kind, member_id, details)
+  values (hub, p_day, 'allocation_excess', tests.id('s3m_c'), '{}'::jsonb);
+  insert into private.data_entry_duty_defs(zone_id, title, recurrence, once_date, created_by, all_team)
+  values (tests.id('zone_a'), 'Clean the sorting table', 'once', p_day, tests.id('zonal_a'), true) returning id into def;
+  insert into private.data_entry_duty_items(def_id, hub_id, work_date, member_id, title, importance, impact, status)
+  values (def, hub, p_day, tests.id('s3m_a'), 'Clean the sorting table', 'normal', 'low', 'verified'),
+         (def, hub, p_day, tests.id('s3m_t'), 'Clean the sorting table', 'normal', 'low', 'submitted'),
+         (def, hub, p_day, tests.id('s3m_b'), 'Clean the sorting table', 'normal', 'low', 'open');
+  perform private.data_entry_perf_compute(hub, p_day);
+end $$;
+grant execute on function tests.s3_p2_stage(date) to public;
+select tests.login(tests.id('zonal_a'));
+select public.data_entry_perf_settings_save(tests.id('zone_a'), '{"settings":{"need_vehicle":false}}');
+select tests.logout();
+select tests.s3_p2_stage(current_date - 5);
+select tests.ok(tests.s3_flags(current_date - 5) = 0, 'I1 a Part 02 hub-day makes no second set of flags: the allocation ledger and queue are the one mechanism');
+select tests.ok(tests.s3_comp(tests.id('s3m_a'), current_date - 5, 'assigned_done', 'state') = 'met'
+  and tests.s3_comp(tests.id('s3m_b'), current_date - 5, 'assigned_done', 'state') = 'protected'
+  and tests.s3_comp(tests.id('s3m_b'), current_date - 5, 'assigned_done', 'ratio')::numeric = 0.4,
+  'I2 the ledger''s entitlement is the assignment: Alpha 50/50 met; Beta 20/50 (the ledger says he received less because of others) is protected at once, not punished');
+select tests.ok(tests.s3_perf(tests.id('s3m_c'), current_date - 5, 'status') = 'incomplete'
+  and tests.s3_perf(tests.id('s3m_c'), current_date - 5, 'pending') like '%fair_distribution%',
+  'I3 extra work still waiting in the Zonal Manager''s queue keeps Gamma''s day incomplete (no penalty, no target change)');
+select tests.ok(tests.s3_comp(tests.id('s3m_a'), current_date - 5, 'daily_duties', 'state') = 'met'
+  and tests.s3_comp(tests.id('s3m_t'), current_date - 5, 'daily_duties', 'state') = 'pending'
+  and tests.s3_perf(tests.id('s3m_t'), current_date - 5, 'status') = 'incomplete'
+  and tests.s3_duty(tests.id('s3m_t'), current_date - 5) = 'pending',
+  'I4 Part 02 duties count: a verified duty is met, a submitted one is waiting for verification (day incomplete, duty pending)');
+select tests.ok(tests.s3_comp(tests.id('s3m_b'), current_date - 5, 'daily_duties', 'state') = 'missed'
+  and tests.s3_duty(tests.id('s3m_b'), current_date - 5) = 'incomplete'
+  and tests.s3_perf(tests.id('s3m_b'), current_date - 5, 'duty_why') like '%duty_not_done%',
+  'I5 an open Part 02 duty after the shift is a missed duty and the duty day is incomplete');
+-- the Zonal Manager rejects the extra work in the Part 02 queue: Part 03 sees it
+create function tests.s3_p2_reject(p_day date) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update private.data_entry_alloc set rule_break = true where hub_id = tests.id('hub_a1') and work_date = p_day and member_id = tests.id('s3m_c');
+  update private.data_entry_queue set status = 'resolved', resolution = 'reject' where hub_id = tests.id('hub_a1') and work_date = p_day;
+  perform private.data_entry_perf_compute(tests.id('hub_a1'), p_day);
+end $$;
+grant execute on function tests.s3_p2_reject(date) to public;
+select tests.s3_p2_reject(current_date - 5);
+select tests.ok(tests.s3_comp(tests.id('s3m_c'), current_date - 5, 'fair_distribution', 'state') = 'missed'
+  and tests.s3_comp(tests.id('s3m_c'), current_date - 5, 'assigned_done', 'state') = 'neutral'
+  and tests.s3_perf(tests.id('s3m_c'), current_date - 5, 'status') = 'final',
+  'I6 a rejected extra-work case (Part 02 queue) is a confirmed unapproved taking: penalty once, no reward for the extra work');
+select tests.ok(tests.s3_wrow(tests.id('s3m_c'), current_date - 4, 'delta_raw')::numeric < 0 and tests.s3_weight(tests.id('s3m_c'), current_date - 4) < 100,
+  'I7 and Gamma''s next-day target goes down');
+select tests.ok(tests.s3_flags(current_date - 5) = 0 and tests.s3_wlog(tests.id('s3m_c')) >= 1, 'I8 still no second flag table entry; the weight log shows the change');
 rollback;

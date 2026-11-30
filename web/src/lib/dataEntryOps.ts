@@ -23,8 +23,10 @@ export const attendanceSourceNames: Record<string, [string, string]> = {
 
 export const MAX_HEADS_PER_HUB = 2
 
-/** A report may be verified by this viewer: never your own, and a team leader's only by the Zonal Manager. */
-export function reportReviewBlock(opts: { isOwner: boolean; reportLevel?: string | null }): 'leader' | null {
+/** A report may be verified by this viewer: never your own, and a team leader's only by the Zonal Manager.
+ *  DE-S02 adds `ownWork` (additive): the viewer's own report gets 'own' and no verify or return button. */
+export function reportReviewBlock(opts: { isOwner: boolean; reportLevel?: string | null; ownWork?: boolean }): 'own' | 'leader' | null {
+  if (opts.ownWork) return 'own'
   return opts.reportLevel === 'team_leader' && !opts.isOwner ? 'leader' : null
 }
 

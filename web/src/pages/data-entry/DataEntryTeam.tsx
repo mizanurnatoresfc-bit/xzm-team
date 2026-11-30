@@ -12,6 +12,7 @@ import { PerformanceSettings } from './PerformancePanels'
 import { BasicTargetPanel, MemberLevelTarget } from './BasicTargets'
 import { levelNames, type EntryLevel } from '../../lib/dataEntryOps'
 import { DataEntryShiftHub, dataEntryPages, type EntryPage } from './DataEntryShift'
+import { DutyManager } from './Duties'
 import './data-entry.css'
 
 type Choice = { id: string; name: string }
@@ -155,6 +156,7 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
     {team.data && <>
       <DataEntryShiftHub hubs={team.data.hubs.filter(hub => hub.available)} page="team"
         renderTargetSettings={hub => <DataEntryTargetSettings key={hub.id} hub={hub} />} />
+      <DutyManager zone={zone} hubs={team.data.hubs.filter(hub => hub.available)} members={team.data.members.filter(m => m.is_active)} />
       {(candidate || editing) && <Modal title={editing?.name ?? candidate?.name ?? ''} onClose={() => { setCandidate(null); setEditing(null) }} actions={null}>
         <MemberForm
           key={editing?.id ?? candidate?.id}

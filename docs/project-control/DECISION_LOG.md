@@ -78,3 +78,18 @@
 ## 2026-11 — D-001: NODI AI data policy
 - **Decision:** XZM TEAM নিজের system/data-এ grounded, no separate training; write actions = draft-then-confirm, never auto-execute।
 - **Rationale:** safety + accountability।
+
+## 2026-11-30 — D-DE-S02: Smart Data Entry 2.0 · Part 02 design decisions (Claude, Task DE-S02)
+- **One switch per hub, default off.** `shift_settings.smart_pickup` (+ `smart_pickup_since`). With it off nothing changes (snapshot byte-identical to Part 01), so production data and behaviour are preserved until the Zonal Manager switches a hub. With it on the engine reads only Data Entry's own forecast and real total (the pickup register and every other module are not read). Alternative rejected: replacing the register read for everyone at once (no safe rollout).
+- **Forecast is never zero when nothing is known.** First estimate → average of the last 7 days that have a verified Data Entry total (at least `min_history_days`, default 3) → Zonal Manager day override. `parcels = null` with a reason otherwise.
+- **"Verified" real pickup:** a Head's figure waits for a second person; the Zonal Manager's counts at once. Opening history the Zonal Manager entered in Data Entry also counts. Any change to a total drops its verification.
+- **Allocation ledger instead of a stateless split.** Needed for history, protection and transfers. Entitlement = completed + remaining; completed (verified) work is never reduced; the total can never be set below it; allocated + unassigned = real total always.
+- **Unauthorized taking is a queue item, not a penalty.** Verified work beyond the entitlement (more than max(2, 2 %)) freezes that person at their entitlement, protects everyone else (`shortfall_by_others`), and goes to the Zonal Manager Verification Queue. The Zonal Manager approves (extra work is authorised), rejects (recorded as `rule_break` for Part 03; no automatic penalty) or dismisses. Total entries alone never count as a violation.
+- **Benefit counted once.** In a Smart hub the rank multiplier is applied only when no person/level Basic Target exists; otherwise the Basic Target already carries the level benefit. (Owner brief: "type and Basic Target must not count the same benefit twice".) Not applied to hubs that are not switched.
+- **Report rounds are numbered in time order when they open** (1–12), so extra rounds never renumber submitted reports; the last round once all scheduled rounds exist is the closing round (writes the day's observation). A hub without a plan keeps its three checkpoints.
+- **Duplicate report = accepted once; changed figures on an unverified report = logged correction; verified = final.** This replaces the old unique-key error for a resent report (one existing Part 01 test updated accordingly).
+- **Minutes optional.** A verified day without minutes is stored with 0 minutes and is simply left out of the learned rate.
+- **Nobody decides their own work; a team leader's work is decided by the Zonal Manager** (reports, duties, transfers). "Approved employees" a team leader verifies = the Head appointment (existing, Owner-approved), not a new permission.
+- **Notices through the existing `notifications` table** (the push function already delivers it). One per person and reference, quiet gap per person (default 15 min), never to absent / leave / off workers.
+- **Not decided here:** permission split R-05 (the Zonal Manager still holds `data_entry.team.edit` through the role); whether to retire `pickup_consolidations` as a fallback after all hubs are switched.
+

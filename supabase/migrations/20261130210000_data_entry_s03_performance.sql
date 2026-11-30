@@ -2,7 +2,8 @@
 --
 -- Upgrades the existing Data Entry module. No new module, no new page. Additive tables + new functions; two existing
 -- functions are replaced with the same body plus one clearly marked addition (restored by docs/DE_S03_ROLLBACK.sql):
---   * private.data_entry_target_snapshot  - multiplies a worker's capacity by the worker's Target Weight (default 100 % = no change)
+--   * private.data_entry_target_snapshot  - Part 02's body (20261130180000) plus: capacity is multiplied by the worker's Target Weight (default 100 % = no change)
+-- This migration REQUIRES Part 02 (DE-S02, 20261130180000): it reads its allocation ledger, duty items and Smart Pickup switch.
 --   * public.att_month_sheet              - each person row gets ONE extra number, de_duty_days (read-only, display only)
 --
 --  1. Performance rules per zone (nine factors: weight, reward, penalty, on/off) set by the Zonal Manager.
@@ -246,12 +247,16 @@ language sql stable set search_path = '' as $$
     where r.hub_id = p_hub and r.work_date = p_day and r.snapshot->>'actual_pickups' is not null
     order by r.id limit 1
   )
+  -- Part 02 hub-day: the protected allocation of the allocation ledger is the assignment
+  select a.member_id, a.entitled::numeric from private.data_entry_alloc a where a.hub_id = p_hub and a.work_date = p_day
+  union all
   select w.key::uuid,
          case when w.value->'actual_remaining' is not null and w.value->'actual_remaining'->>'parcels' is not null
            then (w.value->>'completed')::numeric + (w.value->'actual_remaining'->>'parcels')::numeric end
            * coalesce((l.value->>'entry_minutes')::numeric / nullif((l.value->>'entry_minutes')::numeric + (l.value->>'assigned_duty_minutes')::numeric, 0), 1)
   from first_actual fa cross join lateral jsonb_each(fa.snapshot->'workers') w
   left join lateral (select value from jsonb_each(p_latest->'workers') x where x.key = w.key) l on true
+  where not exists (select 1 from private.data_entry_alloc a where a.hub_id = p_hub and a.work_date = p_day)
 $$;
 
 -- Flags suspicious distribution. A flag is only a question for the Zonal Manager: entering more than assigned is not
@@ -270,6 +275,8 @@ create function private.data_entry_fairness_scan(p_hub uuid, p_day date, p_run j
 returns void language plpgsql security definer set search_path = '' as $$
 declare w record; shortfall jsonb;
 begin
+  -- a Part 02 hub already detects extra work in its allocation ledger and queue; one mechanism only
+  if exists (select 1 from private.data_entry_alloc a where a.hub_id = p_hub and a.work_date = p_day) then return; end if;
   select coalesce(jsonb_agg(r.member_id), '[]'::jsonb) into shortfall
     from private.data_entry_scan_rows(p_hub, p_day, p_run) r where r.ok and r.done < r.assigned * 0.75;
 
@@ -310,7 +317,7 @@ declare
   unrev integer; rev_rows integer; last_att integer; last_ok integer;
   t integer; a integer; c integer;
   chk_load private.data_entry_duty_checks%rowtype; chk_dep private.data_entry_duty_checks%rowtype;
-  flag_open boolean; flag_conf boolean; other_open boolean; other_conf boolean;
+  flag_open boolean; flag_conf boolean; other_open boolean; other_conf boolean; ledger_prot boolean := false;
   pend jsonb := '[]'::jsonb; row_status text; v_score numeric; num numeric := 0; den numeric := 0; delta numeric := 0;
   duty text; duty_why jsonb := '[]'::jsonb; need_vehicle boolean; protected boolean := coalesce((p_w->>'protected_from_negative_eval')::boolean, false);
   under boolean := coalesce((p_w->>'under_assigned')::boolean, false);
@@ -349,12 +356,23 @@ begin
     select coalesce(bool_or(status = 'open'), false), coalesce(bool_or(status = 'confirmed'), false)
       into flag_open, flag_conf from private.data_entry_fairness_flags
       where hub_id = p_hub and work_date = p_day and member_id = p_member and kind = 'over_take';
+    -- Part 02 hub-day: the allocation ledger and the Zonal Manager's queue decide extra work. Rejected = taken without
+    -- approval; waiting = pending; approved or dismissed = nothing to answer for. A worker who received less because
+    -- of others (shortfall_by_others) is protected.
+    if exists (select 1 from private.data_entry_alloc x where x.hub_id = p_hub and x.work_date = p_day) then
+      flag_conf := flag_conf or exists (select 1 from private.data_entry_alloc x where x.hub_id = p_hub and x.work_date = p_day and x.member_id = p_member and x.rule_break);
+      flag_open := flag_open or exists (select 1 from private.data_entry_alloc x where x.hub_id = p_hub and x.work_date = p_day and x.member_id = p_member and x.excess > 0 and not x.rule_break)
+        or exists (select 1 from private.data_entry_queue q where q.hub_id = p_hub and q.work_date = p_day and q.member_id = p_member and q.kind = 'allocation_excess' and q.status = 'open');
+      ledger_prot := exists (select 1 from private.data_entry_alloc x where x.hub_id = p_hub and x.work_date = p_day and x.member_id = p_member and x.shortfall_by_others > 0);
+    end if;
     -- ---- assigned work done: ratio of verified work to what was assigned, so a small hub volume never lowers it
     select b.assigned into assigned from private.data_entry_assigned_basis(p_hub, p_day, p_run) b where b.member_id = p_member;
     done := coalesce((p_w->>'completed')::numeric, 0);
     select coalesce(bool_or(o.status = 'open'), false), coalesce(bool_or(o.status = 'confirmed'), false) into other_open, other_conf
       from private.data_entry_fairness_flags o
       where o.hub_id = p_hub and o.work_date = p_day and o.kind = 'over_take' and o.member_id <> p_member;
+    other_conf := other_conf or exists (select 1 from private.data_entry_alloc x where x.hub_id = p_hub and x.work_date = p_day and x.member_id <> p_member and x.rule_break);
+    other_open := other_open or exists (select 1 from private.data_entry_alloc x where x.hub_id = p_hub and x.work_date = p_day and x.member_id <> p_member and x.excess > 0 and not x.rule_break);
     if not confirmed or assigned is null or assigned <= 0 then
       res := private.data_entry_perf_put(res, rules, 'assigned_done', 'na', 0, 'এই দিনে বরাদ্দ ছিল না — গণনার বাইরে', 'Nothing was assigned — not counted');
     elsif unrev > 0 then
@@ -364,7 +382,7 @@ begin
     else
       ratio := least(1, done / assigned);
       st := private.data_entry_perf_judge(ratio, cfg.met_pct, cfg.miss_pct);
-      if st = 'missed' and other_conf then
+      if st = 'missed' and (other_conf or ledger_prot) then
         res := private.data_entry_perf_put(res, rules, 'assigned_done', 'protected', ratio,
           'অন্যের অননুমোদিত গ্রহণে কম পার্সেল পেয়েছেন — শাস্তি নেই', 'Received fewer parcels because someone else took them — no penalty');
       elsif st = 'missed' and other_open then
@@ -403,6 +421,11 @@ begin
           and case f.factor when 'daily_duties' then d.kind = 'other'
                             when 'big_parcel' then d.kind = 'big_parcel'
                             else d.kind in ('assist','training','senior') end;
+      if f.factor = 'daily_duties' then   -- Part 02 duties (daily, weekday, one-time) count here too
+        select t + count(*), a + count(*) filter (where i.status = 'verified'), c + count(*) filter (where i.status = 'submitted')
+          into t, a, c from private.data_entry_duty_items i
+          where i.hub_id = p_hub and i.work_date = p_day and i.member_id = p_member and i.status <> 'cancelled';
+      end if;
       if t = 0 then
         res := private.data_entry_perf_put(res, rules, f.factor, 'na', 0, 'এই দায়িত্ব ছিল না', 'No such duty');
       elsif c > 0 then
@@ -472,6 +495,9 @@ begin
   select count(*), count(*) filter (where d.approved_at is not null), count(*) filter (where d.completed_at is not null and d.approved_at is null)
     into t, a, c from private.data_entry_extra_duties d
     where d.hub_id = p_hub and d.work_date = p_day and d.member_id = p_member and d.kind <> 'extra_entry';
+  select t + count(*), a + count(*) filter (where i.status = 'verified'), c + count(*) filter (where i.status = 'submitted')
+    into t, a, c from private.data_entry_duty_items i
+    where i.hub_id = p_hub and i.work_date = p_day and i.member_id = p_member and i.status <> 'cancelled';
   duty := 'completed';
   if att in ('leave','off') then duty := 'excused'; duty_why := '["leave_or_off"]';
   else
@@ -675,6 +701,11 @@ as $function$
       (select distribution_mode from private.data_entry_target_hubs where hub_id = p_hub),
       'smart'
     ) as distribution_mode
+  ), smart as (
+    -- DE-S02: a Smart Pickup hub reads its own forecast and real total (never the pickup register)
+    select private.data_entry_smart_on(p_hub, p_day) as is_on
+  ), own_fc as (
+    select case when (select is_on from smart) then private.data_entry_forecast_calc(p_hub, p_day) end as j
   ), pickup_days as (
     select d.day, coalesce(a.parcels, b.parcels) as parcels,
            case when a.parcels is not null then a.merchants else b.merchants end as merchants,
@@ -684,27 +715,35 @@ as $function$
     cross join lateral (select p_day - lookback.days as day) d
     left join lateral (
       select sum(c.parcel_count) as parcels, count(distinct c.merchant_id) as merchants from public.pickup_consolidations c
-      where c.hub_id = p_hub and c.pickup_date = d.day and c.voided_at is null
+      where c.hub_id = p_hub and c.pickup_date = d.day and c.voided_at is null and not (select is_on from smart)
     ) a on true
-    left join private.data_entry_seed_pickups b on b.hub_id = p_hub and b.work_date = d.day
+    left join private.data_entry_seed_pickups b on b.hub_id = p_hub and b.work_date = d.day and not (select is_on from smart)
     left join private.data_entry_target_complexity cx on cx.hub_id = p_hub and cx.work_date = d.day
   ), forecast as (
-    select round(avg(parcels))::bigint as parcels, count(parcels) as samples,
-           case when count(merchants) = count(parcels) then avg(parcels + 5 * merchants + 2 * complexity) end as points,
-           jsonb_agg(jsonb_build_object('date', day, 'verified_parcels', parcels, 'merchants', merchants, 'source', source) order by day) as days
+    select case when (select is_on from smart) then (select (j->>'parcels')::bigint from own_fc) else round(avg(parcels))::bigint end as parcels,
+           case when (select is_on from smart) then (select (j->>'samples')::bigint from own_fc) else count(parcels) end as samples,
+           case when (select is_on from smart) then (select (j->>'points')::numeric from own_fc)
+                when count(merchants) = count(parcels) then avg(parcels + 5 * merchants + 2 * complexity) end as points,
+           case when (select is_on from smart) then (select j->'days' from own_fc)
+                else jsonb_agg(jsonb_build_object('date', day, 'verified_parcels', parcels, 'merchants', merchants, 'source', source) order by day) end as days,
+           (select j->>'source' from own_fc) as source, (select j->>'reason' from own_fc) as reason
     from pickup_days
   ), current_pickup as (
     -- DE-S01: a volume entered in Data Entry (Zonal Manager or Head) is used before the pickup register.
-    select coalesce(own.parcels, reg.parcels) as parcels,
-           case when own.parcels is not null then own.merchants else reg.merchants end as merchants,
-           case when own.parcels is not null then 1 else reg.observed_rows end as observed_rows
+    -- DE-S02: in a Smart Pickup hub only Data Entry's own real total counts.
+    select case when (select is_on from smart) then act.parcels else coalesce(own.parcels, reg.parcels) end as parcels,
+           case when (select is_on from smart) then act.merchants when own.parcels is not null then own.merchants else reg.merchants end as merchants,
+           case when (select is_on from smart) then (case when act.parcels is not null then 1 else 0 end)
+                when own.parcels is not null then 1 else reg.observed_rows end as observed_rows
     from (select sum(parcel_count) filter (where voided_at is null) as parcels,
                  count(distinct merchant_id) filter (where voided_at is null) as merchants,
                  count(*) as observed_rows
           from public.pickup_consolidations
-          where hub_id = p_hub and pickup_date = p_day) reg
+          where hub_id = p_hub and pickup_date = p_day and not (select is_on from smart)) reg
     left join private.data_entry_seed_pickups own
-      on own.hub_id = p_hub and own.work_date = p_day and own.merchants is not null
+      on own.hub_id = p_hub and own.work_date = p_day and own.merchants is not null and not (select is_on from smart)
+    left join private.data_entry_pickup_actuals act
+      on act.hub_id = p_hub and act.work_date = p_day and (select is_on from smart)
   ), observed_work as (
     select member_id, hub_id,
            greatest(coalesce(max(correct) filter (where source = 0), 0), coalesce((array_agg(correct order by source desc) filter (where source > 0))[1], 0)) as completed,
@@ -725,12 +764,13 @@ as $function$
            past.parcel_rate, past.point_rate, past.accuracy,
            day.attendance, coalesce(done.completed, 0) as completed, limit_cfg.maximum,
            duties.duty_detail, duties.duty_minutes, duties.assigned_duty_minutes, duties.spent_minutes, active_hubs.count as hub_count,
-           coalesce((
+           case when (select is_on from smart) and (coalesce(r.custom, false) or lt.zone_id is not null) then 1.0   -- DE-S02: the Basic Target already carries the level benefit; count it once
+           else coalesce((
              select dr.target_multiplier_pct / 100.0
              from public.data_entry_team_members m
              join public.data_entry_ranks dr on dr.id = m.rank_id
              where m.id = t.member_id and dr.is_active
-           ), 1.0) as rank_multiplier,
+           ), 1.0) end as rank_multiplier,
            -- DE-S03: the worker's Daily Target Weight (100 % unless performance moved it); Basic Target is untouched
            private.data_entry_target_weight(t.member_id, p_day) / 100.0 as target_weight
     from private.data_entry_target_team(p_hub) t
@@ -806,7 +846,9 @@ as $function$
       select coalesce(sum(senior_minutes::bigint + loading_minutes + big_parcel_minutes + training_minutes + other_minutes), 0) as duty_minutes,
              coalesce((select sum(ow.elapsed) from observed_work ow where ow.member_id = t.member_id), 0) as spent_minutes,
              coalesce((select sum(d.minutes) from private.data_entry_extra_duties d where d.member_id = t.member_id
-               and d.work_date = p_day and d.kind <> 'extra_entry'), 0) as assigned_duty_minutes,
+               and d.work_date = p_day and d.kind <> 'extra_entry'), 0)
+             + coalesce((select sum(i.minutes) from private.data_entry_duty_items i where i.member_id = t.member_id
+               and i.work_date = p_day and i.status <> 'cancelled'), 0) as assigned_duty_minutes,
              jsonb_build_object('senior', coalesce(sum(senior_minutes), 0), 'loading', coalesce(sum(loading_minutes), 0),
                'big_parcel', coalesce(sum(big_parcel_minutes), 0), 'training', coalesce(sum(training_minutes), 0),
                'other', coalesce(sum(other_minutes), 0)) as duty_detail
@@ -937,7 +979,9 @@ as $function$
       'actual_remaining', case when s.actual_parcels is not null then (s.actual->'workers')->w.member_id::text end,
       'completed', w.completed
     )) from weights w), '{}'::jsonb)
-  ) from splits s
+  ) || case when (select is_on from smart) then jsonb_build_object('smart', true, 'forecast_source', s.source, 'forecast_reason', s.reason)
+            else '{}'::jsonb end
+  from splits s
 $function$;
 
 create or replace function public.att_month_sheet(p_hub uuid, p_month date default null)

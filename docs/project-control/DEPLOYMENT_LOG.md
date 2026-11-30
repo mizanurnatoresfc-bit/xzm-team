@@ -26,6 +26,7 @@ Format:
 
 ## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03 (draft PR) — NOT DEPLOYED
 - Environment: none. The PR is a draft; nothing is merged, no migration was applied to staging or production, no production release was made and no live-site or Android smoke test was run.
+- Order matters: this migration reads Part 02's tables and replaces the target snapshot with Part 02's body plus the weight, so **DE-S02 (`20261130180000`, PR #291) must be applied and merged first**; applying this one alone fails.
 - Release gates still open, in order: independent audit → Owner approval → apply `20261130210000_data_entry_s03_performance.sql` to staging → staging DEMO Hub run (Zonal Manager, Team Leader, Senior, Junior, unauthorized user) on web and a real Android device → `select cron.schedule` check for `data-entry-performance` → production migration → merge to `main` → live site and Android smoke test.
 - Production safety: the migration is additive (8 new tables, 25 new functions); two existing functions are replaced with one marked addition each. Existing hubs behave exactly as before until a worker's weight moves; every worker starts at 100 %, which multiplies capacity by 1. The first calculation after the migration adds one new key (`target_weight_pct`) to each hub-day snapshot, so one extra revision per hub-day is recorded.
 - Rollback plan: `docs/DE_S03_ROLLBACK.sql` in one transaction (restores the two function bodies, unschedules the job, drops the new objects and their data); or only the frontend by reverting the merge commit. Old data (targets, reports, attendance, duties, registers) is never modified by the migration or the rollback.
@@ -151,3 +152,8 @@ Format:
 - **Code:** PR #285 squash-merged to `main` as `a833e56`; `database` and `website` green on its head `29c67fc`. `main` was first repaired by #286 (the `sortingApi` import).
 - **Rollback:** `docs/DE_S01_ROLLBACK.sql` (tested); or per hub, switch back to the general register in Live Control.
 - **Owner actions:** open Data Entry on a phone and check the new "ডাটা এন্ট্রির নিজস্ব হাজিরা" section; switch the DEMO hub first (Live Control → হাজিরার উৎস), then the real hubs; set the office start per hub.
+## DE-S02 — Smart Data Entry 2.0 · Part 02 (2026-11-30)
+- **Not deployed.** Draft PR #291. Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` has not been applied to staging or production; the Part 02 switch (`smart_pickup`) is off for every hub until the Zonal Manager turns it on. Rollback: `docs/DE_S02_ROLLBACK.sql`.
+- Staging check done by Supabase MCP on 2026-11-30: `xzm-team-staging` already holds migrations up to `20261130120000` (DE-S01), so Part 02 applies on top without a gap. Production's state was not queried by this task (the DE-S01 deployment entry is missing from this log; the Owner should confirm it before DE-S02).
+- Release order: Owner approves → apply to staging → DEMO Hub run → switch the DEMO hub → Owner approves production → apply → switch one hub first.
+

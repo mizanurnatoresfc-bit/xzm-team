@@ -11,9 +11,21 @@
 - Fairness: suspicious distribution is flagged, only the Zonal Manager decides, one incident = one penalty, a corrected decision recomputes performance, target and duty days; low hub volume and a smaller share received because of someone else never reduce performance or target.
 - Daily duty completion by a Zonal Manager rule, vehicle load/departure verification; the existing hub monthly register shows one number: the worker's data entry duty days.
 - Zonal Manager panel is four pages (Live control · Team and settings · Work and verification · Performance and history); old links redirect. Staff panel gets "আমার পারফরম্যান্স ও টার্গেট".
-- Migration `20261130210000_data_entry_s03_performance.sql` (additive; not applied anywhere) and `docs/DE_S03_ROLLBACK.sql`. Part 02 was never delivered as code.
+- Migration `20261130210000_data_entry_s03_performance.sql` (additive; not applied anywhere) and `docs/DE_S03_ROLLBACK.sql`. Built on Part 02 (PR #291): reads its allocation ledger, queue and duties; merge #291 first.
 
 ## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (PR #285, released)
+## 2026-11-30 — DE-S02 Smart Data Entry 2.0 · Part 02: Smart Duty, Parcel & Report Engine (draft PR #291, not released)
+
+- **Dynamic duties:** the Zonal Manager creates daily / weekday / one-time duties for the whole team, hubs, levels (junior, senior, team leader) or named people, with a due time, minutes, importance and performance impact. Workers see them in their panel, report and add proof; a Head or the Zonal Manager verifies or sends back. Nobody verifies their own work; a team leader's work is the Zonal Manager's.
+- **Smart Pickup (per hub, off by default):** first estimate by the Zonal Manager, then the average of the last 7 verified days (never zero when unknown); day override with reason; the responsible worker updates the real total (revision, verification, history). No pickup register, no other module.
+- **Live parcel balancing:** every person's allocation (completed + remaining) is kept and re-split on new parcels, fewer parcels, absence, late arrival, new duties; completed work is never lost; unassigned work is shown; manual override with a reason; every change in a history.
+- **Fair distribution:** approved transfers, extra-work detection into the Zonal Manager Verification Queue, protected workers, rank benefit counted once.
+- **Dynamic reports:** 1–8 scheduled reports per hub, extra reports (manual or automatic triggers) with a minimum interval, a final report before vehicle loading, cumulative totals, optional minutes and note, duplicate prevention, correction and return, reminders and push without repeats; the animated timeline shows any number of rounds.
+- **Smart Live Control:** one screen for the Zonal Manager; every number opens its list.
+- **Part 03 feed:** `data_entry_performance_feed` (read only).
+- Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` (additive; **not applied to production**), rollback `docs/DE_S02_ROLLBACK.sql`. No new page.
+
+## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (draft PR, not released)
 
 - Data Entry attendance can run on its own, per hub, switched by the Zonal Manager: worker "আমি উপস্থিত" (present, or late after the hub's grace), Head or Zonal Manager decisions (present, late, half day, absent, leave, off). In own mode the general attendance register, morning register, online self-mark and HR leave are not read. Earlier days keep their old sources.
 - The shift opens by itself at the hub's own Asia/Dhaka start time (one record per hub and day).
