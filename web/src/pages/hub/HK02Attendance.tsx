@@ -22,6 +22,8 @@ import { att, LIVE_SHEET, lineProblem, type HubTimes, type LineInput, type LineV
 import { clockShort } from '../../lib/attClock'
 import { useLiveLoad, wfFriendly } from '../../lib/workforce'
 import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
+import { useRegisterSwitches } from '../../lib/registerSwitches'
+import { RegisterComingSoon } from './RegisterSwitch'
 import { Badge, useToast } from '../accounts/ui'
 import { SteadfastQuestions } from '../workforce/SteadfastQuestions'
 import { ChipTabs, Loading, fmtDay, fmtLong, fmtStamp, fmtWeekday, monthStart, useHubList } from '../workforce/shared'
@@ -45,6 +47,7 @@ export function HK02Attendance() {
   const { session, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const hubsQ = useHubList()
+  const sw = useRegisterSwitches()
   const saved = useWorkHub(session?.user.id ?? '')
   const list = hubsQ.data?.hubs ?? []
   const hub = resolveWorkHub(list, saved, null)
@@ -62,6 +65,8 @@ export function HK02Attendance() {
     for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k) }
     setSp(next, { replace: true })
   }
+
+  if (!sw.ready || !sw.switches.attendance) return <RegisterComingSoon ready={sw.ready} title={L('হাজিরা খাতা', 'Attendance register')} />
 
   return <AppShell title={L('হাজিরা খাতা লেখা', 'Write attendance register')} subtitle={hub?.name}>
     <p className="reg-write-note muted small">
