@@ -115,7 +115,8 @@ select tests.throws(format($$update public.salary_sheet_lines set deductions = 1
 select tests.login(tests.id('hub_mgr'));
 select tests.throws(format('select public.hr_approve_salary_sheet(%L)', tests.id('sheet')),
                     'hub manager cannot approve salary sheet', '42501');
-select tests.throws(format($$update public.attendance_records set status = 'absent', note = 'fix' where employee_id = %L and work_date = current_date - 1$$, tests.id('e1')),
+-- e2's row of today is always inside the sheet's month (yesterday is not, on the 1st of a month: the update then matched no row and "succeeded").
+select tests.throws(format($$update public.attendance_records set status = 'absent', note = 'fix' where employee_id = %L and work_date = current_date$$, tests.id('e2')),
                     'attendance is locked once the month sheet is submitted', 'P0001');
 select tests.login(tests.id('acct_mgr'));
 select public.hr_approve_salary_sheet(tests.id('sheet'));

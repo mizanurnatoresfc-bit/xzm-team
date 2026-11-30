@@ -321,6 +321,11 @@
 .hk02-problems ul { margin: 0; padding-left: 1.1rem; }
 
 .hk02-actions { position: sticky; bottom: 0; display: flex; gap: .5rem; padding: .5rem 0; background: var(--canvas); z-index: 2; }
+/* Phone / Android: the app's bottom menu is fixed over the page (theme.css, max-width 960px). With bottom: 0 the Save / Submit bar sat
+   BEHIND that menu, so the manager filled the register without ever seeing the buttons. Keep the bar just above the menu. */
+@media (max-width: 960px) {
+  .hk02-actions { bottom: calc(env(safe-area-inset-bottom) + 72px); z-index: 5; padding: .5rem; margin: 0 -.5rem; border-radius: 14px 14px 0 0; box-shadow: 0 -6px 14px rgba(0, 0, 0, .08); }
+}
 .hk02-btn { flex: 1; min-height: 52px; padding: 0 1rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
 .hk02-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .hk02-btn.hk02-submit { background: var(--primary); color: var(--primary-contrast, #fff); border-color: var(--primary); }

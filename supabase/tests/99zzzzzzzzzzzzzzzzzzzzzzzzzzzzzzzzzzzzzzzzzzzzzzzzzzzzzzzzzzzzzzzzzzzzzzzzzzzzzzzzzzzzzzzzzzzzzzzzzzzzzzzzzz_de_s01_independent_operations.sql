@@ -11,6 +11,11 @@ begin;
 set local time zone 'Asia/Dhaka';
 create or replace function private.data_entry_shift_now() returns timestamptz language sql stable set search_path = '' as $clock$
   select (current_date + coalesce(nullif(current_setting('tests.data_entry_clock', true), ''), '21:00')::time) at time zone 'Asia/Dhaka' $clock$;
+-- The test clock above decides what is open; the database still stamps a mark with the real clock. Between midnight and the office
+-- start (10:00 Bangladesh time) the real stamp is "before the office start" and the mark is not counted, so this file failed for those
+-- hours. Stamp the mark with the test clock too (this trigger lives only inside this rolled-back transaction).
+create function tests.s1_stamp() returns trigger language plpgsql as $stamp$ begin new.marked_at := private.data_entry_shift_now(); return new; end $stamp$;
+create trigger s1_stamp before insert or update on private.data_entry_attendance for each row execute function tests.s1_stamp();
 
 
 -- Read-only helpers that read the private tables as the database owner, so assertions can run while signed in.
@@ -82,6 +87,11 @@ insert into public.attendance_records(employee_id, work_date, status, source) va
   (tests.id('s1_j'), current_date, 'present', 'manual'), (tests.id('s1_j'), current_date - 1, 'present', 'manual');
 insert into public.leave_requests(employee_id, leave_type_id, from_date, to_date, reason, status, decided_by, decided_at)
 select tests.id('s1_l'), id, current_date, current_date, 'DEMO legacy leave', 'approved', tests.id('zonal_a'), now() from public.leave_types where code = 'casual';
+-- The hub's office start is 10:00 and a mark recorded before it is not counted (DE-UI-03): put the mark at noon, so this file gives the same
+-- answer whatever the hour it runs at (it used to fail between midnight and 10:00 Bangladesh time).
+set local session_replication_role = replica;
+update public.attendance_records set updated_at = (work_date + time '12:00') at time zone 'Asia/Dhaka' where employee_id = tests.id('s1_j');
+set local session_replication_role = origin;
 
 select set_config('tests.data_entry_clock', '18:05', true);
 select tests.ok(tests.s1_snap(tests.id('s1m_j'),'attendance') = 'present'
