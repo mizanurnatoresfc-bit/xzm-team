@@ -44,6 +44,8 @@ jobs:
         run: npm run test:checkin
       - name: Working zone and hub tests
         run: npm run test:workscope
+      - name: Data Entry rules (DE-S01)
+        run: npm run test:dataentry
       - name: Build app
         run: npm run build
       # The browser download is kept between runs (free cache); only its system packages are installed each time.

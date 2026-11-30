@@ -104,6 +104,7 @@
 .data-entry-chip-halfday { color: #9a3412; background: #ffedd5; border-color: #fdba74; }
 .data-entry-chip-absent { color: #991b1b; background: #fee2e2; border-color: #fca5a5; }
 .data-entry-chip-leave { color: #1e40af; background: #dbeafe; border-color: #93c5fd; }
+.data-entry-chip-off { color: #475569; background: #e2e8f0; border-color: #cbd5e1; }
 .data-entry-chip-pending { color: #b91c1c; background: #fee2e2; border-color: #fca5a5; }
 .data-entry-team-stats {
   margin: .4rem 0 0;
@@ -595,3 +596,13 @@ button.de-danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 /* DE-R01: the hub is chosen once in the app header; the page only says which hub it is showing (plain text, not a control). */
 .data-entry-scope { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .45rem; margin: 0 0 .65rem; font-size: .9rem; }
 .data-entry-scope small { color: var(--muted, #64748b); }
+
+/* DE-S01 — Basic Target levels and own attendance (mobile first: one column, 44px controls). */
+.de-bt-grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.de-bt-grid label { display: grid; gap: 4px; font-size: 0.85rem; }
+.de-bt-grid input { min-height: 44px; width: 100%; box-sizing: border-box; }
+.de-bt-card { border: 1px solid var(--line, #d7dde5); border-radius: 12px; padding: 10px; margin: 8px 0; display: grid; gap: 8px; }
+.de-bt-card h4 { margin: 0; font-size: 0.95rem; }
+.de-bt-source { font-size: 0.8rem; }
+.de-level-chip-leader { color: #6d28d9; background: #ede9fe; border-color: #c4b5fd; }
+@media (max-width: 380px) { .de-bt-grid { grid-template-columns: minmax(0, 1fr); } }

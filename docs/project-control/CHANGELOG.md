@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (draft PR, not released)
+
+- Data Entry attendance can run on its own, per hub, switched by the Zonal Manager: worker "আমি উপস্থিত" (present, or late after the hub's grace), Head or Zonal Manager decisions (present, late, half day, absent, leave, off). In own mode the general attendance register, morning register, online self-mark and HR leave are not read. Earlier days keep their old sources.
+- The shift opens by itself at the hub's own Asia/Dhaka start time (one record per hub and day).
+- One or two responsible workers (Heads) per hub, each with their own permission flags.
+- Team levels junior / senior / team leader; Basic Target per level with a personal override; a team leader does data entry but never verifies own work, and the Zonal Manager verifies the team leader.
+- Zonal Manager or a Head can enter the hub's own pickup volume; it is used before the pickup register.
+- Migration `20261130120000_data_entry_s01_independent_operations.sql` (additive; not applied anywhere) and `docs/DE_S01_ROLLBACK.sql`. No new page. Part 02 / 03 not started.
+
 ## 2026-11-30 — HK-04 Pickup & Merchant Return Register (draft PR #280)
 
 - New page `/app/hub-registers/pickup-return` (পিকআপ ও মার্চেন্ট রিটার্ন খাতা): the rider writes four numbers (pickup parcels / merchants, return parcels / merchants) and a note in one tap (zero accepted, empty refused); the hub manager approves, corrects, sends back with a reason or writes for a rider — that is what reaches the register, there is no separate Final Submit; a dashboard of six numbers with the names behind each; the day, month (per person and per date, four separate totals, merchants summed) and older days; the zonal manager assigns duty, sets each hub's report time, sees every hub, and opens a closed day again only with a reason. The day closes by itself at the report time. Bangladesh time throughout. Small yellow hub chip in the header; no hub / zone selector in the page.

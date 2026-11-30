@@ -4,6 +4,7 @@ import { usePrefs } from '../../lib/prefs'
 import { supabase } from '../../lib/supabase'
 import { useWorkHub } from '../../lib/workHub'
 import { dataEntryHub } from '../../lib/workScope'
+import { attendanceCard, attendanceSourceNames, canAppointAnotherHead, decidableStates, levelNames, reportReviewBlock, type EntryLevel } from '../../lib/dataEntryOps'
 import { Modal, useLoad } from '../accounts/ui'
 import { TargetExplanation, useOwnDataEntryTargets } from './DataEntryTargets'
 import './data-entry.css'
@@ -21,8 +22,8 @@ export type EntryPage = keyof typeof dataEntryPages
 type Choice = { id: string; name: string }
 type FieldValue = string | number | boolean | null
 type Values = Record<string, FieldValue>
-type TeamRow = Choice & { attendance: string | null; expected: number | null; remaining: number | null; completed: number | null; limit: number | null }
-type Report = { member_id: string; name: string; slot: number; attempted: number; merchants: number | null; entry_minutes: number | null; note: string; correct: number | null; reviewed_at: string | null }
+type TeamRow = Choice & { attendance: string | null; attendance_source?: string | null; level?: EntryLevel | null; expected: number | null; remaining: number | null; completed: number | null; limit: number | null }
+type Report = { member_id: string; name: string; slot: number; attempted: number; merchants: number | null; entry_minutes: number | null; note: string; correct: number | null; reviewed_at: string | null; level?: EntryLevel | null }
 type Duty = { id: string; member_id: string; name: string; kind: string; minutes: number; note: string; completed_at: string | null; approved_at: string | null }
 type Update = { id: string; reporter: string; subject: string; kind: string; note: string; read_at: string | null; submitted_at: string }
 type Performance = { member_id: string; name: string; accuracy: number | null; attempted: number; correct: number; merchants: number | null; verified_duties: number; verified_reports: number; senior_minutes: number; training_minutes: number; reference_count: number | null; reporting_note: string | null; collaboration_note: string | null; contribution_note: string | null; loading: number; big_parcel: number; assist: number; extra_entry: number }
@@ -32,14 +33,16 @@ type Shift = {
   forecast: number | null; actual: number | null; unassigned: number | null
   reports?: Report[]; duties?: Duty[]; updates?: Update[]; team: TeamRow[]
   head_choices?: Choice[]; head?: { employee_id: string; verify_reports: boolean; assign_duties: boolean } | null
+  heads?: { employee_id: string; name: string; verify_reports: boolean; assign_duties: boolean }[]
+  independent?: boolean; shift_opened_at?: string | null; shift_opened_by?: string | null
   schedule?: Values; opening?: Opening[]; performance?: Performance[]
 }
-type OwnHub = Choice & { day: string; running: boolean; attendance: string | null; due_slots: number[]; last_attempted: number | null; last_minutes: number | null; colleagues: Choice[]; duties: Duty[] }
+type OwnHub = Choice & { day: string; running: boolean; attendance: string | null; independent?: boolean; can_attend?: boolean; attendance_source?: string | null; shift_opened_at?: string | null; level?: EntryLevel | null; due_slots: number[]; last_attempted: number | null; last_minutes: number | null; colleagues: Choice[]; duties: Duty[] }
 type Own = { hubs: OwnHub[]; heads: Choice[] }
 type Action = (name: string, values: Values, date?: string) => Promise<void>
 type Timing = {
   day: string; elapsed: number; open_minutes: number; running: boolean; starts_at: string; ends_at: string
-  standing_start: string; office_start?: string | null; departure: string | null; next_day: string; next_departure: string | null
+  standing_start: string; office_start?: string | null; independent?: boolean; late_grace?: number; opened_at?: string | null; departure: string | null; next_day: string; next_departure: string | null
   checkpoints: { slot: number; minute: number; at: string }[]
 }
 
@@ -54,7 +57,7 @@ const updateNames: Record<string,[string,string]> = {
 }
 const attendanceNames: Record<string,[string,string]> = {
   present: ['উপস্থিত', 'Present'], late: ['দেরিতে উপস্থিত', 'Late'], half_day: ['অর্ধদিবস', 'Half day'],
-  absent: ['অনুপস্থিত', 'Absent'], leave: ['ছুটি', 'Leave'], pending: ['হাজিরা বাকি', 'Attendance pending'],
+  absent: ['অনুপস্থিত', 'Absent'], leave: ['ছুটি', 'Leave'], off: ['অফ ডে', 'Off day'], pending: ['হাজিরা বাকি', 'Attendance pending'],
 }
 const stages: [string,string][] = [['শুরুর রিপোর্ট', 'Opening report'], ['অগ্রগতি রিপোর্ট', 'Progress report'], ['শেষ রিপোর্ট', 'Closing report']]
 
@@ -73,7 +76,7 @@ const numberValue = (data: FormData, key: string) => {
 }
 const fieldValue = (data: FormData, key: string) => String(data.get(key) ?? '')
 
-function ActionForm({ onSave, children, label }: { onSave: (data: FormData) => Promise<void>; children?: ReactNode; label?: string }) {
+function ActionForm({ onSave, children, label, disabled = false }: { onSave: (data: FormData) => Promise<void>; children?: ReactNode; label?: string; disabled?: boolean }) {
   const { L } = usePrefs()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -90,7 +93,7 @@ function ActionForm({ onSave, children, label }: { onSave: (data: FormData) => P
   }
   return <form onSubmit={submit}><fieldset className="data-entry-action" disabled={sending}>
     {children}
-    <button type="submit">{label ?? L('সংরক্ষণ করুন', 'Save')}</button>
+    <button type="submit" disabled={disabled}>{label ?? L('সংরক্ষণ করুন', 'Save')}</button>
     {error && <p className="da-error" role="alert">{error}</p>}
     {sent && <span role="status"> {L('সংরক্ষিত', 'Saved')}</span>}
   </fieldset></form>
@@ -167,6 +170,7 @@ function LiveCharts({ data }: { data: Shift }) {
           <div className="data-entry-team-head">
             <span className="data-entry-team-name">{person.name}</span>
             <span className={chipClass}>{L(...(attendanceNames[status] ?? ['হাজিরা দেখা যাবে', 'Attendance available']))}</span>
+            {person.level && person.level !== 'junior' && <span className="de-chip">{L(...levelNames[person.level])}</span>}
           </div>
           {total != null && total > 0 && <div className="data-entry-track data-entry-remaining" aria-hidden="true">
             <span className="data-entry-verified" style={{ width: `${percent}%` }} />
@@ -398,6 +402,8 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
         <span className={'de-hub-status ' + (data.running ? 'on' : 'off')}>
           {data.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}
         </span>
+        {data.shift_opened_at && <span className="de-hub-date" data-testid="shift-opened">
+          {L('খোলা হয়েছে', 'Opened')} {n(bdClock(data.shift_opened_at))}{data.shift_opened_by === 'auto' ? ' · ' + L('স্বয়ংক্রিয়', 'automatic') : ''}</span>}
       </div>
       <h3 className="data-entry-section-title">⏱ {L('শিফট টাইমিং', 'Shift timing')}</h3>
       <LiveTiming hub={hub} owner={data.is_owner} onChanged={reload} progress={slotProgress(data)} />
@@ -410,6 +416,8 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       ]} />
       <h3 className="data-entry-section-title">📈 {L('চার্ট ও অগ্রগতি', 'Charts and progress')}</h3>
       <LiveCharts data={data} />
+      {(data.is_owner || data.can_review || data.can_assign) && <AttendanceDesk data={data} save={save} />}
+      {(data.is_owner || data.can_review || data.can_assign) && <VolumeForm data={data} save={save} />}
     </>}
     {page === 'targets' && <p>
       {data.day} · {data.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}
@@ -437,11 +445,11 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
     </>}
     {page === 'live' && !delegated && data.can_review && <section>
       <h3 className="data-entry-section-title">✅ {L('যাচাইয়ের অপেক্ষায়', 'Awaiting review')}</h3>
-      <ReportList reports={(data.reports ?? []).filter(report => !report.reviewed_at)} save={save}
+      <ReportList reports={(data.reports ?? []).filter(report => !report.reviewed_at)} save={save} owner={data.is_owner}
         empty={L('যাচাইয়ের অপেক্ষায় কোনো রিপোর্ট নেই।', 'No reports are awaiting review.')} />
     </section>}
     {page === 'live' && data.is_owner && <h3 className="data-entry-section-title">⚙ {L('জোনাল সেটিংস ও ওভাররাইড', 'Zonal settings and overrides')}</h3>}
-    {page === 'live' && data.is_owner && <details>
+    {page === 'live' && data.is_owner && !data.independent && <details>
       <summary>{L('সন্ধ্যার শিফটে কর্মীর উপস্থিতি নিশ্চিত করুন', 'Confirm availability for the evening shift')}</summary>
       <ActionForm onSave={form => save('availability',{member_id:fieldValue(form,'member'),state:fieldValue(form,'state'),note:fieldValue(form,'note')})}>
         <Choose name="member" label={L('কর্মী', 'Employee')} choices={data.team} />
@@ -454,15 +462,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       <summary>{L('সন্ধ্যার শিফট ও তিনটি পপ-আপের সময়', 'Evening shift and three check-ins')}</summary>
       <Schedule settings={data.schedule} save={save} />
     </details>}
-    {page === 'team' && data.is_owner && <details>
-      <summary>{L('Data Entry Head ও অনুমতি', 'Data Entry Head and permissions')}</summary>
-      <ActionForm onSave={form => save('appoint_head',{employee_id:fieldValue(form,'employee'),verify_reports:form.has('verify'),assign_duties:form.has('assign')})}>
-        <Choose name="employee" label={L('হাব ম্যানেজার বা ডাটা এন্ট্রি কর্মী', 'Hub Manager or Data Entry employee')} choices={data.head_choices ?? []} value={data.head?.employee_id} />
-        <label className="data-entry-check"><input name="verify" type="checkbox" defaultChecked={data.head?.verify_reports} />{L('রিপোর্ট যাচাই', 'Verify reports')}</label>
-        <label className="data-entry-check"><input name="assign" type="checkbox" defaultChecked={data.head?.assign_duties} />{L('দায়িত্ব দেওয়া ও যাচাই', 'Assign and verify duties')}</label>
-      </ActionForm>
-      {data.head && <ActionForm label={L('Head-এর অনুমতি প্রত্যাহার', 'Revoke Head access')} onSave={() => save('revoke_head',{})} />}
-    </details>}
+    {page === 'team' && data.is_owner && <HeadsPanel data={data} save={save} />}
     {page === 'targets' && <>
       <details><summary>{L('আজকের সর্বোচ্চ টার্গেট ঠিক করুন', 'Set today’s maximum quota')}</summary>
         <ActionForm onSave={form => save('limit',{member_id:fieldValue(form,'member'),maximum:numberValue(form,'maximum')})}>
@@ -480,7 +480,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       </details>
     </>}
     {page === 'reports' && <DaySummary data={data} />}
-    {(page === 'reports' || delegated) && data.can_review && <ReportList reports={data.reports ?? []} save={save} team={page === 'reports' ? data.team : undefined} />}
+    {(page === 'reports' || delegated) && data.can_review && <ReportList reports={data.reports ?? []} save={save} owner={data.is_owner} team={page === 'reports' ? data.team : undefined} />}
     {page === 'updates' && <div>{!data.updates?.length && <p>{L('এই তারিখে কোনো আপডেট নেই।', 'No updates for this date.')}</p>}
       {data.updates?.map(item => <article key={item.id} className="data-entry-record">
         <b>{item.reporter} → {item.subject}</b> · {L(...updateNames[item.kind])}
@@ -491,17 +491,124 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
     {page === 'performance' && <Leaderboard people={data.performance ?? []} />}
   </>
 }
+
+const bdClock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'Asia/Dhaka', hour: 'numeric', minute: '2-digit' })
+const chipFor = (state: string) => `data-entry-chip data-entry-chip-${state === 'half_day' ? 'halfday' : state}`
+
+/** Live Control: the hub's own attendance (Data Entry's own, independent of the general register), and the mode switch. */
+function AttendanceDesk({ data, save }: { data: Shift; save: Action }) {
+  const { L } = usePrefs()
+  const states = decidableStates.map(id => ({ id, name: L(...attendanceNames[id]) }))
+  return <section aria-label={L('হাজিরা', 'Attendance')}>
+    <h3 className="data-entry-section-title">👥 {L('ডাটা এন্ট্রির নিজস্ব হাজিরা', 'Data Entry’s own attendance')}</h3>
+    <p role="status" data-testid="attendance-mode">{data.independent
+      ? L('এই হাব নিজস্ব হাজিরায় চলছে: সাধারণ হাজিরা খাতা, ছুটি ও পিকআপ খাতা এখানে গোনা হয় না।',
+          'This hub runs on its own attendance: the general register, leave and the pickup register are not counted here.')
+      : L('এই হাব এখনও সাধারণ হাজিরা খাতা থেকে হাজিরা নিচ্ছে।', 'This hub still takes attendance from the general register.')}</p>
+    {data.independent && <ul className="data-entry-rows">{data.team.map(person => {
+      const state = person.attendance ?? 'pending'
+      return <li key={person.id}><b>{person.name}</b>{' '}
+        <span className={chipFor(state)}>{L(...(attendanceNames[state] ?? attendanceNames.pending))}</span>
+        {person.attendance_source && attendanceSourceNames[person.attendance_source] && <small> · {L(...attendanceSourceNames[person.attendance_source])}</small>}
+        {person.level && person.level !== 'junior' && <> <span className="de-chip">{L(...levelNames[person.level])}</span></>}
+      </li>
+    })}</ul>}
+    {data.independent && <details>
+      <summary>{L('হাজিরা দিন বা বদলান', 'Record or change attendance')}</summary>
+      <ActionForm onSave={form => save('mark_attendance', { member_id: fieldValue(form, 'member'), state: fieldValue(form, 'state'), note: fieldValue(form, 'note') })}>
+        <Choose name="member" label={L('কর্মী', 'Employee')} choices={data.team} />
+        <Choose name="state" label={L('হাজিরা', 'Attendance')} choices={states} />
+        <Notes label={L('নোট (ঐচ্ছিক)', 'Note (optional)')} />
+      </ActionForm>
+    </details>}
+    {data.is_owner && <details>
+      <summary>{L('হাজিরার উৎস (জোনাল ম্যানেজার)', 'Attendance source (Zonal Manager)')}</summary>
+      <ActionForm key={String(data.independent)} label={data.independent ? L('সাধারণ হাজিরা খাতায় ফিরুন', 'Go back to the general register') : L('নিজস্ব হাজিরা চালু করুন', 'Switch on own attendance')}
+        onSave={() => save('attendance_mode', { independent: !data.independent })}>
+        <p>{data.independent
+          ? L('আগের অবস্থায় ফিরলে হাজিরা আবার সাধারণ হাজিরা খাতা ও ছুটি থেকে আসবে। ডাটা এন্ট্রির নিজস্ব হাজিরা সংরক্ষিত থাকবে।', 'Going back reads the general register and leave again. The own attendance already recorded is kept.')
+          : L('চালু করলে আজ পর্যন্ত যা দেখা যাচ্ছে (গত ৩০ দিন) নিজস্ব হাজিরায় তুলে নেওয়া হবে, তারপর শুধু কর্মীর নিজের দেওয়া হাজিরা, Head ও আপনার সিদ্ধান্ত গোনা হবে।',
+              'Switching on carries over what is shown today (last 30 days). From then only a worker’s own attendance and Head and Zonal Manager decisions count.')}</p>
+      </ActionForm>
+    </details>}
+  </section>
+}
+
+/** The Zonal Manager or a Head enters the hub's own pickup volume; it is used before the pickup register. */
+function VolumeForm({ data, save }: { data: Shift; save: Action }) {
+  const { L } = usePrefs()
+  return <details>
+    <summary>📦 {L('আজকের পিকআপ সংখ্যা দিন', 'Enter today’s pickup volume')}</summary>
+    <p>{L('এখানে দেওয়া সংখ্যা পিকআপ খাতার আগে ব্যবহার হবে। না দিলে পিকআপ খাতার সংখ্যা চলবে।', 'A volume entered here is used before the pickup register. If nothing is entered, the register count is used.')}</p>
+    <ActionForm onSave={form => save('volume', { parcels: numberValue(form, 'parcels'), merchants: numberValue(form, 'merchants') }, data.operating_day)}>
+      <Count name="parcels" label={L('মোট পার্সেল', 'Total parcels')} max={1000000} />
+      <Count name="merchants" label={L('স্বতন্ত্র মার্চেন্ট', 'Distinct merchants')} max={1000000} />
+    </ActionForm>
+  </details>
+}
+
+/** One or two responsible workers (Heads) per hub, each with their own permission flags. */
+function HeadsPanel({ data, save }: { data: Shift; save: Action }) {
+  const { L } = usePrefs()
+  const [pick, setPick] = useState('')
+  const heads = data.heads ?? (data.head ? [{ employee_id: data.head.employee_id, name: '', verify_reports: data.head.verify_reports, assign_duties: data.head.assign_duties }] : [])
+  const full = !canAppointAnotherHead(heads.length, heads.some(h => h.employee_id === pick))
+  const current = heads.find(h => h.employee_id === pick)
+  return <details>
+    <summary>{L('Data Entry Head (১–২ জন) ও অনুমতি', 'Data Entry Heads (1–2) and permissions')}</summary>
+    <p>{L('প্রতি হাবে সর্বোচ্চ ২ জন দায়িত্বপ্রাপ্ত কর্মী। টিম লিডারের কাজ শুধু জোনাল ম্যানেজার যাচাই করবেন; কেউ নিজের কাজ নিজে যাচাই করতে পারেন না।',
+      'At most two responsible workers per hub. A team leader’s work is verified only by the Zonal Manager; nobody verifies their own work.')}</p>
+    <ul className="data-entry-rows">{heads.map(h => <li key={h.employee_id}>
+      <b>{h.name || data.head_choices?.find(c => c.id === h.employee_id)?.name}</b>
+      {' · '}{h.verify_reports ? L('রিপোর্ট যাচাই', 'Verify reports') : ''}{h.verify_reports && h.assign_duties ? ' · ' : ''}{h.assign_duties ? L('দায়িত্ব', 'Duties') : ''}
+      <ActionForm label={L('Head-এর অনুমতি প্রত্যাহার', 'Revoke Head access')} onSave={() => save('revoke_head', { employee_id: h.employee_id })} />
+    </li>)}</ul>
+    <ActionForm key={pick + heads.length} disabled={full} onSave={form => save('appoint_head', { employee_id: pick, verify_reports: form.has('verify'), assign_duties: form.has('assign') })}>
+      <label className="data-entry-field">{L('হাব ম্যানেজার বা ডাটা এন্ট্রি কর্মী', 'Hub Manager or Data Entry employee')}
+        <select value={pick} required onChange={e => setPick(e.currentTarget.value)}><option value="">—</option>
+          {(data.head_choices ?? []).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="data-entry-check"><input name="verify" type="checkbox" defaultChecked={current?.verify_reports} />{L('রিপোর্ট যাচাই', 'Verify reports')}</label>
+      <label className="data-entry-check"><input name="assign" type="checkbox" defaultChecked={current?.assign_duties} />{L('দায়িত্ব দেওয়া ও যাচাই', 'Assign and verify duties')}</label>
+      {full && <p role="status">{L('এই হাবে ইতিমধ্যে ২ জন Head আছেন। আগে একজনকে সরান।', 'This hub already has two Heads. Remove one first.')}</p>}
+    </ActionForm>
+  </details>
+}
+
+/** The worker's own attendance: one tap, present or late by the hub's rule. Shown only for hubs on own attendance. */
+function OwnAttendance({ hub, onAttend }: { hub: OwnHub; onAttend: () => Promise<void> }) {
+  const { L, n } = usePrefs()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const card = attendanceCard(hub)
+  if (card.kind === 'general') return null
+  const state = hub.attendance ?? 'pending'
+  async function tap() {
+    setBusy(true); setError('')
+    try { await onAttend() } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }
+  return <section className="data-entry-chart" aria-label={L('আমার হাজিরা', 'My attendance')}>
+    <h3>{L('আমার হাজিরা', 'My attendance')}</h3>
+    <p role="status"><span className={chipFor(state)}>{L(...(attendanceNames[state] ?? attendanceNames.pending))}</span>
+      {hub.attendance_source && attendanceSourceNames[hub.attendance_source] && <small> · {L(...attendanceSourceNames[hub.attendance_source])}</small>}
+      {hub.shift_opened_at && <small> · {L('শিফট খোলা', 'Shift opened')} {n(bdClock(hub.shift_opened_at))}</small>}</p>
+    {card.kind === 'open' && <button type="button" disabled={busy} onClick={() => void tap()}>{L('আমি উপস্থিত', 'I am here')}</button>}
+    {card.kind === 'closed' && <p>{L('এখন হাজিরা দেওয়ার সময় নয়। অফিস শুরু বা শিফট শুরু হলে বোতাম আসবে।', 'It is not time to give attendance yet. The button appears from the office start or the shift start.')}</p>}
+    {error && <p className="da-error" role="alert">{error}</p>}
+  </section>
+}
 function Schedule({ settings, save }: { settings: Values; save: Action }) {
   const { L } = usePrefs()
   return <ActionForm onSave={form => save('schedule',{
     start_time:fieldValue(form,'start_time'),open_minutes:numberValue(form,'open_minutes'),first_minute:numberValue(form,'first_minute'),
     second_minute:numberValue(form,'second_minute'),third_minute:numberValue(form,'third_minute'),pickup_only:form.has('pickup_only'),
+    late_grace:numberValue(form,'late_grace'),
   })}>
     <p>{L('সময় বাংলাদেশ অনুযায়ী। রিপোর্টের মিনিটগুলো শিফট শুরুর পর থেকে গণনা হবে।', 'Times use Asia/Dhaka. Report offsets are minutes after the shift starts.')}</p>
     <label className="data-entry-field">{L('শিফট শুরু (গাড়ি ছাড়ার সময় না দিলে)', 'Shift starts (when no departure time is set)')}
       <input name="start_time" type="time" min="16:00" max="23:59" defaultValue={String(settings.start_time).slice(0,5)} required />
     </label>
     <Count name="open_minutes" label={L('শিফট মোট মিনিট', 'Shift length in minutes')} value={Number(settings.open_minutes)} min={180} max={720} />
+    <Count name="late_grace" label={L('দেরি গণনা শুরু (শিফট শুরুর কত মিনিট পর)', 'Late counts after (minutes after shift start)')} value={Number(settings.late_grace ?? 15)} min={0} max={240} />
     {['first_minute','second_minute','third_minute'].map((key,index) =>
       <Count key={key} name={key} label={L(...stages[index])} value={Number(settings[key])} max={719} />)}
     <label className="data-entry-check"><input type="checkbox" name="pickup_only" defaultChecked={Boolean(settings.pickup_only)} />
@@ -547,7 +654,7 @@ function DaySummary({ data }: { data: Shift }) {
     </ul>}
   </section>
 }
-function ReportList({ reports, save, empty, team }: { reports: Report[]; save: Action; empty?: string; team?: TeamRow[] }) {
+function ReportList({ reports, save, empty, team, owner = false }: { reports: Report[]; save: Action; empty?: string; team?: TeamRow[]; owner?: boolean }) {
   const { L, n } = usePrefs()
   return <div>{reports.length > 0 && team && <h3>{L('জমা রিপোর্টের বিস্তারিত', 'Submitted report details')}</h3>}
     {!reports.length && <p>{empty ?? (team
@@ -560,7 +667,10 @@ function ReportList({ reports, save, empty, team }: { reports: Report[]; save: A
         {r.merchants != null && <> · {L('মার্চেন্ট', 'Merchants')} {n(r.merchants)}</>}
         {r.entry_minutes != null && <> · {L('এন্ট্রি মিনিট', 'Entry minutes')} {n(r.entry_minutes)}</>}</p>
       {r.note && <p>{r.note}</p>}
-      {r.reviewed_at ? <p>{L('যাচাইকৃত সঠিক', 'Verified correct')} {n(r.correct ?? 0)}</p> : <ActionForm
+      {r.level === 'team_leader' && <p><span className="de-chip">{L(...levelNames.team_leader)}</span></p>}
+      {r.reviewed_at ? <p>{L('যাচাইকৃত সঠিক', 'Verified correct')} {n(r.correct ?? 0)}</p>
+        : reportReviewBlock({ isOwner: owner, reportLevel: r.level }) === 'leader'
+        ? <p role="status">{L('টিম লিডারের কাজ জোনাল ম্যানেজার যাচাই করবেন।', 'A team leader’s work is verified by the Zonal Manager.')}</p> : <ActionForm
         label={L('যাচাই করুন', 'Verify')} onSave={form => save('review',{member_id:r.member_id,slot:r.slot,correct:numberValue(form,'correct')})}>
         <Count name="correct" label={L('যাচাইকৃত সঠিক এন্ট্রি', 'Verified correct entries')} max={r.attempted} />
       </ActionForm>}
@@ -644,6 +754,7 @@ function OwnShift({ children }: { children: ReactNode }) {
         </span>
       </div>
       <OwnShiftTiming hub={hub.id} dueSlots={hub.due_slots} />
+      <OwnAttendance hub={hub} onAttend={async () => { await save(hub)('attend', {}) }} />
       <EntryMetrics metrics={[
         { label: target == null ? L('সম্ভাব্য টার্গেট', 'Forecast target') : L('আজকের বরাদ্দ', 'Today’s allocation'), value: target ?? worker?.forecast?.parcels ?? null },
         { label: L('জমা এন্ট্রি', 'Reported entries'), value: hub.last_attempted },

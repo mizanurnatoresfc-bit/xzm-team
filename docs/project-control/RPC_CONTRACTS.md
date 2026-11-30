@@ -157,12 +157,45 @@ The worker closes the duty with `data_entry_shift_action(..., 'complete_duty', {
 
 - `data_entry_rank_assign` call in `DataEntryTeam.tsx > RankAssign` currently sends 3 args. Non-breaking: the 3-arg overload still exists. Optional upgrade: pass the member's `revision` as a 4th argument to get optimistic concurrency.
 
+## DE-S01 — Smart Data Entry 2.0 · Part 01 (Independent Smart Operations)
+
+Migration `20261130120000_data_entry_s01_independent_operations.sql`; rollback `docs/DE_S01_ROLLBACK.sql`. All times Asia/Dhaka. Every call below is `security definer`, signed-in only, and refuses a caller outside the hub or zone with `42501`. Part 02 and Part 03 must treat this section as the stable contract.
+
+### Own attendance (per hub, switched by the Zonal Manager)
+- Mode: `private.data_entry_shift_settings.independent_attendance` (default `false` = the old register behaviour, unchanged) and `independent_since` (date). In own mode the target engine and the report gate **do not read** `attendance_records`, `wf_morning_*`, `attendance_self_marks` or the HR leave tables. Days before `independent_since` keep their old sources, so history never changes. Switching on carries the switch day over as source `legacy`.
+- States: `present`, `late`, `half_day`, `absent`, `leave`, `off`. Sources: `self`, `head`, `zonal`, `legacy`. Row key `(hub_id, work_date, member_id)`; table `private.data_entry_attendance` (no direct API access).
+- `data_entry_shift_action(p_hub, p_day, 'attendance_mode', {independent: bool})` — Zonal Manager only.
+- `data_entry_shift_action(p_hub, p_day, 'attend', {})` — the worker; `p_day` must be the current shift day. Open from the hub office start (or the shift start when no office start is set) until the shift ends. `present` when given up to `late_grace` minutes after the shift start, `late` after it. Idempotent for `self`; refused `22023` when a Head or the Zonal Manager already decided; a `legacy` row is replaced.
+- `data_entry_shift_action(p_hub, p_day, 'mark_attendance', {member_id, state, note?})` — Zonal Manager (source `zonal`) or a Head of that hub (source `head`). A Head cannot decide their own attendance and cannot override a Zonal Manager decision (`42501`).
+- `data_entry_shift_action(p_hub, p_day, 'schedule', {…, late_grace})` — `late_grace` minutes, default 15.
+- A worker with own-mode `leave` is refused a due report (`42501`); `off` is a non-working day; both leave the forecast.
+
+### Automatic shift opening
+- `private.data_entry_shifts(hub_id, work_date, opened_at, opened_by, start_time, open_minutes)`. The existing one-minute `data_entry_target_tick()` opens the shift at the hub's start time (`opened_by='auto'`); the worker's first action is a fallback (`first_action`) where `pg_cron` is absent. Exactly one row per hub and day.
+- Read: `data_entry_shift_control` → `independent`, `shift_opened_at`, `shift_opened_by`, `schedule.late_grace`, team rows `attendance`, `attendance_source`, `attendance_at`, `level`; `data_entry_shift_mine` → per hub `independent`, `can_attend`, `attendance_source`, `attendance_at`, `shift_opened_at`, `level`; `data_entry_shift_timing` → `independent`, `late_grace`, `opened_at`.
+
+### One or two responsible workers (Heads) per hub
+- `appoint_head {employee_id, verify_reports, assign_duties}` adds or updates one Head (table key `(hub_id, employee_id)`); a third active Head is refused `22023`. `revoke_head {employee_id?}` removes that Head, or all when `employee_id` is omitted (old behaviour). `data_entry_shift_control` returns `heads: [{employee_id, name, verify_reports, assign_duties}]` and the old single `head` (the first one) for compatibility.
+
+### Levels and Basic Target
+- `data_entry_team_members.level` ∈ `junior` (default) · `senior` · `team_leader`; `data_entry_team_snapshot` members carry `level`. `data_entry_member_level_set(p_zone, p_member, p_level, p_version)` → uuid (`40001` on a stale revision).
+- `data_entry_basic_target_list(p_zone)` → `{levels:[{level, working_minutes, break_minutes, initial_parcels_per_hour, initial_points_per_hour}], people:[{member_id, name, level, revision, custom, rule, source}]}` where `source` is `person` | `level` | `null`.
+- `data_entry_basic_target_save(p_zone, p_scope, p_level, p_member, p_values)` — `p_scope` `level` (zone default of a level), `person` (pin a personal target) or `person_clear` (back to the level). Precedence in the engine: personal (`target_rules.custom`) → level default → the stored rule. The existing per-person editor (`data_entry_target_save 'rule'`) keeps working and marks that person as personal.
+- Engine output per worker also carries `attendance_source`, `attendance_at`, `level`, `independent`.
+
+### Team-leader rule
+- A team leader is a normal team member who does data entry and reports. Nobody verifies their own report or duty (`42501`). A team leader's reports and duties are verified by the Zonal Manager only: a Head's `review` / `approve_duty` on a `team_leader` is refused `42501`. Reports returned by `data_entry_shift_control` carry `level` so a client can hide the button.
+
+### Own volume (so the engine does not need the pickup register)
+- `data_entry_shift_action(p_hub, p_day, 'volume', {parcels, merchants})` — Zonal Manager or a Head of the hub, for the operating day or the 7 days before. A volume entered here is used **before** `pickup_consolidations` for the current day; with none entered the register is read exactly as before. (`pickup_consolidations` remains a read-only fallback; Part 02 decides whether to remove it.)
+
 ## Change log for this file
 
 - 2026-11-28 — initial publication alongside DE-V2-R1.1 (PR #231) to coordinate with the newly-split frontend ownership.
 - 2026-11-28 — R2.A (PR #232): add `data_entry_staff_week(p_days)` for ChatGPT's staff-dashboard charts; document the full Phase 1 shift-popup / extra-duty / zonal-override surface so the frontend branch doesn't rebuild existing RPCs.
 - 2026-11-28 — R2.B (PR #TBD): equal-distribution mode shipped — `data_entry_distribution_mode_set(p_hub, p_mode)`, new column `private.data_entry_target_hubs.distribution_mode`, `data_entry_target_snapshot` rewritten to honour mode and to expose `fair_equal_share_parcels`, `under_assigned`, `protected_from_negative_eval`. Snapshot rule key is now `smart_or_equal_v1`.
 - 2026-11-28 — Attendance Sync bug fix (Natore Shorting Centre): (A) `private.data_entry_target_snapshot` now treats `public.attendance_self_marks` (any status — no manager approval required) and any submitted `private.data_entry_shift_reports` as attendance evidence; owner-set evening availability still wins. Snapshot `rule` bumped to `smart_or_equal_v1_attsync`, no other field shape change. (B) `public.data_entry_shift_control` falls back to a live snapshot when no cached run exists, so setup hubs (enabled=false) and never-refreshed days still show real attendance. (C) New triggers `de_refresh_on_self_mark` (on `public.attendance_self_marks`) and `de_refresh_on_shift_report` (on `private.data_entry_shift_reports`) auto-refresh cached snapshots for every enabled hub the member belongs to.
+- 2026-11-30 — DE-S01 (Smart Data Entry 2.0 · Part 01): own hub attendance (`attend`, `mark_attendance`, `attendance_mode`), automatic shift opening, 1–2 Heads per hub, team levels and Basic Target RPCs, team-leader verification rule, own volume entry. See the DE-S01 section above.
 
 ---
 
