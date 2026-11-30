@@ -37,7 +37,7 @@ export function HubRegisters() {
       key: 'pickup', icon: 'box', title: L('পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup and merchant return register'), status: 'live',
       links: [
         ['/app/hub-registers/pickup-return', L('খাতা লিখুন', 'Open the register'), 'primary'],
-        [operations, L('পুরোনো এন্ট্রি পেজ', 'Older entries page'), 'secondary'],
+        [operations, L('দিনের বিস্তারিত এন্ট্রি', 'Daily entries (detail)'), 'secondary'],
       ],
     },
     {
@@ -52,7 +52,7 @@ export function HubRegisters() {
         [zone ? '/app/attendance?view=zone&tab=final' : hub ? '/app/attendance?view=hub&tab=final' : '/app/attendance?view=me',
           zone || hub ? L('দিনের হাজিরা (বিস্তারিত)', 'Daily attendance (full)') : L('আমার মাসিক হাজিরা', 'My monthly attendance'), 'secondary'],
         ...(access.can('hr.attendance.view') ? [['/app/attendance?view=hub&tab=month', L('হাবের মাসিক হাজিরা', 'Monthly hub attendance'), 'secondary'] as BookLink] : []),
-        ...(access.can('hr.attendance.view') ? [['/app/registers?book=attendance', L('পুরোনো হাজিরা (আর্কাইভ)', 'Old attendance (archive)'), 'secondary'] as BookLink] : []),
+        ...(access.can('hr.attendance.view') ? [['/app/registers?book=attendance', L('হাজিরা আর্কাইভ', 'Attendance archive'), 'secondary'] as BookLink] : []),
       ],
     },
     {
@@ -64,13 +64,13 @@ export function HubRegisters() {
   return <AppShell title={L('খাতা লেখা', 'Write registers')}>
     {canManage && <RegisterProgressStrip />}
     <div className="hub-register-grid">
-      {books.map(book => {
+      {[...books].sort((a, b) => Number(a.status === 'coming') - Number(b.status === 'coming')).map(book => {
         const links = book.links.filter(([to]) => linkAllowed(to, access))
         // Delivery/cash and expense books are not connected to Accounts yet; they stay visible as "coming" with no links.
         if (!links.length && book.status !== 'coming') return null
         const statusLabel = book.status === 'live' ? L('চালু', 'Live')
           : book.status === 'coming' ? L('শীঘ্রই', 'Soon')
-          : L('পুরোনো ফ্লো', 'Legacy flow')
+          : L('চালু', 'Live')
         return <section key={book.key} className={`panel hub-register-card hub-reg-${book.status}`}>
           <header className="hub-reg-head">
             <span className="hub-reg-icon" aria-hidden="true"><Icon name={book.icon} size={22} /></span>
