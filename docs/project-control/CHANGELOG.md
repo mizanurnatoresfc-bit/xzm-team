@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-11-30 — DE-S02 Smart Data Entry 2.0 · Part 02: Smart Duty, Parcel & Report Engine (draft PR #291, not released)
+
+- **Dynamic duties:** the Zonal Manager creates daily / weekday / one-time duties for the whole team, hubs, levels (junior, senior, team leader) or named people, with a due time, minutes, importance and performance impact. Workers see them in their panel, report and add proof; a Head or the Zonal Manager verifies or sends back. Nobody verifies their own work; a team leader's work is the Zonal Manager's.
+- **Smart Pickup (per hub, off by default):** first estimate by the Zonal Manager, then the average of the last 7 verified days (never zero when unknown); day override with reason; the responsible worker updates the real total (revision, verification, history). No pickup register, no other module.
+- **Live parcel balancing:** every person's allocation (completed + remaining) is kept and re-split on new parcels, fewer parcels, absence, late arrival, new duties; completed work is never lost; unassigned work is shown; manual override with a reason; every change in a history.
+- **Fair distribution:** approved transfers, extra-work detection into the Zonal Manager Verification Queue, protected workers, rank benefit counted once.
+- **Dynamic reports:** 1–8 scheduled reports per hub, extra reports (manual or automatic triggers) with a minimum interval, a final report before vehicle loading, cumulative totals, optional minutes and note, duplicate prevention, correction and return, reminders and push without repeats; the animated timeline shows any number of rounds.
+- **Smart Live Control:** one screen for the Zonal Manager; every number opens its list.
+- **Part 03 feed:** `data_entry_performance_feed` (read only).
+- Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` (additive; **applied to production 2026-11-30 with the Smart Pickup switch off for every hub**; web screens still in draft PR #291), rollback `docs/DE_S02_ROLLBACK.sql`. No new page.
+
 ## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (PR #285, released)
 
 - Data Entry attendance can run on its own, per hub, switched by the Zonal Manager: worker "আমি উপস্থিত" (present, or late after the hub's grace), Head or Zonal Manager decisions (present, late, half day, absent, leave, off). In own mode the general attendance register, morning register, online self-mark and HR leave are not read. Earlier days keep their old sources.

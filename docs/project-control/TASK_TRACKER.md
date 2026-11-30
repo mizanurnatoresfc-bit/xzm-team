@@ -1116,6 +1116,24 @@
 | Remaining / not claimed | Staging apply and DEMO Hub run on the hosted staging; real Android device; `pg_cron` job check on staging/production (shift opening needs the existing `data-entry-smart-targets` job; without cron the first worker action opens it); pickup register is still read as a fallback when no own volume is entered (Part 02 decides); Zonal Manager still gets `data_entry.team.edit` through the role (R-05 permission split); Notifications and report return/correction (audit items 3–4) are Part 02/03; no hub has an office start set; hubs must be switched to own attendance by the Zonal Manager. |
 | Next Action | Owner: check Live Control on a phone, switch the DEMO hub to own attendance first, then real hubs; set office start per hub. Independent audit. |
 
+### DE-S02 — Smart Data Entry 2.0 · Part 02: Smart Duty, Parcel & Report Engine (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing module upgraded; no new module, no new page, no header selector in a page) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "Smart Data Entry 2.0 — Part 02/03" (reference: Part 01 code, PR, contract and test report): (1) Dynamic Duty Engine; (2) Smart Pickup Forecast; (3) Smart Parcel Distribution (three separate targets, benefit counted once); (4) Live Parcel Balancing; (5) Fair Distribution & Target Protection; (6) Dynamic Report Engine; (7) Smart Live Control; (8) Testing & Release. Preserve production data; no production release without a staging test and the Owner's approval; prepare verified data and an API contract for the Part 03 Performance Engine. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **REVIEW — draft PR #291, NOT released.** Backend, frontend, permissions and tests complete locally; CI green on the branch head. **Applied to staging and the DEMO Hub scenario run there on the Owner's instruction (35 checks; 4 script assumptions corrected and re-run 7/7; everything rolled back).** **No production step has been taken.** |
+| Commit / PR Link | Draft PR #291 (branch `claude/smart-duty-parcel-report-yn5pd8`, base `main` after DE-S01 `a833e56`). |
+| What changed | Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` (additive; 14 private tables, 53 functions; replaces 9 Part 01 function bodies by their previous text plus small guarded changes, listed in the rollback). Per-hub **Smart Pickup switch (default off = exactly Part 01)**. Duties, forecast and real total, allocation ledger, transfers, Verification Queue, report plan / rounds / correction / return, notices, `data_entry_live_overview`, `data_entry_ops_mine`, `data_entry_performance_feed` (Part 03). Frontend inside the existing pages: `SmartLive.tsx`, `Duties.tsx`, `OwnOps.tsx`, `part2Shared.tsx`, `lib/dataEntryPart2.ts`, the timeline now draws any number of rounds (also fixes a latent crash for slot ≥ 4), Targets page shows the three targets apart, Reports page shows returned / corrected state. |
+| Acceptance Criteria | See TEST_REPORT DE-S02 (sections A–G of the SQL file map to brief items 1–8). |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md#de-s02--smart-data-entry-20-part-02--2026-11-30-asiadhaka). |
+| Owner Approval | Development approved by the Owner's brief; staging apply + DEMO Hub run requested by the Owner ("demo hub e chalao"). Production database apply: **done 2026-11-30 on the Owner's answer "প্রোডাকশনে প্রয়োগ"** (switch off for every hub). Web merge + switching a hub on: pending the Owner. |
+| Rollback | `docs/DE_S02_ROLLBACK.sql` (restores the Part 01 function bodies byte for byte, drops everything added; tested). Per hub, the Zonal Manager can switch Smart Pickup off. |
+| Remaining / not claimed | Signed-in browser on the staging web build (not opened); real Android device / WebView; `pg_cron`: confirmed active on staging and production (last production run succeeded); the `push-send` edge function needs its Firebase secret to deliver phone push (notices are written regardless); independent audit; R-05 permission split. |
+| Next Action | Owner: review PR #291 and approve the web merge → Zonal Manager switches **one** hub to Smart Pickup and watches Live Control → then widen. |
+
 ### Quick Release — pending work completion (2026-11-29)
 
 | Item | PR | Status | Evidence |

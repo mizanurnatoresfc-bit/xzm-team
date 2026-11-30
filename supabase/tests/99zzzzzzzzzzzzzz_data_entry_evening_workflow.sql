@@ -1,6 +1,9 @@
 -- DEMO Hub workflow with a deterministic Dhaka clock. Roll back all fixtures and clock changes.
 begin;
 set local time zone 'Asia/Dhaka';
+create function tests.eve_slot_rows(p_member uuid, p_slot integer) returns bigint language sql security definer set search_path = '' as $$
+  select count(*) from private.data_entry_shift_reports where member_id = p_member and slot = p_slot and work_date = current_date $$;
+grant execute on function tests.eve_slot_rows(uuid, integer) to public;
 select tests.fixture();
 select tests.hr_fixture();
 create or replace function private.data_entry_shift_now() returns timestamptz
@@ -85,8 +88,9 @@ select public.data_entry_shift_action(tests.id('hub_a1'),current_date,'report','
 select set_config('tests.data_entry_clock','21:15',true);
 select tests.ok(public.data_entry_shift_mine()#>>'{hubs,0,next_slot}'='3','closing popup opens after the third checkpoint');
 select public.data_entry_shift_action(tests.id('hub_a1'),current_date,'report','{"slot":3,"attempted":45,"merchants":1,"entry_minutes":45}');
-select tests.throws(format('select public.data_entry_shift_action(%L,current_date,%L,%L)',tests.id('hub_a1'),'report','{"slot":3,"attempted":45,"entry_minutes":45}'),
-  'a closing report is submitted only once','23505');
+-- DE-S02: the same report sent again (double tap, retry) is accepted without a second row; the old test expected a unique-key error
+select public.data_entry_shift_action(tests.id('hub_a1'),current_date,'report','{"slot":3,"attempted":45,"merchants":1,"entry_minutes":45}');
+select tests.ok(tests.eve_slot_rows(tests.id('evening_member_a'),3) = 1, 'a closing report is stored only once, however many times it is sent');
 
 select tests.login(tests.id('hub_mgr'));
 select public.data_entry_shift_action(tests.id('hub_a1'),current_date,'review',
