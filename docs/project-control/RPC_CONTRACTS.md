@@ -189,12 +189,27 @@ Migration `20261130120000_data_entry_s01_independent_operations.sql`; rollback `
 ### Own volume (so the engine does not need the pickup register)
 - `data_entry_shift_action(p_hub, p_day, 'volume', {parcels, merchants})` — Zonal Manager or a Head of the hub, for the operating day or the 7 days before. A volume entered here is used **before** `pickup_consolidations` for the current day; with none entered the register is read exactly as before. (`pickup_consolidations` remains a read-only fallback; Part 02 decides whether to remove it.)
 
+## DE-S03 — Smart Data Entry 2.0 · Part 03 (Smart Performance)
+
+Migration `20261130210000_data_entry_s03_performance.sql`; rollback `docs/DE_S03_ROLLBACK.sql`. All `security definer`, empty search path, signed-in only; the eight new tables are closed to API roles.
+
+- `data_entry_perf_settings_get(p_zone)` → `{settings:{min_weight,max_weight,max_daily_step,met_pct,miss_pct,min_reports,need_attendance,need_duties_approved,need_vehicle}, rules:[{factor,enabled,weight,reward,penalty,name_bn,name_en,sort}]}` (nine factors: `attendance, on_time, assigned_done, daily_duties, big_parcel, team_support, vehicle_load, report_accuracy, fair_distribution`). Zone owner only (`42501`).
+- `data_entry_perf_settings_save(p_zone, p_values)` — `{settings:{…}, rules:[{factor,enabled?,weight?,reward?,penalty?}]}`; invalid → `22023`. Takes effect on the next calculation; a recompute applies it to earlier days.
+- `data_entry_perf_refresh(p_hub, p_day)` — zone owner; last 60 days; recomputes performance, duty day and the target chain → `{hub_id, day, workers}`.
+- `data_entry_perf_overview(p_hub, p_days default 7)` — zone owner or a Head (`read`); computes missing days lazily; → `{hub_id, today, from, is_owner, self_member, settings, rules, members:[{member_id,name,code,level,weight_today,duty_days_month}], rows:[{member_id,work_date,status,score,delta,duty_status,duty_why,pending,components}], weights:[…], flags:[{id,work_date,member_id,name,kind,status,detail,note,decided_at,revision}], checks:[…]}`.
+- `data_entry_fairness_decide(p_flag, p_decision 'confirmed'|'dismissed', p_note 3–500 chars, p_revision)` — zone owner only, never about oneself; stale revision `40001`; recomputes. One incident (hub, day, worker, kind) is one flag, so it is penalised at most once however often it is decided.
+- `data_entry_duty_check(p_hub, p_day, p_member, p_kind 'vehicle_load'|'vehicle_departure', p_done, p_note)` — zone owner or a Head with the duty permission; never one's own; a team leader's only by the zone owner; last 7 days.
+- `data_entry_perf_mine(p_days default 7)` — the signed-in worker only → `{member_id, today, weight_today, weight, history, rows, duty_days_month, flags_open}`.
+- Engine: the snapshot has a new per-worker key `target_weight_pct` (Daily Weight; 100 when nothing moved). `public.att_month_sheet` people rows carry one extra number `de_duty_days`.
+- Statuses: performance `running | incomplete | final | excused`; duty `completed | pending | incomplete | excused`. Only `final` days change a target; only `completed` counts as a duty day.
+
 ## Change log for this file
 
 - 2026-11-28 — initial publication alongside DE-V2-R1.1 (PR #231) to coordinate with the newly-split frontend ownership.
 - 2026-11-28 — R2.A (PR #232): add `data_entry_staff_week(p_days)` for ChatGPT's staff-dashboard charts; document the full Phase 1 shift-popup / extra-duty / zonal-override surface so the frontend branch doesn't rebuild existing RPCs.
 - 2026-11-28 — R2.B (PR #TBD): equal-distribution mode shipped — `data_entry_distribution_mode_set(p_hub, p_mode)`, new column `private.data_entry_target_hubs.distribution_mode`, `data_entry_target_snapshot` rewritten to honour mode and to expose `fair_equal_share_parcels`, `under_assigned`, `protected_from_negative_eval`. Snapshot rule key is now `smart_or_equal_v1`.
 - 2026-11-28 — Attendance Sync bug fix (Natore Shorting Centre): (A) `private.data_entry_target_snapshot` now treats `public.attendance_self_marks` (any status — no manager approval required) and any submitted `private.data_entry_shift_reports` as attendance evidence; owner-set evening availability still wins. Snapshot `rule` bumped to `smart_or_equal_v1_attsync`, no other field shape change. (B) `public.data_entry_shift_control` falls back to a live snapshot when no cached run exists, so setup hubs (enabled=false) and never-refreshed days still show real attendance. (C) New triggers `de_refresh_on_self_mark` (on `public.attendance_self_marks`) and `de_refresh_on_shift_report` (on `private.data_entry_shift_reports`) auto-refresh cached snapshots for every enabled hub the member belongs to.
+- 2026-11-30 — DE-S03 (Smart Data Entry 2.0 · Part 03): seven performance RPCs, `target_weight_pct` in the engine output, `de_duty_days` in `att_month_sheet`. See the DE-S03 section above.
 - 2026-11-30 — DE-S01 (Smart Data Entry 2.0 · Part 01): own hub attendance (`attend`, `mark_attendance`, `attendance_mode`), automatic shift opening, 1–2 Heads per hub, team levels and Basic Target RPCs, team-leader verification rule, own volume entry. See the DE-S01 section above.
 
 ---

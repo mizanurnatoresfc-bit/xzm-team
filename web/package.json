@@ -16,7 +16,7 @@
     "test:routes": "node --experimental-strip-types --test tests/routeModule.test.mjs",
     "test:plan": "node --experimental-strip-types --test tests/routePlan.test.mjs",
     "test:registers": "node --experimental-strip-types --test tests/registerBooks.test.mjs",
-    "test:dataentry": "node --experimental-strip-types --test tests/dataEntryOps.test.mjs",
+    "test:dataentry": "node --experimental-strip-types --test tests/dataEntryOps.test.mjs tests/dataEntryPerf.test.mjs",
     "test:workscope": "node --experimental-strip-types --test tests/workScope.test.mjs",
     "test:hk02": "node --experimental-strip-types --test tests/hk02Attendance.test.mjs",
     "test:hk04": "node --experimental-strip-types --test tests/hk04Pickup.test.mjs",

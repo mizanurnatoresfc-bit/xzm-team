@@ -8,6 +8,7 @@ import { useWorkHub } from '../../lib/workHub'
 import { dataEntryZone } from '../../lib/workScope'
 import { Modal, useLoad } from '../accounts/ui'
 import { DataEntryTargetSettings } from './DataEntryTargets'
+import { PerformanceSettings } from './PerformancePanels'
 import { BasicTargetPanel, MemberLevelTarget } from './BasicTargets'
 import { levelNames, type EntryLevel } from '../../lib/dataEntryOps'
 import { DataEntryShiftHub, dataEntryPages, type EntryPage } from './DataEntryShift'
@@ -104,15 +105,14 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
   if (page !== 'team') {
     if (team.error) return <p role="alert">{errorText(team.error)}</p>
     if (!team.data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
-    return <DataEntryShiftHub hubs={team.data.hubs.filter(hub => hub.available)} page={page}
-      renderTargetSettings={page === 'targets' ? hub => <DataEntryTargetSettings key={hub.id} hub={hub} /> : undefined} />
+    return <DataEntryShiftHub hubs={team.data.hubs.filter(hub => hub.available)} page={page} />
   }
   const members = team.data?.members ?? []
   const ranks_ready = (ranks.data ?? []).length > 0
   const setup_hint =
     members.length === 0 ? L(
-      '🟡 এখনই শুরু করুন: ১) নিচের "কর্মী যোগ করুন" থেকে এই জোনের DE কর্মী যোগ করুন → ২) "সিনিয়র র‍্যাংক" সেকশন থেকে ডিফল্ট ১–৮ র‍্যাংক তৈরি করুন → ৩) প্রতিটি কর্মীকে র‍্যাংক দিন → ৪) "টার্গেট ও কাজ বণ্টন" পাতায় গিয়ে হাব চালু করুন।',
-      '🟡 Getting started: 1) Add this zone’s DE workers below → 2) Seed default senior ranks → 3) Assign a rank to each worker → 4) Go to "Targets and allocation" to turn the hub on.'
+      '🟡 এখনই শুরু করুন: ১) নিচের "কর্মী যোগ করুন" থেকে এই জোনের DE কর্মী যোগ করুন → ২) "সিনিয়র র‍্যাংক" সেকশন থেকে ডিফল্ট ১–৮ র‍্যাংক তৈরি করুন → ৩) প্রতিটি কর্মীকে র‍্যাংক দিন → ৪) এই পাতার "টার্গেট" অংশে হাব চালু করুন।',
+      '🟡 Getting started: 1) Add this zone’s DE workers below → 2) Seed default senior ranks → 3) Assign a rank to each worker → 4) Turn the hub on under "Targets" on this page.'
     ) : !ranks_ready ? L(
       '🟡 পরবর্তী ধাপ: "সিনিয়র র‍্যাংক ১–৮" সেকশন থেকে ডিফল্ট র‍্যাংক তৈরি করুন, তারপর প্রতিটি কর্মীকে র‍্যাংক দিন।',
       '🟡 Next: Seed default senior ranks below and assign one to each worker.'
@@ -120,16 +120,16 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
       '🟡 কয়েকজন কর্মীর র‍্যাংক এখনো দেওয়া হয়নি। প্রতিটি কর্মীর কার্ডে র‍্যাংক select করুন।',
       '🟡 Some workers still have no rank. Pick one from each worker card.'
     ) : L(
-      '✅ টিম সেটআপ সম্পূর্ণ। "টার্গেট ও কাজ বণ্টন" পাতায় গিয়ে হাব চালু আছে কি না দেখুন।',
-      '✅ Team setup is complete. Visit "Targets and allocation" to confirm the hub is on.'
+      '✅ টিম সেটআপ সম্পূর্ণ। এই পাতার "টার্গেট" অংশে হাব চালু আছে কি না দেখুন।',
+      '✅ Team setup is complete. Check the "Targets" section of this page to confirm the hub is on.'
     )
   return <>
     {notice && <p role="status">{notice}</p>}
     <div className="data-entry-setup-banner">
       {setup_hint}
       <small>{L(
-        'নতুন কর্মী যোগ করলে ডিফল্ট শিফট/সক্ষমতা আপনা-আপনি বসে যায়; পরে "টার্গেট ও কাজ বণ্টন"-এ পরিবর্তন করা যায়।',
-        'Adding a worker auto-seeds default shift & capacity; adjust later under "Targets and allocation".'
+        'নতুন কর্মী যোগ করলে ডিফল্ট শিফট/সক্ষমতা আপনা-আপনি বসে যায়; পরে এই পাতার "টার্গেট" অংশে পরিবর্তন করা যায়।',
+        'Adding a worker auto-seeds default shift & capacity; adjust later in the "Targets" section of this page.'
       )}</small>
     </div>
     <section className="panel data-entry-panel">
@@ -153,7 +153,8 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
     {team.loading && <p role="status">{L('টিম লোড হচ্ছে…', 'Loading team…')}</p>}
     {team.error ? <p className="da-error" role="alert">{errorText(team.error)}</p> : null}
     {team.data && <>
-      <DataEntryShiftHub hubs={team.data.hubs.filter(hub => hub.available)} page="team" />
+      <DataEntryShiftHub hubs={team.data.hubs.filter(hub => hub.available)} page="team"
+        renderTargetSettings={hub => <DataEntryTargetSettings key={hub.id} hub={hub} />} />
       {(candidate || editing) && <Modal title={editing?.name ?? candidate?.name ?? ''} onClose={() => { setCandidate(null); setEditing(null) }} actions={null}>
         <MemberForm
           key={editing?.id ?? candidate?.id}
@@ -190,6 +191,7 @@ function ZoneTeam({ zone, page }: { zone: string; page: EntryPage }) {
       <RankPanel zone={zone} ranks={ranks.data ?? []} loading={ranks.loading}
         error={ranks.error} onChanged={async () => { await Promise.all([ranks.reload(), team.reload()]) }} />
       <BasicTargetPanel zone={zone} />
+      <PerformanceSettings zone={zone} />
     </>}
   </>
 }

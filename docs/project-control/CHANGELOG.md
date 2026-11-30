@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (draft PR, not released)
+
+- Daily performance from verified facts (nine factors; weight, reward and penalty set by the Zonal Manager); a day stays "verification pending" until everything is verified — no penalty and no target change meanwhile.
+- Next working day's Daily Weight moves within the Zonal Manager's minimum/maximum and a daily step, with the reasons shown to the worker and the manager; Basic Target stays permanent.
+- Fairness: suspicious distribution is flagged, only the Zonal Manager decides, one incident = one penalty, a corrected decision recomputes performance, target and duty days; low hub volume and a smaller share received because of someone else never reduce performance or target.
+- Daily duty completion by a Zonal Manager rule, vehicle load/departure verification; the existing hub monthly register shows one number: the worker's data entry duty days.
+- Zonal Manager panel is four pages (Live control · Team and settings · Work and verification · Performance and history); old links redirect. Staff panel gets "আমার পারফরম্যান্স ও টার্গেট".
+- Migration `20261130210000_data_entry_s03_performance.sql` (additive; not applied anywhere) and `docs/DE_S03_ROLLBACK.sql`. Part 02 was never delivered as code.
+
 ## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (draft PR, not released)
 
 - Data Entry attendance can run on its own, per hub, switched by the Zonal Manager: worker "আমি উপস্থিত" (present, or late after the hub's grace), Head or Zonal Manager decisions (present, late, half day, absent, leave, off). In own mode the general attendance register, morning register, online self-mark and HR leave are not read. Earlier days keep their old sources.

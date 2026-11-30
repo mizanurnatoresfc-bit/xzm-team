@@ -7,16 +7,21 @@ import { dataEntryHub } from '../../lib/workScope'
 import { attendanceCard, attendanceSourceNames, canAppointAnotherHead, decidableStates, levelNames, reportReviewBlock, type EntryLevel } from '../../lib/dataEntryOps'
 import { Modal, useLoad } from '../accounts/ui'
 import { TargetExplanation, useOwnDataEntryTargets } from './DataEntryTargets'
+import { FairnessAndChecks, MyPerformance, PerformanceHistory } from './PerformancePanels'
 import './data-entry.css'
 
+// DE-S03: four pages. Live Control · Team and settings · Work and verification · Performance and history.
+// (The old Targets, Reports and Updates paths redirect here.)
 export const dataEntryPages = {
   live: ['লাইভ কন্ট্রোল', 'Live control'],
-  team: ['টিম ও দায়িত্ব', 'Team and duties'],
-  targets: ['টার্গেট ও কাজ বণ্টন', 'Targets and allocation'],
-  reports: ['দৈনিক রিপোর্ট', 'Daily reports'],
-  updates: ['কর্মীদের আপডেট', 'Employee updates'],
-  performance: ['পারফরম্যান্স ও লিডারবোর্ড', 'Performance and leaderboard'],
+  team: ['টিম ও সেটিংস', 'Team and settings'],
+  work: ['কাজ ও যাচাই', 'Work and verification'],
+  performance: ['পারফরম্যান্স ও ইতিহাস', 'Performance and history'],
 } as const
+// which sections each page shows (the sections keep the names they always had)
+const pageSections: Record<keyof typeof dataEntryPages, string[]> = {
+  live: ['live'], team: ['team', 'targets'], work: ['reports', 'updates'], performance: ['performance'],
+}
 export type EntryPage = keyof typeof dataEntryPages
 
 type Choice = { id: string; name: string }
@@ -371,6 +376,7 @@ function slotProgress(data: Shift): Map<number, SlotProgress> | undefined {
 
 function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; delegated: boolean }) {
   const { L, n } = usePrefs()
+  const sec = (name: string) => pageSections[page].includes(name)
   const [date, setDate] = useState('')
   const state = useLoad(() => rpc<Shift>('data_entry_shift_control', { p_hub: hub, p_day: date || null }), [hub, date])
   const { reload } = state
@@ -390,11 +396,11 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
   if (state.error) return <p className="da-error" role="alert">{String(state.error)}</p>
   if (!data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
   return <>
-    {!delegated && (page === 'reports' || page === 'updates' || page === 'performance') &&
+    {!delegated && (sec('reports') || sec('updates') || sec('performance')) &&
       <label className="data-entry-field">{L('রিপোর্টের তারিখ', 'Report date')}
         <input type="date" value={date || data.operating_day} max={data.operating_day} onChange={e => setDate(e.target.value)} />
       </label>}
-    {page === 'live' && <>
+    {sec('live') && <>
       {/* XZM-020 + DE-UI-01 merged: compact de-hub-head stays as the mobile-optimised date+status
           line; the ⏱ section title goes right above LiveTiming to signpost the timing card. */}
       <div className="de-hub-head">
@@ -419,18 +425,18 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       {(data.is_owner || data.can_review || data.can_assign) && <AttendanceDesk data={data} save={save} />}
       {(data.is_owner || data.can_review || data.can_assign) && <VolumeForm data={data} save={save} />}
     </>}
-    {page === 'targets' && <p>
+    {sec('targets') && <p>
       {data.day} · {data.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}
       {' · '}{L('সম্ভাব্য', 'Forecast')} <b>{show(data.forecast)}</b>
       {' · '}{L('প্রকৃত', 'Actual')} <b>{show(data.actual)}</b>
       {' · '}{L('বরাদ্দ বাকি', 'Unassigned')} <b>{show(data.unassigned)}</b></p>}
-    {page === 'targets' && <ul className="data-entry-rows">{data.team.map(person => <li key={person.id}>
+    {sec('targets') && <ul className="data-entry-rows">{data.team.map(person => <li key={person.id}>
       <b>{person.name}</b> · {L(...(attendanceNames[person.attendance ?? 'pending'] ?? ['হাজিরা দেখা যাবে', 'Attendance available']))}
       {' · '}{L('সম্ভাব্য', 'Forecast')} {show(person.expected)} · {L('যাচাইকৃত', 'Verified')} {show(person.completed)}
       {' · '}{L('প্রকৃত কাজ বাকি', 'Actual remaining')} {show(person.remaining)}
       {person.limit != null && <> · {L('সীমা', 'Limit')} {show(person.limit)}</>}
     </li>)}</ul>}
-    {(page === 'team' || delegated) && data.can_assign && <>
+    {(sec('team') || delegated) && data.can_assign && <>
       {data.running && <details><summary>{L('অতিরিক্ত দায়িত্ব দিন', 'Assign an extra duty')}</summary>
         <ActionForm onSave={form => save('assign_duty',{member_id:fieldValue(form,'member'),kind:fieldValue(form,'kind'),entry_minutes:numberValue(form,'minutes'),note:fieldValue(form,'note'),override:form.has('override')})}>
           <Choose name="member" label={L('কর্মী', 'Employee')} choices={data.team.filter(p => data.is_owner || p.remaining === 0)} />
@@ -443,13 +449,13 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       </details>}
       <DutyList duties={data.duties ?? []} onAction={save} />
     </>}
-    {page === 'live' && !delegated && data.can_review && <section>
+    {sec('live') && !delegated && data.can_review && <section>
       <h3 className="data-entry-section-title">✅ {L('যাচাইয়ের অপেক্ষায়', 'Awaiting review')}</h3>
       <ReportList reports={(data.reports ?? []).filter(report => !report.reviewed_at)} save={save} owner={data.is_owner}
         empty={L('যাচাইয়ের অপেক্ষায় কোনো রিপোর্ট নেই।', 'No reports are awaiting review.')} />
     </section>}
-    {page === 'live' && data.is_owner && <h3 className="data-entry-section-title">⚙ {L('জোনাল সেটিংস ও ওভাররাইড', 'Zonal settings and overrides')}</h3>}
-    {page === 'live' && data.is_owner && !data.independent && <details>
+    {sec('live') && data.is_owner && <h3 className="data-entry-section-title">⚙ {L('জোনাল সেটিংস ও ওভাররাইড', 'Zonal settings and overrides')}</h3>}
+    {sec('live') && data.is_owner && !data.independent && <details>
       <summary>{L('সন্ধ্যার শিফটে কর্মীর উপস্থিতি নিশ্চিত করুন', 'Confirm availability for the evening shift')}</summary>
       <ActionForm onSave={form => save('availability',{member_id:fieldValue(form,'member'),state:fieldValue(form,'state'),note:fieldValue(form,'note')})}>
         <Choose name="member" label={L('কর্মী', 'Employee')} choices={data.team} />
@@ -458,12 +464,12 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
         <Notes label={L('পরিবর্তনের কারণ', 'Reason for change')} required />
       </ActionForm>
     </details>}
-    {page === 'live' && data.schedule && <details>
+    {sec('live') && data.schedule && <details>
       <summary>{L('সন্ধ্যার শিফট ও তিনটি পপ-আপের সময়', 'Evening shift and three check-ins')}</summary>
       <Schedule settings={data.schedule} save={save} />
     </details>}
-    {page === 'team' && data.is_owner && <HeadsPanel data={data} save={save} />}
-    {page === 'targets' && <>
+    {sec('team') && data.is_owner && <HeadsPanel data={data} save={save} />}
+    {sec('targets') && <>
       <details><summary>{L('আজকের সর্বোচ্চ টার্গেট ঠিক করুন', 'Set today’s maximum quota')}</summary>
         <ActionForm onSave={form => save('limit',{member_id:fieldValue(form,'member'),maximum:numberValue(form,'maximum')})}>
           <Choose name="member" label={L('কর্মী', 'Employee')} choices={data.team} />
@@ -479,16 +485,18 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
         </details>)}
       </details>
     </>}
-    {page === 'reports' && <DaySummary data={data} />}
-    {(page === 'reports' || delegated) && data.can_review && <ReportList reports={data.reports ?? []} save={save} owner={data.is_owner} team={page === 'reports' ? data.team : undefined} />}
-    {page === 'updates' && <div>{!data.updates?.length && <p>{L('এই তারিখে কোনো আপডেট নেই।', 'No updates for this date.')}</p>}
+    {sec('reports') && <DaySummary data={data} />}
+    {(sec('reports') || delegated) && data.can_review && <ReportList reports={data.reports ?? []} save={save} owner={data.is_owner} team={sec('reports') ? data.team : undefined} />}
+    {sec('updates') && <div>{!data.updates?.length && <p>{L('এই তারিখে কোনো আপডেট নেই।', 'No updates for this date.')}</p>}
       {data.updates?.map(item => <article key={item.id} className="data-entry-record">
         <b>{item.reporter} → {item.subject}</b> · {L(...updateNames[item.kind])}
         <p>{item.note}</p>
         {!item.read_at && <ActionForm label={L('দেখেছি', 'Mark read')} onSave={() => save('peer_read',{id:item.id})} />}
       </article>)}
     </div>}
-    {page === 'performance' && <Leaderboard people={data.performance ?? []} />}
+    {sec('performance') && <Leaderboard people={data.performance ?? []} />}
+    {sec('performance') && <PerformanceHistory hub={hub} />}
+    {(sec('reports') || delegated) && (data.is_owner || data.can_assign) && <FairnessAndChecks hub={hub} canAssign={data.can_assign} owner={data.is_owner} />}
   </>
 }
 
@@ -740,6 +748,7 @@ function OwnShift({ children }: { children: ReactNode }) {
     <h2>{L('আজকের ডাটা এন্ট্রি', 'Today’s data entry')}</h2>
     {targets.error ? <p role="status">{L('সর্বশেষ টার্গেট লোড হয়নি।', 'Could not refresh the target.')}</p> : null}
     {unmatched.map(report => <TargetExplanation key={report.hub_id} report={report} />)}
+    <MyPerformance />
     {state.data?.hubs.map(hub => {
       const report = targets.data?.find(item => item.hub_id === hub.id && item.date === hub.day)
       const worker = report?.worker

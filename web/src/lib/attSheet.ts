@@ -73,7 +73,9 @@ export type MonthTotals = { days: number; attended: number; present: number; lat
 export type MonthSheet = { hub: { id: string; name: string | null }; month: IsoDate; today: IsoDate; dates: IsoDate[]
   days: Array<{ date: IsoDate; status: 'draft' | 'submitted' }>
   people: Array<{ employee_id: string; code: string | null; name: string; position: string | null; cells: MonthCell[]; present: number; absent: number; off: number
-    marks?: MonthKind[]; totals?: MonthTotals }>
+    marks?: MonthKind[]; totals?: MonthTotals
+    /** DE-S03: the person's Data Entry duty days this month (one number, read-only; nothing else from Data Entry reaches the register) */
+    de_duty_days?: number }>
   /** the hub's counts day by day (final days only) and for the whole month */
   by_date?: Array<{ date: IsoDate; status: 'draft' | 'submitted' | null; present: number; late: number; half_day: number; absent: number; unauthorized: number; off: number }>
   summary?: Omit<MonthTotals, 'days' | 'attended'> & { lines: number } }

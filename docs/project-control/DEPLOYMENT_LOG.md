@@ -24,6 +24,14 @@ Format:
 
 ---
 
+## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03 (draft PR) — NOT DEPLOYED
+- Environment: none. The PR is a draft; nothing is merged, no migration was applied to staging or production, no production release was made and no live-site or Android smoke test was run.
+- Release gates still open, in order: independent audit → Owner approval → apply `20261130210000_data_entry_s03_performance.sql` to staging → staging DEMO Hub run (Zonal Manager, Team Leader, Senior, Junior, unauthorized user) on web and a real Android device → `select cron.schedule` check for `data-entry-performance` → production migration → merge to `main` → live site and Android smoke test.
+- Production safety: the migration is additive (8 new tables, 25 new functions); two existing functions are replaced with one marked addition each. Existing hubs behave exactly as before until a worker's weight moves; every worker starts at 100 %, which multiplies capacity by 1. The first calculation after the migration adds one new key (`target_weight_pct`) to each hub-day snapshot, so one extra revision per hub-day is recorded.
+- Rollback plan: `docs/DE_S03_ROLLBACK.sql` in one transaction (restores the two function bodies, unschedules the job, drops the new objects and their data); or only the frontend by reverting the merge commit. Old data (targets, reports, attendance, duties, registers) is never modified by the migration or the rollback.
+
+---
+
 ## Hosting architecture (verified 2026-11-28)
 
 - Production host: **Cloudflare Pages** project `xzm-team` (NOT Netlify). Serves `https://xzmteam.com` + `https://www.xzmteam.com`.
