@@ -1043,6 +1043,22 @@
 | Deployment Status | Live: Cloudflare Worker deployment `d6471126` (18:12 UTC, 100%); deploy workflow run 46293736467 success. No database change. Not opened signed-in by the AI. |
 | Next Action | Owner: tell me if "compact" meant something else (for example hiding rank percentages from some roles). |
 
+### DE-02 — Attendance, Shift Timing & Target Integration (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (target engine, staff panel, report gate) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Office start counting; online attendance and valid reports show as presence; absent and leave excluded; forecast and actual targets; fair split by rank, capacity and duties; forecast/target showing zero fixed; DEMO Hub end-to-end; Web and Android consistent. Owner rule: **pending counts in the forecast, actual targets follow confirmed attendance only**. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #274, main `7a0df39`, 2026-11-30; migration applied to staging and production).** Root cause of the zero target: all workers `pending` were treated like absent (production: forecast 580, 6 workers, 0 assigned). Migration `20261130090000` = four `create or replace function`: the snapshot (forecast uses `planned_minutes`, actual uses confirmed `entry_minutes`), the report gate (only approved leave blocks a due report, brought in from the staging-only hotfix), and the live staff reads `data_entry_shift_mine` and `data_entry_target_mine`. UI: one explanatory line and planned minutes on the Targets page. No new function. |
+| Commit / PR Link | PR #274, main `7a0df39` |
+| Deployment Status | Production DB applied (see DEPLOYMENT_LOG); staging caught up (14 migrations). Frontend deploys from `main` through the Cloudflare build. |
+| Test Evidence | DB suite 3254 assertions, 0 failing files (22 new; the new test fails on the old code); staging DEMO Hub end-to-end 9 of 9 (rolled back, 0 rows left); `tsc` 0 errors, node tests, browser smoke; CI green on `57ad4e2`. Production read check: forecast 580 all assigned, 6 of 6 workers with a forecast. Not done: a signed-in browser run on the DEMO Hub. |
+| Owner Approval | Owner approved staging ("apply to staging"), confirmed the pending rule, and answered "ওকে" to the production approval question. |
+| Rollback | `docs/DE02_ROLLBACK.sql` (restores the four previous bodies; tested). |
+| Next Action | Owner: set the office start per hub in Live Control (no hub has one yet). Reports: `docs/DE02_ATTENDANCE_TARGET_REPORT.md`, `docs/DE02_FINAL_RELEASE_REPORT.md`. |
+
 ### Quick Release — pending work completion (2026-11-29)
 
 | Item | PR | Status | Evidence |
