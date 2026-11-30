@@ -126,13 +126,14 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
 
   return <div>
     {sumRow && <div className="hub-pending-summary" role="status">
-      <strong>{L('অগ্রগতি', 'Progress')}</strong> ·
-      {' '}{L('মোট', 'Total')} {n(sumRow.total_staff)} ·
-      {' '}{L('অনুমোদিত', 'Approved')} <strong>{n(sumRow.approved)}</strong> ·
-      {' '}{L('যাচাই বাকি', 'Review due')} <strong>{n(sumRow.review_pending)}</strong> ·
-      {' '}{L('জমা হয়নি', 'Not submitted')} <strong>{n(sumRow.not_submitted_count)}</strong> ·
-      {' '}{L('ফেরত', 'Returned')} <strong>{n(sumRow.returned)}</strong>
-      {sumRow.locked && <> · <strong className="hub-locked-badge">{L('🔒 লক', '🔒 Locked')}</strong></>}
+      <p className="hub-progress-line">{L(`মোট ${n(sumRow.total_staff)} জন`, `${sumRow.total_staff} people in total`)}
+        {sumRow.locked && <> · <strong className="hub-locked-badge">{L('🔒 লক', '🔒 Locked')}</strong></>}</p>
+      <dl className="hub-progress-stats">
+        <div className="ok"><dd>{n(sumRow.approved)}</dd><dt>{L('অনুমোদিত', 'Approved')}</dt></div>
+        <div className="warn"><dd>{n(sumRow.review_pending)}</dd><dt>{L('যাচাই বাকি', 'Review due')}</dt></div>
+        <div className="bad"><dd>{n(sumRow.not_submitted_count)}</dd><dt>{L('জমা হয়নি', 'Not submitted')}</dt></div>
+        <div className="info"><dd>{n(sumRow.returned)}</dd><dt>{L('ফেরত', 'Returned')}</dt></div>
+      </dl>
     </div>}
 
     {sumRow && sumRow.not_submitted_people.length > 0 && <details className="hub-pending-missing">
@@ -159,7 +160,8 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
     <ul className="hub-pending-rows">
       {data.rows.map(row => {
         const absent = row.leave_applied_on || ABSENT_STATES.has(row.attendance)
-        return <li key={row.employee_id} className={absent ? 'hub-pending-row absent' : 'hub-pending-row'}>
+        const state = row.count === null ? 'none' : row.approved ? 'approved' : row.return_reason ? 'returned' : 'review'
+        return <li key={row.employee_id} className={`hub-pending-row st-${state}${absent ? ' absent' : ''}`}>
           <strong>{row.name}</strong>
           {row.attendance !== 'unknown' && <span className="hub-att-tag">{row.attendance}</span>}
           {row.leave_applied_on && <span className="hub-att-tag">{L('ছুটি আবেদন', 'Leave applied')} · {row.leave_applied_on}</span>}

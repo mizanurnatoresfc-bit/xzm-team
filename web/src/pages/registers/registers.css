@@ -1,6 +1,6 @@
 /* HK-01 — মূল খাতা archive. Mobile first; colours come from the theme tokens (light, dark, high contrast). */
-.reg-write-note { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: 0 0 .75rem; }
-.reg-write-note a { text-decoration: underline; text-underline-offset: .2em; }
+.reg-write-note { display: flex; align-items: center; gap: .4rem .6rem; flex-wrap: wrap; margin: 0 0 .75rem; padding: .55rem .8rem; border-radius: 12px; background: var(--info-bg, #DBEAFE); color: var(--info-fg, #0284C7); border: 1px solid var(--info-fg, #0284C7); font-size: .88rem; }
+.reg-write-note a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 
 .reg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
 .reg-card { padding: 1rem; margin: 0; }
@@ -13,7 +13,13 @@
 .reg-head { padding: 1rem; margin: 0 0 .75rem; }
 .reg-since { margin: 0 0 .5rem; }
 .reg-legend { margin-top: .5rem; }
-.reg-legend summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.reg-legend summary { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; gap: .4rem; padding: 0 .9rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-weight: 600; list-style: none; }
+.reg-legend summary::-webkit-details-marker { display: none; }
+.reg-legend summary::before { content: '›'; display: inline-block; font-weight: 800; transition: transform .15s ease; }
+.reg-legend[open] summary::before { transform: rotate(90deg); }
+.reg-legend[open] summary { background: var(--canvas); }
+.reg-legend ul { margin-top: .5rem; }
+.reg-legend summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .reg-legend ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; }
 .reg-none { display: inline-block; min-width: 2rem; text-align: center; color: var(--muted); }
 
