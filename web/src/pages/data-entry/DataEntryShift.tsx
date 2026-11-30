@@ -5,6 +5,10 @@ import { supabase } from '../../lib/supabase'
 import { useWorkHub } from '../../lib/workHub'
 import { dataEntryHub } from '../../lib/workScope'
 import { attendanceCard, attendanceSourceNames, canAppointAnotherHead, decidableStates, levelNames, reportReviewBlock, type EntryLevel } from '../../lib/dataEntryOps'
+import { roundLabel, slotName, type Checkpoint } from '../../lib/dataEntryPart2'
+import { SmartLive, ThreeTargets } from './SmartLive'
+import { DutyBoard } from './Duties'
+import { OwnOps, OwnRounds, ReportForm, useOpsMine, usePoints } from './OwnOps'
 import { Modal, useLoad } from '../accounts/ui'
 import { TargetExplanation, useOwnDataEntryTargets } from './DataEntryTargets'
 import './data-entry.css'
@@ -23,7 +27,7 @@ type Choice = { id: string; name: string }
 type FieldValue = string | number | boolean | null
 type Values = Record<string, FieldValue>
 type TeamRow = Choice & { attendance: string | null; attendance_source?: string | null; level?: EntryLevel | null; expected: number | null; remaining: number | null; completed: number | null; limit: number | null }
-type Report = { member_id: string; name: string; slot: number; attempted: number; merchants: number | null; entry_minutes: number | null; note: string; correct: number | null; reviewed_at: string | null; level?: EntryLevel | null }
+type Report = { member_id: string; name: string; slot: number; attempted: number; merchants: number | null; entry_minutes: number | null; note: string; correct: number | null; reviewed_at: string | null; level?: EntryLevel | null; returned_at?: string | null; return_note?: string | null; correction_count?: number }
 type Duty = { id: string; member_id: string; name: string; kind: string; minutes: number; note: string; completed_at: string | null; approved_at: string | null }
 type Update = { id: string; reporter: string; subject: string; kind: string; note: string; read_at: string | null; submitted_at: string }
 type Performance = { member_id: string; name: string; accuracy: number | null; attempted: number; correct: number; merchants: number | null; verified_duties: number; verified_reports: number; senior_minutes: number; training_minutes: number; reference_count: number | null; reporting_note: string | null; collaboration_note: string | null; contribution_note: string | null; loading: number; big_parcel: number; assist: number; extra_entry: number }
@@ -37,13 +41,13 @@ type Shift = {
   independent?: boolean; shift_opened_at?: string | null; shift_opened_by?: string | null
   schedule?: Values; opening?: Opening[]; performance?: Performance[]
 }
-type OwnHub = Choice & { day: string; running: boolean; attendance: string | null; independent?: boolean; can_attend?: boolean; attendance_source?: string | null; shift_opened_at?: string | null; level?: EntryLevel | null; due_slots: number[]; last_attempted: number | null; last_minutes: number | null; colleagues: Choice[]; duties: Duty[] }
+type OwnHub = Choice & { day: string; running: boolean; smart?: boolean; attendance: string | null; independent?: boolean; can_attend?: boolean; attendance_source?: string | null; shift_opened_at?: string | null; level?: EntryLevel | null; due_slots: number[]; last_attempted: number | null; last_minutes: number | null; colleagues: Choice[]; duties: Duty[] }
 type Own = { hubs: OwnHub[]; heads: Choice[] }
 type Action = (name: string, values: Values, date?: string) => Promise<void>
 type Timing = {
   day: string; elapsed: number; open_minutes: number; running: boolean; starts_at: string; ends_at: string
   standing_start: string; office_start?: string | null; independent?: boolean; late_grace?: number; opened_at?: string | null; departure: string | null; next_day: string; next_departure: string | null
-  checkpoints: { slot: number; minute: number; at: string }[]
+  checkpoints: Checkpoint[]; smart?: boolean
 }
 
 const dutyNames: Record<string, [string, string]> = {
@@ -273,11 +277,11 @@ function ShiftTimingCard({ timing, now, submittedSlots, progress }: { timing: Ti
       const dueNow = timePassed && !submitted && (submittedSlots != null || counts != null)
       const status: 'done' | 'due' | 'next' | 'soon' =
         submitted ? 'done' : dueNow ? 'due' : next ? 'next' : 'soon'
-      return <li key={point.slot} className={`dst-step dst-step-${status}`} style={{ animationDelay: (idx * 80) + 'ms' }}>
+      return <li key={point.slot} className={`dst-step dst-step-${status}${point.kind === 'extra' ? ' dst-step-extra' : ''}`} style={{ animationDelay: (idx * 80) + 'ms' }}>
         <span className="dst-step-marker" aria-hidden="true">{submitted ? '✓' : n(point.slot)}</span>
         <div className="dst-step-body">
           <div className="dst-step-head">
-            <span className="dst-step-name">{L(...stages[point.slot - 1])}</span>
+            <span className="dst-step-name">{L(...roundLabel(point, idx, timing.checkpoints))}</span>
             <span className="dst-step-time">{clock(point.at)}</span>
           </div>
           <span className={`dst-step-badge dst-step-badge-${status}`}>
@@ -362,7 +366,7 @@ function slotProgress(data: Shift): Map<number, SlotProgress> | undefined {
   const working = new Set(data.team.filter(p => ['present', 'late', 'half_day'].includes(p.attendance ?? '')).map(p => p.id))
   const map = new Map<number, SlotProgress>()
   if (working.size === 0) return map   // nobody marked present yet: nothing is expected, nothing to tick
-  for (const slot of [1, 2, 3]) {
+  for (let slot = 1; slot <= 12; slot++) {
     const done = new Set(data.reports.filter(r => r.slot === slot && working.has(r.member_id)).map(r => r.member_id)).size
     map.set(slot, { done, total: working.size })
   }
@@ -383,6 +387,15 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
   const save: Action = async (name, values, day) => {
     if (!data) return
     await action(hub, day ?? data.day, name, values)
+    await reload()
+  }
+  // DE-S02: who the viewer is as a worker (never offered a button on their own work) and the round names of the day
+  const self = useLoad(() => data?.can_review ? rpc<{ hubs: { hub_id: string; mine: { member_id: string } | null }[] }>('data_entry_ops_mine').catch(() => null) : Promise.resolve(null), [hub, data?.can_review])
+  const selfMember = self.data?.hubs.find(h => h.hub_id === hub)?.mine?.member_id ?? null
+  const timingPoints = useLoad(() => rpc<Timing | null>('data_entry_shift_timing', { p_hub: hub }).then(t => t?.checkpoints ?? []).catch(() => [] as Checkpoint[]), [hub, page])
+  const sendBack = async (report: Report, note: string) => {
+    if (!data) return
+    await rpc('data_entry_report_return', { p_hub: hub, p_day: data.day, p_member: report.member_id, p_slot: report.slot, p_note: note })
     await reload()
   }
   const show = (v: number | null | undefined) => v == null ? '—' : n(v)
@@ -407,6 +420,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       </div>
       <h3 className="data-entry-section-title">⏱ {L('শিফট টাইমিং', 'Shift timing')}</h3>
       <LiveTiming hub={hub} owner={data.is_owner} onChanged={reload} progress={slotProgress(data)} />
+      {(data.is_owner || data.can_review || data.can_assign) && <SmartLive hub={hub} owner={data.is_owner} />}
       <h3 className="data-entry-section-title">📊 {L('আজকের সংখ্যা', 'Today’s numbers')}</h3>
       <EntryMetrics metrics={[
         { label: L('সম্ভাব্য পিকআপ', 'Forecast pickups'), value: data.forecast },
@@ -419,6 +433,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       {(data.is_owner || data.can_review || data.can_assign) && <AttendanceDesk data={data} save={save} />}
       {(data.is_owner || data.can_review || data.can_assign) && <VolumeForm data={data} save={save} />}
     </>}
+    {page === 'targets' && <ThreeTargets hub={hub} />}
     {page === 'targets' && <p>
       {data.day} · {data.running ? L('শিফট চলছে', 'Shift active') : L('শিফট বন্ধ', 'Shift closed')}
       {' · '}{L('সম্ভাব্য', 'Forecast')} <b>{show(data.forecast)}</b>
@@ -445,7 +460,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
     </>}
     {page === 'live' && !delegated && data.can_review && <section>
       <h3 className="data-entry-section-title">✅ {L('যাচাইয়ের অপেক্ষায়', 'Awaiting review')}</h3>
-      <ReportList reports={(data.reports ?? []).filter(report => !report.reviewed_at)} save={save} owner={data.is_owner}
+      <ReportList reports={(data.reports ?? []).filter(report => !report.reviewed_at)} save={save} owner={data.is_owner} points={timingPoints.data ?? []} selfMember={selfMember} onReturn={sendBack}
         empty={L('যাচাইয়ের অপেক্ষায় কোনো রিপোর্ট নেই।', 'No reports are awaiting review.')} />
     </section>}
     {page === 'live' && data.is_owner && <h3 className="data-entry-section-title">⚙ {L('জোনাল সেটিংস ও ওভাররাইড', 'Zonal settings and overrides')}</h3>}
@@ -463,6 +478,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       <Schedule settings={data.schedule} save={save} />
     </details>}
     {page === 'team' && data.is_owner && <HeadsPanel data={data} save={save} />}
+    {(page === 'team' || delegated) && (data.is_owner || data.can_review || data.can_assign) && <DutyBoard hub={hub} owner={data.is_owner} />}
     {page === 'targets' && <>
       <details><summary>{L('আজকের সর্বোচ্চ টার্গেট ঠিক করুন', 'Set today’s maximum quota')}</summary>
         <ActionForm onSave={form => save('limit',{member_id:fieldValue(form,'member'),maximum:numberValue(form,'maximum')})}>
@@ -480,7 +496,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: EntryPage; de
       </details>
     </>}
     {page === 'reports' && <DaySummary data={data} />}
-    {(page === 'reports' || delegated) && data.can_review && <ReportList reports={data.reports ?? []} save={save} owner={data.is_owner} team={page === 'reports' ? data.team : undefined} />}
+    {(page === 'reports' || delegated) && data.can_review && <ReportList reports={data.reports ?? []} save={save} owner={data.is_owner} points={timingPoints.data ?? []} selfMember={selfMember} onReturn={sendBack} team={page === 'reports' ? data.team : undefined} />}
     {page === 'updates' && <div>{!data.updates?.length && <p>{L('এই তারিখে কোনো আপডেট নেই।', 'No updates for this date.')}</p>}
       {data.updates?.map(item => <article key={item.id} className="data-entry-record">
         <b>{item.reporter} → {item.subject}</b> · {L(...updateNames[item.kind])}
@@ -645,7 +661,7 @@ function DaySummary({ data }: { data: Shift }) {
           {' · '}{L('সম্ভাব্য', 'Forecast')} {show(person.expected)}
           {' · '}{L('যাচাইকৃত', 'Verified')} {show(person.completed)}
           {person.remaining != null && <> · {L('প্রকৃত কাজ বাকি', 'Actual remaining')} {show(person.remaining)}</>}
-          {' · '}{L('রিপোর্ট স্লট', 'Report slots')} <b>{n(slots)}/3</b>
+          {' · '}{L('রিপোর্ট স্লট', 'Report slots')} <b>{n(slots)}/{n(Math.max(3, ...reports.map(r => r.slot)))}</b>
           {slots > 0 && <> · {L('যাচাই', 'Reviewed')} {n(vok)}/{n(slots)}</>}
           {!submitted.has(person.id) && working
             && <> · <span className="data-entry-chip data-entry-chip-pending">{L('রিপোর্ট জমা পড়েনি', 'No report submitted')}</span></>}
@@ -654,27 +670,44 @@ function DaySummary({ data }: { data: Shift }) {
     </ul>}
   </section>
 }
-function ReportList({ reports, save, empty, team, owner = false }: { reports: Report[]; save: Action; empty?: string; team?: TeamRow[]; owner?: boolean }) {
+function ReportList({ reports, save, empty, team, owner = false, points = [], selfMember = null, onReturn }: {
+  reports: Report[]; save: Action; empty?: string; team?: TeamRow[]; owner?: boolean; points?: Checkpoint[]; selfMember?: string | null
+  onReturn?: (report: Report, note: string) => Promise<void>
+}) {
   const { L, n } = usePrefs()
+  const roundName = (slot: number): [string, string] => {
+    const point = points.find(p => p.slot === slot)
+    return point ? roundLabel(point, points.indexOf(point), points) : slot <= 3 && !points.length ? stages[slot - 1] : slotName(slot)
+  }
   return <div>{reports.length > 0 && team && <h3>{L('জমা রিপোর্টের বিস্তারিত', 'Submitted report details')}</h3>}
     {!reports.length && <p>{empty ?? (team
-      ? L('এই তারিখে কোনো কর্মী কোনো রিপোর্ট জমা দেননি। উপরের সারাংশে প্রতিটি কর্মীর হাজিরা ও যাচাইকৃত কাজ দেখানো হয়েছে।',
+      ? L('এই তারিখে কোনো কর্মী কোনো রিপোর্ট জমা দেননি। উপরের সারাংশে প্রতিটি কর্মীর হাজিরা ও যাচাইকৃত কাজ দেখুন।',
           'No worker submitted a report for this date. The summary above shows every worker’s attendance and verified work.')
-      : L('এই শিফটের কোনো রিপোর্ট জমা পড়েনি।', 'No reports submitted for this shift.'))}</p>}
-    {reports.map(r => <article className="data-entry-record" key={r.member_id + ':' + r.slot}>
-      <b>{r.name} · {L(...stages[r.slot-1])}</b>
+      : L('এই শিফটের কোনো রিপোর্ট জমা পড়েনি।', 'No reports submitted for this shift.'))}</p>}
+    {reports.map(r => {
+      const block = reportReviewBlock({ isOwner: owner, reportLevel: r.level, ownWork: selfMember != null && r.member_id === selfMember })
+      return <article className="data-entry-record" key={r.member_id + ':' + r.slot}>
+      <b>{r.name} · {L(...roundName(r.slot))}</b>
       <p>{L('জমা এন্ট্রি', 'Reported entries')} {n(r.attempted)}
         {r.merchants != null && <> · {L('মার্চেন্ট', 'Merchants')} {n(r.merchants)}</>}
-        {r.entry_minutes != null && <> · {L('এন্ট্রি মিনিট', 'Entry minutes')} {n(r.entry_minutes)}</>}</p>
+        {r.entry_minutes != null && <> · {L('এন্ট্রি মিনিট', 'Entry minutes')} {n(r.entry_minutes)}</>}
+        {!!r.correction_count && <> · <span className="de-chip">{L('সংশোধিত', 'Corrected')} {n(r.correction_count)}×</span></>}</p>
       {r.note && <p>{r.note}</p>}
       {r.level === 'team_leader' && <p><span className="de-chip">{L(...levelNames.team_leader)}</span></p>}
       {r.reviewed_at ? <p>{L('যাচাইকৃত সঠিক', 'Verified correct')} {n(r.correct ?? 0)}</p>
-        : reportReviewBlock({ isOwner: owner, reportLevel: r.level }) === 'leader'
-        ? <p role="status">{L('টিম লিডারের কাজ জোনাল ম্যানেজার যাচাই করবেন।', 'A team leader’s work is verified by the Zonal Manager.')}</p> : <ActionForm
-        label={L('যাচাই করুন', 'Verify')} onSave={form => save('review',{member_id:r.member_id,slot:r.slot,correct:numberValue(form,'correct')})}>
-        <Count name="correct" label={L('যাচাইকৃত সঠিক এন্ট্রি', 'Verified correct entries')} max={r.attempted} />
-      </ActionForm>}
-    </article>)}
+        : r.returned_at ? <p className="de2-warn" role="status">{L('সংশোধনে ফেরত — কর্মীর নতুন রিপোর্টের অপেক্ষায়', 'Sent back — waiting for the worker’s correction')}: {r.return_note}</p>
+        : block === 'own' ? <p role="status">{L('নিজের কাজ নিজে যাচাই করা যায় না।', 'You cannot verify your own work.')}</p>
+        : block === 'leader'
+        ? <p role="status">{L('টিম লিডারের কাজ জোনাল ম্যানেজার যাচাই করবেন।', 'A team leader’s work is verified by the Zonal Manager.')}</p> : <>
+        <ActionForm label={L('যাচাই করুন', 'Verify')} onSave={form => save('review',{member_id:r.member_id,slot:r.slot,correct:numberValue(form,'correct')})}>
+          <Count name="correct" label={L('যাচাইকৃত সঠিক এন্ট্রি', 'Verified correct entries')} max={r.attempted} />
+        </ActionForm>
+        {onReturn && <details><summary>{L('ভুল হলে সংশোধনে ফেরত পাঠান', 'Send back for correction')}</summary>
+          <ActionForm label={L('ফেরত পাঠান', 'Send back')} onSave={form => onReturn(r, fieldValue(form, 'note'))}>
+            <label className="data-entry-field">{L('কী ঠিক করতে হবে', 'What to correct')}<input name="note" required minLength={3} maxLength={250} /></label>
+          </ActionForm></details>}
+      </>}
+    </article>})}
   </div>
 }
 function DutyList({ duties, onAction, own = false }: { duties: Duty[]; onAction: Action; own?: boolean }) {
@@ -719,12 +752,15 @@ function OwnShift({ children }: { children: ReactNode }) {
   const { reload } = state
   const targets = useOwnDataEntryTargets()
   const reloadTargets = targets.reload
+  const part2 = useOpsMine()
+  const reloadPart2 = part2.reload
   const [dismissed, setDismissed] = useState<string[]>([])
   useEffect(() => {
     const timer = window.setInterval(() => { void reload(); void reloadTargets() }, 60_000)
     return () => window.clearInterval(timer)
   }, [reload, reloadTargets])
   const hubKey = (h: OwnHub, slot: number) => [h.id,h.day,slot].join(':')
+  const opsHub = (h: OwnHub) => part2.ops?.hubs.find(item => item.hub_id === h.id && item.day === h.day) ?? null
   // A worker whose attendance is not recorded yet ('pending') is offered the due report too: the server accepts it
   // and the report itself confirms them as present. Absent and leave are not offered a report.
   const due = (state.data?.hubs ?? []).flatMap(hub => ['present','late','half_day','pending'].includes(hub.attendance ?? '')
@@ -734,7 +770,8 @@ function OwnShift({ children }: { children: ReactNode }) {
     !state.data?.hubs.some(hub => hub.id === report.hub_id && hub.day === report.date))
   if (state.loading && !state.data && !state.error) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
   if (!state.data?.hubs.length && !state.data?.heads.length && !unmatched.length) return <>{children}</>
-  const save = (hub: OwnHub): Action => async (name,values) => { await action(hub.id,hub.day,name,values); await Promise.all([reload(), reloadTargets()]) }
+  const save = (hub: OwnHub): Action => async (name,values) => { await action(hub.id,hub.day,name,values); await Promise.all([reload(), reloadTargets(), reloadPart2()]) }
+  const refreshAll = async () => { await Promise.all([reload(), reloadTargets(), reloadPart2()]) }
   return <>
   <section className="panel data-entry-panel">
     <h2>{L('আজকের ডাটা এন্ট্রি', 'Today’s data entry')}</h2>
@@ -761,6 +798,7 @@ function OwnShift({ children }: { children: ReactNode }) {
         { label: L('যাচাইকৃত সম্পন্ন', 'Verified complete'), value: worker?.completed ?? null },
         { label: L('প্রকৃত কাজ বাকি', 'Actual remaining'), value: remaining },
       ]} />
+      {opsHub(hub) && <OwnOps ops={opsHub(hub)!} duties={part2.duties?.items ?? []} colleagues={hub.colleagues} reload={refreshAll} />}
       <section className="data-entry-chart" aria-label={L('আজকের অগ্রগতি', 'Today’s progress')}>
         <div className="data-entry-chart-label">
           <strong>{L('আজকের যাচাইকৃত অগ্রগতি', 'Verified progress today')}</strong>
@@ -779,16 +817,10 @@ function OwnShift({ children }: { children: ReactNode }) {
       </section>
       <section className="data-entry-chart" aria-label={L('আজকের রিপোর্ট', 'Today’s reports')}>
         <h3>{L('রিপোর্টের অবস্থা', 'Report status')}</h3>
-        <ol>{stages.map((stage, index) => {
-          const pending = due.some(item => item.hub.id === hub.id && item.slot === index + 1)
-          return <li key={index}>
-            <div className="data-entry-chart-label">
-              <span>{L(...stage)}</span>
-              <strong>{pending ? L('এখন জমা দিন', 'Due now') : L('এখন জমা দেওয়ার প্রয়োজন নেই', 'Not currently due')}</strong>
-            </div>
-            {pending && <button type="button" onClick={() => setDismissed(items => items.filter(k => k !== hubKey(hub,index + 1)))}>{L('রিপোর্ট খুলুন', 'Open report')}</button>}
-          </li>
-        })}</ol>
+        {opsHub(hub) ? <OwnRounds ops={opsHub(hub)!} onChanged={refreshAll} /> : <ol>{hub.due_slots.length ? hub.due_slots.map(slot => <li key={slot}>
+          <div className="data-entry-chart-label"><span>{L(...(slot <= 3 ? stages[slot - 1] : slotName(slot)))}</span><strong>{L('এখন জমা দিন', 'Due now')}</strong></div>
+          <button type="button" onClick={() => setDismissed(items => items.filter(k => k !== hubKey(hub,slot)))}>{L('রিপোর্ট খুলুন', 'Open report')}</button>
+        </li>) : <li>{L('এখন জমা দেওয়ার প্রয়োজন নেই', 'Not currently due')}</li>}</ol>}
       </section>
       <section className="data-entry-chart" aria-label={L('কাজের সারাংশ', 'Work summary')}>
         <h3>{L('কাজের সারাংশ', 'Work summary')}</h3>
@@ -802,7 +834,7 @@ function OwnShift({ children }: { children: ReactNode }) {
       <div className="data-entry-actions">
       {due.filter(item => item.hub.id === hub.id).map(({slot}) => <button type="button" key={slot}
         onClick={() => setDismissed(items => items.filter(k => k !== hubKey(hub,slot)))}>
-        {L(...stages[slot - 1])} · {L('জমা দিন', 'Submit')}
+        {L(...(slot <= 3 ? stages[slot - 1] : slotName(slot)))} · {L('জমা দিন', 'Submit')}
       </button>)}
       </div>
       <StaffWeek hubId={hub.id} />
@@ -822,26 +854,28 @@ function OwnShift({ children }: { children: ReactNode }) {
     {!!state.data?.heads.length && <details><summary>Data Entry Head</summary>
       <DataEntryShiftHub hubs={state.data.heads} page="live" delegated />
     </details>}
-    {popup && <Modal key={hubKey(popup.hub,popup.slot)}
-      title={popup.hub.name + ' · ' + L(...stages[popup.slot-1])}
-      onClose={() => setDismissed(items => [...items,hubKey(popup.hub,popup.slot)])}
-      actions={<button type="button" className="secondary" onClick={() => setDismissed(items => [...items,hubKey(popup.hub,popup.slot)])}>
-        {L('পরে জমা দেব', 'Submit later')}
-      </button>}>
-      <p>{L('এই হাবে শিফটের শুরু থেকে এখন পর্যন্ত মোট সংখ্যা দিন।', 'Enter totals for this hub since the start of this shift.')}</p>
-      <ActionForm label={L('রিপোর্ট জমা দিন', 'Submit report')}
-        onSave={form => save(popup.hub)('report',{slot:popup.slot,attempted:numberValue(form,'attempted'),
-          merchants:numberValue(form,'merchants'),entry_minutes:numberValue(form,'minutes'),note:fieldValue(form,'note')})}>
-        <Count name="attempted" label={L('এখন পর্যন্ত মোট এন্ট্রি', 'Total entries so far')} value={popup.hub.last_attempted ?? 0} />
-        <Count name="merchants" label={L('এখন পর্যন্ত স্বতন্ত্র মার্চেন্ট', 'Distinct merchants so far')} optional />
-        <Count name="minutes" label={L('এখন পর্যন্ত প্রকৃত এন্ট্রি মিনিট', 'Actual entry minutes so far')} value={popup.hub.last_minutes ?? (popup.slot === 3 && !popup.hub.last_attempted ? 0 : null)} max={720} optional={popup.slot !== 3} />
-        <Notes label={L('নোট (ঐচ্ছিক)', 'Note (optional)')} />
-      </ActionForm>
-    </Modal>}
+    {popup && <ReportPopup key={hubKey(popup.hub,popup.slot)} hub={popup.hub} slot={popup.slot} ops={opsHub(popup.hub)}
+      onClose={() => setDismissed(items => [...items,hubKey(popup.hub,popup.slot)])} onDone={refreshAll} />}
   </section>
   {/* The rest of the staff panel (attendance, accounts, bills, route, complaints) stays for Data Entry staff too. */}
   {children}
   </>
+}
+
+/** The pop-up report form. Any number of rounds; cumulative; minutes optional; one report per round (a resend is harmless). */
+function ReportPopup({ hub, slot, ops, onClose, onDone }: { hub: OwnHub; slot: number; ops: Parameters<typeof OwnRounds>[0]['ops'] | null; onClose: () => void; onDone: () => Promise<void> }) {
+  const { L } = usePrefs()
+  const points = usePoints(hub.id)
+  const point = points.find(p => p.slot === slot)
+  const name = point ? roundLabel(point, points.indexOf(point), points) : slot <= 3 && !points.length ? stages[slot - 1] : slotName(slot)
+  const prev = ops ? [...ops.rounds].filter(r => r.slot < slot && r.report).pop()?.report ?? null : null
+  const existing = ops?.rounds.find(r => r.slot === slot)?.report ?? null
+  return <Modal title={hub.name + ' · ' + L(...name)} onClose={onClose}
+    actions={<button type="button" className="secondary" onClick={onClose}>{L('পরে জমা দেব', 'Submit later')}</button>}>
+    <ReportForm hub={hub.id} day={hub.day} slot={slot} smart={!!(ops?.smart ?? hub.smart)} existing={existing}
+      previous={prev ? { attempted: prev.attempted, merchants: prev.merchants } : !existing && hub.last_attempted != null ? { attempted: hub.last_attempted, merchants: null } : null}
+      onDone={async () => { await onDone(); onClose() }} />
+  </Modal>
 }
 
 function StaffWeek({ hubId }: { hubId: string }) {
