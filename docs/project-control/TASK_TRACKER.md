@@ -975,6 +975,74 @@
 | Blockers | none |
 | Next Action | Owner review + staging apply + prod apply per DE-V2 direct-to-prod instruction. R1.5 (apply rank multiplier to target_split) follows after R1 merges. |
 
+### DE-UI-02 — Data Entry employee add & remove control (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (Team and duties page only) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Zonal Manager adds, assigns (hub, rank), removes and re-adds Data Entry staff from a compact mobile-first roster. A ⋮ menu per person: change hub, change duty/rank, remove. Remove asks for confirmation and cancels only the Data Entry duty. |
+| Business Objective | Make team management fully usable without SQL: see who is active and who was removed, and bring a removed person back. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | PR #259 (`data_entry_team_save` + default rules), #260/#261/#265 (Data Entry UI, Live Control) — all merged |
+| Current Status | **RELEASED (PR #267, main `f2567eb`, 2026-11-29)** — frontend only: `DataEntryTeam.tsx` + `data-entry.css`. Reuses the existing `data_entry_team_save` (remove = `p_is_active=false` with the member's revision; re-add = same call with `true`); no migration, no new RPC, no new page. Active/removed counts and names; removed staff folded under "সরানো কর্মী" with an Add-back button (one tap when the old hub is still available, else the hub form). Hub form and rank dialog open as sheets; the menu opens upwards near the bottom bar. |
+| Acceptance Criteria | Remove keeps employee account, attendance, old reports and rank; target split recomputes without the removed person and includes them again after re-add; hub manager, another zone's manager and anonymous are refused; 360px has no horizontal scroll. |
+| Test Evidence | New SQL test `99zzzzzzzzzzzzzzz_data_entry_team_remove_readd.sql` (17 assertions: add, assign rank + extra hub, permission denials, remove, target re-split, record preservation, re-add without duplicate, audit log). Full DB suite 3187 assertions green before the new file. UI: scripted 360px run against mocked RPCs (add → assign → cancel → remove → removed list → re-add, revision numbers advance correctly). `tsc`, node tests, browser smoke pass. Not done: a signed-in run on the real DEMO Hub (no app login in the AI session). |
+| Owner Approval | Owner instructed the work (2026-11-29). Signed-in check of the live page still advised. |
+| Commit / PR Link | PR #267, main `f2567eb` |
+| Deployment Status | Live: Cloudflare Worker deployment `347f3fbe` (13:21 UTC, 100%) after merge; deploy workflow run 46266821992 success. No database change. The page was not opened signed-in by the AI. |
+| Blockers | none |
+| Next Action | Owner/Zonal Manager (signed in): on DEMO Hub, remove a worker and re-add; confirm the Live Control target splits as expected. |
+
+### DE-01-F — Data Entry Final Employee Assignment & Access (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (Team and duties page + staff own panel) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Make the Data Entry employee lifecycle fully usable end-to-end: Add, Assign (hub + rank), Correct, Remove, Re-add. Remove must preserve employee profile, attendance and past reports. DE-assigned staff must see the DE card on their own panel; removal must revoke that access. Zonal Manager keeps full control; web and Android stay in sync (same React code, same RPCs). |
+| Business Objective | Zonal Managers can take people on and off Data Entry duty without SQL, and the staff panel reflects the change the next time the worker opens the app. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | DE-UI-02 (PR #267 `f2567eb`) ships the roster UI; DE-V2 R1/R2 already in production supply `data_entry_team_save`, `data_entry_team_snapshot`, `data_entry_shift_mine`. No new RPC needed. |
+| Current Status | **RELEASED — live DEMO Hub verification + regression test added.** No backend / frontend / permission change — all ten owner requirements were already met by DE-UI-02 and the earlier DE-V2 ship; DE-01-F closed the "we never actually proved access flips" gap. |
+| Acceptance Criteria | 1–5 add/assign/correct/remove/preserve (DE-UI-02 scope). 6 the DE-assigned staff's `/app/staff` shows the DE card (`data_entry_shift_mine` returns their hub). 7 removing drops the card the next time they open the app. 8 only the Zone Manager of the zone can toggle; hub manager + cross-zone refused. 9 web and Android behave the same (same React app, same RPCs). 10 add → assign → login → see → remove → login → gone → re-add → see, on DEMO Hub. |
+| Test Evidence | **Live staging DEMO Hub end-to-end (2026-11-29 Asia/Dhaka, rolled back, 0 rows leaked) — 11/11 PASS:** staff 4@ sees DEMO Hub before remove; zonal 2@ remove succeeds (member inactive, revision 1→2); staff 4@ `shift_mine.hubs` empty after remove; zonal 2@ re-add succeeds; staff 4@ sees DEMO Hub again; employee row still active; attendance rows unchanged; past shift report preserved; hub manager 3@ refused with "Data entry team permission required"; staff 4@ refused cross-zone. **New DB regression** `supabase/tests/99zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz_de01_access_revoke.sql` (10 assertions) wraps the same remove/re-add/correct flow around `data_entry_shift_mine` (the own-panel RPC the DE-UI-02 test did not cover) so the access flip is protected forever. |
+| Owner Approval | Owner-directed 2026-11-29 ("DE-01 Final Employee Assignment & Access Fix"). |
+| Commit / PR Link | PR #TBD once opened. |
+| Deployment Status | Regression test + docs only — no migration, no code change. |
+| Blockers | none |
+| Next Action | Owner (optional): sign in on live DEMO Hub via https://xzmteam.com and spot-check once more. |
+
+### DE-UI-03 — Per-hub office start for Data Entry attendance (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (shift timing, target attendance) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner: office start 10:00, pickup vehicle arrival 17:00, loading finished 23:00. The shift runs 17:00–23:00 (existing Shift start + length 360 min, settable today); 10:00 is only the start of attendance counting. Attendance given before it is not counted; present / late / half-day count, absent and leave do not. Setting is per hub. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #269, main `c074d59`, 2026-11-29; migration applied to production, owner chose to skip staging). Staging NOT applied — it is 11 Data Entry migrations behind production (no `data_entry_ranks`, `data_entry_shift_departures`, `data_entry_shift_start`), so this migration cannot be applied there until those are.** New nullable `private.data_entry_shift_settings.office_start` (null = no cut-off = today's behaviour, so nothing changes until a Zone Manager sets it). `private.data_entry_office_started()` helper. `public.data_entry_shift_office_start(hub, time)` — Zone Manager only, 05:00–16:00, null clears, refreshes the day's target; audited by the existing settings trigger. `data_entry_shift_timing` also returns `office_start`. `data_entry_target_snapshot` = the 20261128260000 body with three filters. Cut applies only to present/late/half_day and only to timed sources: morning submission `submitted_at`, register row `updated_at` (when the manager recorded it), self-mark `marked_at`. Not cut: leave, evening availability decided by the Zone Manager, absent/holiday rows, submitted shift reports. UI: Live Control → "অফিস শুরু ও হাজিরা গণনা" (owner only). |
+| Commit / PR Link | PR #269, main `c074d59` |
+| Deployment Status | Live: Cloudflare Worker deployment `93a100a4` (14:38 UTC, 100%); deploy workflow run 46273863547 success. Production DB migration applied (see DEPLOYMENT_LOG). Not opened signed-in by the AI; no hub has an office start set yet. |
+| Test Evidence | New SQL test `99zzzzzzzzzzzzzzzz_data_entry_office_start.sql` (18 assertions). Full DB suite 3222 assertions, 0 failing files (local throwaway PG16). 360px browser run on mocked RPCs (open section, set 10:00, shows "এখন: ১০:০০", clear sends null, no horizontal scroll); tsc, node tests, smoke pass. |
+| Owner Approval | Owner chose: shift 17:00–23:00 with 10:00 as attendance start only; present/late/half-day count; before 10:00 not counted; per-hub setting. Owner approved applying to production directly ("2"), without staging. |
+| Rollback | `alter table private.data_entry_shift_settings drop column office_start;` then restore the previous bodies of `data_entry_target_snapshot` (20261128260000) and `data_entry_shift_timing` (20261128290000); drop `data_entry_shift_office_start` and `data_entry_office_started`. |
+| Next Action | Owner (signed in), per hub in Live Control: Schedule form 17:00 / 360 min, and "অফিস শুরু ও হাজিরা গণনা" 10:00. Staging catch-up (11 older Data Entry migrations) is a separate decision. |
+
+### DE-UI-04 — Compact Senior Rank Settings (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (Team and duties page, Senior ranks 1–8 panel only) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Task title from the owner: "Compact Senior Rank Settings" (no further text). Interpreted as a mobile-first compaction of the existing Senior ranks panel; no new function. |
+| Priority | P2 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #272, main `984bc9c`, 2026-11-29)** — frontend only (`DataEntryTeam.tsx` `RankPanel`, `data-entry.css`). The panel is folded by default (summary: "N চালু · অসংরক্ষিত N"). Inside, one line per rank: `#`, name, `%`, on/off (the old card per rank with its own Save is gone). Edited rows are marked; **one Save** sends every edited rank (each with its own revision; a rank that fails keeps its edit and the error names the rank); Discard; % outside 0–300 is refused before any call. Same `data_entry_rank_save` / `data_entry_rank_seed_defaults` calls — no migration, RPC or page. The old note "percentages are not yet applied to target distribution" was out of date (the rank percentage already scales a person's share in `data_entry_target_snapshot`) and is replaced by "100% = a normal share; higher gives a larger share". |
+| Test Evidence | 360px run on mocked RPCs (8 ranks): folded 73px, open 665px (was ≈1500px); one Save sent exactly 2 updates for 2 edited ranks; out-of-range % refused with no call; summary counts correct; no horizontal scroll. `tsc`, node tests and browser smoke pass. Not done: a signed-in run on the real DEMO Hub. |
+| Owner Approval | Owner instructed the task (2026-11-29). |
+| Deployment Status | Live: Cloudflare Worker deployment `d6471126` (18:12 UTC, 100%); deploy workflow run 46293736467 success. No database change. Not opened signed-in by the AI. |
+| Next Action | Owner: tell me if "compact" meant something else (for example hiding rank percentages from some roles). |
+
 ### Quick Release — pending work completion (2026-11-29)
 
 | Item | PR | Status | Evidence |
