@@ -152,7 +152,8 @@ try {
     // Reports page
     await page.goto(`${BASE}/app/data-entry/reports`)
     await page.waitForSelector('text=জমা রিপোর্টের বিস্তারিত', { timeout: 15000 })
-    check(await page.getByRole('button', { name: 'যাচাই করুন' }).count() === 2 && await page.getByText('টিম লিডারের কাজ জোনাল ম্যানেজার যাচাই করবেন।').count() === 0, `${size}: the Zonal Manager can verify Rahim and the team leader; the returned report waits for its correction`)
+    // the faked viewer is also worker m1 (Rahim): no verify button on their own report, one on the team leader's (the viewer is the Zonal Manager)
+    check(await page.getByRole('button', { name: 'যাচাই করুন' }).count() === 1 && await page.getByText('নিজের কাজ নিজে যাচাই করা যায় না।').count() === 1 && await page.getByText('টিম লিডারের কাজ জোনাল ম্যানেজার যাচাই করবেন।').count() === 0, `${size}: nobody verifies their own report; the Zonal Manager can verify the team leader's; a returned report waits for its correction`)
     check(await page.getByText('সংশোধিত').count() >= 1, `${size}: a corrected report shows its correction count`)
     await noSideways('Reports page')
 
