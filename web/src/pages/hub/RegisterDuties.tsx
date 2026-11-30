@@ -66,13 +66,15 @@ function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, 
     .filter(s => !taken.has(s.id))
     .filter(s => !q || s.full_name.toLowerCase().includes(q) || String(s.employee_code ?? '').toLowerCase().includes(q))
   , [staff, taken, q])
+  // A pick that the search or the primary/backup toggle has since hidden from the dropdown must not be submitted.
+  const chosen = options.some(s => s.id === employee) ? employee : ''
 
   async function add(event: FormEvent) {
     event.preventDefault()
-    if (!employee || busy) return
+    if (!chosen || busy) return
     setBusy(true); setErr('')
     try {
-      await wf.dutyAssign(hub, kind, employee, isBackup, note.trim() || undefined)
+      await wf.dutyAssign(hub, kind, chosen, isBackup, note.trim() || undefined)
       setEmployee(''); setNote(''); setIsBackup(false); setSearch('')
       onChange()
     } catch (e) { setErr(wfFriendly(e)) }
@@ -126,7 +128,7 @@ function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, 
               ? <p className="muted">{q
                   ? L('এই খোঁজায় কেউ মেলেনি', 'No match for this search')
                   : L('যোগ করার মতো আর কেউ বাকি নেই', 'No one left to add')}</p>
-              : <select value={employee} onChange={e => setEmployee(e.target.value)} required
+              : <select value={chosen} onChange={e => setEmployee(e.target.value)} required
                   size={options.length > 6 ? 6 : undefined}>
                   <option value="">{L('— বাছুন —', '— choose —')}</option>
                   {options.map(s => <option key={s.id} value={s.id}>
@@ -139,7 +141,7 @@ function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, 
       </Field>
       <label><input type="checkbox" checked={isBackup}
         onChange={e => setIsBackup(e.target.checked)} /> {L('ব্যাকআপ হিসেবে', 'As backup')}</label>
-      <button type="submit" disabled={busy || !employee || options.length === 0}>{L('যোগ করুন', 'Add')}</button>
+      <button type="submit" disabled={busy || !chosen}>{L('যোগ করুন', 'Add')}</button>
     </form>
     {err && <p role="alert">{err}</p>}
   </section>
