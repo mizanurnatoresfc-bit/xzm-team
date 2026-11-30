@@ -13,7 +13,7 @@
 - **Dynamic reports:** 1–8 scheduled reports per hub, extra reports (manual or automatic triggers) with a minimum interval, a final report before vehicle loading, cumulative totals, optional minutes and note, duplicate prevention, correction and return, reminders and push without repeats; the animated timeline shows any number of rounds.
 - **Smart Live Control:** one screen for the Zonal Manager; every number opens its list.
 - **Part 03 feed:** `data_entry_performance_feed` (read only).
-- Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` (additive; **not applied to production**), rollback `docs/DE_S02_ROLLBACK.sql`. No new page.
+- Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` (additive; **applied to production 2026-11-30 with the Smart Pickup switch off for every hub**; web screens still in draft PR #291), rollback `docs/DE_S02_ROLLBACK.sql`. No new page.
 
 ## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (draft PR, not released)
 
