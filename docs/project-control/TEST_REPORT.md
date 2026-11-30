@@ -315,3 +315,16 @@ Format:
 - **PR #280 CI on commit `cd75710`:** `database` passed, `website` passed (TypeScript, build, browser smoke, offline check-in), Cloudflare Workers build and branch preview succeeded. (The Netlify deploy-preview bot reports "canceled"; it is not part of the serving path.)
 - **Not run / not claimed:** a real Android WebView or device (this machine has none; the "Android" run is an Android-sized browser with a Capacitor stand-in); hosted staging and production (no migration was applied, no DEMO passwords); a signed-in session on the live site; `hk4_autoclose` under the real `pg_cron` (the local database has no cron; the function was run directly).
 
+
+## RR-01 — Immediate Release & Recovery (attendance register on phone) — 2026-12-01 (Asia/Dhaka)
+- Test environment: isolated — local PostgreSQL 16 with every migration of `main` (`04f6e5b`) and the seed of `scripts/role-demo`; the real site build in Chromium with the database's real RLS and functions. Production: read-only `SELECT` only. Staging: read-only `SELECT` only.
+- Database: `scripts/test-db.sh` — 3,860 assertions passed, 0 failing files (run on 2026-12-01 between 01:00 and 03:00 Bangladesh time, the hours at which three files failed before the fix). GitHub Actions on the PR: `database` success, `website` success, Cloudflare `Workers Builds` success.
+- Web unit tests: nav 18, registers 14, hk02 20, hk04 13, switch 6, workscope 6, dataentry 15, dataentry2 13, routes 24, plan 16, checkin 19, parser 11 = 175 passed, 0 failed. TypeScript and build clean.
+- Web results (real browser): `hk02final.mjs` — attendance, Staff → Rider → Hub Manager → Zonal Manager, all checks passed at phone (390 px) and PC (1366 px). `hk04.mjs` — pickup and merchant return register, all checks passed. Data Entry: `des01.mjs` 47/47, `des03.mjs` 33/33 (its monthly-register check opened the wrong month on the 1st of a month; fixed in the script).
+- Android results: the same two workflows passed in a Pixel 7 device profile (Android Chrome user agent, touch, device pixel ratio). **No real Android device and no real WebView was used.**
+- Role-wise results: page walk (`walk.mjs`, phone size) — Rider 24 pages, Hub Manager 103 pages, Zonal Manager 130 pages; 0 crashes, 0 failed database calls, 0 browser errors, 0 pages wider than the screen. Covered-bar check: 0 on all 257 pages after the fix; on the old CSS the same check reports `/app/hub-registers/attendance COVERED: খসড়া সংরক্ষণ | জমা দিন — চূড়ান্ত`.
+- Data-isolation checks: covered by the SQL suite (cross-hub and cross-zone refusals) — unchanged.
+- Regression checks: both attendance writing pages opened as a hub manager at 390 px after the change; Save / Submit visible above the bottom menu (before: hidden).
+- Evidence: `docs/screenshots/rr-01/` (attendance-register-phone, attendance-register-android, attendance-final-sheet-phone, hub-registers-phone, pickup-return-phone, main-registers-phone).
+- Not verified: the live site and the staging site (blocked by the session's network policy, and no DEMO passwords); a real Android device.
+- Outcome: PASS for what was run; PARTIAL overall because of the two items above.

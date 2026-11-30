@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-01 — RR-01 Immediate Release & Recovery: attendance register usable on phone (draft PR #300, not released)
+
+- **Fixed:** on a phone and in the Android app the Save / Submit bar of the attendance register (new page and the old final / month sheet) was hidden behind the bottom menu. It now sits just above the menu.
+- **Tests:** three SQL tests no longer depend on the date or the hour; the attendance browser workflow handles days 1–17 (staff give attendance in the book); the page walk reports a pinned bar covered by the bottom menu.
+- **CI:** `test:nav`, `test:registers`, `test:hk02`, `test:hk04` run on every pull request.
+- Frontend and tests only. No migration, no production change.
+
 ## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (draft PR, not released)
 
 - **Off by default.** The Zonal Manager switches Smart Performance on per zone (Team and settings → Performance rules); it applies from that day.

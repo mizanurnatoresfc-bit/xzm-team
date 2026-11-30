@@ -17,6 +17,8 @@ for f in supabase/migrations/*.sql; do psql -q -v ON_ERROR_STOP=1 -f "$f"; done
 psql -q -f supabase/tests/00_helpers.sql
 psql -q -f scripts/role-demo/seed.sql
 
+# (the five database lines above in one command: bash scripts/role-demo/reset-demo.sh)
+
 # 2. a copy of the site that talks to a made-up address (every request is answered locally)
 cd web && npm ci && npm i --no-save pg
 VITE_SUPABASE_URL=https://xzmdemo.supabase.co VITE_SUPABASE_ANON_KEY=demo npx vite build --outDir dist-demo

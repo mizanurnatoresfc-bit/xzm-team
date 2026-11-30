@@ -72,6 +72,25 @@
 
 ## 4. Task Records
 
+### RR-01 — Immediate Release & Recovery: attendance register usable on phone (2026-12-01, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | `/app/hub-registers/attendance` (HK-02), `/app/attendance` final and month sheet; test suites; CI |
+| Category | Hub registers (হাজিরা খাতা) · Bug fix · Testing |
+| Requirement | Owner brief 2026-12-01 (Bangla, "Immediate Release & Recovery"): fix only what blocks use, run Web and Android tests automatically, fix failing tests, do not depend on the Owner's manual DEMO testing. Priority: attendance, the five hub registers, Data Entry, leave and daily accounts, Employee Management. |
+| Business Objective | A hub manager on a phone can see and tap Save / Submit on the attendance register. |
+| Priority | P0 |
+| Assigned AI | Claude |
+| Dependencies | HK-02 (#258, #263, #266). No database change. |
+| Current Status | **IN REVIEW — draft PR #300** (frontend + tests only; no migration). Not merged, not on production. |
+| Acceptance Criteria | (1) On a phone and in the Android app the Save / Submit bar of both attendance writing pages is visible above the bottom menu. (2) The full SQL suite passes on any date and hour. (3) The register unit tests run in CI. (4) A page walk reports a pinned bar covered by the bottom menu. |
+| Test Evidence | TEST_REPORT "RR-01". |
+| Owner Approval | ⏳ pending (merge of PR #300 = production web release) |
+| Commit / PR Link | PR #300, branch `claude/xzm-team-release-recovery-g8oe3d` |
+| Deployment Status | Not deployed. |
+| Blockers | `xzmteam.com` and `staging.xzmteam.com` are blocked by this session's network policy; no DEMO passwords; no real Android device. Staging database has no HK-04 and no #227 / #288 functions, so the hub-register DEMO cannot run there (see AI_HANDOVER). |
+| Next Action | Owner: approve the merge of PR #300. After the release: one hub manager submits one day on a phone; production then shows the first `att_day_sheets.status = 'submitted'`. HK-A02 (PR #298) stays a separate decision. |
+
 ### EM-01 — Employee Management Master Audit
 | Field | Value |
 |---|---|
