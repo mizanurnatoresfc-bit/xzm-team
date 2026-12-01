@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
   const origin = req.headers.get('origin')
   const headers = { ...cors(origin), 'Content-Type': 'application/json' }
   const busy = () => new Response(JSON.stringify({ error: 'busy' }), { status: 503, headers: { ...headers, 'Retry-After': '30' } })
-  let timer: number | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<Response>(res => { timer = setTimeout(() => res(busy()), DEADLINE_MS) })
   try { return await Promise.race([handle(req, headers), late]) }
   catch { return busy() }
