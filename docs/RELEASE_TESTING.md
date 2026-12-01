@@ -27,7 +27,7 @@ GitHub মোবাইল অ্যাপে: repository → **Actions** → **R
 |---|---|
 | `modules` | `all` (সব) — অথবা কমা দিয়ে: `roles`, `security`, `hk04`, `android` |
 | `android` | `auto` (all হলে চালাবে) · `yes` · `no` |
-| `roles` | View/Permission matrix-এর রোল: `staff,hub_mgr` (PR #304-এর পরের ধাপে zonal, super_admin, rider যোগ হবে) |
+| `roles` | View/Permission matrix-এর রোল: `staff,hub_mgr,zonal,super_admin,rider` (পাঁচটি DEMO রোল, PR #304) |
 
 ### একটি PR-কে Module Release Candidate বানানো (এক ট্যাপ)
 

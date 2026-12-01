@@ -59,7 +59,7 @@ for (const m of MODULES) {
   if (m === 'security') results.push(await run(m, 'node', [ROOT + 'scripts/release-tests/security.mjs'], { OUT: `${OUT}/security` }))
   if (m === 'roles') results.push(await run(m, 'node', ['tests/e2e/roles.mjs'], {
     E2E_DEMO_PASSWORD: PASSWORD, E2E_SKIP_BUILD: '1', E2E_PORT: '4291', E2E_OUT: `${OUT}/roles`,
-    ROLES: process.env.E2E_ROLES ?? process.env.ROLES ?? 'staff,hub_mgr',
+    ROLES: process.env.E2E_ROLES ?? process.env.ROLES ?? 'staff,hub_mgr,zonal,super_admin,rider',
   }))
   if (m === 'hk04') {
     // the DEMO Hub id, read as the Super Admin (the existing script asks for it by hand)

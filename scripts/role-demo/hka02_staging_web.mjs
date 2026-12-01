@@ -155,7 +155,9 @@ try {
     await sc.locator('.hk4-note input').fill('রিটার্ন সংখ্যা মেলেনি'); await sc.getByRole('button', { name: 'ফেরত পাঠান' }).click()
     check(await until(async () => /রিটার্ন সংখ্যা মেলেনি/.test(await card(p, 'DEMO Staff').innerText())), '3 manager: sends the staff entry back with a reason')
     const my = p.locator('section.hk4-rider')
-    if (await my.count()) { await fill4(my, [4, 2, 0, 0]); await my.getByRole('button', { name: /^জমা দিন$|^আবার জমা দিন$/ }).click(); await until(async () => /অপেক্ষায়/.test(await my.innerText())); await go(p, PICK) }
+    // A second run on the same day finds the manager's own entry already sent or approved: no writing boxes, nothing to fill.
+    if (await my.count() && await my.locator('.hk4-boxes input').count()) { await fill4(my, [4, 2, 0, 0]); await my.getByRole('button', { name: /^জমা দিন$|^আবার জমা দিন$/ }).click(); await until(async () => /অপেক্ষায়/.test(await my.innerText())); await go(p, PICK) }
+    else if (await my.count()) check(/অপেক্ষায়|অনুমোদিত/.test(await my.innerText()), '3 manager: own entry from an earlier run today is already sent or approved (no boxes to fill)')
     const mc = card(p, 'DEMO Hub Manager')
     await until(async () => await mc.count() > 0)
     check(await mc.count() > 0 && await mc.getByRole('button', { name: 'অনুমোদন' }).count() === 0, '3 manager: own entry is sent but has NO approve button for the manager (someone else approves)')

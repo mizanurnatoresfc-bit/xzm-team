@@ -29,8 +29,8 @@ on:
         options: [auto, "yes", "no"]
         default: auto
       roles:
-        description: "Roles for the View/Permission matrix (staff, hub_mgr; more columns as PR #304's follow-ups add them)"
-        default: staff,hub_mgr
+        description: "Roles for the View/Permission matrix (staff, hub_mgr, zonal, super_admin, rider)"
+        default: staff,hub_mgr,zonal,super_admin,rider
   pull_request:
     types: [opened, synchronize, reopened, labeled, ready_for_review]
 
@@ -126,7 +126,7 @@ jobs:
       - name: Release tests on staging
         env:
           MODULES: ${{ needs.plan.outputs.modules }}
-          E2E_ROLES: ${{ inputs.roles || 'staff,hub_mgr' }}
+          E2E_ROLES: ${{ inputs.roles || 'staff,hub_mgr,zonal,super_admin,rider' }}
           E2E_DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
           OUT: ${{ github.workspace }}/web/release-test-out
         run: node ../scripts/release-tests/run.mjs
