@@ -91,3 +91,35 @@ test('clock: Bangla part of day and digits in Dhaka time', async () => {
   assert.equal(dhakaClock('2026-12-01T18:05:00Z'), 'রাত ১২:০৫')
   assert.equal(dhakaClock('2026-12-01T17:25:00Z', 'en'), '11:25 PM')
 })
+
+// XZM-SMART-RELEASE-04 Package B: extra work, from the engine's own answers only
+import { extraWork } from '../src/lib/dataEntryHero.ts'
+test('extra work: nothing extra → null; parcels, extra rounds, take-overs and duties counted', () => {
+  assert.equal(extraWork({}), null)
+  assert.equal(extraWork({ worker: { excess: 0 }, rounds: [{ slot: 1, kind: 'scheduled', opens_at: at(4), report: null }], transfers: [], shiftDuties: [] }), null)
+  const x = extraWork({
+    worker: { excess: 12 }, meId: 'me',
+    rounds: [{ slot: 1, kind: 'scheduled', opens_at: at(4), report: null },
+      { slot: 2, kind: 'extra', opens_at: at(6), report: { submitted_at: at(6), reviewed_at: null, returned_at: null } },
+      { slot: 3, kind: 'extra', opens_at: at(9), report: null }],
+    transfers: [
+      { id: 'a', kind: 'assist', parcels: 20, status: 'approved', mine: true, from_id: 'x', to_id: 'me' },     // counted
+      { id: 'b', kind: 'handover', parcels: 5, status: 'approved', mine: true, from_id: 'y', to_id: 'me' },    // counted
+      { id: 'c', kind: 'assist', parcels: 9, status: 'pending', mine: true, from_id: 'x', to_id: 'me' },       // not approved
+      { id: 'd', kind: 'handover', parcels: 7, status: 'approved', mine: true, from_id: 'me', to_id: 'z' },    // I gave it away
+      { id: 'e', kind: 'excess_approval', parcels: 3, status: 'approved', mine: true, from_id: null, to_id: 'me' }],
+    shiftDuties: [
+      { kind: 'loading', minutes: 30, completed_at: at(5), approved_at: at(6) },
+      { kind: 'loading', minutes: 15, completed_at: null, approved_at: null },
+      { kind: 'big_parcel', minutes: 60, completed_at: at(7), approved_at: null }],
+  })
+  assert.equal(x.parcels, 12)
+  assert.deepEqual(x.reports, { opened: 2, submitted: 1 })
+  assert.deepEqual(x.helps, { count: 2, parcels: 25 })
+  assert.equal(x.minutes, 105); assert.equal(x.dutyCount, 3); assert.equal(x.dutyDone, 2)
+  assert.deepEqual(x.duties.map(d => [d.kind, d.count, d.minutes, d.done, d.approved]), [['big_parcel', 1, 60, 1, 0], ['loading', 2, 45, 1, 1]])
+})
+test('extra work: without my member id, transfers are not counted (direction unknown)', () => {
+  const x = extraWork({ worker: { excess: 1 }, transfers: [{ id: 'a', kind: 'assist', parcels: 20, status: 'approved', mine: true, from_id: 'x', to_id: 'me' }] })
+  assert.deepEqual(x.helps, { count: 0, parcels: 0 })
+})
