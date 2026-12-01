@@ -10,13 +10,13 @@ import { usePrefs } from '../../lib/prefs'
 import { useMyPhoto } from '../../lib/myPhoto'
 import { levelNames, type EntryLevel } from '../../lib/dataEntryOps'
 import {
-  badges, dayLevel, dhakaClock, distribution, dutyGlance, greeting, heroProgress, milestones, nowIndex, ringDash, timeline,
-  type HeroDuty, type HeroRound, type HeroTotals, type HeroTransfer, type HeroWorker,
+  EXTRA_DUTY_NAMES, badges, dayLevel, dhakaClock, distribution, dutyGlance, extraWork, greeting, heroProgress, milestones, nowIndex, ringDash, timeline,
+  type HeroDuty, type HeroRound, type HeroShiftDuty, type HeroTotals, type HeroTransfer, type HeroWorker,
 } from '../../lib/dataEntryHero'
 import './staff-hero.css'
 
-export type HeroHub = { id: string; name: string; day: string; running: boolean; attendance: string | null; level?: EntryLevel | null; shift_opened_at?: string | null }
-export type HeroOps = { mine: HeroWorker | null; totals: HeroTotals; rounds: HeroRound[]; transfers: HeroTransfer[] } | null
+export type HeroHub = { id: string; name: string; day: string; running: boolean; attendance: string | null; level?: EntryLevel | null; shift_opened_at?: string | null; duties?: HeroShiftDuty[] }
+export type HeroOps = { mine: (HeroWorker & { member_id?: string }) | null; totals: HeroTotals; rounds: HeroRound[]; transfers: HeroTransfer[] } | null
 
 const attendanceText: Record<string, [string, string]> = {
   present: ['উপস্থিত', 'Present'], late: ['দেরিতে উপস্থিত', 'Late'], half_day: ['অর্ধদিবস', 'Half day'],
@@ -78,6 +78,7 @@ export function StaffHero({ hub, ops, duties }: { hub: HeroHub; ops: HeroOps; du
   const lvl = dayLevel(got.length, steps.filter(s => s.reached).length)
   const share = distribution(mine, ops?.totals)
   const duty = dutyGlance(duties, now)
+  const extra = extraWork({ worker: mine, rounds: ops?.rounds, transfers: ops?.transfers, shiftDuties: hub.duties, meId: mine?.member_id ?? null })
   const events = timeline({ shiftOpenedAt: hub.shift_opened_at, rounds: ops?.rounds, duties, transfers: ops?.transfers, now })
   const at = nowIndex(events)
   // on a phone: the two events before "now" and the three after, unless the person opens the whole day
@@ -162,6 +163,19 @@ export function StaffHero({ hub, ops, duties }: { hub: HeroHub; ops: HeroOps; du
       </> : <p className="sh-note">{L('আজ কোনো দায়িত্ব দেওয়া হয়নি।', 'No duty assigned today.')}</p>}
     </section>
 
+    {extra && <section className="sh-card sh-extra" aria-label={L('আজকের অতিরিক্ত কাজ', 'Today’s extra work')}>
+      <h4>💪 {L('অতিরিক্ত কাজ', 'Extra work')} {extra.minutes > 0 && <small>{n(extra.minutes)} {L('মিনিট', 'min')}</small>}</h4>
+      <div className="sh-duty">
+        {extra.parcels > 0 && <span className="ok">{L('বরাদ্দের বেশি পার্সেল', 'Parcels above allocation')} <b>+{n(extra.parcels)}</b></span>}
+        {extra.reports.opened > 0 && <span className="info">{L('অতিরিক্ত রিপোর্ট', 'Extra reports')} <b>{n(extra.reports.submitted)}/{n(extra.reports.opened)}</b></span>}
+        {extra.helps.count > 0 && <span className="ok">{L('সহকর্মীর কাজ নিয়েছি', 'Took over from colleagues')} <b>{n(extra.helps.parcels)}</b></span>}
+        {extra.dutyCount > 0 && <span className={extra.dutyDone < extra.dutyCount ? 'warn' : 'ok'}>{L('অতিরিক্ত দায়িত্ব', 'Extra duties')} <b>{n(extra.dutyDone)}/{n(extra.dutyCount)}</b></span>}
+      </div>
+      {extra.duties.length > 0 && <ul className="sh-extra-list">
+        {extra.duties.map(d => <li key={d.kind}><span>{L(...(EXTRA_DUTY_NAMES[d.kind] ?? [d.kind, d.kind]))}</span>
+          <small>{n(d.count)} · {n(d.minutes)} {L('মিনিট', 'min')}{d.approved ? ` · ${L('অনুমোদিত', 'approved')} ${n(d.approved)}` : ''}</small></li>)}
+      </ul>}
+    </section>}
     <section className="sh-card" aria-label={L('আজকের রিপোর্ট টাইমলাইন', 'Today’s report timeline')}>
       <h4>{L('রিপোর্ট টাইমলাইন', 'Report timeline')} <small>{dhakaClock(now.toISOString(), lang)}</small></h4>
       {events.length ? <ol className="sh-tl">

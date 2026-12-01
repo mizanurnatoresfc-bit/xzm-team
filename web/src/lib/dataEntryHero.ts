@@ -11,7 +11,9 @@ export type HeroTotals = { allocated: number; completed: number; remaining: numb
 export type HeroReport = { submitted_at: string; reviewed_at: string | null; returned_at: string | null; correct?: number | null; attempted?: number }
 export type HeroRound = { slot: number; kind: 'scheduled' | 'extra'; opens_at: string; report: HeroReport | null }
 export type HeroDuty = { id: string; title: string; status: 'open' | 'submitted' | 'verified' | 'returned' | 'cancelled'; due_at: string | null; overdue: boolean }
-export type HeroTransfer = { id: string; parcels: number; status: string; mine: boolean; from_id: string | null; to_id: string }
+export type HeroTransfer = { id: string; parcels: number; status: string; mine: boolean; from_id: string | null; to_id: string; kind?: string }
+/** An extra duty the head gave me in this shift (data_entry_shift_mine → hubs[].duties). */
+export type HeroShiftDuty = { kind: string; minutes: number; completed_at: string | null; approved_at: string | null }
 
 /* ---------------- progress ---------------- */
 
@@ -165,4 +167,33 @@ export function greeting(now = new Date()): Pair {
   if (h < 17) return ['শুভ অপরাহ্ন', 'Good afternoon']
   if (h < 20) return ['শুভ সন্ধ্যা', 'Good evening']
   return ['শুভ রাত্রি', 'Good night']
+}
+
+/* ---------------- extra work (XZM-SMART-RELEASE-04 Package B) ---------------- */
+
+export const EXTRA_DUTY_NAMES: Record<string, Pair> = {
+  extra_entry: ['অতিরিক্ত এন্ট্রি', 'Extra entry'], big_parcel: ['বিগ পার্সেল', 'Big parcels'], loading: ['গাড়ি লোড', 'Vehicle loading'],
+  assist: ['সহকর্মীকে সহযোগিতা', 'Help a colleague'], senior: ['সিনিয়র দায়িত্ব', 'Senior duty'], training: ['প্রশিক্ষণ', 'Training'], other: ['অন্যান্য দায়িত্ব', 'Other duty'],
+}
+/** Everything I did beyond my allocation today, from the engine's own answers only. null when there is nothing extra at all.
+ *  parcels: verified parcels above my allocation (ledger excess) · reports: extra report rounds (submitted / opened)
+ *  helps: approved help / hand-over transfers whose receiver is me, and the parcels in them
+ *  duties: the extra duties the head gave me in this shift, grouped by kind, with minutes and how many are done / approved. */
+export function extraWork(input: { worker?: Pick<HeroWorker, 'excess'> | null; rounds?: HeroRound[] | null; transfers?: HeroTransfer[] | null; shiftDuties?: HeroShiftDuty[] | null; meId?: string | null }) {
+  const parcels = Math.max(0, input.worker?.excess ?? 0)
+  const extraRounds = (input.rounds ?? []).filter(r => r.kind === 'extra')
+  const reports = { opened: extraRounds.length, submitted: extraRounds.filter(r => r.report).length }
+  // work I took over from a colleague: an approved help or hand-over whose receiver is me (without my id the direction is unknown, so none)
+  const helped = input.meId ? (input.transfers ?? []).filter(t => (t.kind === 'assist' || t.kind === 'handover') && t.status === 'approved' && t.to_id === input.meId) : []
+  const helps = { count: helped.length, parcels: helped.reduce((a, t) => a + Math.max(0, t.parcels || 0), 0) }
+  const by = new Map<string, { kind: string; count: number; minutes: number; done: number; approved: number }>()
+  for (const d of input.shiftDuties ?? []) {
+    const g = by.get(d.kind) ?? { kind: d.kind, count: 0, minutes: 0, done: 0, approved: 0 }
+    g.count++; g.minutes += Math.max(0, d.minutes || 0); if (d.completed_at) g.done++; if (d.approved_at) g.approved++
+    by.set(d.kind, g)
+  }
+  const duties = [...by.values()].sort((a, b) => b.minutes - a.minutes || a.kind.localeCompare(b.kind))
+  const minutes = duties.reduce((a, d) => a + d.minutes, 0)
+  if (!parcels && !reports.opened && !helps.count && !duties.length) return null
+  return { parcels, reports, helps, duties, minutes, dutyDone: duties.reduce((a, d) => a + d.done, 0), dutyCount: duties.reduce((a, d) => a + d.count, 0) }
 }

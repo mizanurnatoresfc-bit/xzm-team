@@ -105,3 +105,8 @@
   .sh-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media print{.sh-hero{display:none}}
+
+/* XZM-SMART-RELEASE-04 Package B: extra work card */
+.sh-extra-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.sh-extra-list li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 32px; align-items: center; padding: 4px 0; border-top: 1px solid var(--border); }
+.sh-extra-list small { color: var(--muted); }

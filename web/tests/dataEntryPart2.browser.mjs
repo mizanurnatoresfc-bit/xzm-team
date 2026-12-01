@@ -53,10 +53,12 @@ const ops = { hubs: [{ hub_id: 'h1', hub: 'Natore Sadar', day: today, running: t
   mine: { ...ledger[0], member_id: 'm1' }, totals: { allocated: 390, completed: 195, remaining: 210, excess: 15, unassigned: 130 },
   rounds: [{ slot: 1, kind: 'scheduled', opens_at: points[0].at, reason: '', report: { attempted: 100, merchants: 9, entry_minutes: null, note: '', submitted_at: points[0].at, reviewed_at: points[0].at, correct: 96, returned_at: null, return_note: null, correction_count: 0 } },
     { slot: 2, kind: 'extra', opens_at: points[1].at, reason: 'trigger:parcels_up 40', report: { attempted: 150, merchants: 12, entry_minutes: null, note: '', submitted_at: points[1].at, reviewed_at: null, correct: null, returned_at: points[1].at, return_note: 'মার্চেন্ট যোগ করুন', correction_count: 0 } },
-    { slot: 3, kind: 'scheduled', opens_at: points[2].at, reason: '', report: null }], transfers: [] }] }
+    { slot: 3, kind: 'scheduled', opens_at: points[2].at, reason: '', report: null }],
+  transfers: [{ id: 't1', kind: 'assist', parcels: 25, status: 'approved', from_id: 'm2', to_id: 'm1', reason: 'Karim-এর বাকি কাজ', mine: true }] }] }
 const dutyMine = { items: [{ id: 'i9', hub_id: 'h1', hub: 'Natore Sadar', date: today, title: 'সিল চেক', detail: 'সব ব্যাগে সিল', importance: 'normal', impact: 'low', minutes: 10, due_at: new Date(Date.now() + 3600e3).toISOString(), status: 'open', report: '', proof: '', require_proof: true, decision_note: '', return_count: 0, overdue: false }] }
 const mine = { heads: [], hubs: [{ id: 'h1', name: 'Natore Sadar', day: today, running: true, smart: true, attendance: 'present', independent: true, can_attend: false, attendance_source: 'self', due_slots: [2, 3],
-  last_attempted: 150, last_minutes: null, colleagues: [{ id: 'm2', name: 'Karim' }], duties: [] }] }
+  last_attempted: 150, last_minutes: null, colleagues: [{ id: 'm2', name: 'Karim' }],
+  duties: [{ id: 'x1', member_id: 'm1', name: 'Rahim', kind: 'loading', minutes: 30, note: '', completed_at: new Date().toISOString(), approved_at: null }] }] }
 
 const fails = [], calls = []
 const check = (ok, what) => { if (!ok) fails.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`) }
@@ -178,6 +180,9 @@ try {
     check(await page.locator('.sh-tl .sh-now').count() === 1, `${size}: the report timeline marks "now" once`)
     check(await page.locator('.sh-ev.bad').count() >= 1, `${size}: the returned report is red on the timeline`)
     check(await page.getByText('পরের দায়িত্ব').count() === 1, `${size}: the next duty is named`)
+    // XZM-SMART-RELEASE-04 Package B: the extra work card — 1 extra report (handed in), 25 parcels taken over, 1 extra duty done (30 min)
+    const extraCard = await page.locator('.sh-extra').innerText().catch(() => '')
+    check(/১\/১|1\/1/.test(extraCard) && /২৫|25/.test(extraCard) && /৩০|30/.test(extraCard), `${size}: the extra work card shows the extra report, the take-over and the extra duty [${extraCard.replace(/\n/g, ' / ').slice(0, 160)}]`)
     const smallHero = await page.evaluate(() => [...document.querySelectorAll('.sh-hero button')].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 43 }).length)
     check(smallHero === 0, `${size}: every hero button is at least 44 px high (${smallHero} too small)`)
     if (process.env.SHOTS) {
