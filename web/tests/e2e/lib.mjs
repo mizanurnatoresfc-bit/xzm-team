@@ -1,0 +1,92 @@
+// Shared helpers for the role and permission tests against the STAGING Supabase project.
+// Read-only by design: tests sign in, open pages and look at what is shown. They never press
+// Save / Submit / Approve, so no row on staging is changed by a run.
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(import.meta.url)('playwright')
+
+// Staging only. A run aimed at the production project is refused before anything starts.
+export const STAGING_REF = 'mbpjvqeizwjjsvnbjerb'
+const PROD_REF = 'ndgnhvbpmtxrpplgsslz'
+export const SUPABASE_URL = process.env.E2E_SUPABASE_URL ?? `https://${STAGING_REF}.supabase.co`
+if (SUPABASE_URL.includes(PROD_REF) || !SUPABASE_URL.includes(STAGING_REF)) throw new Error(`E2E tests run against staging (${STAGING_REF}) only`)
+// The staging publishable key is public by design (it is in every visitor's browser); RLS protects the data.
+export const ANON_KEY = process.env.E2E_SUPABASE_ANON_KEY ?? 'sb_publishable_77AVbOVWM6_9sxwUcNjSOQ_zwAWXxq3'
+export const PASSWORD = process.env.E2E_DEMO_PASSWORD ?? ''
+
+// The seeded DEMO accounts on staging (owner list, 1 Dec 2026). No user is created by the tests.
+export const ACCOUNTS = {
+  super_admin: '1@xzm.com',
+  zonal: '2@xzm.com',
+  hub_mgr: '3@xzm.com',
+  staff: '4@xzm.com',
+  rider: '5@xzm.com',
+}
+// Staging hubs: every DEMO account with a hub is in DEMO Hub.
+export const HUBS = { own: 'DEMO Hub', sameZone: 'DEMO Same Zone Hub', otherZone: 'DEMO Other Zone Hub' }
+
+// Headings drawn by components/ProtectedRoute.tsx when a page is closed to the signed-in role.
+const DENIED = ['অনুমতি নেই', 'এই পাতা আপনার জন্য চালু নেই']
+
+const PORT = Number(process.env.E2E_PORT ?? 4291)
+export const BASE = `http://localhost:${PORT}`
+
+/** Build the site against staging (once) and serve it with `vite preview`. Returns a stop function. */
+export async function startSite() {
+  const env = { ...process.env, VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_ANON_KEY: ANON_KEY }
+  if (!process.env.E2E_SKIP_BUILD) await run('npx', ['vite', 'build', '--outDir', 'dist-e2e'], env)
+  const srv = spawn('npx', ['vite', 'preview', '--outDir', 'dist-e2e', '--port', String(PORT), '--strictPort'], { env, stdio: 'ignore' })
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch(BASE)).ok) return () => srv.kill() } catch { /* not up yet */ }
+    await new Promise(r => setTimeout(r, 500))
+  }
+  srv.kill()
+  throw new Error(`vite preview did not start on ${BASE}`)
+}
+
+function run(cmd, args, env) {
+  return new Promise((ok, fail) => spawn(cmd, args, { env, stdio: 'inherit' })
+    .on('exit', c => c === 0 ? ok() : fail(new Error(`${cmd} ${args.join(' ')} exited ${c}`))))
+}
+
+export async function launch() {
+  return chromium.launch({ executablePath: process.env.CHROME || undefined })
+}
+
+/** Sign in through the real login page; resolves once the app shell has loaded. Phone size by default (mobile-first). */
+export async function signIn(browser, role, size = { width: 390, height: 844 }) {
+  if (!PASSWORD) throw new Error('Set E2E_DEMO_PASSWORD (DEMO accounts password on staging)')
+  const ctx = await browser.newContext({ viewport: size, locale: 'bn-BD', timezoneId: 'Asia/Dhaka' })
+  const page = await ctx.newPage()
+  await page.goto(`${BASE}/staff/login`)
+  await page.locator('input[autocomplete="username"]').fill(ACCOUNTS[role])
+  await page.locator('input[autocomplete="current-password"]').fill(PASSWORD)
+  await page.locator('button.lg-go').click()
+  await page.waitForURL(u => u.pathname.startsWith('/app'), { timeout: 20000 })
+  return { ctx, page }
+}
+
+/**
+ * Open a page and report how it ended up:
+ *   'open'      the page rendered for this role
+ *   'denied'    ProtectedRoute showed a "no access" notice
+ *   'redirect'  the app sent the user to another address (shown in `at`)
+ */
+export async function visit(page, path) {
+  await page.goto(`${BASE}${path}`)
+  await page.waitForLoadState('networkidle').catch(() => undefined)
+  const at = new URL(page.url()).pathname
+  const h1 = (await page.locator('section.notice h1').allInnerTexts().catch(() => [])).join(' ')
+  if (DENIED.some(d => h1.includes(d))) return { state: 'denied', at }
+  if (at !== path && !at.startsWith(`${path}/`)) return { state: 'redirect', at }
+  return { state: 'open', at }
+}
+
+/** Visible body text, for "this hub's name must / must not appear" checks. */
+export const bodyText = page => page.locator('body').innerText()
+
+/** True when a button with this exact visible label is shown and enabled (never clicked). */
+export async function canPress(page, label) {
+  const b = page.getByRole('button', { name: label, exact: true })
+  return (await b.count()) > 0 && await b.first().isEnabled()
+}
