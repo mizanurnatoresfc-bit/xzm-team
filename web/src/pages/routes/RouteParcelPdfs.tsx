@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
 import { routePdfAreaMatcher } from '../../lib/routePdfAreas'
+import { applyAlias, classifyRows, learnAlias, pdfFingerprint, reconcile, withAliases, type AliasBook, type Reconcile } from '../../lib/routeAddress'
 import { hasGps, placeName, type RouteHub } from '../../lib/routes'
 import { placeToStop, usePlaces } from '../zonal/RoutePlaces'
 import type { PaneCtx } from './panes'
 
-type Parcel = { id: number; area: string | null }
-type Import = { id: string; name: string; day: string; rider: string; rows: Parcel[]; warning: boolean }
+// hint: privacy-safe words of an address still waiting for review (no name, phone or long numbers); dropped once matched
+type Parcel = { id: number; area: string | null; hint?: string }
+type Import = { id: string; name: string; day: string; rider: string; rows: Parcel[]; warning: boolean; print?: string; check?: Reconcile }
 
 const normalize = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
 const keyOf = (day: string, id: number) => day + ':' + id
@@ -28,7 +30,7 @@ export function RouteParcelPdfs({ c }: { c: PaneCtx }) {
   const { L } = usePrefs()
   const catalog = usePlaces()
   const hubs = c.o?.hubs ?? []
-  if (!hubs.length || !session) return <p>{L('এই জোনে কোনো হাব পাওয়া যায়নি।', 'No hubs are available in this zone.')}</p>
+  if (!hubs.length || !session) return <p>{L('এই জোনে কোনো হাব পাওয়া যায়নি।', 'No hubs are available in this zone.')}</p>
   return <div>
     {hubs.filter(hub => !c.hub || c.hub === hub.id).map(hub =>
       <HubPdfPanel key={session.user.id + ':' + hub.id} c={c} hub={hub} account={session.user.id} catalog={catalog} />)}
@@ -43,6 +45,12 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
   const [files, setFiles] = useState<Import[]>(() => {
     try { const saved = JSON.parse(localStorage.getItem(storeKey) ?? '[]'); return Array.isArray(saved) ? saved : [] }
     catch { return [] }
+  })
+  // Learned area aliases of this hub: written only when a manager or zonal manager saves a correction below.
+  const aliasKey = 'xzm.route-aliases.v1:' + hub.id
+  const [aliases, setAliases] = useState<AliasBook>(() => {
+    try { const saved = JSON.parse(localStorage.getItem(aliasKey) ?? '{}'); return saved && typeof saved === 'object' ? saved : {} }
+    catch { return {} }
   })
   const [fallback, setFallback] = useState('')
   const [from, setFrom] = useState('')
@@ -72,7 +80,7 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
       localStorage.setItem(storeKey, JSON.stringify(next))
       setFiles(next)
     } catch {
-      setMessages(old => [...old, L('এই ব্রাউজারে ইতিহাস সেভ করা যায়নি।', 'Could not save history in this browser.')])
+      setMessages(old => [...old, L('এই ব্রাউজারে ইতিহাস সেভ করা যায়নি।', 'Could not save history in this browser.')])
     }
   }
 
@@ -82,7 +90,8 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
     setMessages([])
     const errors: string[] = []
     const added: Import[] = []
-    const match = routePdfAreaMatcher(places)
+    const match = withAliases(routePdfAreaMatcher(places), aliases)
+    const seen = new Set(files.map(file => file.print).filter(Boolean))
     try {
       const { readPlanPdf } = await import('../../lib/planPdf')
       for (const file of selected) {
@@ -97,12 +106,13 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
             throw new Error(L('PDF-এর হাব নির্বাচিত হাবের সঙ্গে মিলছে না।', 'PDF hub does not match the selected hub.'))
           }
           const day = pdf.doc_date || fallback
-          if (!day) throw new Error(L('PDF-এর তারিখ পাওয়া যায়নি। বিকল্প তারিখ বাছুন।', 'PDF date missing. Select a fallback date.'))
-          added.push({ id: crypto.randomUUID(), name: file.name, day, rider, warning: pdf.warnings.includes('rows'),
-            rows: rows.map(row => {
-              const matches = [...match(row.text)]
-              return { id: row.id, area: matches.length === 1 ? matches[0] : null }
-            }) })
+          if (!day) throw new Error(L('PDF-এর তারিখ পাওয়া যায়নি। বিকল্প তারিখ বাছুন।', 'PDF date missing. Select a fallback date.'))
+          const print = pdfFingerprint({ ...pdf, doc_date: day })
+          if (seen.has(print)) throw new Error(L('এই PDF আগেই আপলোড হয়েছে।', 'This PDF was already uploaded.'))
+          seen.add(print)
+          const check = reconcile(pdf)
+          added.push({ id: crypto.randomUUID(), name: file.name, day, rider, warning: !check.ok || pdf.warnings.includes('rows'), print, check,
+            rows: classifyRows(rows, match).map(row => row.area ? { id: row.id, area: row.area } : { id: row.id, area: null, hint: row.hint }) })
         } catch (error) {
           errors.push(file.name + ' · ' + (error instanceof Error ? error.message : String(error)))
         }
@@ -123,8 +133,8 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
 
   return <section className="panel rm-pdf">
     <h2>{hub.name}</h2>
-    <p className="small">{L('আমদানির ইতিহাস এই অ্যাকাউন্টের জন্য এই ব্রাউজারে থাকে। PDF ফাইল ও ঠিকানার লেখা সেভ হয় না।',
-      'Import history stays in this browser for this account. PDF files and address text are discarded.')}</p>
+    <p className="small">{L('আমদানির ইতিহাস এই অ্যাকাউন্টের জন্য এই ব্রাউজারে থাকে। PDF ফাইল, নাম ও ফোন সেভ হয় না; শুধু অমিল ঠিকানার ছোট এলাকা-অংশ যাচাইয়ের জন্য থাকে।',
+      'Import history stays in this browser for this account. PDF files, names and phones are discarded; only a short area hint of an unmatched address is kept for review.')}</p>
     {picker(L('ইনকামিং PDF আপলোড', 'Upload incoming PDFs'))}
     <div className="rt-bar">
       <label>{L('বিকল্প PDF তারিখ', 'Fallback PDF date')} <input type="date" value={fallback} onChange={e => setFallback(e.target.value)} /></label>
@@ -133,13 +143,13 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
     </div>
     {Boolean(catalog.error) && <button className="secondary sm" onClick={() => void catalog.reload()}>{L('এলাকার তালিকা আবার লোড করুন', 'Reload area catalog')}</button>}
     {catalog.loading && <p role="status">{L('এলাকার তালিকা লোড হচ্ছে…', 'Loading area catalog…')}</p>}
-    {busy && <p role="status">{L('PDF পড়া হচ্ছে…', 'Reading PDFs…')}</p>}
+    {busy && <p role="status">{L('PDF পড়া হচ্ছে…', 'Reading PDFs…')}</p>}
     {messages.map((message, i) => <p key={i} role="alert" className="da-error">{message}</p>)}
     <dl className="rt-bar">
-      <div><dt>{L('PDF পাওয়া দিন', 'Days with incoming PDFs')}</dt><dd>{n(incomingDays.size)}</dd></div>
+      <div><dt>{L('PDF পাওয়া দিন', 'Days with incoming PDFs')}</dt><dd>{n(incomingDays.size)}</dd></div>
       {reportDays !== null && <div><dt>{L('ইনকামিং PDF নেই এমন দিন', 'Days without incoming PDFs')}</dt><dd>{n(reportDays - incomingDays.size)}</dd></div>}
       <div><dt>{L('ইনকামিং', 'Incoming')}</dt><dd>{n(incoming.size)}</dd></div>
-      <div><dt>{L('দৈনিক গড়', 'Daily average')}</dt><dd>{incomingDays.size ? n(Math.round(incoming.size / incomingDays.size)) : '—'}</dd></div>
+      <div><dt>{L('দৈনিক গড়', 'Daily average')}</dt><dd>{incomingDays.size ? n(Math.round(incoming.size / incomingDays.size)) : '—'}</dd></div>
       <div><dt>{L('রাইডারকে বরাদ্দ মিলেছে', 'Incoming matched to rider')}</dt><dd>{n(found)}</dd></div>
       <div><dt>{L('বরাদ্দের PDF মিলেনি', 'No rider PDF match')}</dt><dd>{n(incoming.size - found)}</dd></div>
       <div><dt>{L('এলাকা যাচাই বাকি', 'Area review pending')}</dt><dd>{n([...incoming.values()].filter(row => !row.area).length)}</dd></div>
@@ -150,7 +160,7 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
       if (!place) return null
       const routes = hubRoutes.filter(route => route.stops.some(stop => stop.lat === place.lat && stop.lng === place.lng))
       return <li key={id}>{placeName(place, lang)} · {n(count)} · {routes.length ? routes.map(route =>
-        [route.name, ...route.riders.map(rider => rider.name)].join(' / ')).join(', ') : L('মিলে যাওয়া রুট নেই', 'No matching route')}</li>
+        [route.name, ...route.riders.map(rider => rider.name)].join(' / ')).join(', ') : L('মিলে যাওয়া রুট নেই', 'No matching route')}</li>
     })}</ul>
     <h3>{L('রাইডার PDF ও লোড', 'Rider PDFs and load')}</h3>
     {hub.staff.filter(staff => staff.rider).map(rider => {
@@ -172,26 +182,31 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
       return <div key={rider.id} className="rt-card">
         <strong>{rider.name}</strong>
         {picker(L('রাইডারের PDF যোগ করুন', 'Add rider PDFs'), rider.id)}
-        <p>{L('অ্যাসাইন', 'Assigned')} {n(rows.size)} · {L('দিন', 'Days')} {n(days)} · {L('দৈনিক গড় লোড', 'Average daily load')} {days ? n(Math.round(rows.size / days)) : '—'}
+        <p>{L('অ্যাসাইন', 'Assigned')} {n(rows.size)} · {L('দিন', 'Days')} {n(days)} · {L('দৈনিক গড় লোড', 'Average daily load')} {days ? n(Math.round(rows.size / days)) : '—'}
           {' · '}{L('সর্বোচ্চ দৈনিক লোড', 'Peak daily load')} {days ? n(peak) : '—'}
           {' · '}{L('PDF-এ দেখা হাবের ইনকামিং এলাকার অংশ', 'Share of observed incoming areas')} {areas.size ? n(Math.round(100 * [...riderAreas].filter(id => areas.has(id)).length / areas.size)) + '%' : '—'}</p>
         <button type="button" className="secondary sm" disabled={!editable || !stops.length}
-          onClick={() => c.edit({ hub_id: hub.id, name: rider.name, stops: stops.slice(0, limit) })}>{L('রুটের খসড়া খুলুন', 'Open route draft')}</button>
-        {stops.length > limit && <p>{L('খসড়ায় প্রথম', 'Draft includes the first')} {n(limit)} {L('স্টপ থাকবে।', 'stops.')}</p>}
+          onClick={() => c.edit({ hub_id: hub.id, name: rider.name, stops: stops.slice(0, limit) })}>{L('রুটের খসড়া খুলুন', 'Open route draft')}</button>
+        {stops.length > limit && <p>{L('খসড়ায় প্রথম', 'Draft includes the first')} {n(limit)} {L('স্টপ থাকবে।', 'stops.')}</p>}
       </div>
     })}
     <h3>{L('আপলোড ইতিহাস', 'Upload history')}</h3>
     <ul>{[...filtered].reverse().map(file => <li key={file.id}>{file.day} · {file.name} · {n(file.rows.length)}
-      {file.warning && <> · {L('PDF-এর ঘোষিত সংখ্যায় গরমিল', 'Declared count mismatch')}</>}
+      {file.check && file.check.declared !== null && <> · {L('ঘোষিত', 'Declared')} {n(file.check.declared)}</>}
+      {file.check?.declaredNew != null && <> · {L('নতুন', 'New')} {n(file.check.declaredNew)} · {L('পুরোনো', 'Old')} {n(file.check.declaredOld ?? 0)}</>}
+      {file.warning && file.check?.diff ? <> ({file.check.diff > 0 ? '+' : '−'}{n(Math.abs(file.check.diff))})</> : null}
+      {file.warning && <> · {L('PDF-এর ঘোষিত সংখ্যায় গরমিল', 'Declared count mismatch')}</>}
       {' '}<button className="secondary sm" type="button" disabled={!editable || busy} onClick={() => {
         setReviewFile(file.id); setReviewParcel(''); setReviewArea(''); setSearch('')
       }}>{L('এলাকা যাচাই', 'Review areas')}</button></li>)}</ul>
     {review && editable && <div className="rt-card">
       <h4>{review.name}</h4>
+      <p className="small">{L(`যাচাই বাকি ${n(review.rows.filter(row => !row.area).length)} · শেখা নাম ${n(Object.keys(aliases).length)}`,
+        `Waiting ${review.rows.filter(row => !row.area).length} · learned names ${Object.keys(aliases).length}`)}</p>
       <label>{L('অমিল পার্সেল আইডি', 'Unmatched parcel ID')}
         <select value={reviewParcel} onChange={e => setReviewParcel(e.target.value)}>
           <option value="">—</option>
-          {review.rows.filter(row => !row.area).map(row => <option key={row.id} value={row.id}>{row.id}</option>)}
+          {review.rows.filter(row => !row.area).map(row => <option key={row.id} value={row.id}>{row.hint ? `${row.hint} · ${row.id}` : row.id}</option>)}
         </select>
       </label>
       <label>{L('এলাকার নাম লিখুন', 'Search area name')} <input value={search} onChange={e => { setSearch(e.target.value); setReviewArea('') }} /></label>
@@ -203,8 +218,15 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
         </select>
       </label>
       <button type="button" disabled={busy || !reviewParcel || !reviewArea} onClick={() => {
-        save(files.map(file => file.id === review.id ? { ...file, rows: file.rows.map(row =>
-          String(row.id) === reviewParcel ? { ...row, area: reviewArea } : row) } : file))
+        // the approved correction becomes an alias of this hub, and every waiting row it explains is matched too
+        const hint = review.rows.find(row => String(row.id) === reviewParcel)?.hint
+        const book = hint ? learnAlias(aliases, hint, reviewArea) : aliases
+        if (book !== aliases) { try { localStorage.setItem(aliasKey, JSON.stringify(book)); setAliases(book) } catch { /* private window */ } }
+        save(files.map(file => {
+          const rows = file.id === review.id ? file.rows.map(row => String(row.id) === reviewParcel ? { id: row.id, area: reviewArea } : row) : file.rows
+          return { ...file, rows: applyAlias(rows.map(row => ({ ...row, state: row.area ? 'matched' as const : 'unknown' as const })), book)
+            .map(row => row.area ? { id: row.id, area: row.area } : { id: row.id, area: null, hint: row.hint }) }
+        }))
         setReviewParcel('')
       }}>{L('এলাকা সেভ করুন', 'Save area')}</button>
     </div>}
