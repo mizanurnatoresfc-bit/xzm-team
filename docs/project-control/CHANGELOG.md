@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-01 — SMART-ANDROID-RELEASE-03 Phase 3: Data Entry staff panel — Smart Native hero (draft PR, not released)
+
+- New hero on top of "আজকের ডাটা এন্ট্রি" in the staff panel, one per hub: avatar and greeting (Asia/Dhaka), shift / attendance / level chips, an **animated progress ring** of verified parcels against today's allocation, 25/50/75/100% steps, **badges earned only from real events** (first report, every report in, all verified, no correction, target done, extra work, all duties done) and a day-stage XP bar (encouragement only, never changes target, score or pay).
+- **Parcel distribution** of the hub (my done · my remaining · colleagues' share · not allocated), **duty glance** (verified / handed in / to do / returned / overdue, next duty with time), and a **dynamic report timeline** (shift opened, each report submitted / verified / returned, rounds due now or later, duties due) with a "now" marker and a whole-day toggle.
+- Reads only what the panel already loads from the Smart Engine (`data_entry_shift_mine`, `data_entry_ops_mine`, `data_entry_duty_mine`). No new RPC, no write, no migration, no backend change.
+- Tests: `npm run test:dataentry3` (9 unit tests, in CI), `tests/dataEntryPart2.browser.mjs` gains 9 hero checks at 390 px and 320 px. Screenshots: `docs/screenshots/de-staff-hero/`.
+
 ## 2026-12-01 — HK-A02 Hub register foundation fix (PR #300, website released 2026-12-01 as `e54f1eb`)
 
 - **Switch enforced by the database:** a register set to "শীঘ্রই" refuses every write (attendance, pickup, pending — 12 tables), whatever page or call tries it. Reading old registers and preparing duty / times still work.
