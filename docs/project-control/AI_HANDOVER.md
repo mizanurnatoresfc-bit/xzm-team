@@ -45,6 +45,8 @@ Single source of truth lives in **`docs/project-control/`** on `main`। Order o
     - `XZM-007AB-3_BATCH3_ZONAL_DUTY_AUDIT.md`
     - `XZM-007AB-3_BATCH3_CORRECTION.md`
     - `XZM-007AB-4_BATCH4_COURIER_OPS_AUDIT.md` *(ported in XZM-004R Review-Response, 2026-11-27)*
+17. `UI_UX_ANDROID_STANDARD.md` — **স্থায়ী** UI/UX ও Native Android Standard; সকল Task ও Release-এ বাধ্যতামূলক *(Owner directive 2026-12-01)*
+18. `RELEASE_CHECKLIST.md` — প্রতিটি Release-এর আগের checklist (Standard অনুযায়ী)
 
 Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite নয়।
 
@@ -184,6 +186,8 @@ Before starting a task:
 4. No production write without owner approval।
 5. Write evidence in `TEST_REPORT.md` before claiming done।
 6. Append entry to `CHANGELOG.md` and (if applicable) `DEPLOYMENT_LOG.md`।
+7. UI-যুক্ত যেকোনো কাজে [`UI_UX_ANDROID_STANDARD.md`](./UI_UX_ANDROID_STANDARD.md) প্রয়োগ করো (Running Task বাতিল/পুনরায় শুরু নয় — নিরাপদ scope-এর মধ্যে)।
+8. Release-এর আগে [`RELEASE_CHECKLIST.md`](./RELEASE_CHECKLIST.md) পূরণ করো; Mock ও Real Staging Test আলাদা রিপোর্ট।
 
 ## 13. Do-Not List
 

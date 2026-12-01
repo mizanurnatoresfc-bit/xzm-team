@@ -4,6 +4,12 @@
 
 ---
 
+## 2026-12-01 — UI-STD: Continuous Smart Android UI/UX Upgrade Policy (docs only)
+
+- New permanent standard `docs/project-control/UI_UX_ANDROID_STANDARD.md` (Owner directive): Native Android style, Mobile First, MD3-inspired, role-based experience, smart interaction, release-based continuous upgrade, parallel AI rules, testing and release safety.
+- New `docs/project-control/RELEASE_CHECKLIST.md` built on the standard.
+- `AI_HANDOVER.md` §3 and §12 and `README.md` now reference both. No code, backend or running task changed.
+
 ## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (draft PR, not released)
 
 - **Off by default.** The Zonal Manager switches Smart Performance on per zone (Team and settings → Performance rules); it applies from that day.
