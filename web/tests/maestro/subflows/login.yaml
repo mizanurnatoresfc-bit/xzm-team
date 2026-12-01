@@ -21,7 +21,7 @@ appId: com.xzmteam.erp.staging
     timeout: 60000
 - assertNotVisible: ".*(অ্যাকাউন্ট লক|locked|ভুল পাসওয়ার্ড|Wrong password).*"
 - extendedWaitUntil:
-    visible: "(আরও|More)"     # the bottom menu: the app shell is on screen
+    visible: "(আরও|More)( ?, .*)?"     # the bottom menu ("আরও , ১০টি অপেক্ষায়" when alerts wait): the app shell is on screen
     timeout: 45000
 - assertNotVisible: "(অনুমতি নেই|No permission)"
 - takeScreenshot: ${ROLE}-01-home
