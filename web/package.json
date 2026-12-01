@@ -13,7 +13,7 @@
     "test:smoke": "node tests/smoke.mjs",
     "test:parser": "node --experimental-strip-types --test tests/reportParser.test.mjs",
     "test:nav": "node --experimental-strip-types --test tests/navAccess.test.mjs",
-    "test:routes": "node --experimental-strip-types --test tests/routeModule.test.mjs",
+    "test:routes": "node --experimental-strip-types --test tests/routeModule.test.mjs tests/routeAddress.test.mjs",
     "test:plan": "node --experimental-strip-types --test tests/routePlan.test.mjs",
     "test:switch": "node --experimental-strip-types --test tests/registerSwitch.test.mjs",
     "test:registers": "node --experimental-strip-types --test tests/registerBooks.test.mjs",
