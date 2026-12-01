@@ -8,6 +8,11 @@ Target: Supabase **staging** `mbpjvqeizwjjsvnbjerb` only. Never run any of this 
 - 2026-12-01: the first `apply_migration` call to staging stopped at the Supabase connector's confirmation question
   ("destructive statement" check: the file contains `drop function if exists …`). Nobody answered it, the call timed out,
   and **nothing was applied**. Checked afterwards with a read-only query: no new row in `supabase_migrations.schema_migrations`.
+- 2026-12-01 12:20 (Asia/Dhaka), second attempt with Owner approval for staging: the pre-check passed (Staging and Production are two
+  projects; Staging has the tables, the #226 wrappers and their `private.*` targets; no `hk4_*`, no guard trigger). File 1
+  (`hub_registers_fixes`, staging copy with the two wrapper lines) again stopped at the connector's confirmation question and timed out
+  after 230 s with no answer. Checked afterwards: still 212 migrations, none of its functions exist, the wrapper is intact —
+  **nothing applied**. The four staging-ready copies are files 1–4 below (file 1 with the two line changes).
 - To continue, the Owner approves the connector's confirmation when it appears (it will appear again for the parts that
   contain `drop trigger if exists`, `update` or `alter function … rename`).
 
