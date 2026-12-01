@@ -82,14 +82,14 @@
 | Priority | P0 |
 | Assigned AI | Claude |
 | Dependencies | #227, HK-01 (#254, #256), HK-02 (#266), HK-04 (#280), #288, #294. |
-| Current Status | **IN REVIEW — draft PR #300** (PR #298's HK-A02 commits are included unchanged, plus RR-01). Code and tests complete. **Not applied to staging** (the Supabase connector's confirmation question was not answered — see `docs/HK_A02_STAGING_RELEASE.md`). **Not on production.** |
+| Current Status | **RELEASED 2026-12-01** — web `e54f1eb` (PR #300 with #301) and Production migration `20261201090000_hk_a02_register_foundation` (09:46 Dhaka, Owner-approved). Staging: all four files applied. See DEPLOYMENT_LOG. |
 | Acceptance Criteria | (1) Switch off = the database refuses every write to that register's tables (12 tables, statement trigger, errcode 55000); reading and settings keep working; the two server jobs skip it. (2) Archive, day view and dashboard of the pickup book read `hk4_entries`, approved numbers only; older dates with only `wf_daily_ops` still show (source = legacy). (3) Closed day with somebody missing = incomplete, never final; month cards count calendar days with no register. (4) No separate final submit: approval or the manager's own save puts the numbers on the register; an old day closes by its writing window; the zonal manager reopens with a reason. (5) No table created or altered, nothing deleted, draft attendance sheets and waiting marks untouched. |
 | Test Evidence | TEST_REPORT "HK-A02". |
-| Owner Approval | ⏳ pending: (a) the connector confirmation for the staging apply, (b) merge of PR #300, (c) production apply of the one migration. |
+| Owner Approval | ✅ 2026-12-01: staging apply, merge of PR #300, production apply of the one migration. ⏳ A7b (staff `org.hub.view` on Production). |
 | Commit / PR Link | PR #300; PR #298 is superseded by it (close on the Owner's word). |
-| Deployment Status | Staging: not applied. Production: not applied. |
-| Blockers | Staging apply needs a person to answer the Supabase confirmation prompt. Live and staging sites are not reachable from the AI's network; no real Android device. |
-| Next Action | Owner: approve the staging apply → Claude applies the four files, runs the parity check and `hk_a02_staging_e2e.sql`. Then Owner approval for merge and for the production apply of `20261201090000`. |
+| Deployment Status | Staging: applied (4 files). Production: applied (file 4 only; files 1–3 were already there). |
+| Blockers | None for the release. Open: real Android phone test (Staging APK + `docs/HK_A02_ANDROID_MANUAL_TEST.md`); signed-in check on xzmteam.com (not reachable from the AI's network); A7b. |
+| Next Action | Owner: phone test with the Staging APK; signed-in look at xzmteam.com; decide A7b. |
 
 ### RR-01 — Immediate Release & Recovery: attendance register usable on phone (2026-12-01, Asia/Dhaka)
 | Field | Value |
@@ -101,7 +101,7 @@
 | Priority | P0 |
 | Assigned AI | Claude |
 | Dependencies | HK-02 (#258, #263, #266). No database change. |
-| Current Status | **IN REVIEW — draft PR #300** (frontend + tests only; no migration). Not merged, not on production. |
+| Current Status | **RELEASED 2026-12-01** — PR #300 squash-merged as `e54f1eb`; website live (Owner instruction). No migration. A signed-in phone check by a person is still open. |
 | Acceptance Criteria | (1) On a phone and in the Android app the Save / Submit bar of both attendance writing pages is visible above the bottom menu. (2) The full SQL suite passes on any date and hour. (3) The register unit tests run in CI. (4) A page walk reports a pinned bar covered by the bottom menu. |
 | Test Evidence | TEST_REPORT "RR-01". |
 | Owner Approval | ⏳ pending (merge of PR #300 = production web release) |
