@@ -3,6 +3,12 @@ appId: com.xzmteam.erp.staging
 ---
 - launchApp:
     clearState: true          # a fresh app: no session from the previous role
+# a slow CI emulator may show "<app> isn't responding" (system ANR dialog) over the app: let it wait
+- runFlow:
+    when:
+      visible: ".*(isn't responding|সাড়া দিচ্ছে না).*"
+    commands:
+      - tapOn: "(Wait|অপেক্ষা করুন)"
 - extendedWaitUntil:
     visible: "(সাইন ইন|Sign in)"
     timeout: 90000            # first start of the WebView on an emulator is slow

@@ -28,6 +28,11 @@ adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+# A slow CI emulator can show "Pixel Launcher isn't responding" over the app (run 46593958882: all 7 flows stuck behind it).
+# Hide system error / ANR dialogs, and close any that is already open.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put secure anr_show_background 0 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 adb install -r -g "$APK" || { echo "::error::the staging APK did not install"; exit 1; }
 adb shell pm list packages | grep -q "$APP_ID" || { echo "::error::the staging app is not on the emulator"; exit 1; }
 echo "installed: $(grep -E '^package:' <<< "$badging")"
@@ -62,6 +67,7 @@ walk(root)
 PY2
 }
 adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 sleep 45
 echo "::group::Login screen as Maestro sees it"; hierarchy_dump login-hierarchy; echo "::endgroup::"
 adb exec-out screencap -p > "$OUT/screenshots/00-first-screen.png" 2>/dev/null || true
