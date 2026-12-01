@@ -10,7 +10,9 @@ appId: com.xzmteam.erp.staging
 # The Android WebView names an input by its label and placeholder together, so match part of the name, not all of it.
 - tapOn: ".*(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি|Employee ID).*"
 - inputText: ${EMAIL}
-- pressKey: Tab                # next field = password (avoids matching the "show password" button)
+# The password box's WebView hint is "পাসওয়ার্ড পাসওয়ার্ড" (label + placeholder). This full-match pattern does not match the
+# "পাসওয়ার্ড দেখুন" (show) or "পাসওয়ার্ড ভুলে গেছেন?" buttons. (pressKey Tab typed a space into the ID box instead.)
+- tapOn: "(পাসওয়ার্ড|Password)( (পাসওয়ার্ড|Password))?"
 - inputText: ${DEMO_PASSWORD}
 - hideKeyboard
 - tapOn: "(সাইন ইন|Sign in)"
