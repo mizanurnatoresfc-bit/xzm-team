@@ -90,7 +90,9 @@ try {
   const S = {}
   S_ref.S = S
   for (const r of Object.keys(ROLES)) await step(`0 ${r}: signs in through the login page`, async () => {
-    S[r] = await login(r); check(/\/app/.test(S[r].page.url()), `0 ${r}: signs in through the login page and lands in the app`, S[r].page.url())
+    // one retry: another release run may be signing the same DEMO account in on staging at the same moment (run 46588569255)
+    try { S[r] = await login(r) } catch (e) { console.log(`retry ${r} sign-in once: ${e.message.split('\n')[0]}`); await new Promise(ok => setTimeout(ok, 5000)); S[r] = await login(r) }
+    check(/\/app/.test(S[r].page.url()), `0 ${r}: signs in through the login page and lands in the app`, S[r].page.url())
   })
   const hubId = process.env.HUB_ID
   if (!S.mgr) throw new Error('the hub manager could not sign in')
