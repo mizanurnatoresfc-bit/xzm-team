@@ -1,0 +1,43 @@
+/* RP-SUPER-03 R01 — Smart Route Center (RouteIntel.tsx). Mobile first, theme variables (light/dark follow the app). */
+.ri{display:grid;gap:12px;max-width:760px}
+.ri-up{display:grid;gap:8px}
+.ri-drop{position:relative;display:grid;justify-items:center;gap:2px;padding:16px;border:2px dashed var(--border);border-radius:18px;background:var(--surface);color:var(--text);text-align:center;margin:0;cursor:pointer;min-height:84px;touch-action:manipulation}
+.ri-drop.off{opacity:.55;cursor:not-allowed}
+.ri-drop input{position:absolute;inset:0;opacity:0;cursor:inherit;margin:0;width:100%}
+.ri-drop small,.ri-note,.ri-empty{color:var(--muted);font-size:13px;margin:0}
+.ri-job{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px;display:grid;gap:6px;animation:ri-in .2s ease-out}
+.ri-job-h{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.ri-job-h b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ri-job.s-saved .ri-job-h span{color:var(--t-g-fg)}.ri-job.s-error .ri-job-h span{color:var(--t-r-fg)}
+.ri-bar{height:6px;border-radius:9px;background:var(--border);overflow:hidden}
+.ri-bar span{display:block;height:100%;background:var(--primary);transition:width .3s}
+.ri-prev{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;align-items:center}
+.ri-prev button{min-height:44px;display:inline-flex;gap:6px;align-items:center}
+.ri-warn{color:var(--t-o-fg);font-weight:600}
+.ri-err{color:var(--t-r-fg);margin:0;font-size:13px}
+.ri-tabs{display:flex;gap:6px}
+.ri-tabs button{flex:1;min-height:40px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:6px}
+.ri-tabs button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+.ri-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ri-stat{display:grid;gap:2px;padding:8px;border-radius:14px;background:var(--surface);border:1px solid var(--border);color:var(--text);text-align:left;font:inherit;min-height:56px}
+.ri-stat b{font-size:18px}.ri-stat small{font-size:11px;color:var(--muted);line-height:1.2}
+.ri-stat.t-o{background:var(--t-o)}.ri-stat.t-r{background:var(--t-r)}
+button.ri-stat{cursor:pointer;touch-action:manipulation}
+.ri-h{margin:4px 0 0;font-size:15px}
+.ri-list{display:grid;gap:6px}
+.ri-area{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--border);color:var(--text);font:inherit;text-align:left;touch-action:manipulation}
+.ri-area i{width:12px;height:12px;border-radius:50%;flex:none}
+.ri-area b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ri-route{display:grid;gap:2px;padding:10px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:13px}
+.ri-route b{font-size:14px}.ri-route span{color:var(--muted)}
+.ri-sk{height:200px;border-radius:16px;background:linear-gradient(90deg,var(--border) 25%,var(--surface) 50%,var(--border) 75%);background-size:200% 100%;animation:ri-sh 1.2s linear infinite}
+.ri-sheet-bg{position:fixed;inset:0;background:rgb(0 0 0 / .35);display:flex;align-items:flex-end;z-index:60}
+.ri-sheet{width:100%;max-width:640px;margin:0 auto;background:var(--surface);color:var(--text);border-radius:20px 20px 0 0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px;animation:ri-up .22s ease-out;max-height:80vh;overflow:auto}
+.ri-sheet h3{margin:0}.ri-sheet p{margin:0;font-size:14px}
+.ri-sheet button{min-height:44px}
+.ri-grip{width:36px;height:4px;border-radius:4px;background:var(--border);margin:0 auto 4px}
+@keyframes ri-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes ri-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes ri-sh{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (max-width:360px){.ri-stats{grid-template-columns:repeat(2,1fr)}}
+@media (prefers-reduced-motion:reduce){.ri-job,.ri-sheet,.ri-sk,.ri-bar span{animation:none;transition:none}}
