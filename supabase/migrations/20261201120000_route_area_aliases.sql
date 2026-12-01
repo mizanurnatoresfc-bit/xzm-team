@@ -73,10 +73,11 @@ create policy rdpa_read on public.route_day_parcel_areas for select to authentic
   using (private.has_permission('ops.route_plan.view', zone_id, hub_id));
 
 -- 3. Read the dictionary.
-create or replace function public.route_alias_list(p_hub uuid) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+create or replace function public.route_alias_list(p_hub uuid) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_zone uuid := private.route_hub_zone(p_hub);
 begin
   if v_zone is null or not private.has_permission('ops.route_plan.view', v_zone, p_hub) then raise exception 'Not authorised' using errcode = '42501'; end if;
+  perform private.route_module_check(p_hub);
   return coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'phrase', a.phrase, 'place_id', a.place_id, 'status', a.status,
       'proposed_place_id', a.proposed_place_id, 'decided_at', a.decided_at) order by a.phrase)
     from public.route_area_aliases a where a.hub_id = p_hub and a.archived_at is null and a.status <> 'rejected'), '[]'::jsonb);
@@ -138,6 +139,8 @@ begin
   perform private.route_module_check(f.hub_id);
   if not (private.has_permission('ops.route_plan.create', f.zone_id, f.hub_id) or private.has_permission('ops.route_plan.edit', f.zone_id, f.hub_id)) then
     raise exception 'Not authorised' using errcode = '42501'; end if;
+  -- concurrent uploads for the same hub and day wait for each other, so parcel ownership is decided once
+  perform pg_advisory_xact_lock(hashtext('route_parcel_areas'), hashtext(f.hub_id::text || f.plan_date::text));
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 2000 then raise exception 'Rows must be a list of at most 2000 parcels'; end if;
   select array_agg(distinct x) into v_ids from unnest(f.parcel_ids) x;
   select count(*), count(distinct (r->>'id')::bigint), count(*) filter (where coalesce((r->>'old')::boolean, false))
@@ -153,17 +156,20 @@ begin
   insert into public.route_day_parcel_areas (hub_id, zone_id, plan_date, parcel_id, place_id, is_old, file_id)
     select f.hub_id, f.zone_id, f.plan_date, (r->>'id')::bigint, nullif(r->>'place_id', '')::uuid, coalesce((r->>'old')::boolean, false), p_file
     from jsonb_array_elements(p_rows) r
-  on conflict (hub_id, plan_date, parcel_id) do update set place_id = excluded.place_id, is_old = excluded.is_old
-    where public.route_day_parcel_areas.file_id = excluded.file_id;      -- only the owning file may change its parcels
+  on conflict (hub_id, plan_date, parcel_id) do update set place_id = excluded.place_id, is_old = excluded.is_old, file_id = excluded.file_id
+    where public.route_day_parcel_areas.file_id = excluded.file_id       -- the owning file may change its parcels;
+       or exists (select 1 from public.route_day_files o where o.id = public.route_day_parcel_areas.file_id and o.removed_at is not null);
+                                                                         -- a rolled-back owner's parcels pass to the next live file
   select count(*) into v_saved from public.route_day_parcel_areas where file_id = p_file;
   return jsonb_build_object('parcels', v_distinct, 'saved', v_saved, 'already_counted', v_distinct - v_saved);
 end $$;
 
 -- 7. Area history of a hub over the last N days (7/30/90, at most 180; Asia/Dhaka), each parcel once.
-create or replace function public.route_area_history(p_hub uuid, p_days integer default 30) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+create or replace function public.route_area_history(p_hub uuid, p_days integer default 30) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_zone uuid := private.route_hub_zone(p_hub); v_from date := (now() at time zone 'Asia/Dhaka')::date - greatest(1, least(coalesce(p_days, 30), 180));
 begin
   if v_zone is null or not private.has_permission('ops.route_plan.view', v_zone, p_hub) then raise exception 'Not authorised' using errcode = '42501'; end if;
+  perform private.route_module_check(p_hub);
   return coalesce((select jsonb_agg(jsonb_build_object('place_id', place_id, 'days', days, 'new', n, 'old', o) order by n desc)
     from (select a.place_id, count(distinct a.plan_date) days, count(*) filter (where not a.is_old) n, count(*) filter (where a.is_old) o
           from public.route_day_parcel_areas a join public.route_day_files f on f.id = a.file_id and f.removed_at is null
