@@ -1,4 +1,4 @@
-# RELEASE_CHECKLIST
+# RELEASE_CHECKLIST — v1.0 (চূড়ান্ত)
 
 > প্রতিটি Module Release-এর আগে পূরণ করতে হবে। UI/UX ও Android অংশ [`UI_UX_ANDROID_STANDARD.md`](./UI_UX_ANDROID_STANDARD.md) অনুসরণ করে।
 > প্রমাণ (commit SHA, PR link, screenshot, `TEST_REPORT.md` entry) ছাড়া কোনো বাক্স টিক দেওয়া যাবে না।
@@ -50,7 +50,17 @@
 - [ ] Production পরিবর্তনের আগে Owner Approval
 - [ ] কোনো test ব্যর্থ থাকলে Release আটকে রাখা হয়েছে
 
-## F. Records
+## F. Automated Release Gate (Standard §10, `docs/RELEASE_TESTING.md`)
+
+- [ ] PR-এ `release-candidate` label (বা `rc/…` branch) — Module Release হলে বাধ্যতামূলক
+- [ ] `Release Gate` ✅ OPEN; লাল হলে কারণ সমাধান ছাড়া merge নয়
+- [ ] Web E2E: roles · security · hk04 পাস (বা কেন planned নয় তা লেখা)
+- [ ] Android E2E: APK-এর পাতার build id = এই RC-এর commit (`00_rc_build` স্ক্রিনশট)
+- [ ] পাঁচ রোলের Maestro flow পাস; নতুন Module হলে তার রোলের flow যোগ
+- [ ] `release-report` artifact-এর `RELEASE_REPORT.md` ও স্ক্রিনশট PR-এ link করা
+- [ ] Mock (unit) test ও Real Staging test আলাদা করে রিপোর্টে
+
+## G. Records
 
 - [ ] `TASK_TRACKER.md`, `CHANGELOG.md`, `TEST_REPORT.md` হালনাগাদ
 - [ ] Deploy হলে `DEPLOYMENT_LOG.md`

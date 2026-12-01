@@ -1,0 +1,108 @@
+# A STAGING Android app for testing — never the live app.
+# Debug build, own application ID (com.xzmteam.erp.staging, "XZM Staging"), so it installs next to the real XZM TEAM app.
+# It opens the staging website (Supabase staging); no signing key, no Firebase (push is left out), nothing is published.
+# Run it from Actions → "Android staging APK" → Run workflow, or it runs once when this file changes on a branch other than main.
+name: Android staging APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Website the app opens (must be a staging site the staging sign-in accepts)
+        default: https://staging.xzmteam.com
+  push:
+    branches-ignore: [main]
+    paths:
+      - '.github/workflows/android-staging-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-staging-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: web
+    env:
+      SITE: ${{ inputs.site || 'https://staging.xzmteam.com' }}
+      # Staging project and its public (publishable) key — the same values the staging website is built with.
+      STAGING_URL: https://mbpjvqeizwjjsvnbjerb.supabase.co
+      STAGING_KEY: sb_publishable_77AVbOVWM6_9sxwUcNjSOQ_zwAWXxq3
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Refuse anything but a staging site
+        run: |
+          case "$SITE" in
+            https://staging.xzmteam.com|https://*.xzm-team-staging-web.pages.dev) ;;
+            *) echo "::error::$SITE is not a staging site"; exit 1 ;;
+          esac
+
+      - name: Install packages
+        run: |
+          npm ci --no-audit --no-fund
+          # Push needs a Firebase app registered for the application ID; the staging ID has none, so push is left out.
+          npm uninstall --no-audit --no-fund @capacitor/push-notifications
+
+      - name: Build the pages against staging
+        run: |
+          printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\n' "$STAGING_URL" "$STAGING_KEY" > .env.production.local
+          npm run build
+          grep -rq "mbpjvqeizwjjsvnbjerb" dist/assets
+          if grep -rq "ndgnhvbpmtxrpplgsslz" dist/assets; then echo "::error::the production project is in the staging build"; exit 1; fi
+
+      - name: Staging app settings
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          const c = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'))
+          c.appId = 'com.xzmteam.erp.staging'
+          c.appName = 'XZM Staging'
+          c.server = { ...c.server, url: process.env.SITE }
+          fs.writeFileSync('capacitor.config.json', JSON.stringify(c, null, 2))
+          console.log(JSON.stringify({ appId: c.appId, appName: c.appName, url: c.server.url }))
+          NODE
+
+      - name: Prepare Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+          manifest=android/app/src/main/AndroidManifest.xml
+          for permission in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION CAMERA; do
+            grep -q "android.permission.$permission" "$manifest" ||
+              sed -i "/<application/i\    <uses-permission android:name=\"android.permission.$permission\" />" "$manifest"
+          done
+          sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"staging-${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
+
+      - name: Build the debug APK
+        working-directory: web/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/XZM-STAGING-${GITHUB_RUN_NUMBER}.apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          "$aapt" dump badging "$GITHUB_WORKSPACE/XZM-STAGING-${GITHUB_RUN_NUMBER}.apk" | grep -E "^package:|application-label:"
+          sha256sum "$GITHUB_WORKSPACE/XZM-STAGING-${GITHUB_RUN_NUMBER}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XZM-STAGING-apk
+          path: XZM-STAGING-*.apk
+          retention-days: 14

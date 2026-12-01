@@ -4,6 +4,7 @@
 
 Format:
 ```
+
 ## YYYY-MM-DD — <Task ID> — <Title>
 - Environment: production / staging
 - Netlify deploy ID: ...
@@ -16,11 +17,33 @@ Format:
 
 ---
 
+## 2026-12-01 — RR-01 + HK-A02 (web only) — website released; HK-A02 migration NOT applied to production
+- Environment: production website (`https://xzmteam.com`, Cloudflare Workers service `xzm-team`; the Android app loads the same site, no new APK)
+- Owner instruction: "ওয়েব সাইট লাইভ করো" (2026-12-01). It covers the website only.
+- Commit SHA: `e54f1eb` on `main` (PR #300 squash-merged; it contains PR #301)
+- CI on the merged head `79d5618`: `database`, `website`, `apk`, `Workers Builds` — all success. On `main` `e54f1eb`: `Workers Builds: xzm-team` success, Cloudflare Pages `xzm-team` and `xzm-team-staging-web` success.
+- What went live: attendance Save / Submit bar above the phone bottom menu (both writing pages); main-register archive wording and the HK-04 columns (shown only when the database sends `source = hk4`).
+- Migrations applied: **none**. `20261201090000_hk_a02_register_foundation.sql` is on staging only. Until it is applied to production (Owner approval, steps in `docs/HK_A02_STAGING_RELEASE.md` → Production release), the switch is still a display switch there and the pickup archive still reads the old daily numbers.
+- Verified by: CI and build status only. The live site was not opened by the AI (blocked by its network policy); a signed-in check on a phone by a person is still needed (checklist D6).
+- Rollback: revert `e54f1eb` on `main` (website only; no data involved).
+
 ## 2026-11-30 — HK-04 Pickup & Merchant Return Register (draft PR #280) — NOT DEPLOYED
 - Environment: none. The PR is a draft; nothing is merged and no migration has been applied to staging or production.
 - Preview builds on the PR (Cloudflare Workers branch preview) succeeded; they run the new page against the real backend, where the `hk4_*` functions do not exist yet, so the page shows an error there until the migration is applied.
 - Migration to apply when the owner approves: `20261130110000_hk04_pickup_return_register.sql` (additive: five new tables, `hk4_*` functions, one cron job `hk4-autoclose`).
 - Rollback plan: the header of the migration lists the drops; no other object depends on them. `select cron.unschedule('hk4-autoclose')`.
+
+---
+
+## 2026-11-30 — Hub registers: audit fixes + global চালু / শীঘ্রই switch (PR #288, #290, #294)
+- Environment: production (`xzmteam.com` → Supabase `ndgnhvbpmtxrpplgsslz`, named xzm-team-erp-dev). Applied on the owner's instruction ("লাইভ", "xzmteam.com"); staging skipped.
+- Code: squash-merged to `main` (#288 `450abb5`, #290 `334a832`, #294 `df45d32`); site build, Cloudflare Workers and Pages deployments succeeded on `df45d32`.
+- Migrations applied with the Supabase tool, in this order: `hub_registers_audit_fixes` (repo file `20261130120000_hub_registers_audit_fixes.sql`), then `hub_register_switches` (repo file `20261130130000_hub_register_switches.sql`).
+- Preflight (read-only, just before): no duplicate active duty rows (8 active), 0 day locks, no switch row, the six replaced functions matched the repo versions apart from comments (three by hash, three by reading the source).
+- Verified after: still 8 active and 0 retired duty rows (the dedupe step retired nothing); unique index `wf_register_duty_active_uq` present; `private.wf_day_locked` present and used by the five pending functions; `authenticated` can run all eight functions, `anon` none; `hub_register_switches()` read as a signed-in user returns today's defaults (delivery_cash and hub_expense off, the other three on) and writes no row.
+- Who can change a switch: a person holding `system.settings.configure`. On production no role row grants it (only the super admin through the super flag); give it to another role with the role builder if wanted.
+- Smoke tests (CI on the PRs): `database` 3572 assertions (local run), `website` incl. `test:switch`, `test:smoke` 1036 checks.
+- Rollback plan: `docs/HUB_REGISTERS_ROLLBACK.sql` (one transaction: drops the switch functions, the setting row, the index and `private.wf_day_locked`, and restores the six functions). No data was deleted, so nothing else needs restoring.
 
 ---
 

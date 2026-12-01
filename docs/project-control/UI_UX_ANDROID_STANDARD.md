@@ -1,6 +1,6 @@
 # UI_UX_ANDROID_STANDARD — Continuous Smart Android UI/UX Upgrade Policy
 
-> **Status:** স্থায়ী Project Standard (Owner directive, 2026-12-01 Asia/Dhaka)।
+> **Status:** ✅ **চূড়ান্ত — v1.0** · স্থায়ী Project Standard (Owner directive, 2026-12-01 Asia/Dhaka)। পরিবর্তন শুধু §12-এর নিয়মে।
 > **Applies to:** XZM TEAM Website (`web/`) ও Android App (Capacitor, `com.xzmteam.erp`) — সকল Module, সকল ভবিষ্যৎ Development Task ও Release।
 > **Referenced from:** [`AI_HANDOVER.md`](./AI_HANDOVER.md) §3, §12 · [`RELEASE_CHECKLIST.md`](./RELEASE_CHECKLIST.md)।
 >
@@ -110,6 +110,7 @@ ChatGPT, Claude Work এবং Claude AI Agent সমান্তরালে �
 - Regression Test (সংশ্লিষ্ট `npm run test:*` suite)।
 - Mobile Screenshot (`docs/screenshots/`)।
 - বাস্তব Android Test যেখানে সম্ভব।
+- **Automated Release Gate** (§10) সবুজ — Module Release Candidate-এর জন্য বাধ্যতামূলক।
 
 **Mock Test এবং Real Staging Test আলাদাভাবে রিপোর্ট করবে** (`TEST_REPORT.md`-এ দুটি পৃথক অংশ)।
 
@@ -127,3 +128,40 @@ ChatGPT, Claude Work এবং Claude AI Agent সমান্তরালে �
 - `AI_HANDOVER.md` ও `RELEASE_CHECKLIST.md`-এ এর Reference আছে।
 - পরবর্তী সকল Development Task ও Release এই Standard অনুসরণ করবে।
 - প্রতিটি PR description-এ উল্লেখ থাকবে: "UI_UX_ANDROID_STANDARD প্রযোজ্য অংশ: …" এবং কোন অংশ এই Release-এর scope-এর বাইরে রাখা হয়েছে।
+
+## 10 — Automated Release Gate (বাধ্যতামূলক)
+
+`docs/RELEASE_TESTING.md` অনুযায়ী (`.github/workflows/release-tests.yml`, SMART-ANDROID-RELEASE-03 Phase 1):
+
+| ধাপ | কী | কখন |
+|---|---|---|
+| Web E2E | Playwright: পাঁচ DEMO রোলের আসল লগইন, View/Permission matrix, Cross Hub/Zone security, HK-04 workflow | প্রতিটি PR-এ পরিবর্তিত ফাইল অনুযায়ী |
+| Android E2E | Staging APK (bundle mode — **RC-এর নিজের পাতা**, main-এর নয়) → GitHub emulator → Maestro, পাঁচ রোল | `release-candidate` label বা `rc/…` branch |
+| Release Gate | কোনো planned অংশ ব্যর্থ/অনুপস্থিত হলে বন্ধ; `release-report` artifact-এ রিপোর্ট + স্ক্রিনশট | সবসময় |
+
+- একমাত্র secret: `STAGING_DEMO_PASSWORD`। কোনো পাসওয়ার্ড কোডে/লগে নয়।
+- Release Gate বন্ধ থাকলে merge নয়; Owner Approval ছাড়া Production deploy নয়।
+- নতুন Module-এর Release-এ সংশ্লিষ্ট রোলের Maestro flow (`web/tests/maestro/NN_<role>.yaml`) যোগ করতে হবে।
+
+## 11 — Design Token ও Component সারসংক্ষেপ
+
+| বিষয় | নিয়ম |
+|---|---|
+| রং | শুধু `theme.css`-এর variable (`--brand`, `--surface`, `--text`, `--muted`, `--ok`, `--warn`, `--bad` …); Dark mode একই variable বদলে |
+| Spacing | 4px ধাপ (4 · 8 · 12 · 16 · 24); মোবাইলে পাশে ১৬px |
+| Radius | Card 16px, Button/Chip 12px, Sheet উপরে 20px |
+| Typography | বাংলা Baloo Da 2, সংখ্যা/ইংরেজি Inter; ন্যূনতম ১৪px body, সংখ্যা `tabular-nums` |
+| Motion | 150–250ms ease-out; `prefers-reduced-motion`-এ animation বন্ধ, progress তাৎক্ষণিক |
+| Avatar | ছবি থাকলে ছবি, না থাকলে নামের আদ্যক্ষর + রোল রং; ৪০px (list) / ৬৪px (dashboard hero) |
+| Progress | Bar ও Ring সর্বদা বাস্তব মান + লেখা (যেমন "৪২/৬০"); শুধু রং দিয়ে অর্থ নয় |
+| Timeline | সময়ক্রমে নতুন উপরে, Asia/Dhaka সময়, প্রতিটি ঘটনার উৎস (কে/কোন খাতা) |
+
+## 12 — Standard পরিবর্তনের নিয়ম
+
+- এই Standard বদলাতে আলাদা docs-only PR, `DECISION_LOG.md`-এ সিদ্ধান্ত ও Owner অনুমোদন লাগবে।
+- কোনো Release এই Standard-এর কোনো অংশ বাদ দিলে PR description-এ কারণসহ লিখবে (§09)।
+
+| ভার্সন | তারিখ | পরিবর্তন |
+|---|---|---|
+| v0.1 | 2026-12-01 | প্রথম খসড়া (PR #303) |
+| v1.0 | 2026-12-01 | চূড়ান্ত: Automated Release Gate (§10), Token/Component সারসংক্ষেপ (§11), পরিবর্তনের নিয়ম (§12); `main`-এর সাথে conflict সমাধান (SMART-ANDROID-RELEASE-03 Phase 2) |

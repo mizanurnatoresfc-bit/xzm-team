@@ -34,6 +34,10 @@ create function tests.s3_flags(p_day date) returns bigint language sql security 
   select count(*) from private.data_entry_fairness_flags where work_date = p_day $$;
 create function tests.s3_dutydays(p_member uuid) returns bigint language sql security definer set search_path = '' as $$
   select count(*) from private.data_entry_duty_days where member_id = p_member and counted $$;
+-- The staff panel counts the duty days of THIS month only; on the first days of a month the fixture's D-1..D-3 are in the month before.
+create function tests.s3_dutydays_month(p_member uuid) returns bigint language sql security definer set search_path = '' as $$
+  select count(*) from private.data_entry_duty_days where member_id = p_member and counted
+    and work_date between date_trunc('month', current_date)::date and current_date $$;
 create function tests.s3_duty(p_member uuid, p_day date) returns text language sql security definer set search_path = '' as $$
   select status from private.data_entry_duty_days where member_id = p_member and work_date = p_day $$;
 create function tests.s3_snap(p_member uuid, p_day date, p_key text) returns text language sql security definer set search_path = '' as $$
@@ -506,7 +510,7 @@ select tests.ok((public.data_entry_perf_mine(7)->>'member_id') = tests.id('s3m_a
   and (public.data_entry_perf_mine(7)->>'weight_today')::numeric = tests.s3_weight(tests.id('s3m_a'), current_date)
   and jsonb_array_length(public.data_entry_perf_mine(7)->'rows') >= 3
   and (public.data_entry_perf_mine(7)->'history'->0->'reasons') is not null
-  and (public.data_entry_perf_mine(7)->>'duty_days_month')::int = tests.s3_dutydays(tests.id('s3m_a')),
+  and (public.data_entry_perf_mine(7)->>'duty_days_month')::int = tests.s3_dutydays_month(tests.id('s3m_a')),
   'H5 the staff panel shows own rows, today''s weight, the reasons of the last change and the month''s duty days');
 select tests.ok((select bool_and(r->>'work_date' >= (current_date - 6)::text) from jsonb_array_elements(public.data_entry_perf_mine(7)->'rows') r),
   'H6 the chart covers the last seven days');

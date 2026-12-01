@@ -97,3 +97,9 @@
 - **Decision:** `UI_UX_ANDROID_STANDARD.md` is the permanent UI/UX and Android standard for Web and the Android app. It is applied release by release with each module, not as a separate redesign project; no module release waits for another module's UI upgrade.
 - **Rules:** existing Backend/RPC/Permission unchanged without cause; shared AppShell/Navigation changes go in a separate coordinated PR; no direct push to `main`; no production change without Owner approval; Mock and Real Staging tests reported separately.
 - **Running work:** current running tasks are not cancelled or restarted; the standard is applied within each release's safe scope.
+
+## 2026-12-01 — D-UI-STD-FINAL: UI_UX_ANDROID_STANDARD ও RELEASE_CHECKLIST v1.0 চূড়ান্ত
+
+- **Decision:** PR #303-এর খসড়া Standard চূড়ান্ত (v1.0)। Automated Release Gate (Standard §10) Module Release-এর বাধ্যতামূলক অংশ; Android E2E সবসময় Release Candidate-এর নিজের পাতা (APK bundle mode) পরীক্ষা করে।
+- **Rationale:** Staging সাইট `main` দেখায়, তাই আগের Android test RC-এর নতুন UI ধরত না। স্থায়ী token/component নিয়ম (§11) না থাকলে সমান্তরাল AI কাজ ভিন্ন ভিন্ন design বানায়।
+- **Impact:** Docs only। Standard পরিবর্তন এখন শুধু §12-এর নিয়মে (আলাদা docs PR + Owner অনুমোদন)। কোনো code, backend বা production পরিবর্তন নেই।
