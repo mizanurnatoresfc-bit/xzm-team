@@ -27,6 +27,29 @@ Format:
 - Verified by: CI and build status only. The live site was not opened by the AI (blocked by its network policy); a signed-in check on a phone by a person is still needed (checklist D6).
 - Rollback: revert `e54f1eb` on `main` (website only; no data involved).
 
+## 2026-12-01 — HK-A02 — Hub register foundation fix + attendance Save/Submit bar (PR #300, with #298 and #301) — RELEASED
+- Environment: production (`xzmteam.com` → Supabase `ndgnhvbpmtxrpplgsslz`). Owner approval on 2026-12-01 for the merge and the Production
+  migration ("Merge এবং Production migration-এর অনুমোদন"). Staging first (`mbpjvqeizwjjsvnbjerb`, files 1–4).
+- Code: #301 merged into #300's branch (`79d5618`, CI website / database / Workers / apk ✅), then #300 squash-merged to `main` as `e54f1eb`.
+  Cloudflare Workers build of `e54f1eb` (production) success (build `6df6c3ee`); Cloudflare Pages `xzm-team` and the Staging site
+  `xzm-team-staging-web` (`staging.xzmteam.com`) also rebuilt from `e54f1eb`.
+- Migration applied: **only** `20261201090000_hk_a02_register_foundation.sql`, unchanged, recorded under that name
+  (`20261201094603 20261201090000_hk_a02_register_foundation`, 09:46 Dhaka). Files 1–3 were already on Production; not re-run.
+- Before (09:14 Dhaka) → after (09:46): migrations 217 → 218; draft attendance sheets 48 → 48; submitted 0 → 0; attendance lines 744 → 744;
+  waiting own marks 1,016 → 1,016; HK-04 entries 0 → 0; pending snapshots 0 → 0; day locks 0 → 0; switches unset (defaults) → unset.
+- Verified after: 12/12 `hub_register_switch_guard` triggers; `hub_register_on`, `att_day_autosubmit_run`, `hk4_autoclose_run` present;
+  the 10 replaced/new function bodies equal Staging's (md5, comments and whitespace ignored); attendance, pickup, pending switches on;
+  `anon` can no longer execute `private.wf_day_locked`; cron `att-day-autosubmit` and `hk4-autoclose` ran at 09:47 after the migration —
+  succeeded; Production database log since the release: no error, no switch refusal.
+- Not done (Owner): A7b — the `staff` role on Production still lacks `org.hub.view` (staff on a register duty see "no hub" on the writing
+  page; pre-existing, not caused by HK-A02); A3 — real Android phone test (Staging APK + guide `docs/HK_A02_ANDROID_MANUAL_TEST.md`);
+  D6 — a signed-in look at xzmteam.com (blocked from the AI session's network).
+- Rollback plan: `docs/HK_A02_ROLLBACK.sql` (one transaction; no data to restore — HK-A02 changed no table and no row). Code: revert `e54f1eb`.
+
+---
+
+- Independent ChatGPT read-only catalog check: migration name and recorded version 20261201094603 confirmed; 12 guard triggers and three named private functions found. Functional login and Android acceptance remain pending. The preceding web-only entry describes the earlier state, superseded by this DB release.
+
 ## 2026-11-30 — HK-04 Pickup & Merchant Return Register (draft PR #280) — NOT DEPLOYED
 - Environment: none. The PR is a draft; nothing is merged and no migration has been applied to staging or production.
 - Preview builds on the PR (Cloudflare Workers branch preview) succeeded; they run the new page against the real backend, where the `hk4_*` functions do not exist yet, so the page shows an error there until the migration is applied.
@@ -166,6 +189,8 @@ Format:
 - Rollback plan: `docs/DE_S03_ROLLBACK.sql` in one transaction (restores the two function bodies, unschedules the job, drops the new objects and their data); or only the frontend by reverting the merge commit. Old data (targets, reports, attendance, duties, registers) is never modified by the migration or the rollback.
 
 ---
+
+- Independent ChatGPT read-only check: seven public DE-S03 RPC names found; behavior and signed-in acceptance not independently verified.
 ## DE-S02 — Smart Data Entry 2.0 · Part 02 (2026-11-30)
 - **Staging, then production (database only, switch off for every hub).** Draft PR #291. On the Owner's instruction ("demo hub e chalao") the migration was applied to `xzm-team-staging` (`mbpjvqeizwjjsvnbjerb`) in 11 ordered parts through the Supabase tools (names `de_s02_part01_schema` … `de_s02_part11_payload_mine_timing`); the repository file `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` is the single source. Staging already held everything up to `20261130120000` (DE-S01). Function text checked equal to the local build (62 functions).
 - DEMO Hub scenario run on staging as the real DEMO accounts, all writes rolled back (see TEST_REPORT DE-S02). `pg_cron` job `data-entry-smart-targets` is active on staging and now drives the Part 02 tick (3 report rounds, 3 notices and 3 notifications for the DEMO hub exist from real cron).
