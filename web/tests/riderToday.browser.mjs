@@ -1,7 +1,7 @@
 // RD-UI-SMART-01 — rider "today" block on the staff panel, in a real browser with the database answers faked.
 // Checks: rider sees it (cards from real fields only), a non-rider does not (panel unchanged), pages outside the
 // role's menu are not offered, loading error → retry works, no sideways scroll at 320–430 px, big touch targets.
-// Run:  npm run test:rider      (builds dist-rider against a made-up Supabase address; SHOTS=dir for screenshots)
+// Run:  npm run test:rider      (builds node_modules/.rider-dist against a made-up Supabase address; SHOTS=dir for screenshots)
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
@@ -54,8 +54,8 @@ async function open(browser, viewport, { rider = true, failFirst = false } = {})
   return { ctx, page, errors }
 }
 
-if (!process.env.SKIP_BUILD) await run(['vite', 'build', '--outDir', 'dist-rider'])
-const srv = spawn('npx', ['vite', 'preview', '--outDir', 'dist-rider', '--port', String(PORT), '--strictPort'], { env, stdio: 'ignore' })
+if (!process.env.SKIP_BUILD) await run(['vite', 'build', '--outDir', 'node_modules/.rider-dist'])
+const srv = spawn('npx', ['vite', 'preview', '--outDir', 'node_modules/.rider-dist', '--port', String(PORT), '--strictPort'], { env, stdio: 'ignore' })
 for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE)).ok) break } catch { /* starting */ } await new Promise(r => setTimeout(r, 500)) }
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
 let passed = 0

@@ -18,5 +18,4 @@ pgdata/
 # Android app build output
 XZM-TEAM.apk
 web/dist-demo/
-web/dist-rider/
 web/role-demo-out/
