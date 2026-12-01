@@ -17,6 +17,39 @@ Format:
 
 ---
 
+## HK-A02 Final Release Clearance — A7, staging workflow, cross-hub/zone, staging APK — 2026-12-01 (Asia/Dhaka)
+
+- **A7 applied on Staging only.** The repository's staff hub-read grant (`20261115002200_staff_logins_rollout.sql`, the `org.hub.view`
+  part; `org.organization.view` of the same statement left out as not asked for) inserted into `role_permissions` on Staging
+  `mbpjvqeizwjjsvnbjerb` (data change, not a migration; no migration re-applied). Before: the Staging `staff` role had no permission at all.
+  After: DEMO Staff sees **only** DEMO-HUB; still refused (42501) the hub main register, the manager day view and the `hk4_entries` table.
+  **Production not changed** (its `staff` role, 60 users, still lacks the grant).
+- **Signed-in Staging website — `hka02_staging_web.mjs`, day 2026-12-01: 41 passed, 0 failed** (five DEMO roles through the real login
+  page, phone 390 px + desktop). The run before it (same day) proved the staff member's first write from the page (boxes shown → send →
+  "waiting"); its 6 failures were script timing (checks read the page before it loaded) and were fixed in the script, not the app. A rerun
+  in between hit `auth-login`'s own limit (20 sign-ins per address per 10 minutes) — correct behaviour; the script now retries once.
+  Covered: Staff writes, is sent back with a reason, corrects, is re-approved; Rider; Manager approves, sends back, cannot approve the own
+  entry (page and database); Zonal approves the manager's entry; daily register approved-only (12 = 5 + 3 + 4), not final while open;
+  monthly; attendance Save/Submit not under the bottom menu; switch off → "শীঘ্রই" + database refusal 55000; no page errors.
+  DEMO passwords: temporary password again with the original hashes put back afterwards (fingerprints match; temporary password → 400).
+- **Cross-hub / cross-zone — `scripts/role-demo/hk_a02_staging_crosshub.sql`: 24 passed, 0 failed** (rollback-only). DEMO-HUB and
+  DEMO-HUB-2 in one zone, DEMO-HUB-3 in another. Staff and Rider: only the own hub listed; no write in another hub of the same zone or
+  another zone; no main register. Manager: no other hub's day, write, duty or register (same zone or not); cannot write another hub's
+  person into the own hub; reads the own register. Zonal: both hubs of the own zone; nothing of the other zone (day, write, reopen, register).
+- **Staging Android APK — built** by the new workflow `.github/workflows/android-staging-apk.yml`, run
+  [46565539342](https://github.com/mizanurnatoresfc-bit/xzm-team/actions/runs/46565539342): `XZM-STAGING-1.apk`, package
+  `com.xzmteam.erp.staging`, label "XZM Staging", debug, opens `https://staging.xzmteam.com`, 7.6 MB, SHA-256 `9c6e63db…5050d32`,
+  [download](https://github.com/mizanurnatoresfc-bit/xzm-team/actions/runs/46565539342/artifacts/15448005982) (GitHub login, until 2026-12-15).
+  Push left out (no Firebase app for the staging ID). The build refuses a non-staging site and a bundle naming Production.
+  Staging site check: `staging.xzmteam.com` = Cloudflare Pages `xzm-team-staging-web`, production branch `main` (`04f6e5b`), Supabase =
+  Staging for production and preview deployments.
+- **Android manual test — not run** (no device in this session). Guide: `docs/HK_A02_ANDROID_MANUAL_TEST.md` (11 steps). Note: the
+  Staging site serves `main`, so PR #300's page changes are not in the Staging app until merge (or until the Staging sign-in accepts the
+  branch preview address).
+- **PRs:** #300 clean, contains `main` `04f6e5b`, CI website / database / Workers ✅. #301 contains #300, merges into `main` without
+  conflict; CI on its heads ✅.
+- **Outcome:** PASS for Staging web, cross-hub/zone and the APK build; Android on a real phone pending (Owner).
+
 ## TASK-09 — HK-A02 final release preparation (signed-in Staging website, Android, CI) — 2026-12-01 (Asia/Dhaka)
 
 - **TASK-08 results kept** (above): SQL E2E 31/31, permissions + monthly 26/26. Not re-run; no migration re-applied.

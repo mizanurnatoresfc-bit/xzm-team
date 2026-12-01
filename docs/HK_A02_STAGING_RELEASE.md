@@ -77,6 +77,9 @@ no `hub_register_on`); cron `att-day-autosubmit` → `select private.att_day_aut
 | A3 | Real Android phone (BLOCKED in the AI session: no device, no SDK, no emulator; the app loads xzmteam.com, so this is a Production-site check after merge, or a Staging build on a hosted staging site): HK02 attendance and HK-04 pickup pages open; Save/Submit bar not under the bottom menu; write → submit works (D-14) | Owner | ☐ |
 | A3b | Signed-in Staging website, five DEMO roles (TASK-09) | — | ✅ 38/40, see A7 |
 | A7 | **Decide the staff hub permission** (TASK-09 finding): Production and Staging `staff` role lacks `org.hub.view`, so a staff member on a register duty sees "no hub" on the writing page (60 Production users). Fix: the add-only grant the repository already has — `insert into public.role_permissions (role_id, permission_id) select r.id, p.id from public.roles r join public.permissions p on p.code = 'org.hub.view' where r.code = 'staff' on conflict do nothing;` (staff then see hub **names**, as the repo intends). Staging first, then Production. Or accept that only riders / managers write HK-04 for now. | Owner | ☐ |
+| A7a | A7 on **Staging**: staff `org.hub.view` granted (2026-12-01); staff writes from the page; 41/41 web, 24/24 cross-hub/zone | — | ✅ |
+| A7b | A7 on **Production** (same one statement, `org.hub.view` for `staff`; run in step C, before or with file 4) | Owner | ☐ |
+| A3a | Staging APK for the phone test: `docs/HK_A02_ANDROID_MANUAL_TEST.md` (download link, 11 steps) | — | ✅ built |
 | A4 | Owner approves: merge #301 → #300 → `main`, and the Production migration | Owner | ☐ |
 | A5 | Pick a quiet time, outside the morning attendance and the evening report rush | Owner | ☐ |
 | A6 | Take the "before" snapshot (query B below) and keep the output | Claude | ☐ |
