@@ -128,7 +128,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WAIT_MAX: "1200"
-        run: bash scripts/release-tests/wait-staging.sh
+        run: bash ../scripts/release-tests/wait-staging.sh   # this job runs in web/
       - name: Release tests on staging
         env:
           MODULES: ${{ needs.plan.outputs.modules }}
