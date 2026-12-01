@@ -75,6 +75,14 @@ if (process.argv[1].endsWith('walk.mjs')) {
           links: [...new Set([...document.querySelectorAll('a[href^="/app"]')].map(a => a.getAttribute('href')))],
           chars: (document.querySelector('main')?.innerText ?? document.body.innerText).trim().length,
           wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          // A Save / Submit bar pinned to the bottom of the page (sticky or fixed) that the phone's bottom menu covers: the person cannot see or tap it.
+          covered: [...new Set([...document.querySelectorAll('button')].filter(b => {
+            const r = b.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0) || r.bottom > innerHeight || r.top < 0) return false
+            let pinned = false
+            for (let e = b; e && e !== document.body; e = e.parentElement) { if (e.matches('.bottom-nav')) return false; if (/sticky|fixed/.test(getComputedStyle(e).position)) pinned = true }
+            const top = pinned ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null
+            return !!top && !b.contains(top) && !!top.closest('.bottom-nav')
+          }).map(b => b.textContent.trim().slice(0, 40)))],
           english: null }
       })
       pages.push({ path, ...info, links: undefined })
@@ -83,7 +91,7 @@ if (process.argv[1].endsWith('walk.mjs')) {
     }
     report[`${who}-${size}`] = { pages, api: log.api, errs, calls: log.calls }
     console.log(`\n=== ${who} ${size}: ${pages.length} pages, ${log.calls} db calls, ${log.api.length} failed calls, ${errs.length} browser errors`)
-    for (const p of pages) { const flags = [p.crash && 'CRASH', p.at.split('?')[0] !== p.path.split('?')[0] && `-> ${p.at}`, p.errors.length && `ERR: ${p.errors.join(' | ').slice(0, 200)}`, p.wide > 4 && `WIDE+${p.wide}`, p.chars < 40 && `EMPTY(${p.chars})`].filter(Boolean)
+    for (const p of pages) { const flags = [p.crash && 'CRASH', p.at.split('?')[0] !== p.path.split('?')[0] && `-> ${p.at}`, p.errors.length && `ERR: ${p.errors.join(' | ').slice(0, 200)}`, p.wide > 4 && `WIDE+${p.wide}`, p.covered?.length && `COVERED: ${p.covered.join(' | ')}`, p.chars < 40 && `EMPTY(${p.chars})`].filter(Boolean)
       console.log(`${flags.length ? '!!' : 'ok'} ${p.path}  [${p.title ?? ''}] ${flags.join('  ')}`) }
     const dd = new Map(); for (const a of log.api) { const k = a.what.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'ID') + '::' + a.msg; dd.set(k, { ...a, pages: [...(dd.get(k)?.pages ?? []), a.page] }) }
     for (const a of dd.values()) console.log(`   API ${a.status} ${a.code ?? ''} x${a.pages.length} @${[...new Set(a.pages)].slice(0, 3).join(' , ')}: ${a.what} :: ${a.msg ?? ''}`)

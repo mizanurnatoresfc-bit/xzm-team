@@ -5,7 +5,7 @@ import { AppShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { addDays, todayDhaka } from '../../lib/dailyAccounts'
 import { usePrefs } from '../../lib/prefs'
-import { BOOKS, DAY_STATES, STATE_META, bookOf, bookPath, bookStatus, groupByYear, parseArchiveAt,
+import { BOOKS, DAY_STATES, STATE_META, bookOf, bookPath, bookStatus, groupByYear, notFinalDays, parseArchiveAt,
   type Book, type BookKind, type DayState, type Overview } from '../../lib/registerBooks'
 import { hk, type DayDetail, type DayRow } from '../../lib/registers'
 import { wfFriendly } from '../../lib/workforce'
@@ -147,7 +147,7 @@ function BookView({ hub, hubName, book, overview }: { hub: string; hubName: stri
                 aria-current={m.month.slice(0, 7) === month ? 'true' : undefined} to={bookPath(book.kind, { ...here, month: m.month.slice(0, 7) })}>
                 <b>{monthName(m.month, lang)}</b>
                 <span>{L(`${n(m.days)} দিনের খাতা`, `${m.days} days`)}</span>
-                <span className="small muted">{L(`চূড়ান্ত ${n(m.final_days)}`, `${m.final_days} final`)}{m.days - m.final_days > 0 && ` · ${L(`বাকি ${n(m.days - m.final_days)}`, `${m.days - m.final_days} not final`)}`}</span>
+                <span className="small muted">{L(`চূড়ান্ত ${n(m.final_days)}`, `${m.final_days} final`)}{notFinalDays(m) > 0 && ` · ${L(`বাকি ${n(notFinalDays(m))}`, `${notFinalDays(m)} not final`)}`}{(m.missing_days ?? 0) > 0 && ` · ${L(`খাতা নেই ${n(m.missing_days ?? 0)} দিন`, `${m.missing_days} days with no register`)}`}</span>
               </Link></li>)}
             </ul>
           </>}
@@ -239,7 +239,7 @@ export function explain(d: DayDetail, book: Book, L: LFn, n: (v: number) => stri
   const f = d.figures ?? {}
   const num = (k: string) => n(Number(f[k] ?? 0))
   if (d.state === 'final') return L(book.finalIs.bn, book.finalIs.en)
-  if (d.state === 'approved') return L('সব এন্ট্রি অনুমোদিত, কিন্তু ম্যানেজার দিনটি লক করেননি।', 'Every entry is approved, but the manager did not lock the day.')
+  if (d.state === 'approved') return L('সব এন্ট্রি অনুমোদিত; দিন এখনো বন্ধ হয়নি, তাই চূড়ান্ত নয়।', 'Every entry is approved; the day has not closed yet, so it is not final.')
   switch (book.kind) {
     case 'attendance': return L(`হাজিরা খাতা জমা হয়নি; ${num('unmarked')} জনের হাজিরা বাকি।`, `The register was not submitted; ${num('unmarked')} people are still unmarked.`)
     case 'delivery_cash': return f.sheet_status === 'submitted'
@@ -249,9 +249,9 @@ export function explain(d: DayDetail, book: Book, L: LFn, n: (v: number) => stri
       ? L(`${num('claims_waiting')}টি খরচের দাবি এখনো অপেক্ষায়।`, `${num('claims_waiting')} bill claims are still waiting.`)
       : f.sheet_status === 'submitted' ? L('শীট জমা হয়েছে, যাচাই বাকি।', 'The sheet was submitted; verification is pending.')
       : L('শীট জমা হয়নি।', 'The sheet was not submitted.')
-    case 'pickup_return': return L(`${num('waiting')}টি অপেক্ষায়, ${num('returned')}টি ফেরত।`, `${num('waiting')} waiting, ${num('returned')} sent back.`)
-    case 'pending_return': return L(`পেন্ডিং: ${num('waiting')}টি অপেক্ষায়, ${num('returned')}টি ফেরত; রিটার্ন এন্ট্রি অপেক্ষায় ${num('return_entries_waiting')}টি।`,
-      `Pending: ${num('waiting')} waiting, ${num('returned')} sent back; return entries waiting: ${num('return_entries_waiting')}.`)
+    case 'pickup_return': return L(`${num('waiting')}টি অপেক্ষায়, ${num('returned')}টি ফেরত, ${num('missing')} জন লেখেননি।`, `${num('waiting')} waiting, ${num('returned')} sent back, ${num('missing')} did not write.`)
+    case 'pending_return': return L(`পেন্ডিং: ${num('waiting')}টি অপেক্ষায়, ${num('returned')}টি ফেরত, ${num('missing')} জনের অনুমোদিত গণনা নেই; রিটার্ন এন্ট্রি অপেক্ষায় ${num('return_entries_waiting')}টি।`,
+      `Pending: ${num('waiting')} waiting, ${num('returned')} sent back, ${num('missing')} without an approved count; return entries waiting: ${num('return_entries_waiting')}.`)
   }
 }
 
@@ -268,11 +268,15 @@ function Figures({ d }: { d: DayDetail }) {
   : d.kind === 'hub_expense' ? [
     [L('খরচের সংখ্যা', 'Expense lines'), n(d.entries ?? 0)], [L('মোট খরচ', 'Total'), num('total')],
     [L('অপেক্ষমাণ দাবি', 'Claims waiting'), num('claims_waiting')], [L('দাবির টাকা', 'Claim amount'), num('claims_waiting_amount')]]
+  : d.kind === 'pickup_return' && f.source === 'hk4' ? [
+    [L('পিকআপ পার্সেল', 'Pickup parcels'), num('pickup_parcels')], [L('পিকআপ মার্চেন্ট', 'Pickup merchants'), num('pickup_merchants')],
+    [L('রিটার্ন পার্সেল', 'Return parcels'), num('return_parcels')], [L('রিটার্ন মার্চেন্ট', 'Return merchants'), num('return_merchants')],
+    [L('অনুমোদিত', 'Approved'), num('approved')], [L('অপেক্ষায়', 'Waiting'), num('waiting')], [L('ফেরত', 'Returned'), num('returned')], [L('লেখেননি', 'Did not write'), num('missing')]]
   : d.kind === 'pickup_return' ? [
     [L('পিকআপ', 'Pickup'), num('pickup')], [L('পিকআপ ফেরত', 'Pickup return'), num('pickup_return')],
     [L('অনুমোদিত', 'Approved'), num('approved')], [L('অপেক্ষায়', 'Waiting'), num('waiting')], [L('ফেরত', 'Returned'), num('returned')]]
   : [[L('মোট পেন্ডিং', 'Pending total'), num('pending_total')], [L('ডেলিভারি', 'Delivery'), num('delivery')], [L('ডেলিভারি রিটার্ন', 'Delivery return'), num('delivery_return')],
-    [L('অনুমোদিত', 'Approved'), num('approved')], [L('অপেক্ষায়', 'Waiting'), num('waiting')], [L('ফেরত', 'Returned'), num('returned')]]
+    [L('অনুমোদিত', 'Approved'), num('approved')], [L('অপেক্ষায়', 'Waiting'), num('waiting')], [L('ফেরত', 'Returned'), num('returned')], [L('অনুমোদিত গণনা নেই', 'No approved count'), num('missing')]]
   return <dl className="reg-figures">{tiles.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 }
 
@@ -284,9 +288,12 @@ function ReviewBadge({ v }: { v: unknown }) {
   const { L } = usePrefs()
   const x = String(v)
   return x === 'approved' ? <Badge tone="ok">{L('অনুমোদিত', 'Approved')}</Badge>
-    : x === 'returned' ? <Badge tone="bad">{L('ফেরত', 'Returned')}</Badge> : <Badge tone="warn">{L('অপেক্ষায়', 'Waiting')}</Badge>
+    : x === 'returned' ? <Badge tone="bad">{L('ফেরত', 'Returned')}</Badge>
+    : x === 'missing' ? <Badge tone="bad">{L('লেখেননি', 'Did not write')}</Badge>
+    : x === 'leave' ? <Badge tone="neutral">{L('ছুটিতে', 'On leave')}</Badge> : <Badge tone="warn">{L('অপেক্ষায়', 'Waiting')}</Badge>
 }
-const reviewText = (v: unknown, L: LFn) => v === 'approved' ? L('অনুমোদিত', 'Approved') : v === 'returned' ? L('ফেরত', 'Returned') : L('অপেক্ষায়', 'Waiting')
+const reviewText = (v: unknown, L: LFn) => v === 'approved' ? L('অনুমোদিত', 'Approved') : v === 'returned' ? L('ফেরত', 'Returned')
+  : v === 'missing' ? L('লেখেননি', 'Did not write') : v === 'leave' ? L('ছুটিতে', 'On leave') : L('অপেক্ষায়', 'Waiting')
 
 function DayTables({ d }: { d: DayDetail }) {
   const { L, n, lang } = usePrefs()
@@ -326,8 +333,11 @@ function DayTables({ d }: { d: DayDetail }) {
       {waiting.length > 0 && <div className="reg-waiting"><h4>{L('অপেক্ষমাণ খরচের দাবি (খাতায় ওঠেনি)', 'Bill claims still waiting (not in the register)')}</h4>
         <ul>{waiting.map(c => <li key={s(c.no)}>{s(c.employee)} — {s(c.name)} · {n(Number(c.amount))}</li>)}</ul></div>}</>
   } else if (d.kind === 'pickup_return') {
+    const hk4 = (extra.source as string | undefined) === 'hk4'
     table = <WmTable<R> rows={rows} rowKey={r => s(r.employee_id)} title={title} file={file} cols={[name,
-      col('pickup', 'পিকআপ', 'Pickup'), col('pickup_return', 'পিকআপ ফেরত', 'Pickup return'),
+      ...(hk4 ? [col('pickup', 'পিকআপ পার্সেল', 'Pickup parcels'), col('pickup_merchants', 'পিকআপ মার্চেন্ট', 'Pickup merchants'),
+        col('pickup_return', 'রিটার্ন পার্সেল', 'Return parcels'), col('return_merchants', 'রিটার্ন মার্চেন্ট', 'Return merchants')]
+      : [col('pickup', 'পিকআপ', 'Pickup'), col('pickup_return', 'পিকআপ ফেরত', 'Pickup return')]),
       { key: 'review', label: L('যাচাই', 'Review'), cell: r => <ReviewBadge v={r.review} />, text: r => reviewText(r.review, L) },
       { key: 'note', label: L('মন্তব্য', 'Note'), cell: r => s(r.review_note) || s(r.note) || '—', text: r => s(r.review_note) || s(r.note) }]} />
   } else {

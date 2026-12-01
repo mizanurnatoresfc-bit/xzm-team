@@ -10,6 +10,21 @@
 - New `docs/project-control/RELEASE_CHECKLIST.md` built on the standard.
 - `AI_HANDOVER.md` §3 and §12 and `README.md` now reference both. No code, backend or running task changed.
 
+## 2026-12-01 — HK-A02 Hub register foundation fix (PR #300, website released 2026-12-01 as `e54f1eb`)
+
+- **Switch enforced by the database:** a register set to "শীঘ্রই" refuses every write (attendance, pickup, pending — 12 tables), whatever page or call tries it. Reading old registers and preparing duty / times still work.
+- **Pickup book in the main register:** the archive, the day and the dashboard read the pickup and merchant return register (HK-04); only approved numbers count.
+- **No false "final":** a closed day that somebody never wrote is "অসম্পূর্ণ" and names the person; month cards show days with no register.
+- **Approval is posting:** no separate final submit; an old day closes by itself and the zonal manager can reopen it with a reason.
+- Migration `20261201090000_hk_a02_register_foundation.sql` (no table created or altered, nothing deleted), rollback `docs/HK_A02_ROLLBACK.sql`, staging runbook `docs/HK_A02_STAGING_RELEASE.md`. Not applied to staging or production.
+
+## 2026-12-01 — RR-01 Immediate Release & Recovery: attendance register usable on phone (PR #300, website released 2026-12-01 as `e54f1eb`)
+
+- **Fixed:** on a phone and in the Android app the Save / Submit bar of the attendance register (new page and the old final / month sheet) was hidden behind the bottom menu. It now sits just above the menu.
+- **Tests:** three SQL tests no longer depend on the date or the hour; the attendance browser workflow handles days 1–17 (staff give attendance in the book); the page walk reports a pinned bar covered by the bottom menu.
+- **CI:** `test:nav`, `test:registers`, `test:hk02`, `test:hk04` run on every pull request.
+- Frontend and tests only. No migration, no production change.
+
 ## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (draft PR, not released)
 
 - **Off by default.** The Zonal Manager switches Smart Performance on per zone (Team and settings → Performance rules); it applies from that day.

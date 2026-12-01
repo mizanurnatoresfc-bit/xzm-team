@@ -107,7 +107,14 @@ try {
     for (const [who, label] of [['staff_login', 'Staff'], ['rider_login', 'Rider']]) {
       const c = await open(browser, who, viewport, hubA1); const p = await c.ctx.newPage()
       await p.goto(`${BASE}/app/staff`); await p.waitForSelector('#sp-att', { timeout: 15000 })
-      await p.getByRole('button', { name: /হাবে এসেছি — হাজিরা দিই/ }).click(); await p.locator('.da-toast, .toast', { hasText: 'অনুমোদনের অপেক্ষায়' }).first().waitFor({ timeout: 10000 })
+      // Book closed (after day 17): one tap in the panel. Book open (days 1-17): the panel sends the person to the attendance book, where today is given.
+      const oneTap = p.getByRole('button', { name: /হাবে এসেছি — হাজিরা দিই/ })
+      if (await oneTap.count()) { await oneTap.click(); await p.locator('.da-toast, .toast', { hasText: 'অনুমোদনের অপেক্ষায়' }).first().waitFor({ timeout: 10000 }) }
+      else {
+        await p.getByRole('link', { name: /আজকের হাজিরা দিন/ }).click()
+        await p.getByRole('button', { name: /উপস্থিত ছিলাম$/ }).click()
+        await p.locator('text=আপনি দিয়েছেন: উপস্থিত ছিলাম').first().waitFor({ timeout: 10000 })
+      }
       check((await sql(`select count(*)::int c from public.attendance_self_marks m join public.employees e on e.id = m.employee_id where e.profile_id = tests.id($1) and m.work_date = $2 and m.kind = 'present'`, [who, today])).rows[0].c === 1, `${size}: ${label} gave attendance from their own panel`)
       // staff and rider cannot open the manager's register
       await p.goto(`${BASE}/app/hub-registers/attendance`); await p.waitForSelector('.notice, .hk02-card', { timeout: 15000 })
