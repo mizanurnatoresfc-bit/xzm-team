@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-12-01 — DE-FINAL-01 Smart Data Entry 2.0 final integration (draft PR #319, Release Gate green, not released)
+
+- One branch: #318 (rider "আজকের সারাংশ" #302, Data Entry staff hero #311, release harness #312) + #313's Extra Work card + #299's DE-S03 release docs.
+- **Data Entry:** the due-report pop-up that opens by itself no longer puts focus in its number box. On a phone that opened the keyboard at once, covered the form and hid the bottom bar (`kb-open`) — the Android staff flows never saw "আরও". Focus goes to the dialog; the worker taps the box to type. New browser check.
+- **Sign-in:** `auth-login` answers 503 "busy" after 25 s instead of hanging to the 150 s limit (546), and refuses (instead of skipping the lockout) when the lock state cannot be read. Login page: "সার্ভার এখন ব্যস্ত" message. Deployed to staging (v5); production unchanged.
+- **Release tests:** fail instead of going on when staging stays busy; staging health probe before any sign-in; on an Android failure the job log shows each failed account's own screen and the WebView console errors. Maestro sign-in closes due report pop-ups as a worker would.
+- Cause of the 2026-12-01 staging outage: about 25 overlapping release runs from three branches on the Free-plan staging project. No compute upgrade.
+
 ## 2026-12-01 — Staff & Rider Smart UI/UX final release candidate (#302 + #311 + #312, draft PR, not released)
 
 - One branch carries the rider "আজকের সারাংশ" block (#302), the Data Entry staff hero (#311) and the release-test harness with Android emulator + Release Gate (#312). The only merge conflict was the `test:*` script list in `web/package.json` (all kept).

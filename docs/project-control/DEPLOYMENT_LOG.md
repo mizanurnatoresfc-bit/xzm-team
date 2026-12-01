@@ -17,6 +17,16 @@ Format:
 
 ---
 
+## 2026-12-01 — DE-FINAL-01 — staging `auth-login` v5 (staging only); production NOT changed
+- Environment: **staging** `mbpjvqeizwjjsvnbjerb` only.
+- Owner approval: "Staging auth-login fix deploy করার অনুমোদন দিলাম" (2026-12-01).
+- What: Edge Function `auth-login` v4 → **v5** (verify_jwt off, as before). Built from staging's own deployed v4 (it carries a staging-only origin list — the repo file would have removed it) plus exactly two changes: a 25 s deadline (503 `busy` + `Retry-After: 30` instead of hanging to the 150 s edge limit / 546) and fail-closed when `login_lock_state` errors.
+- Smoke (no real credentials): unknown account → 401 in 3.4 s; foreign origin → 403; CORS still allows `https://staging.xzmteam.com`; bad body → 400. Then the full release run 46669326383 signed all five DEMO roles in through it (web + Android) — green.
+- Migrations applied: **none** (staging or production). Production already has every repository migration up to `20261201090000_hk_a02_register_foundation` (applied 2026-12-01 09:46 UTC), so nothing is to be re-applied for this release.
+- Production: website, database and `auth-login` (v11) unchanged. Merge and production deploy wait for the Owner's final approval.
+- Network: the session environment allowlist got `productionresultssa32.blob.core.windows.net` (GitHub artifact storage) — not used in the end (the download was not permitted); can be removed.
+- Rollback: redeploy `docs/DE_FINAL_01_ROLLBACK_staging_auth_login_v4.ts` to staging (v4 as it was).
+
 ## 2026-12-01 — RR-01 + HK-A02 (web only) — website released; HK-A02 migration NOT applied to production
 - Environment: production website (`https://xzmteam.com`, Cloudflare Workers service `xzm-team`; the Android app loads the same site, no new APK)
 - Owner instruction: "ওয়েব সাইট লাইভ করো" (2026-12-01). It covers the website only.

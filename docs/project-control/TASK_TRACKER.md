@@ -1015,6 +1015,24 @@
 | PR #178 | Sidebar personal-row follows role menu | MERGED | Shipped 2026-11-26 |
 | PR #208 | Rename sorting dashboard to সর্টিং সেন্টার | CLOSED | Branding consistency |
 
+### DE-FINAL-01 — Smart Data Entry 2.0 final integration and production readiness (2026-12-01)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing; no new module, no new function) + release-test harness |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "XZM TEAM — DE-FINAL-01": integrate #279/#291/#292/#299, #318 + #313, keep #302/#311/#312; recover staging (timeout, 546/503) without a compute upgrade; full functional, UI, five-role web + Android, security tests; production release after the Owner's final approval; reports. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **VERIFIED — draft PR #319, Release Gate green (run 46669326383). NOT merged, NOT deployed to production** (waits for the Owner's final approval). Staging `auth-login` v5 deployed on the Owner's approval (2026-12-01). |
+| Commit / PR Link | PR #319, branch `ccr-e7544b1a-2jlrkv`, head `e297650`. Contains #318 (= #302 + #311 + #312), #313 (Extra Work), #299 (DE-S03 docs). #279, #291, #292 already on `main`. |
+| What changed | (1) Integration; one CHANGELOG conflict. (2) `auth-login`: 25 s deadline → 503 busy; fail closed if the lock state cannot be read; Login page "server busy" message. (3) `wait-staging.sh`: fail instead of going on into a busy staging; health probe before any sign-in. (4) Android harness: per-failed-account screen dump + WebView console errors in the job log. (5) Data Entry: the self-opening due-report pop-up no longer focuses its number box (keyboard hid the bottom bar); Maestro sign-in closes due pop-ups as a worker would. |
+| Acceptance Criteria | See TEST_REPORT DE-FINAL-01. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md) DE-FINAL-01. |
+| Owner Approval | Development: the brief. Staging `auth-login` deploy: ✅ 2026-12-01 ("Staging auth-login fix deploy করার অনুমোদন দিলাম"). Merge to `main`, production deploy, production `auth-login`: **pending**. |
+| Rollback | Website: revert the merge commit. Staging `auth-login`: redeploy `docs/DE_FINAL_01_ROLLBACK_staging_auth_login_v4.ts` (staging v4 as it was). No migration in this PR. |
+| Remaining / not claimed | Real Android phone; signed-in live-site check; production `auth-login` (production keeps its own origin list — deploy production's v11 + the same two changes, not the repo file); Natore: enter the day's real total so the allocation runs; R-DE-1 advisory-lock deadlock (once, logged); override audit row has empty reason; staging push not testable (no Firebase secret). |
+| Next Action | Owner: final approval → squash-merge #319 → website deploys from `main` → Zonal Manager enters Natore's real total and watches Live Control. |
+
 ### DE-V2-R1 — Senior Rank 1–8 (Data Entry V2 · Release 1)
 | Field | Value |
 |---|---|
