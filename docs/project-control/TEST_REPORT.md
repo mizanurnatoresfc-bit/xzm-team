@@ -17,6 +17,113 @@ Format:
 
 ---
 
+## HK-A02 Final Release Clearance — A7, staging workflow, cross-hub/zone, staging APK — 2026-12-01 (Asia/Dhaka)
+
+- **A7 applied on Staging only.** The repository's staff hub-read grant (`20261115002200_staff_logins_rollout.sql`, the `org.hub.view`
+  part; `org.organization.view` of the same statement left out as not asked for) inserted into `role_permissions` on Staging
+  `mbpjvqeizwjjsvnbjerb` (data change, not a migration; no migration re-applied). Before: the Staging `staff` role had no permission at all.
+  After: DEMO Staff sees **only** DEMO-HUB; still refused (42501) the hub main register, the manager day view and the `hk4_entries` table.
+  **Production not changed** (its `staff` role, 60 users, still lacks the grant).
+- **Signed-in Staging website — `hka02_staging_web.mjs`, day 2026-12-01: 41 passed, 0 failed** (five DEMO roles through the real login
+  page, phone 390 px + desktop). The run before it (same day) proved the staff member's first write from the page (boxes shown → send →
+  "waiting"); its 6 failures were script timing (checks read the page before it loaded) and were fixed in the script, not the app. A rerun
+  in between hit `auth-login`'s own limit (20 sign-ins per address per 10 minutes) — correct behaviour; the script now retries once.
+  Covered: Staff writes, is sent back with a reason, corrects, is re-approved; Rider; Manager approves, sends back, cannot approve the own
+  entry (page and database); Zonal approves the manager's entry; daily register approved-only (12 = 5 + 3 + 4), not final while open;
+  monthly; attendance Save/Submit not under the bottom menu; switch off → "শীঘ্রই" + database refusal 55000; no page errors.
+  DEMO passwords: temporary password again with the original hashes put back afterwards (fingerprints match; temporary password → 400).
+- **Cross-hub / cross-zone — `scripts/role-demo/hk_a02_staging_crosshub.sql`: 24 passed, 0 failed** (rollback-only). DEMO-HUB and
+  DEMO-HUB-2 in one zone, DEMO-HUB-3 in another. Staff and Rider: only the own hub listed; no write in another hub of the same zone or
+  another zone; no main register. Manager: no other hub's day, write, duty or register (same zone or not); cannot write another hub's
+  person into the own hub; reads the own register. Zonal: both hubs of the own zone; nothing of the other zone (day, write, reopen, register).
+- **Staging Android APK — built** by the new workflow `.github/workflows/android-staging-apk.yml`, run
+  [46565539342](https://github.com/mizanurnatoresfc-bit/xzm-team/actions/runs/46565539342): `XZM-STAGING-1.apk`, package
+  `com.xzmteam.erp.staging`, label "XZM Staging", debug, opens `https://staging.xzmteam.com`, 7.6 MB, SHA-256 `9c6e63db…5050d32`,
+  [download](https://github.com/mizanurnatoresfc-bit/xzm-team/actions/runs/46565539342/artifacts/15448005982) (GitHub login, until 2026-12-15).
+  Push left out (no Firebase app for the staging ID). The build refuses a non-staging site and a bundle naming Production.
+  Staging site check: `staging.xzmteam.com` = Cloudflare Pages `xzm-team-staging-web`, production branch `main` (`04f6e5b`), Supabase =
+  Staging for production and preview deployments.
+- **Android manual test — not run** (no device in this session). Guide: `docs/HK_A02_ANDROID_MANUAL_TEST.md` (11 steps). Note: the
+  Staging site serves `main`, so PR #300's page changes are not in the Staging app until merge (or until the Staging sign-in accepts the
+  branch preview address).
+- **PRs:** #300 clean, contains `main` `04f6e5b`, CI website / database / Workers ✅. #301 contains #300, merges into `main` without
+  conflict; CI on its heads ✅.
+- **Outcome:** PASS for Staging web, cross-hub/zone and the APK build; Android on a real phone pending (Owner).
+
+## TASK-09 — HK-A02 final release preparation (signed-in Staging website, Android, CI) — 2026-12-01 (Asia/Dhaka)
+
+- **TASK-08 results kept** (above): SQL E2E 31/31, permissions + monthly 26/26. Not re-run; no migration re-applied.
+- **Signed-in Staging website — `scripts/role-demo/hka02_staging_web.mjs` (new).** The repository's site built with the Staging URL and
+  publishable key (`web/dist-staging`; the script refuses a bundle that names Production), opened in Chromium at 390 px (touch) and 1280 px,
+  **signed in through the real login page** as the five DEMO roles against real Staging (`auth-login` edge function, real RLS and RPCs).
+  - Login: the DEMO passwords are not in the repo or the session. With Owner approval the five Staging DEMO accounts got a temporary
+    password; their original password hashes were saved first and **put back afterwards** (fingerprints match; the temporary password now
+    returns 400; local copies deleted).
+  - Staging `auth-login` allows only the origin `https://staging.xzmteam.com`, which is not served from here; the test browser answers that
+    address from the local build (same files, same origin; no server change). The browser used the session proxy.
+  - **Final run (day 2026-11-30): 38 passed, 2 failed.** Passed: five logins; duty set-up; rider entry shows approved and cannot be re-sent;
+    rider cannot read the hub register; manager sends the staff entry back with a reason; manager's own entry has no approve button and
+    the database refuses self-approval; staff receives status + reason, corrects, manager re-approves; **zonal approves the manager's own
+    entry**; daily register = approved only (5 + 3 + 4 = 12), not final while open; archive day lists names; monthly page opens; attendance
+    page — no Save/Submit hidden under the bottom menu, no sideways scroll; super admin switches pickup off → page says "শীঘ্রই", a valid
+    manager correction is refused by the database guard (55000) and nothing changes; zonal and manager cannot switch; switched back on;
+    desktop pages; no browser page errors for any role. The earlier run (same day) also passed rider write → "waiting" and manager one-tap
+    approval, and the staff entry accepted through the staff's own session.
+  - **FAIL 1 (real finding, not HK-A02 code): DEMO Staff on pickup duty sees "আপনার দেখার মতো কোনো হাব নেই" — cannot write the assigned
+    register from the website.** Cause: the `staff` role lacks `org.hub.view` on **Staging and Production** (Production: 60 users hold
+    `staff`), so `hubs` RLS returns no hub. The repository grants it (`20261115002200_staff_logins_rollout.sql`), so this is live-database
+    permission drift. The database itself accepts the staff entry (HK-04 checks duty, not this permission). Fix = Owner decision (checklist A7).
+  - FAIL 2 (re-run artifact, correct behaviour): the staff's API write in the final run was refused 42501 because the previous run had
+    already approved that entry — an approved entry cannot be overwritten by the staff member.
+  - **Left on Staging (DEMO Hub only):** approved HK-04 entries 2026-11-30 (Rider 5, Staff 3, Hub Manager 4) and 2026-12-01 (Rider 5);
+    pickup duty for Rider, Staff, Hub Manager; `hub_registers.switches` stored explicitly with the default values. Migrations 216.
+  - Evidence: `docs/screenshots/hk-a02-staging/` (staff "no hub" page, manager day, zonal day/archive/month, attendance at 390 px,
+    switched-off page, desktop).
+- **Staging Android APK — BLOCKED.** The app (`web/capacitor.config.json`) loads `https://xzmteam.com` (Production) at run time, so any APK
+  is a Production app; a Staging APK needs a hosted Staging site (`staging.xzmteam.com` does not answer) and a build setting for it. This
+  container also has no Android SDK and cannot download it (`dl.google.com` refused by the network policy).
+- **Maestro Android workflow — BLOCKED.** No KVM (no emulator), Maestro installer host refused, no phone attached. Browser results are
+  not claimed as Android.
+- **PRs:** #300 open draft, contains `main` (`04f6e5b`), mergeable clean, CI `website` ✅ `database` ✅ Workers ✅. #301 open draft
+  (base = #300's branch), contains #300, merges into `main` without conflict (`git merge-tree`), CI `database` ✅ Workers ✅ on its
+  checked heads (`website` runs only for PRs into `main`; run locally: unit 175/0, typecheck, build pass).
+- **Outcome:** PARTIAL — Staging web workflow passes except the staff page (permission drift); Android blocked.
+
+## TASK-08 — HK-A02 Hub Register final DEMO test (Staging) — 2026-12-01 (Asia/Dhaka)
+
+- **Environment:** Supabase **staging** `mbpjvqeizwjjsvnbjerb`, DEMO Hub (`DEMO-HUB`; other-zone hub `DEMO-HUB-3`), the five DEMO logins
+  `1@xzm.com` super admin · `2@xzm.com` zonal manager · `3@xzm.com` hub manager · `4@xzm.com` staff · `5@xzm.com` rider.
+  Database level (each step runs as that login's identity: `request.jwt.claims` + role `authenticated`). No Production query or change.
+- **Pre-check (read-only):** 216 migrations; the four HK-A02 files recorded under their repository names
+  (`20261128120000_hub_registers_fixes`, `20261130110000_hk04_pickup_return_register`, `20261130120000_hub_registers_audit_fixes`,
+  `20261201090000_hk_a02_register_foundation`); 12/12 `hub_register_switch_guard` triggers; 13 public `hk4_*` RPCs; the #226 wrapper
+  `public.wf_pending_month` intact; `hk4-autoclose` cron scheduled; 0 HK-04 rows before the test. Migrations were **not** re-applied.
+- **Functional E2E — `scripts/role-demo/hk_a02_staging_e2e.sql` (unchanged, md5 `b5c3a490…`): 31 passed, 0 failed.**
+  Duty assignment; empty box refused; rider and staff write; duplicate write refused (revision); manager approves one, returns one with a
+  reason; archive reads HK-04 approved-only (5 parcels, "review"); staff corrects and resends; re-approval; approval posts by itself
+  (8 parcels, not final while open); dashboard counts; cross-hub / cross-zone / rider / anon refused; pickup switch off → rider and
+  manager writes refused by the database (55000), old records readable; attendance switch off → save refused, read works, auto-submit
+  writes nothing; pending waiting count kept out of the total, approved count posts, day incomplete while staff are missing; old day
+  closes by its window, "incomplete" not final, archive names who never wrote; zonal reopens with a reason; attendance drafts, lines and
+  waiting own marks unchanged.
+- **Role permissions + monthly register — `scripts/role-demo/hk_a02_staging_permissions.sql` (new): 26 passed, 0 failed.**
+  Rider: cannot approve, write for others or switch; sees own status. Staff: cannot approve, open the main register or reopen.
+  Hub manager: approves riders; **own entry waits and cannot be self-approved** (pickup and pending); no write in another hub; cannot
+  reopen or switch; monthly register lists the month with `missing_days`; five books in the overview. Zonal: approves the manager's own
+  entry, corrects it (revision 3, one row, history with reason), daily register approved-only (11 parcels, not final), monthly opens,
+  cannot switch. Super admin: switches pickup off; direct table UPDATE refused (42501), owner-level UPDATE refused by the guard (55000);
+  every write and decision is in `hk4_entry_log`.
+  First run of this script stopped at P18 because the *test* read `hk4_entries` as a signed-in user (correctly refused by RLS);
+  fixed in the test, not the app.
+- **Nothing left behind:** both blocks end with a deliberate RAISE (rollback). After the runs: `hk4_entries` 0, `hk4_entry_log` 0,
+  DEMO pickup duties 0, switches unset (defaults), today's pending snapshots 0, migrations 216.
+- **Local regression on this branch:** SQL suite 122 files / 0 failing (HK-A02 63/63); web unit 175 pass / 0 fail; typecheck and build
+  pass; browser `hka02.mjs` 21 ok, `hk02final.mjs` 129 ok; GitHub CI `database` and `website` green on #300 / #301.
+- **Not covered:** a signed-in browser walk against Staging (the preview site uses the Production database); a real Android device
+  (none attached — browser results are not claimed as Android).
+- **Bugs found in the app:** none.
+- **Outcome:** **PASS** — Staging functional 31/31, permissions 26/26.
+
 ## DE-01 — Data Entry integration — 2026-11-28
 
 - **Environment:** Local verification of GitHub test merge `61a7859` for main `6831f29` and the original draft head `be83e42`. Materialized snapshot checked against GitHub blob hashes.

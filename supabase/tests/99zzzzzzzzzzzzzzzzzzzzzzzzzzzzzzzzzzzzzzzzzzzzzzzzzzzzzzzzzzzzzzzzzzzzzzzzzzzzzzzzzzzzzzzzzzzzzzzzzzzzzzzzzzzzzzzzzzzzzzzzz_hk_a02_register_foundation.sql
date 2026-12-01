@@ -247,6 +247,53 @@ select tests.ok(public.hk_register_day(tests.id('hub_a1'), 'pending_return', (se
             and (public.hk_register_day(tests.id('hub_a1'), 'pending_return', (select today from t2) - 6) -> 'figures' ->> 'missing')::int = 1,
   'pending: one person without an approved count keeps the old day incomplete, never final');
 
+-- ================= security regression: nobody approves the own entry; one entry per person per day; history kept =================
+-- (kept at the end: the manager becomes an active staff member of the hub, which would change the "missing" counts above)
+select tests.logout();
+create function tests.a2_row(p_emp uuid, p_date date) returns table (status text, revision integer, n bigint) language sql security definer as
+  $$ select max(status), max(revision), count(*) from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
+grant execute on function tests.a2_row(uuid, date) to authenticated;
+insert into tests.ids values
+  ('a2_m', tests.active_employee('Hub A1 Mgr', '8803', tests.id('hub_a1'), '01711008803', '8800000003', 20000, tests.id('hub_mgr')));
+select tests.login(tests.id('hub_mgr'));
+select public.hk4_duty_assign(tests.id('hub_a1'), tests.id('a2_m'));
+select tests.ok((public.hk4_save(tests.id('hub_a1'), (select today from t2), 4, 2, 0, 0) ->> 'status') = 'submitted',
+  'the manager''s own pickup entry waits for review like a rider''s (writing it does not approve it)');
+select tests.ok(tests.a2_state(format($$select public.hk4_decide(%L, 1, true)$$, tests.a2_eid(tests.id('a2_m'), (select today from t2)))) = '42501',
+  'the manager cannot approve the own pickup entry');
+select public.hk4_save(tests.id('hub_a1'), (select today from t2), 9, 3, 0, 0, null, tests.id('a2_m'), 1);
+select tests.ok((select status from tests.a2_row(tests.id('a2_m'), (select today from t2))) = 'submitted',
+  'writing "for" the own employee id is still a self entry that waits (no self-approval by the manager path)');
+select tests.ok(tests.a2_state(format($$select public.wf_pending_manager_save(%L, %L, %L, null, 5, 'own count')$$,
+                tests.id('hub_a1'), tests.id('a2_m'), (select today from t2))) = '42501',
+  'the manager cannot enter (and so self-approve) the own pending count');
+select tests.login(tests.id('zonal_a'));
+select tests.ok((public.hk4_decide(tests.a2_eid(tests.id('a2_m'), (select today from t2)), 2, true) ->> 'status') = 'approved',
+  'the zonal manager approves the manager''s own entry');
+select tests.login(tests.id('a2_zb'));
+select tests.ok(tests.a2_state(format($$select public.hk4_decide(%L, 1, false, 'x')$$, tests.a2_eid(tests.id('a2_r1'), (select today from t2)))) = '42501',
+  'the zonal manager of another zone cannot decide this hub''s entries');
+select tests.login(tests.id('hub_b_mgr'));
+select tests.ok(tests.a2_state(format($$select public.hk4_save(%L, %L, 1, 1, 0, 0, null, %L)$$, tests.id('hub_a1'), (select today from t2), tests.id('a2_r1'))) = '42501',
+  'the manager of another hub cannot write for this hub''s rider');
+-- correction: the manager corrects a rider's approved entry; still one row, the revision and the log grow
+select tests.login(tests.id('hub_mgr'));
+create temp table t2r as select revision as rev from tests.a2_row(tests.id('a2_r1'), (select today from t2));
+grant select on t2r to authenticated;
+select public.hk4_save(tests.id('hub_a1'), (select today from t2), 6, 2, 1, 1, 'corrected after a call', tests.id('a2_r1'), (select rev from t2r));
+select tests.ok((select n from tests.a2_row(tests.id('a2_r1'), (select today from t2))) = 1
+            and (select revision from tests.a2_row(tests.id('a2_r1'), (select today from t2))) = (select rev from t2r) + 1,
+  'a correction updates the one entry of the day (no duplicate row) and raises its revision');
+select tests.ok(tests.a2_state(format($$select public.hk4_save(%L, %L, 7, 2, 1, 1, null, %L, %s)$$,
+                tests.id('hub_a1'), (select today from t2), tests.id('a2_r1'), (select rev from t2r))) = '40001',
+  'a second save with the old revision is refused (no lost update, no double entry)');
+select tests.ok(jsonb_array_length(public.hk4_entry_history(tests.a2_eid(tests.id('a2_r1'), (select today from t2)))) >= 3
+            and exists (select 1 from jsonb_array_elements(public.hk4_entry_history(tests.a2_eid(tests.id('a2_r1'), (select today from t2)))) h
+                         where h ->> 'action' = 'corrected' and h ->> 'note' = 'corrected after a call'),
+  'every write and decision is in the entry''s history, the correction with its reason');
+select tests.ok(tests.a2_state(format($$delete from public.hk4_entries where id = %L$$, tests.a2_eid(tests.id('a2_r1'), (select today from t2)))) is not null,
+  'a signed-in user cannot delete an entry');
+
 -- the drafts and waiting marks are not touched by any of this
 select tests.logout();
 select tests.ok((select count(*) from public.att_day_sheets where status = 'submitted') = 0
