@@ -26,8 +26,27 @@ appId: com.xzmteam.erp.staging
     notVisible: "(সাইন ইন|Sign in|প্রবেশ করা হচ্ছে…|Signing in…)"
     timeout: 60000
 - assertNotVisible: ".*(অ্যাকাউন্ট লক|locked|ভুল পাসওয়ার্ড|Wrong password).*"
+# The app shell is on screen: the bottom menu ("আরও , ১০টি অপেক্ষায়" when alerts wait) — or, for a Data Entry worker with a report due,
+# the report pop-up that opens by itself on top of it (DEMO Staff on staging; runs 46657682696 and 46662571832).
 - extendedWaitUntil:
-    visible: "(আরও|More)( ?, .*)?"     # the bottom menu ("আরও , ১০টি অপেক্ষায়" when alerts wait): the app shell is on screen
+    visible: "((আরও|More)( ?, .*)?|পরে জমা দেব|Submit later)"
     timeout: 45000
+# The pop-up comes a moment after the shell (its data loads first): give it a few seconds to appear; most roles never get it.
+- extendedWaitUntil:
+    visible: "(পরে জমা দেব|Submit later)"
+    timeout: 8000
+    optional: true
+# Close it the way a worker does. A tap elsewhere would only close it through its backdrop and later taps would miss. Up to three rounds.
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          when:
+            visible: "(পরে জমা দেব|Submit later)"
+          commands:
+            - tapOn: "(পরে জমা দেব|Submit later)"
+- extendedWaitUntil:
+    visible: "(আরও|More)( ?, .*)?"
+    timeout: 15000
 - assertNotVisible: "(অনুমতি নেই|No permission)"
 - takeScreenshot: ${ROLE}-01-home

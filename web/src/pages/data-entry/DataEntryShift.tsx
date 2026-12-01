@@ -884,9 +884,13 @@ function ReportPopup({ hub, slot, ops, onClose, onDone }: { hub: OwnHub; slot: n
   const existing = ops?.rounds.find(r => r.slot === slot)?.report ?? null
   return <Modal title={hub.name + ' · ' + L(...name)} onClose={onClose}
     actions={<button type="button" className="secondary" onClick={onClose}>{L('পরে জমা দেব', 'Submit later')}</button>}>
+    {/* This pop-up opens by itself. Focus lands here, not in the number box: on a phone that box would open the keyboard at once,
+        cover the form and hide the bottom bar. The worker taps the box to type. */}
+    <div data-autofocus tabIndex={-1} className="rp-focus">
     <ReportForm hub={hub.id} day={hub.day} slot={slot} smart={!!(ops?.smart ?? hub.smart)} existing={existing}
       previous={prev ? { attempted: prev.attempted, merchants: prev.merchants } : !existing && hub.last_attempted != null ? { attempted: hub.last_attempted, merchants: null } : null}
       onDone={async () => { await onDone(); onClose() }} />
+    </div>
   </Modal>
 }
 

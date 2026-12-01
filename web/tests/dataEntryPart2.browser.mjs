@@ -185,6 +185,11 @@ try {
     check(/১\/১|1\/1/.test(extraCard) && /২৫|25/.test(extraCard) && /৩০|30/.test(extraCard), `${size}: the extra work card shows the extra report, the take-over and the extra duty [${extraCard.replace(/\n/g, ' / ').slice(0, 160)}]`)
     const smallHero = await page.evaluate(() => [...document.querySelectorAll('.sh-hero button')].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 43 }).length)
     check(smallHero === 0, `${size}: every hero button is at least 44 px high (${smallHero} too small)`)
+    // DE-FINAL-01: the due-report pop-up opens by itself. Focus in its number box opened the phone keyboard at once, and the keyboard
+    // hides the bottom bar (`kb-open`): the Android staff flows never saw "আরও" (runs 46657682696, 46662571832). Focus goes to the dialog.
+    const popupOpen = await page.locator('.da-modal').count() > 0
+    const typing = await page.evaluate(() => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) })
+    check(popupOpen && !typing, `${size}: the due-report pop-up is open and does not put focus in a text box (no keyboard on open)`)
     if (process.env.SHOTS) {
       const later = page.getByRole('button', { name: 'পরে জমা দেব' })
       for (let i = 0; i < 4 && await later.count(); i++) { await later.first().click(); await page.waitForTimeout(150) }   // close the due-report popups for a clean picture
