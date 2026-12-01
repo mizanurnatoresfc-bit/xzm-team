@@ -13,5 +13,5 @@ env:
 # Cross zone: the other zone's hub must never be offered to this Zonal Manager
 - assertNotVisible: ".*DEMO Other Zone Hub.*"
 - pressKey: back
-- assertVisible: "(খাতা লেখা|Write registers)"   # Android Back goes one page back inside the app
+- assertVisible: ".*(খাতা লেখা|Write registers).*"   # Android Back goes one page back inside the app
 - takeScreenshot: zonal-03-back

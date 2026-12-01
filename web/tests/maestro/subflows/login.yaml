@@ -26,6 +26,13 @@ appId: com.xzmteam.erp.staging
     notVisible: "(সাইন ইন|Sign in|প্রবেশ করা হচ্ছে…|Signing in…)"
     timeout: 60000
 - assertNotVisible: ".*(অ্যাকাউন্ট লক|locked|ভুল পাসওয়ার্ড|Wrong password).*"
+# A worker with a report due gets the report popup over the app right after sign-in: close it ("later") first.
+- repeat:
+    times: 4
+    while:
+      visible: "(পরে জমা দেব|Later)"
+    commands:
+      - tapOn: "(পরে জমা দেব|Later)"
 - extendedWaitUntil:
     visible: "(আরও|More)( ?,.*)?"     # the bottom menu: the app shell is on screen
     timeout: 45000
