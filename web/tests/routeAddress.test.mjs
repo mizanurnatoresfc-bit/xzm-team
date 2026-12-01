@@ -62,3 +62,33 @@ test('header total vs unique parcels; old parcels are not new work', () => {
   const disp = A.reconcile({ kind: 'dispatch', counts: { pieces: 4, declared_pieces: 4 }, parcel_ids: [1, 2, 3] })
   assert.equal(disp.ok, true, 'a dispatch sheet is checked by pieces')
 })
+
+// Acceptance fixture: an anonymised "Delivery List Information" export shaped like the real one — 35 new + 24 old = 59
+// parcels over three pages (made-up ids and villages, no names or phones), with one row repeated across a page break.
+test('fixture: 35 new + 24 old = 59 parcels are read once each and match the header', async () => {
+  const { parsePlanPdf } = await import('../src/lib/planPdf.ts')
+  const item = (s, x, y) => ({ s, x, y })
+  const head = [item('ID', 46, 700), item('MERCHANT DETAILS', 122, 700), item('INVOICE', 266, 700), item('CUSTOMER DETAILS', 414, 700)]
+  const villages = ['খাজুরা', 'মাদনাগ', 'Kalibari Bazar', 'দক্ষিণপাড়া']
+  const ids = Array.from({ length: 59 }, (_, i) => 90000001 + i)
+  const page = list => [...head, ...list.flatMap((id, i) => [item('#' + id, 46, 680 - i * 30), item(villages[id % 4], 414, 666 - i * 30)])]
+  const summary = [item('Delivery List Information', 0, 800), item('Date: November 30, 2026 Hub: Demo Hub Assigned By: Demo', 0, 790),
+    item('Total Parcels ( New ): 35 Total Parcels ( Old from other lists ): 24 Grand Total: 59', 0, 780)]
+  const areas = []
+  const pdf = parsePlanPdf([summary, page(ids.slice(0, 20)), page(ids.slice(19, 40)), page(ids.slice(40))], areas)
+  assert.equal(pdf.parcel_ids.length, 59, 'the row repeated across the page break is read once')
+  assert.equal(new Set(pdf.parcel_ids).size, 59)
+  assert.equal(pdf.doc_date, '2026-11-30')
+  assert.deepEqual(pdf.warnings, [])
+  const r = A.reconcile(pdf)
+  assert.deepEqual([r.declared, r.declaredNew, r.declaredOld, r.ok], [59, 35, 24, true])
+  assert.equal(A.newParcels(r), 35, 'old parcels are not new work')
+  const match = A.withAliases(routePdfAreaMatcher(places), A.learnAlias({}, 'দক্ষিণপাড়া', 'p2'))
+  const rows = A.classifyRows(areas, match)
+  assert.equal(rows.filter(x => x.area).length, 59, 'every fixture address is matched (one through a learned alias)')
+  // the same PDF again: same fingerprint → refused by the import screen
+  assert.equal(A.pdfFingerprint(pdf), A.pdfFingerprint(parsePlanPdf([summary, page(ids.slice(0, 20)), page(ids.slice(19, 40)), page(ids.slice(40))], [])))
+  // a header that does not add up is flagged
+  const bad = parsePlanPdf([[...summary.slice(0, 2), item('Total Parcels ( New ): 35 Total Parcels ( Old from other lists ): 24 Grand Total: 60', 0, 780)], page(ids)], [])
+  assert.equal(A.reconcile(bad).ok, false)
+})
