@@ -37,9 +37,23 @@ function cors(origin: string | null): Record<string, string> {
   }
 }
 
+// A stalled database used to keep a sign-in open until the 150 s edge limit (HTTP 546, staging 2026-12-01),
+// while the browser retried and added load. After DEADLINE_MS the caller gets a quick 503 "busy" instead.
+const DEADLINE_MS = 25_000
+
 Deno.serve(async (req) => {
   const origin = req.headers.get('origin')
   const headers = { ...cors(origin), 'Content-Type': 'application/json' }
+  const busy = () => new Response(JSON.stringify({ error: 'busy' }), { status: 503, headers: { ...headers, 'Retry-After': '30' } })
+  let timer: number | undefined
+  const late = new Promise<Response>(res => { timer = setTimeout(() => res(busy()), DEADLINE_MS) })
+  try { return await Promise.race([handle(req, headers), late]) }
+  catch { return busy() }
+  finally { clearTimeout(timer) }
+})
+
+async function handle(req: Request, headers: Record<string, string>): Promise<Response> {
+  const origin = req.headers.get('origin')
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers })
   if (req.method === 'OPTIONS') return new Response('ok', { headers })
   if (req.method !== 'POST') return reply(405, { error: 'method' })
@@ -69,7 +83,9 @@ Deno.serve(async (req) => {
     email = String(resolved).toLowerCase()
   }
 
-  const { data: st } = await admin.rpc('login_lock_state', { p_email: email })
+  // Fail closed: if the lock state cannot be read, do not check the password at all.
+  const { data: st, error: stErr } = await admin.rpc('login_lock_state', { p_email: email })
+  if (stErr) return reply(503, { error: 'busy' })
   const state = Array.isArray(st) ? st[0] : st
   if (state?.locked) return reply(423, { error: 'locked', locked_until: state.locked_until })
   if (state && state.active === false) {
@@ -94,4 +110,4 @@ Deno.serve(async (req) => {
     refresh_token: data.session.refresh_token,
     expires_in: data.session.expires_in,
   })
-})
+}
