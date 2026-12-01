@@ -75,10 +75,22 @@ Staging একটাই, তাই ওয়েব ও Android টেস্ট �
 
 ## ৫. জানা সীমাবদ্ধতা
 
-- Staging APK `https://staging.xzmteam.com` খোলে, যা **`main`** থেকে চলে। তাই Android টেস্ট দেখে native shell + Staging DB-র নিয়ম + main-এর পাতা; PR-এর নতুন পাতা Android-এ দেখতে Staging auth-login-এর `ALLOWED_ORIGINS`-এ preview ঠিকানা যোগ করতে হবে (মালিকের সিদ্ধান্ত, HK_A02_ANDROID_MANUAL_TEST.md §4)। ওয়েব টেস্ট সবসময় PR-এর নিজের কোড টেস্ট করে।
+- ~~Staging APK main-এর পাতা দেখায়~~ — **ঠিক হয়েছে (SMART-ANDROID-RELEASE-03)।** Release-এর APK এখন *bundle mode*-এ বানানো হয়: PR/RC-এর নিজের `dist/` APK-এর ভেতরে থাকে, আর অ্যাপ নিজেই সেটা `https://staging.xzmteam.com` host নামে দেখায় (Capacitor `server.hostname`, কোনো remote `url` নেই)। Staging auth-login এই origin মানে (যাচাই: `https://localhost` → 403 origin, `https://staging.xzmteam.com` → 401 invalid, অর্থাৎ origin গৃহীত)। তাই `ALLOWED_ORIGINS` বদলাতে হয় না।
 - Maestro flow-গুলো `maestro check-syntax`-এ পাস, কিন্তু প্রথম emulator রানের আগে আসল ফোন-স্ক্রিনে চালানো হয়নি; প্রথম রানের স্ক্রিনশট দেখে লেবেল মেলাতে হতে পারে।
 - PR #304-এর matrix এখনো staff ও hub_mgr কলাম; zonal, super_admin, rider কলাম #304-এর পরের PR-এ (এখানে আবার লেখা হয়নি)। #304-এর জানা প্রশ্ন (`/app/module-control` রুট নেই, Data Entry অনুমতি, HK-02 Save) প্রথম রানে নিশ্চিত হবে।
 - Fork থেকে আসা PR-এ GitHub secret দেয় না — সেখানে Gate বন্ধ থাকবে; এই repository-র branch থেকে হাতে চালান।
+
+## ৫ক. Release Candidate-এর UI-ই টেস্ট হচ্ছে — প্রমাণ তিন স্তরে
+
+1. **APK job:** `dist/version.json`-এর build id (commit-এর প্রথম ১০ অক্ষর) APK-এর `assets/public/version.json`-এর সাথে মেলে; APK-এর `capacitor.config.json`-এ কোনো `url` নেই। না মিললে job লাল।
+2. **Emulator script:** install-এর আগে একই চেক আবার (`RC_BUILD`)।
+3. **পর্দায়:** Maestro `00_rc_build.yaml` — লগইন → প্রোফাইল মেনু → সেটিং → "পাতার ভার্সন"-এ ঠিক ওই build id দেখা যায়; স্ক্রিনশট `rc-01-build-<id>.png`।
+
+## ৫খ. Release Test Report
+
+Release Gate job সব evidence একত্র করে **`release-report`** artifact বানায় (৯০ দিন থাকে):
+`RELEASE_REPORT.md` (PR, commit, প্রতিটি web module ও Android flow-এর ফল, gate বন্ধের কারণ), `release-report.json`, আর `screenshots/` (Android প্রতিটি ধাপ + web ফেলের ছবি, ফোনে এক ফোল্ডারে)।
+একই রিপোর্ট রানের Summary পাতাতেও দেখায়। কোনো evidence না পেলে "পাস" নয়, "missing" লেখে এবং gate বন্ধ রাখে।
 
 ## ৬. ডেভেলপারদের জন্য (লোকালি)
 

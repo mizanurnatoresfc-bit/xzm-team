@@ -1,6 +1,10 @@
 # A STAGING Android app for testing — never the live app.
 # Debug build, own application ID (com.xzmteam.erp.staging, "XZM Staging"), so it installs next to the real XZM TEAM app.
 # It opens the staging website (Supabase staging); no signing key, no Firebase (push is left out), nothing is published.
+# bundle=true (used by release-tests.yml for a Release Candidate): the pages of THIS checkout are packed inside the APK and
+# served by the app itself under the staging host name, so the emulator tests the Release Candidate's own UI, not the
+# older pages that staging.xzmteam.com (main) serves. The WebView origin stays https://staging.xzmteam.com, which the staging
+# auth-login accepts (https://localhost is refused there — checked 2026-12-01).
 # Run it from Actions → "Android staging APK" → Run workflow, or it runs once when this file changes on a branch other than main.
 name: Android staging APK
 
@@ -10,12 +14,23 @@ on:
       site:
         description: Website the app opens (must be a staging site the staging sign-in accepts)
         default: https://staging.xzmteam.com
+      bundle:
+        description: Pack this branch's pages inside the APK (test this branch's UI instead of the live staging site)
+        type: boolean
+        default: false
   # The release test system (release-tests.yml) builds its emulator APK with this same workflow instead of a second copy.
   workflow_call:
     inputs:
       site:
         type: string
         default: https://staging.xzmteam.com
+      bundle:
+        type: boolean
+        default: false
+    outputs:
+      build:
+        description: The page build id inside the APK (first 10 characters of the commit) when bundle=true
+        value: ${{ jobs.apk.outputs.build }}
   push:
     branches-ignore: [main]
     paths:
@@ -32,11 +47,14 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      build: ${{ steps.pages.outputs.build }}
     defaults:
       run:
         working-directory: web
     env:
       SITE: ${{ inputs.site || 'https://staging.xzmteam.com' }}
+      BUNDLE: ${{ inputs.bundle && 'true' || 'false' }}
       # Staging project and its public (publishable) key — the same values the staging website is built with.
       STAGING_URL: https://mbpjvqeizwjjsvnbjerb.supabase.co
       STAGING_KEY: sb_publishable_77AVbOVWM6_9sxwUcNjSOQ_zwAWXxq3
@@ -68,11 +86,15 @@ jobs:
           npm uninstall --no-audit --no-fund @capacitor/push-notifications
 
       - name: Build the pages against staging
+        id: pages
         run: |
           printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\n' "$STAGING_URL" "$STAGING_KEY" > .env.production.local
           npm run build
           grep -rq "mbpjvqeizwjjsvnbjerb" dist/assets
           if grep -rq "ndgnhvbpmtxrpplgsslz" dist/assets; then echo "::error::the production project is in the staging build"; exit 1; fi
+          build="$(node -p "require('./dist/version.json').build")"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "page build: $build (commit $GITHUB_SHA, bundle=$BUNDLE)"
 
       - name: Staging app settings
         run: |
@@ -81,9 +103,15 @@ jobs:
           const c = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'))
           c.appId = 'com.xzmteam.erp.staging'
           c.appName = 'XZM Staging'
-          c.server = { ...c.server, url: process.env.SITE }
+          if (process.env.BUNDLE === 'true') {
+            // the Release Candidate's own pages, from dist/, under the staging host name (no remote url)
+            const { url, ...rest } = c.server
+            c.server = { ...rest, hostname: new URL(process.env.SITE).hostname }
+          } else {
+            c.server = { ...c.server, url: process.env.SITE }
+          }
           fs.writeFileSync('capacitor.config.json', JSON.stringify(c, null, 2))
-          console.log(JSON.stringify({ appId: c.appId, appName: c.appName, url: c.server.url }))
+          console.log(JSON.stringify({ appId: c.appId, appName: c.appName, bundle: process.env.BUNDLE, server: c.server }))
           NODE
 
       - name: Prepare Android project
@@ -106,6 +134,13 @@ jobs:
           aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           "$aapt" dump badging "$GITHUB_WORKSPACE/XZM-STAGING-${GITHUB_RUN_NUMBER}.apk" | grep -E "^package:|application-label:"
           sha256sum "$GITHUB_WORKSPACE/XZM-STAGING-${GITHUB_RUN_NUMBER}.apk"
+          if [ "$BUNDLE" = true ]; then
+            apk="$GITHUB_WORKSPACE/XZM-STAGING-${GITHUB_RUN_NUMBER}.apk"
+            inside="$(unzip -p "$apk" assets/public/version.json | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).build")"
+            [ "$inside" = "${{ steps.pages.outputs.build }}" ] || { echo "::error::the APK holds page build '$inside', expected '${{ steps.pages.outputs.build }}'"; exit 1; }
+            if unzip -p "$apk" assets/capacitor.config.json | grep -q '"url"'; then echo "::error::the bundled APK still opens a remote url"; exit 1; fi
+            echo "APK pages = Release Candidate build $inside"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

@@ -5,7 +5,9 @@
 #               roles    View + Permission page matrix (web/tests/e2e, PR #304)
 #               security Cross Hub + Cross Zone rules over the real API (scripts/release-tests/security.mjs)
 #               hk04     Input · Submit · Approve · Correction · Permission (scripts/role-demo/hka02_staging_web.mjs)
-#   Android   the staging APK (built by android-staging-apk.yml, reused) installed on an emulator, Maestro flows for the five roles
+#   Android   the staging APK (built by android-staging-apk.yml, reused) installed on an emulator, Maestro flows for the five roles.
+#             The APK carries THIS run's pages (bundle mode): the emulator tests the Release Candidate's UI, not main's.
+#             The build id inside the APK is checked against the commit, and on screen (Setting → পাতার ভার্সন).
 #   Gate      "Release Gate" fails when any planned part failed, was cancelled, or (Release Candidate) Android did not pass.
 #
 # When it runs (to keep Actions minutes low):
@@ -144,6 +146,7 @@ jobs:
     uses: ./.github/workflows/android-staging-apk.yml
     with:
       site: https://staging.xzmteam.com
+      bundle: true          # the Release Candidate's own pages inside the APK
 
   android-e2e:
     name: Android E2E (emulator + Maestro)
@@ -193,6 +196,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APK: ${{ steps.apk.outputs.path }}
+          RC_BUILD: ${{ needs.android-apk.outputs.build }}
           DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
           OUT: ${{ github.workspace }}/android-evidence
           MAESTRO_VERSION: 2.0.10
@@ -221,6 +225,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collect the evidence of this run
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: evidence
+          pattern: "{release-test-report,android-e2e-evidence}"
+      - name: Release test report
+        if: always()
+        env:
+          EVIDENCE: evidence
+          OUT: release-report
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RC: ${{ needs.plan.outputs.rc }}
+          MODULES: ${{ needs.plan.outputs.modules }}
+          WEB_PLANNED: ${{ needs.plan.outputs.web }}
+          ANDROID_PLANNED: ${{ needs.plan.outputs.android }}
+          RC_BUILD: ${{ needs.android-apk.outputs.build }}
+          PLAN: ${{ needs.plan.result }}
+          WEB: ${{ needs.web-e2e.result }}
+          APK: ${{ needs.android-apk.result }}
+          DROID: ${{ needs.android-e2e.result }}
+        run: node scripts/release-tests/report.mjs
+      - name: Upload the release test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-report
+          path: release-report
+          retention-days: 90
+          if-no-files-found: warn
       - name: Decide
         env:
           PLAN: ${{ needs.plan.result }}

@@ -9,6 +9,17 @@ set -uo pipefail
 APP_ID=com.xzmteam.erp.staging
 mkdir -p "$OUT/screenshots" "$OUT/maestro"
 
+# The APK must carry this run's pages (bundle mode), not open the live staging site that serves main
+if [ -n "${RC_BUILD:-}" ]; then
+  inside="$(unzip -p "$APK" assets/public/version.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["build"])')"
+  [ "$inside" = "$RC_BUILD" ] || { echo "::error::APK pages are build '$inside', the Release Candidate is '$RC_BUILD'"; exit 1; }
+  if unzip -p "$APK" assets/capacitor.config.json | grep -q '"url"'; then echo "::error::the APK opens a remote site instead of its own pages"; exit 1; fi
+  echo "APK pages: Release Candidate build $RC_BUILD"
+else
+  echo "::warning::RC_BUILD not set — the APK may show the live staging pages (main), and 00_rc_build is skipped"
+  FLOW_EXCLUDE="rc"
+fi
+
 # Refuse anything that is not the staging app
 badging="$("$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)" dump badging "$APK")"
 grep -q "package: name='$APP_ID'" <<< "$badging" || { echo "::error::$APK is not the staging app ($APP_ID)"; exit 1; }
@@ -34,9 +45,10 @@ maestro --version
 
 tags=()
 [ -n "${FLOW_TAGS:-}" ] && tags=(--include-tags "$FLOW_TAGS")
+[ -n "${FLOW_EXCLUDE:-}" ] && tags+=(--exclude-tags "$FLOW_EXCLUDE")
 # takeScreenshot paths are relative to the working directory: every step's screenshot lands in $OUT/screenshots
 ( cd "$OUT/screenshots" && maestro test "${tags[@]}" \
-    -e DEMO_PASSWORD="$DEMO_PASSWORD" \
+    -e DEMO_PASSWORD="$DEMO_PASSWORD" -e RC_BUILD="${RC_BUILD:-none}" \
     --format junit --output "$OUT/maestro-junit.xml" \
     --test-output-dir "$OUT/maestro" \
     "$GITHUB_WORKSPACE/web/tests/maestro" )
@@ -53,6 +65,8 @@ done
 
 {
   echo "## $([ $status -eq 0 ] && echo '✅ Android E2E passed' || echo '❌ Android E2E FAILED — release gate CLOSED') (emulator, XZM Staging app)"
+  echo
+  echo "Pages inside the APK: build \`${RC_BUILD:-not checked}\` (Release Candidate, not main)"
   echo
   if [ -f "$OUT/maestro-junit.xml" ]; then
     python3 - "$OUT/maestro-junit.xml" <<'PY'
