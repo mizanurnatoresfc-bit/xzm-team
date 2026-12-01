@@ -7,9 +7,10 @@ appId: com.xzmteam.erp.staging
     visible: "(সাইন ইন|Sign in)"
     timeout: 90000            # first start of the WebView on an emulator is slow
 - takeScreenshot: ${ROLE}-00-login
-- tapOn: "(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email)"
+# The Android WebView names an input by its label and placeholder together, so match part of the name, not all of it.
+- tapOn: ".*(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি|Employee ID).*"
 - inputText: ${EMAIL}
-- tapOn: "(পাসওয়ার্ড|Password)"
+- pressKey: Tab                # next field = password (avoids matching the "show password" button)
 - inputText: ${DEMO_PASSWORD}
 - hideKeyboard
 - tapOn: "(সাইন ইন|Sign in)"
