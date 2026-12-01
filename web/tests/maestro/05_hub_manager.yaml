@@ -10,9 +10,12 @@ env:
 - runFlow:
     file: subflows/open_register.yaml
     env: { ROLE: "${ROLE}", BOOK: "(পিকআপ ও মার্চেন্ট ফেরত খাতা|Pickup and merchant return register)", STEP: "02-pickup" }
-- extendedWaitUntil:
-    visible: ".*DEMO Rider.*"
+# The manager's own entry comes first and fills the phone screen; the review cards (DEMO Rider …) are below it.
+- scrollUntilVisible:
+    element: ".*DEMO Rider.*"
+    direction: DOWN
     timeout: 30000
+    centerElement: true
 - assertNotVisible: ".*(DEMO Same Zone Hub|DEMO Other Zone Hub).*"
 # Approve the rider's entry when it is waiting (written by 03_rider)
 - runFlow:
