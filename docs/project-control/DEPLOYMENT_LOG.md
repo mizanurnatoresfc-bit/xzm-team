@@ -4,6 +4,7 @@
 
 Format:
 ```
+
 ## YYYY-MM-DD — <Task ID> — <Title>
 - Environment: production / staging
 - Netlify deploy ID: ...
@@ -15,6 +16,16 @@ Format:
 ```
 
 ---
+
+## 2026-12-01 — RR-01 + HK-A02 (web only) — website released; HK-A02 migration NOT applied to production
+- Environment: production website (`https://xzmteam.com`, Cloudflare Workers service `xzm-team`; the Android app loads the same site, no new APK)
+- Owner instruction: "ওয়েব সাইট লাইভ করো" (2026-12-01). It covers the website only.
+- Commit SHA: `e54f1eb` on `main` (PR #300 squash-merged; it contains PR #301)
+- CI on the merged head `79d5618`: `database`, `website`, `apk`, `Workers Builds` — all success. On `main` `e54f1eb`: `Workers Builds: xzm-team` success, Cloudflare Pages `xzm-team` and `xzm-team-staging-web` success.
+- What went live: attendance Save / Submit bar above the phone bottom menu (both writing pages); main-register archive wording and the HK-04 columns (shown only when the database sends `source = hk4`).
+- Migrations applied: **none**. `20261201090000_hk_a02_register_foundation.sql` is on staging only. Until it is applied to production (Owner approval, steps in `docs/HK_A02_STAGING_RELEASE.md` → Production release), the switch is still a display switch there and the pickup archive still reads the old daily numbers.
+- Verified by: CI and build status only. The live site was not opened by the AI (blocked by its network policy); a signed-in check on a phone by a person is still needed (checklist D6).
+- Rollback: revert `e54f1eb` on `main` (website only; no data involved).
 
 ## 2026-11-30 — HK-04 Pickup & Merchant Return Register (draft PR #280) — NOT DEPLOYED
 - Environment: none. The PR is a draft; nothing is merged and no migration has been applied to staging or production.
