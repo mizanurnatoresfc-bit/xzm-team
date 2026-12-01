@@ -14,15 +14,22 @@ const all = (cell) => ({ staff: cell, hub_mgr: cell, zonal: cell, super_admin: c
 const zoneHide = [HUBS.otherZone]   // a zonal manager sees the hubs of the own zone only
 
 export const MATRIX = [
-  { path: '/app/registers', note: 'HK-01 landing: every role, own hub (zonal: own zone)',
-    ...all({ expect: 'open', hideHubs: otherHubs }), zonal: { expect: 'open', hideHubs: zoneHide }, super_admin: { expect: 'open' } },
+  // Staff (4@) and rider (5@) hold no register-book permission on staging (REGISTER_ANY, lib/navAccess.ts), so the
+  // archive stays closed for them. Opening it for them is a permission change for the owner, not a test change.
+  { path: '/app/registers', note: 'HK-01 landing: roles with a register-book permission, own hub (zonal: own zone)',
+    staff: { expect: 'closed' }, rider: { expect: 'closed' },
+    hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide }, super_admin: { expect: 'open' } },
 
-  { path: '/app/hub-registers/attendance', note: 'HK-02: manager writes, others read',
-    staff: { expect: 'open', write: false, saveLabel: SAVE }, rider: { expect: 'open', write: false, saveLabel: SAVE },
+  // The HK-02 writing page needs hr.attendance.view (lib/navAccess.ts pagePermissions); staff and rider read their own
+  // attendance on /app/attendance instead.
+  { path: '/app/hub-registers/attendance', note: 'HK-02: hub manager writes; staff/rider have no hr.attendance.view',
+    staff: { expect: 'closed' }, rider: { expect: 'closed' },
     hub_mgr: { expect: 'open', write: true, saveLabel: SAVE } },
 
+  // pickup-return is on the ALWAYS-open list (lib/navAccess.ts): the page opens for everyone and shows the entry boxes
+  // only to someone on duty, so for staff the page renders (it must not show other hubs).
   { path: '/app/hub-registers/pickup-return', note: 'HK-04: rider submits, manager + zonal review',
-    staff: { expect: 'closed' }, rider: { expect: 'open', hideHubs: otherHubs },
+    staff: { expect: 'open', hideHubs: otherHubs }, rider: { expect: 'open', hideHubs: otherHubs },
     hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide }, super_admin: { expect: 'open' } },
 
   // Data Entry pages need data_entry.team.edit (lib/navAccess.ts) — heads and zonal. A worker (4@) gets the

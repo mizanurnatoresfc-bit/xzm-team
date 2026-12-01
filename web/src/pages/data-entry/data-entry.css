@@ -493,6 +493,8 @@
   .data-entry-panel .data-entry-metrics dd { font-size: 1rem; }
   .dst-time-value { font-size: .95rem; }
   .dst-title h3 { font-size: .85rem; }
+}
+
 /* XZM-020 UI clarity: stepped settings layout */
 .data-entry-step {
   margin: 1.1rem 0;

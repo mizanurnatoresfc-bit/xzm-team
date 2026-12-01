@@ -4,6 +4,12 @@
 
 ---
 
+## 2026-12-01 — Staff & Rider Smart UI/UX final release candidate (#302 + #311 + #312, draft PR, not released)
+
+- One branch carries the rider "আজকের সারাংশ" block (#302), the Data Entry staff hero (#311) and the release-test harness with Android emulator + Release Gate (#312). The only merge conflict was the `test:*` script list in `web/package.json` (all kept).
+- **Fix:** `web/src/pages/data-entry/data-entry.css` had an unclosed `@media (max-width: 480px)` block (since main), so every Data Entry rule after it (XZM-020 stepped settings and later) applied only on phones. Closed it; the build's `css-syntax-error` warning is gone.
+- **Test matrix** (`web/tests/e2e/matrix.mjs`): the 5 staff/rider cells that disagreed with the app now follow the current rules in `lib/navAccess.ts`: `/app/registers` and `/app/hub-registers/attendance` closed for staff and rider (no register-book / `hr.attendance.view` permission), `/app/hub-registers/pickup-return` open for staff (always-open page, own hub only). No permission or app behaviour was changed. Granting staff or rider these pages is still the owner's decision.
+
 ## 2026-12-01 — SMART-ANDROID-RELEASE-03 Phase 3: Data Entry staff panel — Smart Native hero (draft PR, not released)
 
 - New hero on top of "আজকের ডাটা এন্ট্রি" in the staff panel, one per hub: avatar and greeting (Asia/Dhaka), shift / attendance / level chips, an **animated progress ring** of verified parcels against today's allocation, 25/50/75/100% steps, **badges earned only from real events** (first report, every report in, all verified, no correction, target done, extra work, all duties done) and a day-stage XP bar (encouragement only, never changes target, score or pay).
