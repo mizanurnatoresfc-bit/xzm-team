@@ -12,6 +12,7 @@ import { OwnOps, OwnRounds, ReportForm, useOpsMine, usePoints } from './OwnOps'
 import { Modal, useLoad } from '../accounts/ui'
 import { TargetExplanation, useOwnDataEntryTargets } from './DataEntryTargets'
 import { FairnessAndChecks, MyPerformance, PerformanceHistory } from './PerformancePanels'
+import { StaffHero } from './StaffHero'
 import './data-entry.css'
 
 // DE-S03: four pages. Live Control · Team and settings · Work and verification · Performance and history.
@@ -792,6 +793,8 @@ function OwnShift({ children }: { children: ReactNode }) {
       const remaining = worker?.actual_remaining?.parcels ?? null
       const target = remaining == null || worker == null ? null : remaining + worker.completed
       return <article className="data-entry-record" key={hub.id}>
+      <StaffHero hub={hub} ops={opsHub(hub)}
+        duties={(part2.duties?.items ?? []).filter(duty => duty.hub_id === hub.id && duty.date === hub.day)} />
       <div className="de-hub-head">
         <h3>{hub.name}</h3>
         <span className="de-hub-date">{hub.day}</span>

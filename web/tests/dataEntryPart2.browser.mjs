@@ -164,6 +164,30 @@ try {
     check(await page.getByText('আমার টার্গেট (তিনটি আলাদা)').count() === 1, `${size}: the worker sees their own three targets`)
     check(await page.getByText('ফেরত এসেছে').count() >= 1, `${size}: a returned report shows the verifier's note and can be corrected`)
     check(await page.getByText('আমার দায়িত্ব').count() >= 1, `${size}: the worker sees the duties given to them`)
+    // SMART-ANDROID-RELEASE-03 Phase 3: the hero on top — avatar, ring of verified/allocated (80/200 = 40%), steps, badges,
+    // distribution of the hub's parcels, duty glance and a timeline with a "now" marker; all from the faked Smart Engine answers
+    await page.waitForSelector('.sh-hero', { timeout: 15000 })
+    check(await page.locator('.sh-hero .sh-av').count() === 1, `${size}: hero shows the worker's avatar`)
+    await page.waitForFunction(() => document.querySelector('.sh-ring-text b')?.textContent === '40%', null, { timeout: 5000 }).catch(() => undefined)
+    check(await page.locator('.sh-ring-text b').innerText() === '40%', `${size}: the ring counts verified 80 of allocated 200 = 40%`)
+    check(await page.locator('.sh-step.on').count() === 1, `${size}: one milestone (25%) is reached`)
+    const earned = await page.locator('.sh-badge.on').allInnerTexts()
+    check(earned.some(t => t.includes('প্রথম রিপোর্ট')) && !earned.some(t => t.includes('নির্ভুল')) && !earned.some(t => t.includes('টার্গেট পূর্ণ')), `${size}: badges follow real events (first report yes; a returned report means no "spot on"; target not done) — ${earned.join(',')}`)
+    const legend = await page.locator('.sh-legend').innerText()
+    check(['৮০', '১২০', '১৯০', '১৩০'].every(v => legend.includes(v)), `${size}: distribution = my done 80, my remaining 120, colleagues 390−200 = 190, not allocated 130 — ${legend.replace(/\n/g, ' ')}`)
+    check(await page.locator('.sh-tl .sh-now').count() === 1, `${size}: the report timeline marks "now" once`)
+    check(await page.locator('.sh-ev.bad').count() >= 1, `${size}: the returned report is red on the timeline`)
+    check(await page.getByText('পরের দায়িত্ব').count() === 1, `${size}: the next duty is named`)
+    const smallHero = await page.evaluate(() => [...document.querySelectorAll('.sh-hero button')].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 43 }).length)
+    check(smallHero === 0, `${size}: every hero button is at least 44 px high (${smallHero} too small)`)
+    if (process.env.SHOTS) {
+      const later = page.getByRole('button', { name: 'পরে জমা দেব' })
+      for (let i = 0; i < 4 && await later.count(); i++) { await later.first().click(); await page.waitForTimeout(150) }   // close the due-report popups for a clean picture
+      await page.locator('.sh-hero').first().screenshot({ path: `${process.env.SHOTS}/${size}-staff-hero.png` })
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await page.locator('.sh-hero').first().screenshot({ path: `${process.env.SHOTS}/${size}-staff-hero-dark.png` })
+      await page.emulateMedia({ colorScheme: 'light' })
+    }
     await noSideways('Staff panel')
     await shot('staff')
     staff = false
