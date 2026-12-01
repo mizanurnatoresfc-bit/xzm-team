@@ -97,7 +97,7 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 ## 7. In-flight Tasks (see TASK_TRACKER.md for full detail)
 
 ### DE-FINAL-01 (2026-12-01) — read first
-- PR #319 (draft) = final Smart Data Entry 2.0 integration. **Release Gate green** on `e297650` (run 46669326383: web 62/62 + 43/43 + 43/43, Android 7/7). Not merged, not on production — waiting for the Owner's final approval.
+- PR #319 (draft) = final Smart Data Entry 2.0 integration. **Release Gate green** on `afa7627` (final run 46684555930: web 62/62 + 43/43 + 43/43, Android 7/7). Not merged, not on production — waiting for the Owner's final approval.
 - Staging `auth-login` is **v5** (deadline + fail-closed). Production `auth-login` is still v11. **Each project has its own origin list in the deployed function — never deploy the repo file as is; patch the deployed version.**
 - Staging can take **one** release run at a time; `wait-staging.sh` now fails rather than piling on. Do not run SQL load tests on staging while a release run is active.
 - Production Smart Engine hub: Natore Shorting Centre (1016), Smart Pickup on since 2026-11-30, but no real total entered yet → no allocation. Push works on production (1,132/1,133 in 7 days).
