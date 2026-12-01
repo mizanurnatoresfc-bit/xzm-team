@@ -58,7 +58,11 @@
 - **CI:** `test:nav`, `test:registers`, `test:hk02`, `test:hk04` run on every pull request.
 - Frontend and tests only. No migration, no production change.
 
-## 2026-12-01 — UI-STD: Continuous Smart Android UI/UX Upgrade Policy (docs only, PR #314)
+## 2026-12-01 — UI-STD v1.1: Automated UI Standard Gate (XZM-SMART-RELEASE-04 Package C, PR #314)
+
+- New check `UI_UX_ANDROID_STANDARD` (`.github/workflows/ui-standard.yml`, `scripts/ui-standard/check.mjs`). It looks only at the `web/src` lines a PR adds: hard-coded colours, fixed widths over 320 px, and the §09 PR line. Includes a self-test (22 cases). New `.github/pull_request_template.md`. Standard §13, Release Checklist §B. No app code change.
+
+## 2026-12-01 — UI-STD v1.0: Continuous Smart Android UI/UX Upgrade Policy (SMART-ANDROID-RELEASE-03 Phase 2, docs only, PR #314)
 
 - New permanent standard `docs/project-control/UI_UX_ANDROID_STANDARD.md` (Owner directive): Native Android style, Mobile First, MD3-inspired, role-based experience, smart interaction, release-based continuous upgrade, parallel AI rules, testing and release safety.
 - New `docs/project-control/RELEASE_CHECKLIST.md` built on the standard.

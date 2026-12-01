@@ -1,6 +1,6 @@
 # UI_UX_ANDROID_STANDARD — Continuous Smart Android UI/UX Upgrade Policy
 
-> **Status:** স্থায়ী Project Standard (Owner directive, 2026-12-01 Asia/Dhaka)।
+> **Status:** ✅ **চূড়ান্ত — v1.0** · v1.1 (§13 স্বয়ংক্রিয় Gate) Owner অনুমোদনের অপেক্ষায় · স্থায়ী Project Standard (Owner directive, 2026-12-01 Asia/Dhaka)। পরিবর্তন শুধু §12-এর নিয়মে।
 > **Applies to:** XZM TEAM Website (`web/`) ও Android App (Capacitor, `com.xzmteam.erp`) — সকল Module, সকল ভবিষ্যৎ Development Task ও Release।
 > **Referenced from:** [`AI_HANDOVER.md`](./AI_HANDOVER.md) §3, §12 · [`RELEASE_CHECKLIST.md`](./RELEASE_CHECKLIST.md)।
 >
@@ -127,3 +127,58 @@ ChatGPT, Claude Work এবং Claude AI Agent সমান্তরালে �
 - `AI_HANDOVER.md` ও `RELEASE_CHECKLIST.md`-এ এর Reference আছে।
 - পরবর্তী সকল Development Task ও Release এই Standard অনুসরণ করবে।
 - প্রতিটি PR description-এ উল্লেখ থাকবে: "UI_UX_ANDROID_STANDARD প্রযোজ্য অংশ: …" এবং কোন অংশ এই Release-এর scope-এর বাইরে রাখা হয়েছে।
+
+## 10 — Automated Release Gate (বাধ্যতামূলক)
+
+`docs/RELEASE_TESTING.md` অনুযায়ী (`.github/workflows/release-tests.yml`, SMART-ANDROID-RELEASE-03 Phase 1):
+
+| ধাপ | কী | কখন |
+|---|---|---|
+| Web E2E | Playwright: পাঁচ DEMO রোলের আসল লগইন, View/Permission matrix, Cross Hub/Zone security, HK-04 workflow | প্রতিটি PR-এ পরিবর্তিত ফাইল অনুযায়ী |
+| Android E2E | Staging APK (bundle mode — **RC-এর নিজের পাতা**, main-এর নয়) → GitHub emulator → Maestro, পাঁচ রোল | `release-candidate` label বা `rc/…` branch |
+| Release Gate | কোনো planned অংশ ব্যর্থ/অনুপস্থিত হলে বন্ধ; `release-report` artifact-এ রিপোর্ট + স্ক্রিনশট | সবসময় |
+
+- একমাত্র secret: `STAGING_DEMO_PASSWORD`। কোনো পাসওয়ার্ড কোডে/লগে নয়।
+- Release Gate বন্ধ থাকলে merge নয়; Owner Approval ছাড়া Production deploy নয়।
+- নতুন Module-এর Release-এ সংশ্লিষ্ট রোলের Maestro flow (`web/tests/maestro/NN_<role>.yaml`) যোগ করতে হবে।
+
+## 11 — Design Token ও Component সারসংক্ষেপ
+
+| বিষয় | নিয়ম |
+|---|---|
+| রং | শুধু `theme.css`-এর variable (`--brand`, `--surface`, `--text`, `--muted`, `--ok`, `--warn`, `--bad` …); Dark mode একই variable বদলে |
+| Spacing | 4px ধাপ (4 · 8 · 12 · 16 · 24); মোবাইলে পাশে ১৬px |
+| Radius | Card 16px, Button/Chip 12px, Sheet উপরে 20px |
+| Typography | বাংলা Baloo Da 2, সংখ্যা/ইংরেজি Inter; ন্যূনতম ১৪px body, সংখ্যা `tabular-nums` |
+| Motion | 150–250ms ease-out; `prefers-reduced-motion`-এ animation বন্ধ, progress তাৎক্ষণিক |
+| Avatar | ছবি থাকলে ছবি, না থাকলে নামের আদ্যক্ষর + রোল রং; ৪০px (list) / ৬৪px (dashboard hero) |
+| Progress | Bar ও Ring সর্বদা বাস্তব মান + লেখা (যেমন "৪২/৬০"); শুধু রং দিয়ে অর্থ নয় |
+| Timeline | সময়ক্রমে নতুন উপরে, Asia/Dhaka সময়, প্রতিটি ঘটনার উৎস (কে/কোন খাতা) |
+
+## 12 — Standard পরিবর্তনের নিয়ম
+
+- এই Standard বদলাতে আলাদা docs-only PR, `DECISION_LOG.md`-এ সিদ্ধান্ত ও Owner অনুমোদন লাগবে।
+- কোনো Release এই Standard-এর কোনো অংশ বাদ দিলে PR description-এ কারণসহ লিখবে (§09)।
+
+| ভার্সন | তারিখ | পরিবর্তন |
+|---|---|---|
+| v0.1 | 2026-12-01 | প্রথম খসড়া (PR #303) |
+| v1.0 | 2026-12-01 | চূড়ান্ত: Automated Release Gate (§10), Token/Component সারসংক্ষেপ (§11), পরিবর্তনের নিয়ম (§12); `main`-এর সাথে conflict সমাধান (SMART-ANDROID-RELEASE-03 Phase 2) |
+| v1.1 | 2026-12-01 | §13 Automated UI Standard Gate: প্রতিটি PR-এর নতুন লাইনে স্বয়ংক্রিয় পরীক্ষা + PR template (XZM-SMART-RELEASE-04 Package C; Owner অনুমোদনের অপেক্ষায়) |
+
+## 13 — Automated UI Standard Gate (সারা অ্যাপে প্রয়োগ)
+
+Standard যেন শুধু কাগজে না থাকে: প্রতিটি PR-এ `.github/workflows/ui-standard.yml` (check **`UI_UX_ANDROID_STANDARD`**) চলে। এটি `scripts/ui-standard/check.mjs` দিয়ে **শুধু PR-এ যোগ হওয়া `web/src` লাইন** পরীক্ষা করে। ফলে পুরোনো পাতা ভাঙে না, কিন্তু প্রতিটি Release-এ যে পাতা ছোঁয়া হয় সেটি Standard-এ আসে (§05)।
+
+| নিয়ম | স্তর | Standard |
+|---|---|---|
+| Hard-coded রং (`#hex`, `rgb()`, `hsl()`) নতুন CSS লাইনে বা TSX string/style-এ। `var(--token, fallback)` ও `theme.css` বাদ | ❌ Error | §02-15, §11 রং |
+| `width` / `min-width` ৩২০px-এর বেশি, `@media (min-width…)`-এর বাইরে | ❌ Error | §07 (৩২০px-এ পাশে স্ক্রল নয়) |
+| `web/src` UI বদলালে PR description-এ "UI_UX_ANDROID_STANDARD …" লাইন নেই | ❌ Error | §09 |
+| Shadow-এ কালো/সাদা `rgba()` | ⚠️ Warning | §11 |
+| `font-size` ১২px-এর কম | ⚠️ Warning | §11 Typography |
+
+- Reduced motion সারা অ্যাপে `a11y.css`-এ একবারেই বন্ধ হয় (`prefers-reduced-motion`, `data-motion="reduce"`)। JS animation (count-up, ring) নিজে এটি দেখবে।
+- Touch target ≥ 44px, ৩২০/৩৯০px ও Dark mode আসল Browser test (যেমন `tests/dataEntryPart2.browser.mjs`) ও Release Gate (§10) দিয়ে যাচাই হয়। Script দিয়ে নয়।
+- নতুন PR-এর জন্য `.github/pull_request_template.md`-এ §09-এর লাইন আগে থেকেই থাকে।
+- চাইলে Owner `UI_UX_ANDROID_STANDARD` check-কে `main`-এর required status check করতে পারেন।

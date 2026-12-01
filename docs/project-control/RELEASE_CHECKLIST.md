@@ -24,6 +24,7 @@
 - [ ] Touch target ≥ 44px; Touch/Haptic feedback (সমর্থিত হলে)
 - [ ] User-facing লেখা বাংলায়; সময় Asia/Dhaka
 - [ ] কোনো Fake Data বা Dummy Action নেই
+- [ ] PR-এ `UI_UX_ANDROID_STANDARD` check সবুজ (Standard §13: নতুন লাইনে hard-coded রং নেই, ৩২০px-এর বেশি fixed width নেই, PR-এ §09 লাইন আছে)
 
 ## C. Role & Permission (Standard §03)
 
