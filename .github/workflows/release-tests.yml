@@ -37,6 +37,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read        # wait-staging.sh: is another PR's release run using staging right now?
 
 concurrency:
   group: release-tests-${{ github.event.pull_request.number || github.ref }}
@@ -91,7 +92,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60   # includes up to 20 min waiting for staging (wait-staging.sh)
     # One run at a time on staging: the HK-04 test writes the DEMO Hub's day and flips the global register switch.
     concurrency:
       group: staging-e2e-web
@@ -123,6 +124,11 @@ jobs:
         run: npx playwright install chromium
       - name: Chromium system packages
         run: npx playwright install-deps chromium
+      - name: Wait until no other release run is using staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1200"
+        run: bash scripts/release-tests/wait-staging.sh
       - name: Release tests on staging
         env:
           MODULES: ${{ needs.plan.outputs.modules }}
@@ -153,7 +159,7 @@ jobs:
     needs: [plan, android-apk]
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80   # includes up to 20 min waiting for staging (wait-staging.sh)
     concurrency:
       group: staging-e2e-android
       cancel-in-progress: false
@@ -192,6 +198,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: echo "snapshot ready"
+      - name: Wait until no other release run is using staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1200"
+        run: bash scripts/release-tests/wait-staging.sh
       - name: Install the staging APK and run the Maestro flows
         uses: reactivecircus/android-emulator-runner@v2
         env:
