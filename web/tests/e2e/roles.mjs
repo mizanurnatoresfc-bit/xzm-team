@@ -1,12 +1,12 @@
 // Role and permission walk against the STAGING Supabase project with the seeded DEMO accounts.
-// Run:  E2E_SUPABASE_ANON_KEY=... E2E_DEMO_PASSWORD=... npm run test:roles
+// Run:  E2E_DEMO_PASSWORD=... npm run test:roles      (all five roles; staging only)
 //       ROLES=hub_mgr to narrow; CHROME=/path/to/chromium to use an installed browser.
 // Read-only: no button that saves or submits is ever pressed.
 import { writeFileSync } from 'node:fs'
 import { MATRIX } from './matrix.mjs'
 import { startSite, launch, signIn, visit, bodyText, canPress } from './lib.mjs'
 
-const ROLES = (process.env.ROLES ?? 'staff,hub_mgr').split(',')
+const ROLES = (process.env.ROLES ?? 'staff,hub_mgr,zonal,super_admin,rider').split(',')
 const results = []
 const fail = (role, path, why) => results.push({ role, path, ok: false, why })
 const pass = (role, path, why) => results.push({ role, path, ok: true, why })

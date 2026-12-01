@@ -10,4 +10,5 @@ E2E_DEMO_PASSWORD=<demo password> npm run test:roles   # staging URL + public ke
 ROLES=hub_mgr npm run test:roles      # one role; CHROME=/path/to/chromium for an installed browser
 ```
 
-The matrix is in `matrix.mjs`. PR 1: staff (4@xzm.com), hub manager (3@xzm.com). Next: zonal, super admin, rider.
+The matrix is in `matrix.mjs`: staff 4@, hub manager 3@, zonal 2@, super admin 1@, rider 5@ (all `@xzm.com`).
+In CI the password comes from the `E2E_DEMO_PASSWORD` repository secret (manual run, `.github/workflows/e2e-staging.yml`).
