@@ -15,7 +15,7 @@
 
 .rt-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .rt-card{display:flex;align-items:center;gap:8px;min-height:56px;padding:10px;border-radius:16px;text-decoration:none;color:var(--text);
-  background:var(--t-b);border:0;font:inherit;text-align:left;cursor:pointer;animation:rt-in .25s ease-out both;transition:transform .12s}
+  background:var(--t-b);border:0;font:inherit;text-align:left;cursor:pointer;touch-action:manipulation;animation:rt-in .25s ease-out both;transition:transform .12s}
 .rt-card:active{transform:scale(.97)}
 .rt-card:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
 .rt-card.t-g{background:var(--t-g)}.rt-card.t-o{background:var(--t-o)}.rt-card.t-r{background:var(--t-r)}.rt-card.t-p{background:var(--t-p)}
