@@ -17,7 +17,29 @@ Format:
 
 ---
 
+## 2026-12-01 — HK-A02 — Hub register foundation fix + attendance Save/Submit bar (PR #300, with #298 and #301) — RELEASED
+- Environment: production (`xzmteam.com` → Supabase `ndgnhvbpmtxrpplgsslz`). Owner approval on 2026-12-01 for the merge and the Production
+  migration ("Merge এবং Production migration-এর অনুমোদন"). Staging first (`mbpjvqeizwjjsvnbjerb`, files 1–4).
+- Code: #301 merged into #300's branch (`79d5618`, CI website / database / Workers / apk ✅), then #300 squash-merged to `main` as `e54f1eb`.
+  Cloudflare Workers build of `e54f1eb` (production) success (build `6df6c3ee`); Cloudflare Pages `xzm-team` and the Staging site
+  `xzm-team-staging-web` (`staging.xzmteam.com`) also rebuilt from `e54f1eb`.
+- Migration applied: **only** `20261201090000_hk_a02_register_foundation.sql`, unchanged, recorded under that name
+  (`20261201094603 20261201090000_hk_a02_register_foundation`, 09:46 Dhaka). Files 1–3 were already on Production; not re-run.
+- Before (09:14 Dhaka) → after (09:46): migrations 217 → 218; draft attendance sheets 48 → 48; submitted 0 → 0; attendance lines 744 → 744;
+  waiting own marks 1,016 → 1,016; HK-04 entries 0 → 0; pending snapshots 0 → 0; day locks 0 → 0; switches unset (defaults) → unset.
+- Verified after: 12/12 `hub_register_switch_guard` triggers; `hub_register_on`, `att_day_autosubmit_run`, `hk4_autoclose_run` present;
+  the 10 replaced/new function bodies equal Staging's (md5, comments and whitespace ignored); attendance, pickup, pending switches on;
+  `anon` can no longer execute `private.wf_day_locked`; cron `att-day-autosubmit` and `hk4-autoclose` ran at 09:47 after the migration —
+  succeeded; Production database log since the release: no error, no switch refusal.
+- Not done (Owner): A7b — the `staff` role on Production still lacks `org.hub.view` (staff on a register duty see "no hub" on the writing
+  page; pre-existing, not caused by HK-A02); A3 — real Android phone test (Staging APK + guide `docs/HK_A02_ANDROID_MANUAL_TEST.md`);
+  D6 — a signed-in look at xzmteam.com (blocked from the AI session's network).
+- Rollback plan: `docs/HK_A02_ROLLBACK.sql` (one transaction; no data to restore — HK-A02 changed no table and no row). Code: revert `e54f1eb`.
+
+---
+
 ## 2026-12-01 — RR-01 + HK-A02 (web only) — website released; HK-A02 migration NOT applied to production
+- **Superseded (2026-12-01 09:46 Dhaka):** the HK-A02 migration *was* then applied to production with the Owner's approval — see the entry above.
 - Environment: production website (`https://xzmteam.com`, Cloudflare Workers service `xzm-team`; the Android app loads the same site, no new APK)
 - Owner instruction: "ওয়েব সাইট লাইভ করো" (2026-12-01). It covers the website only.
 - Commit SHA: `e54f1eb` on `main` (PR #300 squash-merged; it contains PR #301)

@@ -10,7 +10,7 @@
 - **Pickup book in the main register:** the archive, the day and the dashboard read the pickup and merchant return register (HK-04); only approved numbers count.
 - **No false "final":** a closed day that somebody never wrote is "অসম্পূর্ণ" and names the person; month cards show days with no register.
 - **Approval is posting:** no separate final submit; an old day closes by itself and the zonal manager can reopen it with a reason.
-- Migration `20261201090000_hk_a02_register_foundation.sql` (no table created or altered, nothing deleted), rollback `docs/HK_A02_ROLLBACK.sql`, staging runbook `docs/HK_A02_STAGING_RELEASE.md`. Not applied to staging or production.
+- Migration `20261201090000_hk_a02_register_foundation.sql` (no table created or altered, nothing deleted), rollback `docs/HK_A02_ROLLBACK.sql`, staging runbook `docs/HK_A02_STAGING_RELEASE.md`. Applied to staging and, on 2026-12-01 09:46 Dhaka, to production.
 
 ## 2026-12-01 — RR-01 Immediate Release & Recovery: attendance register usable on phone (PR #300, website released 2026-12-01 as `e54f1eb`)
 
