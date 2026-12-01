@@ -13,5 +13,9 @@ env:
 # Cross zone: the other zone's hub must never be offered to this Zonal Manager
 - assertNotVisible: ".*DEMO Other Zone Hub.*"
 - pressKey: back
-- assertVisible: "(খাতা লেখা|Write registers)"   # Android Back goes one page back inside the app
+# Android Back goes one page back inside the app. Wait for that page: right after Back it is still drawing on a slow CI emulator
+# (run 46673547660 checked at once and missed it; the same flow passed on the same code in run 46669326383).
+- extendedWaitUntil:
+    visible: "(খাতা লেখা|Write registers)"
+    timeout: 15000
 - takeScreenshot: zonal-03-back

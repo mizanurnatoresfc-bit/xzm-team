@@ -11,4 +11,7 @@ env:
 - takeScreenshot: super_admin-02-menu
 - assertVisible: "(খাতা লেখা|Write registers)"
 - pressKey: back
-- assertVisible: "(আরও|More)( ?, .*)?"            # Back closes the menu; the app stays open
+# Back closes the menu; the app stays open (wait for it instead of checking at once, as in 02_zonal.yaml)
+- extendedWaitUntil:
+    visible: "(আরও|More)( ?, .*)?"
+    timeout: 15000
