@@ -17,6 +17,16 @@ Format:
 
 ---
 
+## HK-A02 — Production release verification — 2026-12-01 09:46–09:48 (Asia/Dhaka)
+
+- Production `ndgnhvbpmtxrpplgsslz`, after the Owner-approved merge (`e54f1eb`) and file 4 migration. Read-only checks.
+- **Passed:** 12/12 guards; 3/3 new functions; 10/10 replaced or new function bodies identical to Staging (md5); data snapshot unchanged
+  (48 draft sheets, 744 lines, 1,016 waiting marks, 0 HK-04, 0 pending, 0 locks; migrations +1); switches on; `anon` revoke on
+  `private.wf_day_locked`; both cron jobs succeeded on their first run after the migration (09:47); no database error or switch refusal
+  in the Production log; Workers production build of `e54f1eb` success; CI on the merged head: website, database, Workers, apk ✅.
+- **Not run (blocked / Owner):** signed-in check on xzmteam.com (network-blocked here); real Android phone (guide + Staging APK ready).
+- **Outcome:** PASS (database and build); live UI check pending (Owner).
+
 ## HK-A02 Final Release Clearance — A7, staging workflow, cross-hub/zone, staging APK — 2026-12-01 (Asia/Dhaka)
 
 - **A7 applied on Staging only.** The repository's staff hub-read grant (`20261115002200_staff_logins_rollout.sql`, the `org.hub.view`

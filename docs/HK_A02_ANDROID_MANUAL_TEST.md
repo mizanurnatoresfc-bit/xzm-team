@@ -36,8 +36,5 @@ Hub Manager press **ফেরত** on an entry first so it can be written again.
 
 ## 4. Note
 
-`staging.xzmteam.com` serves the `main` branch. PR #300's page changes (the attendance Save/Submit bar fix, the archive
-labels) are therefore **not** in this app yet; step 8 checks the current `main`. The HK-A02 database rules (switch guard,
-approved-only totals, incomplete day, no self-approval) **are** on Staging and are tested by steps 1–7.
-To test #300's pages on a phone before merge, the Staging sign-in has to accept the branch preview address
-(`ALLOWED_ORIGINS` of the Staging `auth-login` function) — an Owner decision.
+Since 2026-12-01 (PR #300 merged as `e54f1eb`) `staging.xzmteam.com` serves the HK-A02 version of the pages, so this app also shows
+#300's page changes (attendance Save/Submit bar, archive). Database rules and pages are the same as on Production.
