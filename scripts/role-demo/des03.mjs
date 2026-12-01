@@ -235,7 +235,9 @@ check(await alphaS.page.locator('.de-bar').count() >= 1, 'E4 the last-seven-day 
 
 // ---- F. Monthly register shows ONE number
 const hubm = await mk('hub_mgr', 390)
-await go(hubm.page, '/app/hub-registers/attendance?tab=month')
+// The fixture's settled duty day is yesterday: on the 1st of a month it belongs to the month before, so open that month's register.
+const dutyMonth = (await sql(`select to_char(private.wf_today() - 1, 'YYYY-MM') m`)).rows[0].m
+await go(hubm.page, `/app/hub-registers/attendance?tab=month&month=${dutyMonth}`)
 const tm = await text(hubm.page)
 const dd = await hubm.page.getByTestId('de-duty-days').count()
 check(dd >= 1 && /data entry duty days/.test(tm), 'F1 the existing hub monthly register shows each person\'s data entry duty days', String(dd))
