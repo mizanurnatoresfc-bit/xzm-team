@@ -43,6 +43,29 @@ curl -fsSL "https://get.maestro.mobile.dev" | MAESTRO_VERSION="${MAESTRO_VERSION
 export PATH="$PATH:$HOME/.maestro/bin"
 maestro --version
 
+# What the login screen exposes to Maestro (text / hint / accessibility text / resource id), printed into the job log, so a
+# selector problem can be fixed from the log alone (the screenshots are in the artifact).
+hierarchy_dump() {  # $1 = file name
+  maestro hierarchy > "$OUT/$1.json" 2>/dev/null || return 0
+  python3 - "$OUT/$1.json" <<'PY2'
+import json, sys
+try: root = json.load(open(sys.argv[1], encoding='utf-8'))
+except Exception as e: print('hierarchy unreadable:', e); sys.exit(0)
+def walk(n, depth=0):
+    a = n.get('attributes', {})
+    keys = ('text', 'hintText', 'accessibilityText', 'resource-id', 'class', 'clickable', 'focused', 'bounds')
+    shown = {k: a[k] for k in keys if a.get(k) not in (None, '', 'false')}
+    if any(shown.get(k) for k in ('text', 'hintText', 'accessibilityText', 'resource-id')): print('  ' * min(depth, 12) + json.dumps(shown, ensure_ascii=False))
+    for c in n.get('children', []): walk(c, depth + 1)
+walk(root)
+PY2
+}
+adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 45
+echo "::group::Login screen as Maestro sees it"; hierarchy_dump login-hierarchy; echo "::endgroup::"
+adb exec-out screencap -p > "$OUT/screenshots/00-first-screen.png" 2>/dev/null || true
+adb shell am force-stop "$APP_ID"
+
 tags=()
 [ -n "${FLOW_TAGS:-}" ] && tags=(--include-tags "$FLOW_TAGS")
 [ -n "${FLOW_EXCLUDE:-}" ] && tags+=(--exclude-tags "$FLOW_EXCLUDE")
@@ -53,6 +76,7 @@ tags=()
     --test-output-dir "$OUT/maestro" \
     "$GITHUB_WORKSPACE/web/tests/maestro" )
 status=$?
+if [ $status -ne 0 ]; then echo "::group::Screen after the flows (failure)"; hierarchy_dump failure-hierarchy; echo "::endgroup::"; fi
 
 kill "$rec_pid" 2>/dev/null; adb shell pkill -INT screenrecord 2>/dev/null; sleep 3
 for f in $(adb shell ls /sdcard/ 2>/dev/null | tr -d '\r' | grep -E '^run-[0-9]+\.mp4$'); do adb pull "/sdcard/$f" "$OUT/" >/dev/null 2>&1; done
