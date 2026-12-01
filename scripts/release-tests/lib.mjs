@@ -25,9 +25,12 @@ export const HUB_CODES = { own: 'DEMO-HUB', sameZone: 'DEMO-HUB-2', otherZone: '
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+// Set after the first successful sign-in of this run: the password is right, so a later 401 is a staging hiccup, not a bad password.
+let passwordProven = false
+
 /** Sign in through auth-login (no browser Origin header, so the staging origin list does not apply). Returns { token, user }. */
 export async function apiLogin(role) {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const r = await fetch(`${SUPABASE_URL}/functions/v1/auth-login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', apikey: ANON_KEY, authorization: `Bearer ${ANON_KEY}` },
@@ -36,10 +39,18 @@ export async function apiLogin(role) {
     const body = await r.json().catch(() => ({}))
     if (r.ok && body.access_token) {
       const payload = JSON.parse(Buffer.from(body.access_token.split('.')[1], 'base64url').toString())
+      passwordProven = true
       return { token: body.access_token, user: payload.sub, role }
     }
     // auth-login allows 20 sign-ins per address in 10 minutes: one pause and retry instead of failing the run
     if (r.status === 429 && attempt === 0) { await sleep(70000); continue }
+    // Staging Auth sometimes answers "Gateway Timeout" when several test runs sign in at once; auth-login reports that as
+    // 401 "invalid" (seen 1 Dec 2026, login_events). Retry only when this run already proved the password, so a wrong
+    // password never adds failed attempts (5 lock a DEMO account for 30 minutes).
+    if ((r.status === 401 || r.status >= 500) && passwordProven && attempt < 2) {
+      console.log(`retry: ${role} sign-in answered ${r.status} ${body.error ?? ''} after the password was proven (staging hiccup)`)
+      await sleep(8000 * (attempt + 1)); continue
+    }
     throw new Error(`${role} (${ACCOUNTS[role]}) could not sign in: HTTP ${r.status} ${body.error ?? ''}`)
   }
 }
