@@ -10,10 +10,10 @@
     "typecheck": "tsc -b --pretty",
     "android:sync": "npm run build && npx cap sync android",
     "android:open": "npx cap open android",
-    "test:smoke": "node tests/smoke.mjs",
+    "test:smoke": "node tests/smoke.mjs && node tests/routeIntel.browser.mjs",
     "test:parser": "node --experimental-strip-types --test tests/reportParser.test.mjs",
     "test:nav": "node --experimental-strip-types --test tests/navAccess.test.mjs",
-    "test:routes": "node --experimental-strip-types --test tests/routeModule.test.mjs tests/routeAddress.test.mjs",
+    "test:routes": "node --experimental-strip-types --test tests/routeModule.test.mjs tests/routeAddress.test.mjs tests/routeProfile.test.mjs",
     "test:plan": "node --experimental-strip-types --test tests/routePlan.test.mjs",
     "test:switch": "node --experimental-strip-types --test tests/registerSwitch.test.mjs",
     "test:registers": "node --experimental-strip-types --test tests/registerBooks.test.mjs",
@@ -23,7 +23,8 @@
     "test:hk02": "node --experimental-strip-types --test tests/hk02Attendance.test.mjs",
     "test:hk04": "node --experimental-strip-types --test tests/hk04Pickup.test.mjs",
     "test:checkin": "node --experimental-strip-types --test tests/routeOffline.test.mjs",
-    "test:offline": "node tests/offline.mjs"
+    "test:offline": "node tests/offline.mjs",
+    "test:routeintel": "node tests/routeIntel.browser.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
