@@ -55,7 +55,12 @@ async function login(role, size = phone) {
   await page.getByLabel(/এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email/).fill(ROLES[role])
   await page.getByLabel(/^পাসওয়ার্ড$|^Password$/).fill(PASSWORD)
   await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
-  await page.waitForURL(/\/app/, { timeout: 20000 }); await settle(page)
+  // auth-login allows 20 sign-ins per address in 10 minutes; one retry after a pause instead of failing the whole run
+  try { await page.waitForURL(/\/app/, { timeout: 20000 }) } catch {
+    await page.waitForTimeout(70000); await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
+    await page.waitForURL(/\/app/, { timeout: 20000 })
+  }
+  await settle(page)
   return { ctx, page, errors }
 }
 // a database call with the signed-in person's own session token (same road as the app)
@@ -126,7 +131,10 @@ try {
     const panel = p.locator('section.hk4-rider')
     const ui = await until(async () => await panel.locator('.hk4-boxes input').count() > 0, 15000)
     check(ui, '2 staff (on pickup duty): the pickup page shows the writing boxes', (await main(p)).slice(0, 80))
-    if (ui) {
+    const pre2 = (await rpcK(p, 'hk4_my', { p_hub: hubId, p_date: today })).body?.entry
+    if (ui && pre2?.status === 'approved') {
+      check(/অনুমোদিত/.test(await panel.innerText()), '2 staff: an already approved entry (earlier run) shows "approved"')
+    } else if (ui) {
       await fill4(panel, [3, 1, 0, 0]); await panel.getByRole('button', { name: /^জমা দিন$|^আবার জমা দিন$/ }).click()
       check(await until(async () => /অপেক্ষায়/.test(await panel.innerText())), '2 staff: writes and sends', (await panel.innerText()).slice(0, 160))
     } else {   // FINDING: carry on through the staff member's own session (the same call the page makes) so the rest of the flow is tested
@@ -149,6 +157,7 @@ try {
     const my = p.locator('section.hk4-rider')
     if (await my.count()) { await fill4(my, [4, 2, 0, 0]); await my.getByRole('button', { name: /^জমা দিন$|^আবার জমা দিন$/ }).click(); await until(async () => /অপেক্ষায়/.test(await my.innerText())); await go(p, PICK) }
     const mc = card(p, 'DEMO Hub Manager')
+    await until(async () => await mc.count() > 0)
     check(await mc.count() > 0 && await mc.getByRole('button', { name: 'অনুমোদন' }).count() === 0, '3 manager: own entry is sent but has NO approve button for the manager (someone else approves)')
     const own = (await rpcK(p, 'hk4_day', { p_hub: hubId, p_date: today })).body?.people?.find(x => x.name === 'DEMO Hub Manager')?.entry
     if (own) { const d = await rpcK(p, 'hk4_decide', { p_entry: own.id, p_revision: own.revision, p_approve: true }); check(d.status >= 400, '3 manager: the database also refuses the manager approving the own entry', `${d.status}`) }
@@ -176,6 +185,7 @@ try {
   await step('5 zonal', async () => {
     const p = S.zonal.page; await go(p, PICK)
     const mc = card(p, 'DEMO Hub Manager')
+    await until(async () => await mc.count() > 0 && (await mc.getByRole('button', { name: 'অনুমোদন' }).count() > 0 || /অনুমোদিত/.test(await mc.innerText())))
     if (await mc.getByRole('button', { name: 'অনুমোদন' }).count()) { await mc.getByRole('button', { name: 'অনুমোদন' }).click(); await until(async () => await mc.getByRole('button', { name: 'অনুমোদন' }).count() === 0) }
     const own = (await rpcK(p, 'hk4_day', { p_hub: hubId, p_date: today })).body?.people?.find(x => x.name === 'DEMO Hub Manager')?.entry
     check(own?.status === 'approved', '5 zonal: approves the hub manager\'s own entry', own?.status); await shot(p, '5-zonal-pickup')
@@ -183,14 +193,14 @@ try {
     check(day?.extra?.source === 'hk4' && Number(day?.figures?.pickup_parcels) === 12 && day?.state !== 'final',
       '5 zonal: daily main register reads HK-04 with only approved numbers (rider 5 + staff 3 + manager 4 = 12), not final while the day is open', `${day?.figures?.pickup_parcels} ${day?.state}`)
     await go(p, `/app/registers?book=pickup_return&hub=${hubId}&d=${today}`)
-    check(/DEMO Rider/.test(await main(p)), '5 zonal: the archive day page lists the entries by name'); await shot(p, '5-zonal-archive-day')
+    check(await until(async () => /DEMO Rider/.test(await main(p))), '5 zonal: the archive day page lists the entries by name'); await shot(p, '5-zonal-archive-day')
     await go(p, `/app/registers?book=pickup_return&hub=${hubId}&m=${today.slice(0, 7)}`)
     check((await main(p)).length > 40, '5 zonal: the monthly register page opens'); await shot(p, '5-zonal-archive-month')
   })
   // ===== 6. HUB MANAGER: main register + attendance page on the phone =====
   await step('6 manager registers', async () => {
     const p = S.mgr.page; await go(p, `/app/registers?book=pickup_return&hub=${hubId}&d=${today}`)
-    check(/DEMO Staff/.test(await main(p)), '6 manager: sees the approved entries in the main register'); await shot(p, '6-manager-archive-day')
+    check(await until(async () => /DEMO Staff/.test(await main(p))), '6 manager: sees the approved entries in the main register'); await shot(p, '6-manager-archive-day')
     await go(p, '/app/hub-registers/attendance')
     const covered = await coveredButtons(p)
     check(covered.length === 0, '6 manager: attendance page — no Save/Submit button hidden under the bottom menu (390 px)', covered.join(' | '))
@@ -215,7 +225,7 @@ try {
   // ===== 8. desktop =====
   await step('8 desktop', async () => {
     const d = await login('mgr', desktop)
-    await go(d.page, PICK); check(await card(d.page, 'DEMO Rider').count() > 0, '8 desktop 1280 px: manager pickup page shows the people'); await shot(d.page, '8-desktop-manager-pickup')
+    await go(d.page, PICK); check(await until(async () => await card(d.page, 'DEMO Rider').count() > 0), '8 desktop 1280 px: manager pickup page shows the people'); await shot(d.page, '8-desktop-manager-pickup')
     await go(d.page, `/app/registers?book=pickup_return&hub=${hubId}&d=${today}`); await shot(d.page, '8-desktop-archive-day')
     check(d.errors.length === 0, '8 desktop: no page errors', d.errors.join(' | '))
   })
