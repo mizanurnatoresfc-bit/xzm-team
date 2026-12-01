@@ -11,22 +11,27 @@ const otherHubs = [HUBS.sameZone, HUBS.otherZone]
 const SAVE = 'খসড়া সংরক্ষণ'   // HK-02 "Save draft" (pages/hub/HK02Attendance.tsx)
 
 export const MATRIX = [
-  { path: '/app/registers', note: 'HK-01 landing: every role, own hub only',
-    staff: { expect: 'open', hideHubs: otherHubs },
-    hub_mgr: { expect: 'open', hideHubs: otherHubs } },
-
-  { path: '/app/hub-registers/attendance', note: 'HK-02: manager writes, others read',
-    staff: { expect: 'open', write: false, saveLabel: SAVE },
-    hub_mgr: { expect: 'open', write: true, saveLabel: SAVE } },
-
-  { path: '/app/hub-registers/pickup-return', note: 'HK-04: rider submits, manager reviews',
+  // staff: closed — the archive needs one of the register-book permissions (REGISTER_ANY, navAccess.ts); staff holds none
+  //        (staging run, 1 Dec 2026: "অনুমতি নেই")
+  { path: '/app/registers', note: 'HK-01 main register archive: book readers only, own hub only',
     staff: { expect: 'closed' },
     hub_mgr: { expect: 'open', hideHubs: otherHubs } },
 
-  // Data Entry: only data_entry_team_members. 4@ (DEMO Staff) is a member; 3@ is not.
+  // staff: closed — the HK-02 writing page needs hr.attendance.view (navAccess.ts); staff sees the own book at /app/attendance
+  { path: '/app/hub-registers/attendance', note: 'HK-02: hub manager writes',
+    staff: { expect: 'closed' },
+    hub_mgr: { expect: 'open', write: true, saveLabel: SAVE } },
+
+  // staff: open — the HK-04 page is always open (ALWAYS in navAccess.ts); a staff member on pickup duty writes there (A7)
+  { path: '/app/hub-registers/pickup-return', note: 'HK-04: rider and staff on duty submit, manager reviews',
+    staff: { expect: 'open', hideHubs: otherHubs },
+    hub_mgr: { expect: 'open', hideHubs: otherHubs } },
+
+  // Data Entry team pages need data_entry.team.edit (navAccess.ts), not only team membership: closed for 4@ and 3@
+  // (PR #304 known mismatch 2, confirmed on staging 1 Dec 2026)
   ...['live', 'team', 'work', 'performance'].map(p => ({
-    path: `/app/data-entry/${p}`, note: 'Data Entry: team members only',
-    staff: { expect: 'open' },
+    path: `/app/data-entry/${p}`, note: 'Data Entry team pages: data_entry.team.edit only',
+    staff: { expect: 'closed' },
     hub_mgr: { expect: 'closed' } })),
 
   { path: '/app/staff/list', note: 'Hub manager sees own hub only',
