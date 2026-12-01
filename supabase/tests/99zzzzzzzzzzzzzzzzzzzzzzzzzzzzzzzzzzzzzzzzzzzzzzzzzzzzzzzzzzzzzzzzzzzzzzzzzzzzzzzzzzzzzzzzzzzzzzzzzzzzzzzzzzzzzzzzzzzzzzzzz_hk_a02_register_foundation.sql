@@ -213,6 +213,10 @@ select tests.ok(public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (sel
   'an older day with only the old daily numbers still shows (legacy), but the unapproved 9 is not on the register');
 
 -- ================= pending: approved-only totals, closes by itself, final only when complete =================
+-- HK-FINAL-01: "complete" means the main pending/return duty roster (riders one and two), not every active employee
+insert into public.wf_register_duty (hub_id, register_kind, employee_id, is_backup, assigned_by, assigned_at)
+select tests.id('hub_a1'), 'pending_return', tests.id(e), false, tests.id('hub_mgr'), now() - interval '10 days'
+  from (values ('a2_r1'), ('a2_r2')) v(e);
 select tests.login(tests.id('a2_u1'));
 select public.wf_pending_today(7, (select today from t2));
 select tests.login(tests.id('hub_mgr'));
@@ -225,7 +229,7 @@ select tests.ok((public.hk_register_day(tests.id('hub_a1'), 'pending_return', (s
             and public.hk_register_day(tests.id('hub_a1'), 'pending_return', (select today from t2)) ->> 'state' = 'draft',
   'approved: the 7 is on the register at once; the day is "incomplete" while others have no approved count');
 select tests.logout();
--- an old day (today - 5) where every active staff member of the hub has an approved count: final by itself, no lock needed
+-- an old day (today - 5) where everybody on the duty roster (and here every active staff member) has an approved count: final by itself
 with s as (
   insert into public.wf_pending_snapshots (employee_id, hub_id, work_date, pending_count, submitted_by)
   select e.id, tests.id('hub_a1'), (select today from t2) - 5, 1, tests.id('hub_mgr')
@@ -242,10 +246,10 @@ insert into public.wf_pending_approvals (snapshot_id, approved_by) select id, te
 select tests.login(tests.id('hub_mgr'));
 select tests.ok(public.hk_register_day(tests.id('hub_a1'), 'pending_return', (select today from t2) - 5) ->> 'state' = 'final'
             and public.hk_register_day(tests.id('hub_a1'), 'pending_return', (select today from t2) - 5) ->> 'closed_at' is not null,
-  'pending: an old day with everybody approved is final by itself when its writing window is over (no lock, no final submit)');
+  'pending: an old day with the whole duty roster approved is final by itself when its writing window is over (no lock, no final submit)');
 select tests.ok(public.hk_register_day(tests.id('hub_a1'), 'pending_return', (select today from t2) - 6) ->> 'state' = 'draft'
             and (public.hk_register_day(tests.id('hub_a1'), 'pending_return', (select today from t2) - 6) -> 'figures' ->> 'missing')::int = 1,
-  'pending: one person without an approved count keeps the old day incomplete, never final');
+  'pending: one roster person without an approved count keeps the old day incomplete, never final');
 
 -- ================= security regression: nobody approves the own entry; one entry per person per day; history kept =================
 -- (kept at the end: the manager becomes an active staff member of the hub, which would change the "missing" counts above)

@@ -20,8 +20,9 @@
 --             all three paths:
 --               * hub HAS a main roster for today → only roster people (main or backup) may submit their own count;
 --                 a backup may cover only a MAIN roster person; a manager's on-behalf entry is for roster people only.
---               * hub has NO main roster yet → the staff path stays open as before (live work is not blocked before the
---                 roster is set up), but the day cannot be locked and is never shown as complete.
+--               * hub has NO main roster yet → staff, backup (caller still on the duty list) and manager paths stay as
+--                 before (live work is not blocked before the roster is set up), but the day cannot be locked and is
+--                 never shown as complete.
 --             A manager may now also write on behalf of a RETURNED entry (it used to be stuck until the staff resubmitted).
 --
 --  Concurrency: saves take a shared hub-day advisory lock, the day lock takes the exclusive one, so a count cannot slip in
@@ -57,15 +58,23 @@ returns bigint language sql immutable set search_path = '' as $$
 $$;
 
 -- dashboard duty names: inactive / archived people are not on duty any more
+-- (body from 20261129180000_hk02_attendance_register.sql — attendance still lists every active staff member of the hub;
+--  only the duty branch gains the active / not-archived filter)
 create or replace function private.hk_duty_names(p_kind text, p_hub uuid)
 returns table (employee_id uuid, name text, is_backup boolean, profile_id uuid)
 language sql stable security definer set search_path = '' as $$
-  select distinct on (e.id) e.id, e.full_name, d.is_backup, e.profile_id
-    from public.wf_register_duty d
-    join public.employees e on e.id = d.employee_id
-   where d.hub_id = p_hub and d.register_kind = p_kind and d.retired_at is null
-     and e.archived_at is null and e.status = 'active'
-   order by e.id, d.is_backup;  -- primary first
+  select distinct on (u.id) u.id, u.full_name, u.is_backup, u.profile_id from (
+    select e.id, e.full_name, d.is_backup, e.profile_id
+      from public.wf_register_duty d
+      join public.employees e on e.id = d.employee_id
+     where d.hub_id = p_hub and d.register_kind = p_kind and d.retired_at is null
+       and e.archived_at is null and e.status = 'active'
+    union all
+    select e.id, e.full_name, false, e.profile_id
+      from public.employees e
+     where p_kind = 'attendance' and e.hub_id = p_hub and e.archived_at is null and e.status = 'active'
+  ) u
+  order by u.id, u.is_backup;  -- primary first
 $$;
 
 -- ---------------------------------------------------------------------
@@ -349,8 +358,11 @@ begin
   if not exists (select 1 from private.wf_pending_roster(me.hub_id, today) r where r.employee_id = me.id) then
     raise exception 'You are not on the pending/return duty list of this hub' using errcode = '42501';
   end if;
-  if not exists (select 1 from private.wf_pending_roster(me.hub_id, today) r
-                  where r.employee_id = tgt.id and not r.is_backup) then
+  -- with a main roster in place a backup covers a MAIN duty person only; a hub without a main roster keeps the
+  -- earlier rule (any active teammate) so live work is not blocked before the roster is set up
+  if exists (select 1 from private.wf_pending_roster(me.hub_id, today) r where not r.is_backup)
+     and not exists (select 1 from private.wf_pending_roster(me.hub_id, today) r
+                      where r.employee_id = tgt.id and not r.is_backup) then
     raise exception 'ব্যাকআপ শুধু মূল দায়িত্বপ্রাপ্ত কর্মীর হয়ে লেখা যায় (backup covers main duty staff only)' using errcode = '42501';
   end if;
 

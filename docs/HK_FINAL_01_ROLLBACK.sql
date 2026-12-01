@@ -2,7 +2,7 @@
 -- ROLLBACK for 20261201150000_hk_final01_duty_lock_history.sql (HK-FINAL-01, Issue #316)
 -- Restores the function bodies that were live before HK-FINAL-01 (copied verbatim from the migrations named below).
 -- The two history tables are KEPT on purpose (append-only audit data must not be lost); only their writers are removed.
--- Run as one transaction on the target database. Read first, never run on production without owner approval.
+-- Run as one transaction on the target database. Read first; never run on production without owner approval.
 -- =====================================================================
 begin;
 drop trigger if exists wf_pending_approvals_audit on public.wf_pending_approvals;
@@ -270,15 +270,21 @@ begin
   );
 end $$;
 
--- from 20261129120000_hk01_register_dashboard.sql
+-- from 20261129180000_hk02_attendance_register.sql
 create or replace function private.hk_duty_names(p_kind text, p_hub uuid)
 returns table (employee_id uuid, name text, is_backup boolean, profile_id uuid)
 language sql stable security definer set search_path = '' as $$
-  select distinct on (e.id) e.id, e.full_name, d.is_backup, e.profile_id
-    from public.wf_register_duty d
-    join public.employees e on e.id = d.employee_id
-   where d.hub_id = p_hub and d.register_kind = p_kind and d.retired_at is null
-   order by e.id, d.is_backup;  -- primary first
+  select distinct on (u.id) u.id, u.full_name, u.is_backup, u.profile_id from (
+    select e.id, e.full_name, d.is_backup, e.profile_id
+      from public.wf_register_duty d
+      join public.employees e on e.id = d.employee_id
+     where d.hub_id = p_hub and d.register_kind = p_kind and d.retired_at is null
+    union all
+    select e.id, e.full_name, false, e.profile_id
+      from public.employees e
+     where p_kind = 'attendance' and e.hub_id = p_hub and e.archived_at is null and e.status = 'active'
+  ) u
+  order by u.id, u.is_backup;  -- primary first
 $$;
 
 -- from 20261201090000_hk_a02_register_foundation.sql
