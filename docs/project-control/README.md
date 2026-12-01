@@ -18,6 +18,8 @@ XZM TEAM-এর Central Project Knowledge Base। ChatGPT ও Claude উভয�
 12. [CHANGELOG.md](./CHANGELOG.md)
 13. [DEPLOYMENT_LOG.md](./DEPLOYMENT_LOG.md)
 14. [AI_HANDOVER.md](./AI_HANDOVER.md)
+15. [UI_UX_ANDROID_STANDARD.md](./UI_UX_ANDROID_STANDARD.md) — স্থায়ী UI/UX ও Android Standard
+16. [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md) — Release-পূর্ব checklist
 
 > পূর্বের `docs/*.md` ফাইলগুলো অপরিবর্তিত। এই control-plane documentation সেগুলোকে প্রতিস্থাপন করে না, সমন্বয় করে।
 

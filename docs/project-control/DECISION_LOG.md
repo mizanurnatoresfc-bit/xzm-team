@@ -93,3 +93,7 @@
 - **Notices through the existing `notifications` table** (the push function already delivers it). One per person and reference, quiet gap per person (default 15 min), never to absent / leave / off workers.
 - **Not decided here:** permission split R-05 (the Zonal Manager still holds `data_entry.team.edit` through the role); whether to retire `pickup_consolidations` as a fallback after all hubs are switched.
 
+## 2026-12-01 — D-UI-STD: Continuous Smart Android UI/UX Upgrade Policy (Owner directive)
+- **Decision:** `UI_UX_ANDROID_STANDARD.md` is the permanent UI/UX and Android standard for Web and the Android app. It is applied release by release with each module, not as a separate redesign project; no module release waits for another module's UI upgrade.
+- **Rules:** existing Backend/RPC/Permission unchanged without cause; shared AppShell/Navigation changes go in a separate coordinated PR; no direct push to `main`; no production change without Owner approval; Mock and Real Staging tests reported separately.
+- **Running work:** current running tasks are not cancelled or restarted; the standard is applied within each release's safe scope.
