@@ -20,3 +20,7 @@ XZM-TEAM.apk
 web/dist-demo/
 web/dist-staging/
 web/role-demo-out/
+
+# role e2e build + report
+web/dist-e2e/
+web/e2e-roles-report.json
