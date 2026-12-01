@@ -159,7 +159,7 @@ jobs:
     needs: [plan, android-apk]
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 80   # includes up to 20 min waiting for staging (wait-staging.sh)
+    timeout-minutes: 95   # includes up to 30 min waiting for staging and this run's web tests (wait-staging.sh)
     concurrency:
       group: staging-e2e-android
       cancel-in-progress: false
@@ -201,7 +201,8 @@ jobs:
       - name: Wait until no other release run is using staging
         env:
           GH_TOKEN: ${{ github.token }}
-          WAIT_MAX: "1200"
+          WAIT_MAX: "1800"
+          WAIT_OWN_WEB: "1"     # never sign the DEMO accounts in while this run's own web tests do
         run: bash scripts/release-tests/wait-staging.sh
       - name: Install the staging APK and run the Maestro flows
         uses: reactivecircus/android-emulator-runner@v2
