@@ -7,9 +7,11 @@ appId: com.xzmteam.erp.staging
     visible: "(সাইন ইন|Sign in)"
     timeout: 90000            # first start of the WebView on an emulator is slow
 - takeScreenshot: ${ROLE}-00-login
-- tapOn: "(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email)"
+# Android WebView names an input "label, placeholder" (aria-label + placeholder joined), and Maestro matches the WHOLE text:
+# match any text that contains the field's words (no other element on the page carries them).
+- tapOn: ".*(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email).*"
 - inputText: ${EMAIL}
-- tapOn: "(পাসওয়ার্ড|Password)"
+- tapOn: "(পাসওয়ার্ড|Password)(, (পাসওয়ার্ড|Password))?"   # not ".*পাসওয়ার্ড.*": that would also hit "পাসওয়ার্ড দেখুন" / "পাসওয়ার্ড ভুলে গেছেন?"
 - inputText: ${DEMO_PASSWORD}
 - hideKeyboard
 - tapOn: "(সাইন ইন|Sign in)"
