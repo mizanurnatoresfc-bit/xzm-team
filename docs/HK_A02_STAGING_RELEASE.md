@@ -13,6 +13,7 @@ Target: Supabase **staging** `mbpjvqeizwjjsvnbjerb` only. Never run any of this 
   (`hub_registers_fixes`, staging copy with the two wrapper lines) again stopped at the connector's confirmation question and timed out
   after 230 s with no answer. Checked afterwards: still 212 migrations, none of its functions exist, the wrapper is intact —
   **nothing applied**. The four staging-ready copies are files 1–4 below (file 1 with the two line changes).
+- 2026-12-01 ~07:00 (Asia/Dhaka): third attempt after the Owner said "ওকে" — the confirmation again got no answer in 230 s; nothing applied (212 migrations, no new function). Copy-paste fallback: `docs/hk-a02-staging/`.
 - To continue, the Owner approves the connector's confirmation when it appears (it will appear again for the parts that
   contain `drop trigger if exists`, `update` or `alter function … rename`).
 
