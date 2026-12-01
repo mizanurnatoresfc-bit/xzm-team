@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
 import { routePdfAreaMatcher } from '../../lib/routePdfAreas'
 import { applyAlias, classifyRows, learnAlias, pdfFingerprint, reconcile, withAliases, type AliasBook, type Reconcile } from '../../lib/routeAddress'
+import { central, centralSafe, mergeAliases, type CentralAlias } from '../../lib/routeIntel'
 import { hasGps, placeName, type RouteHub } from '../../lib/routes'
 import { placeToStop, usePlaces } from '../zonal/RoutePlaces'
 import type { PaneCtx } from './panes'
@@ -52,6 +53,12 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
     try { const saved = JSON.parse(localStorage.getItem(aliasKey) ?? '{}'); return saved && typeof saved === 'object' ? saved : {} }
     catch { return {} }
   })
+  // Central dictionary (approved aliases for everyone; pending ones for the zonal approver). null = not on the server yet.
+  const [shared, setShared] = useState<CentralAlias[] | null>(null)
+  const loadShared = () => central.aliases(hub.id).then(setShared).catch(() => setShared(null))
+  useEffect(() => { void loadShared() }, [hub.id])  // eslint-disable-line react-hooks/exhaustive-deps
+  const book = mergeAliases(aliases, shared)
+  const pending = (shared ?? []).filter(a => a.status === 'pending' || a.proposed_place_id)
   const [fallback, setFallback] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -90,7 +97,7 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
     setMessages([])
     const errors: string[] = []
     const added: Import[] = []
-    const match = withAliases(routePdfAreaMatcher(places), aliases)
+    const match = withAliases(routePdfAreaMatcher(places), book)
     const seen = new Set(files.map(file => file.print).filter(Boolean))
     try {
       const { readPlanPdf } = await import('../../lib/planPdf')
@@ -220,8 +227,12 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
       <button type="button" disabled={busy || !reviewParcel || !reviewArea} onClick={() => {
         // the approved correction becomes an alias of this hub, and every waiting row it explains is matched too
         const hint = review.rows.find(row => String(row.id) === reviewParcel)?.hint
-        const book = hint ? learnAlias(aliases, hint, reviewArea) : aliases
-        if (book !== aliases) { try { localStorage.setItem(aliasKey, JSON.stringify(book)); setAliases(book) } catch { /* private window */ } }
+        const learned = hint ? learnAlias(aliases, hint, reviewArea) : aliases
+        if (learned !== aliases) { try { localStorage.setItem(aliasKey, JSON.stringify(learned)); setAliases(learned) } catch { /* private window */ } }
+        // the correction also goes to the central dictionary (pending until a zonal approval); refused phrases stay local
+        const phrase = hint ? Object.keys(learned).find(k => learned[k] === reviewArea && hint.includes(k)) : undefined
+        if (phrase && centralSafe(phrase)) void central.learn(hub.id, phrase, reviewArea).then(() => loadShared()).catch(() => undefined)
+        const book = mergeAliases(learned, shared)
         save(files.map(file => {
           const rows = file.id === review.id ? file.rows.map(row => String(row.id) === reviewParcel ? { id: row.id, area: reviewArea } : row) : file.rows
           return { ...file, rows: applyAlias(rows.map(row => ({ ...row, state: row.area ? 'matched' as const : 'unknown' as const })), book)
@@ -229,6 +240,13 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
         }))
         setReviewParcel('')
       }}>{L('এলাকা সেভ করুন', 'Save area')}</button>
+    </div>}
+    {pending.length > 0 && <div className="rt-card">
+      <h4>{L(`জোনাল অনুমোদনের অপেক্ষায় ${n(pending.length)}টি নাম`, `${pending.length} names waiting for zonal approval`)}</h4>
+      <ul>{pending.map(a => { const to = byId.get(a.proposed_place_id ?? a.place_id)
+        return <li key={a.id}>{a.phrase} → {to ? placeName(to, lang) : '—'}{a.proposed_place_id ? ` (${L('সংশোধন', 'revision')})` : ''}{' '}
+          <button type="button" className="sm" onClick={() => void central.decide(a.id, true).then(loadShared).catch(e => setMessages([String(e?.message ?? e)]))}>{L('অনুমোদন', 'Approve')}</button>{' '}
+          <button type="button" className="secondary sm" onClick={() => void central.decide(a.id, false).then(loadShared).catch(e => setMessages([String(e?.message ?? e)]))}>{L('বাতিল', 'Reject')}</button></li> })}</ul>
     </div>}
   </section>
 }
