@@ -1,0 +1,14 @@
+appId: com.xzmteam.erp.staging
+name: "Super Admin (1@xzm.com) — login, home, menu"
+tags: [super_admin, auth, view]
+env:
+  ROLE: super_admin
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "1@xzm.com" }
+- tapOn: "(আরও|More)( ?, .*)?"
+- takeScreenshot: super_admin-02-menu
+- assertVisible: "(খাতা লেখা|Write registers)"
+- pressKey: back
+- assertVisible: "(আরও|More)( ?, .*)?"            # Back closes the menu; the app stays open
