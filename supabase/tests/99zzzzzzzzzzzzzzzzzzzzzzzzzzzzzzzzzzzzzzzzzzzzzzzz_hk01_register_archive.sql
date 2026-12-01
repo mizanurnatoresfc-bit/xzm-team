@@ -185,14 +185,17 @@ select tests.ok((select (d -> 'figures' ->> 'total')::numeric = 250 and (d -> 'f
                    and jsonb_array_length(d -> 'extra' -> 'claims_waiting') = 1
                    from (select public.hk_register_day(tests.id('hub_a1'), 'hub_expense', (select d3 from hk_d)) d) x),
   'expense day: the expense total and the waiting claim are both shown');
-select tests.ok((select (d -> 'figures' ->> 'pickup')::int = 20 and (d -> 'figures' ->> 'returned')::int = 1 and (d -> 'figures' ->> 'approved')::int = 1
+-- HK-A02: only the approved entry is on the register total (10), the returned one is shown apart
+select tests.ok((select (d -> 'figures' ->> 'pickup')::int = 10 and (d -> 'figures' ->> 'returned')::int = 1 and (d -> 'figures' ->> 'approved')::int = 1
                    and (select count(*) = 1 from jsonb_array_elements(d -> 'rows') r where r ->> 'review' = 'returned')
                    from (select public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (select d2 from hk_d)) d) x),
   'pickup day: totals, one approved, one returned with its review state per person');
-select tests.ok((select (d -> 'figures' ->> 'pending_total')::int = 12 and (d -> 'figures' ->> 'approved')::int = 1 and (d -> 'figures' ->> 'waiting')::int = 1
+-- HK-A02: the approved 9 is on the register total; the waiting 3 is shown apart (pending_waiting_total)
+select tests.ok((select (d -> 'figures' ->> 'pending_total')::int = 9 and (d -> 'figures' ->> 'pending_waiting_total')::int = 3
+                   and (d -> 'figures' ->> 'approved')::int = 1 and (d -> 'figures' ->> 'waiting')::int = 1
                    and (d -> 'figures' ->> 'delivery_return')::int = 4
                    from (select public.hk_register_day(tests.id('hub_a1'), 'pending_return', (select d1 from hk_d)) d) x),
-  'pending day: only each person''s latest count is used (9 + 3), one approved, one waiting, plus the delivery returns');
+  'pending day: only each person''s latest count is used (approved 9, waiting 3 apart), one approved, one waiting, plus the delivery returns');
 select tests.ok((select jsonb_array_length(d -> 'rows') = 2 from (select public.hk_register_day(tests.id('hub_a1'), 'pending_return', (select d1 from hk_d)) d) x),
   'pending day: the superseded snapshot is not listed');
 select tests.ok(tests.hk_sqlstate(format('select public.hk_register_day(%L, %L, %L)', tests.id('hub_a1'), 'attendance', (select today + 1 from hk_d))) = '22023', 'a future date is refused');
