@@ -11,7 +11,8 @@ appId: com.xzmteam.erp.staging
 # match any text that contains the field's words (no other element on the page carries them).
 - tapOn: ".*(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email).*"
 - inputText: ${EMAIL}
-- tapOn: "(পাসওয়ার্ড|Password)(, (পাসওয়ার্ড|Password))?"   # not ".*পাসওয়ার্ড.*": that would also hit "পাসওয়ার্ড দেখুন" / "পাসওয়ার্ড ভুলে গেছেন?"
+- hideKeyboard                # the keyboard opened by the ID field can cover the password field; WebView hides covered fields from Maestro
+- tapOn: "(.*, )?(পাসওয়ার্ড|Password)(, .*)?"   # the field's name may be joined with others by ", "; never ".*পাসওয়ার্ড.*" (would hit "পাসওয়ার্ড দেখুন" / "পাসওয়ার্ড ভুলে গেছেন?")
 - inputText: ${DEMO_PASSWORD}
 - hideKeyboard
 - tapOn: "(সাইন ইন|Sign in)"

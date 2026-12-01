@@ -49,7 +49,8 @@ hierarchy_dump() {  # $1 = file name
   maestro hierarchy > "$OUT/$1.json" 2>/dev/null || return 0
   python3 - "$OUT/$1.json" <<'PY2'
 import json, sys
-try: root = json.load(open(sys.argv[1], encoding='utf-8'))
+raw = open(sys.argv[1], encoding='utf-8', errors='replace').read()   # Maestro prints JVM warnings before the JSON
+try: root = json.loads(raw[raw.index('{'):] if '{' in raw else raw)
 except Exception as e: print('hierarchy unreadable:', e); sys.exit(0)
 def walk(n, depth=0):
     a = n.get('attributes', {})
