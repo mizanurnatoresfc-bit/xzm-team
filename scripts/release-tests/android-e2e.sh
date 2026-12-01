@@ -25,6 +25,12 @@ badging="$("$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | ta
 grep -q "package: name='$APP_ID'" <<< "$badging" || { echo "::error::$APK is not the staging app ($APP_ID)"; exit 1; }
 
 adb wait-for-device
+# A slow CI emulator can still be starting its launcher; an "isn't responding" dialog then covers the app. Wait for the
+# boot to finish, give the launcher time, and close any system dialog before (and between) the flows.
+for _ in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 5; done
+sleep 20
+close_system_dialogs() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true; }
+close_system_dialogs
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
@@ -61,11 +67,13 @@ def walk(n, depth=0):
 walk(root)
 PY2
 }
+close_system_dialogs
 adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 45
 echo "::group::Login screen as Maestro sees it"; hierarchy_dump login-hierarchy; echo "::endgroup::"
 adb exec-out screencap -p > "$OUT/screenshots/00-first-screen.png" 2>/dev/null || true
 adb shell am force-stop "$APP_ID"
+close_system_dialogs
 
 tags=()
 [ -n "${FLOW_TAGS:-}" ] && tags=(--include-tags "$FLOW_TAGS")
