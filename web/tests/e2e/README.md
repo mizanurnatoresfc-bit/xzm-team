@@ -11,3 +11,7 @@ ROLES=hub_mgr npm run test:roles      # one role; CHROME=/path/to/chromium for a
 ```
 
 The matrix is in `matrix.mjs`. PR 1: staff (4@xzm.com), hub manager (3@xzm.com). Next: zonal, super admin, rider.
+
+The browser opens `https://staging.xzmteam.com` and every request for it is answered from the local staging build: staging's
+`auth-login` accepts only that origin, so a page served from `localhost` cannot sign in (it answers `403 origin`).
+This runner is the `roles` module of the release test system: `docs/RELEASE_TESTING.md` (`E2E_OUT` = evidence folder).

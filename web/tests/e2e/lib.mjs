@@ -29,7 +29,11 @@ export const HUBS = { own: 'DEMO Hub', sameZone: 'DEMO Same Zone Hub', otherZone
 const DENIED = ['অনুমতি নেই', 'এই পাতা আপনার জন্য চালু নেই']
 
 const PORT = Number(process.env.E2E_PORT ?? 4291)
-export const BASE = `http://localhost:${PORT}`
+const LOCAL = `http://localhost:${PORT}`
+// Staging's auth-login accepts only the origin https://staging.xzmteam.com (ALLOWED_ORIGINS), so a page served from localhost cannot sign in.
+// The test browser opens the staging address and every request for it is answered from the local staging build (same trick as
+// scripts/role-demo/hka02_staging_web.mjs): the code under test is this checkout, the origin is the one staging accepts.
+export const BASE = process.env.E2E_ORIGIN ?? 'https://staging.xzmteam.com'
 
 /** Build the site against staging (once) and serve it with `vite preview`. Returns a stop function. */
 export async function startSite() {
@@ -37,11 +41,11 @@ export async function startSite() {
   if (!process.env.E2E_SKIP_BUILD) await run('npx', ['vite', 'build', '--outDir', 'dist-e2e'], env)
   const srv = spawn('npx', ['vite', 'preview', '--outDir', 'dist-e2e', '--port', String(PORT), '--strictPort'], { env, stdio: 'ignore' })
   for (let i = 0; i < 60; i++) {
-    try { if ((await fetch(BASE)).ok) return () => srv.kill() } catch { /* not up yet */ }
+    try { if ((await fetch(LOCAL)).ok) return () => srv.kill() } catch { /* not up yet */ }
     await new Promise(r => setTimeout(r, 500))
   }
   srv.kill()
-  throw new Error(`vite preview did not start on ${BASE}`)
+  throw new Error(`vite preview did not start on ${LOCAL}`)
 }
 
 function run(cmd, args, env) {
@@ -50,13 +54,19 @@ function run(cmd, args, env) {
 }
 
 export async function launch() {
-  return chromium.launch({ executablePath: process.env.CHROME || undefined })
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy   // a sandbox with an outbound proxy: the browser must use it too
+  return chromium.launch({ executablePath: process.env.CHROME || undefined, ...(proxy ? { proxy: { server: proxy, bypass: 'localhost,127.0.0.1' } } : {}) })
 }
 
 /** Sign in through the real login page; resolves once the app shell has loaded. Phone size by default (mobile-first). */
 export async function signIn(browser, role, size = { width: 390, height: 844 }) {
   if (!PASSWORD) throw new Error('Set E2E_DEMO_PASSWORD (DEMO accounts password on staging)')
   const ctx = await browser.newContext({ viewport: size, locale: 'bn-BD', timezoneId: 'Asia/Dhaka' })
+  await ctx.route(u => u.origin === BASE, async r => {
+    const u = new URL(r.request().url())
+    const res = await fetch(LOCAL + u.pathname + u.search)
+    return r.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) })
+  })
   const page = await ctx.newPage()
   await page.goto(`${BASE}/staff/login`)
   await page.locator('input[autocomplete="username"]').fill(ACCOUNTS[role])

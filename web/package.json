@@ -24,7 +24,8 @@
     "test:hk04": "node --experimental-strip-types --test tests/hk04Pickup.test.mjs",
     "test:checkin": "node --experimental-strip-types --test tests/routeOffline.test.mjs",
     "test:offline": "node tests/offline.mjs",
-    "test:roles": "node tests/e2e/roles.mjs"
+    "test:roles": "node tests/e2e/roles.mjs",
+    "test:release": "node ../scripts/release-tests/run.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

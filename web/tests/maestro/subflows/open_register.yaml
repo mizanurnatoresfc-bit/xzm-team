@@ -1,0 +1,25 @@
+# From anywhere in the app: More → খাতা লেখা → the "খাতা লিখুন" button of one register card. env: BOOK (card title regex), ROLE, STEP.
+appId: com.xzmteam.erp.staging
+---
+- tapOn: "(আরও|More)"
+- scrollUntilVisible:
+    element: "(খাতা লেখা|Write registers)"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "(খাতা লেখা|Write registers)"
+- extendedWaitUntil:
+    visible: ${BOOK}
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "(খাতা লিখুন|Open the register)"
+      below: ${BOOK}
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    text: "(খাতা লিখুন|Open the register)"
+    below: ${BOOK}
+- waitForAnimationToEnd:
+    timeout: 10000
+- assertNotVisible: "(অনুমতি নেই|No permission|এই পাতা আপনার জন্য চালু নেই)"
+- takeScreenshot: ${ROLE}-${STEP}

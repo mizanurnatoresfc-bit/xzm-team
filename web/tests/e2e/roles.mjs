@@ -2,11 +2,15 @@
 // Run:  E2E_SUPABASE_ANON_KEY=... E2E_DEMO_PASSWORD=... npm run test:roles
 //       ROLES=hub_mgr to narrow; CHROME=/path/to/chromium to use an installed browser.
 // Read-only: no button that saves or submits is ever pressed.
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { MATRIX } from './matrix.mjs'
 import { startSite, launch, signIn, visit, bodyText, canPress } from './lib.mjs'
 
 const ROLES = (process.env.ROLES ?? 'staff,hub_mgr').split(',')
+// Failure evidence: a full-page phone screenshot of every failed cell (release test system, scripts/release-tests/run.mjs sets E2E_OUT)
+const OUT = process.env.E2E_OUT ?? '.'
+mkdirSync(`${OUT}/screenshots`, { recursive: true })
+const shoot = (page, role, path) => page.screenshot({ path: `${OUT}/screenshots/roles-${role}${path.replace(/\//g, '_')}.png`, fullPage: true }).catch(() => undefined)
 const results = []
 const fail = (role, path, why) => results.push({ role, path, ok: false, why })
 const pass = (role, path, why) => results.push({ role, path, ok: true, why })
@@ -21,17 +25,19 @@ try {
       if (!cell) continue
       const got = await visit(page, row.path)
       const opened = got.state === 'open'
-      if (cell.expect === 'open' && !opened) { fail(role, row.path, `expected open, got ${got.state} ${got.at}`); continue }
-      if (cell.expect === 'closed' && opened) { fail(role, row.path, 'expected closed, page rendered'); continue }
+      const before = results.length
+      const after = async () => { if (results.length > before && !results.at(-1).ok) await shoot(page, role, row.path) }
+      if (cell.expect === 'open' && !opened) { fail(role, row.path, `expected open, got ${got.state} ${got.at}`); await after(); continue }
+      if (cell.expect === 'closed' && opened) { fail(role, row.path, 'expected closed, page rendered'); await after(); continue }
       if (!opened) { pass(role, row.path, `closed (${got.state})`); continue }
 
       const text = await bodyText(page)
       const leaked = (cell.hideHubs ?? []).filter(h => text.includes(h))
-      if (leaked.length) { fail(role, row.path, `shows other hub(s): ${leaked.join(', ')}`); continue }
+      if (leaked.length) { fail(role, row.path, `shows other hub(s): ${leaked.join(', ')}`); await after(); continue }
 
       if (cell.write !== undefined) {
         const can = await canPress(page, cell.saveLabel)
-        if (can !== cell.write) { fail(role, row.path, `save button ${can ? 'shown' : 'missing'}, expected ${cell.write ? 'shown' : 'hidden'}`); continue }
+        if (can !== cell.write) { fail(role, row.path, `save button ${can ? 'shown' : 'missing'}, expected ${cell.write ? 'shown' : 'hidden'}`); await after(); continue }
       }
       pass(role, row.path, 'open')
     }
@@ -43,7 +49,7 @@ try {
 }
 
 for (const r of results) console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.role.padEnd(8)} ${r.path.padEnd(34)} ${r.why}`)
-writeFileSync('e2e-roles-report.json', JSON.stringify(results, null, 2))
+writeFileSync(`${OUT}/e2e-roles-report.json`, JSON.stringify(results, null, 2))
 const bad = results.filter(r => !r.ok).length
 console.log(`\n${results.length - bad} passed, ${bad} failed`)
 process.exit(bad ? 1 : 0)

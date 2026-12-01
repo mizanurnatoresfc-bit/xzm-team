@@ -10,6 +10,12 @@ on:
       site:
         description: Website the app opens (must be a staging site the staging sign-in accepts)
         default: https://staging.xzmteam.com
+  # The release test system (release-tests.yml) builds its emulator APK with this same workflow instead of a second copy.
+  workflow_call:
+    inputs:
+      site:
+        type: string
+        default: https://staging.xzmteam.com
   push:
     branches-ignore: [main]
     paths:
@@ -19,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-staging-apk-${{ github.ref }}
+  group: android-staging-apk-${{ github.workflow }}-${{ github.ref }}   # a call from release-tests.yml does not cancel a standalone run
   cancel-in-progress: true
 
 jobs:

@@ -1,0 +1,24 @@
+# Sign in through the real login page of the app. env: EMAIL (a DEMO account), DEMO_PASSWORD (GitHub secret), ROLE (file name prefix).
+appId: com.xzmteam.erp.staging
+---
+- launchApp:
+    clearState: true          # a fresh app: no session from the previous role
+- extendedWaitUntil:
+    visible: "(সাইন ইন|Sign in)"
+    timeout: 90000            # first start of the WebView on an emulator is slow
+- takeScreenshot: ${ROLE}-00-login
+- tapOn: "(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email)"
+- inputText: ${EMAIL}
+- tapOn: "(পাসওয়ার্ড|Password)"
+- inputText: ${DEMO_PASSWORD}
+- hideKeyboard
+- tapOn: "(সাইন ইন|Sign in)"
+- extendedWaitUntil:
+    notVisible: "(সাইন ইন|Sign in|প্রবেশ করা হচ্ছে…|Signing in…)"
+    timeout: 60000
+- assertNotVisible: ".*(অ্যাকাউন্ট লক|locked|ভুল পাসওয়ার্ড|Wrong password).*"
+- extendedWaitUntil:
+    visible: "(আরও|More)"     # the bottom menu: the app shell is on screen
+    timeout: 45000
+- assertNotVisible: "(অনুমতি নেই|No permission)"
+- takeScreenshot: ${ROLE}-01-home
