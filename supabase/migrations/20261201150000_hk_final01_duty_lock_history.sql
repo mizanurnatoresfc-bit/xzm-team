@@ -782,12 +782,17 @@ begin
         select dd.d,
                count(r.employee_id)::integer as roster,
                count(r.employee_id) filter (where not r.on_leave
-                 and not exists (select 1 from latest l where l.d = dd.d and l.employee_id = r.employee_id and l.ok))::integer as n
+                 and not exists (select 1 from latest l where l.d = dd.d and l.employee_id = r.employee_id and l.ok))::integer as n,
+               count(r.employee_id) filter (where exists (select 1 from latest l
+                 where l.d = dd.d and l.employee_id = r.employee_id and l.back))::integer as rback
           from dd left join ros r on r.d = dd.d
          group by dd.d)
       select dd.d,
-             case when dd.pn - dd.pok > 0 or dd.onn - dd.ook > 0 then 'review'
-                  when coalesce(m.roster, 0) = 0 then 'draft'                 -- no duty roster: never complete
+             -- an entry still waiting for review keeps the day under review; a returned entry does so only for someone on
+             -- the roster (a returned count of a non-duty person cannot be resubmitted and must not hold the day for ever)
+             case when dd.pn - dd.pok - dd.pback > 0 or dd.onn - dd.ook > 0 then 'review'
+                  when coalesce(m.roster, 0) = 0 then case when dd.pback > 0 then 'review' else 'draft' end  -- no roster: never complete
+                  when coalesce(m.rback, 0) > 0 then 'review'                 -- a roster person's count was sent back
                   when coalesce(m.n, 0) > 0 then 'draft'                      -- somebody on duty has no approved count
                   when lk.at is not null then 'final'
                   when coalesce(m.n, 0) = 0 and dd.d < private.wf_today() - private.wf_backdate() then 'final'

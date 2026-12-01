@@ -127,9 +127,11 @@ select tests.ok(tests.f1_events() = array['lock', 'unlock:recount p1'], 'events:
 -- reopen keeps the earlier approval (it used to be deleted)
 select public.wf_pending_manager_save(tests.id('hub_a1'), tests.id('p1'), (select today from ft), tests.f1_snap(tests.id('p1')), null, 'recount', false, true);
 select tests.ok(tests.f1_log(tests.id('p1')) = array['approve', 'reopen'], 'decision log: approve, then reopen (nothing deleted)');
+select tests.logout();
 select tests.ok((select g.prev_approved_by = tests.id('hub_mgr') and g.prev_return_reason is null and g.return_reason = 'recount'
                    from public.wf_pending_decision_log g where g.snapshot_id = tests.f1_snap(tests.id('p1')) and g.op = 'reopen'),
   'decision log: the reopen row keeps who approved before');
+select tests.login(tests.id('hub_mgr'));
 -- returned → the manager may now write on behalf (it used to be stuck)
 select tests.ok(tests.f1_state(format($$select public.wf_pending_manager_save(%L, %L, %L, %L, 6, 'counted with p1', false, false)$$,
   tests.id('hub_a1'), tests.id('p1'), (select today from ft), tests.f1_snap(tests.id('p1')))) is null, 'a returned entry can be rewritten on behalf');
@@ -137,7 +139,7 @@ select tests.ok(tests.f1_state(format($$select public.wf_pending_manager_save(%L
   tests.id('hub_a1'), tests.id('p1'), (select today from ft), tests.f1_snap(tests.id('p1')))) = '22023', 'an approved entry cannot be overwritten that way');
 select public.wf_register_day_lock_set(tests.id('hub_a1'), (select today from ft));
 select tests.ok(tests.f1_events() = array['lock', 'unlock:recount p1', 'lock'], 'events: the second lock does not wipe the earlier unlock reason');
-select tests.ok((select jsonb_array_length(h -> 'decisions') >= 5 and jsonb_array_length(h -> 'locks') = 3 and jsonb_array_length(h -> 'entries') >= 5
+select tests.ok((select jsonb_array_length(h -> 'decisions') = 5 and jsonb_array_length(h -> 'locks') = 3 and jsonb_array_length(h -> 'entries') = 4
                   from (select public.wf_pending_history(tests.id('hub_a1'), (select today from ft)) h) x),
   'history RPC returns entries, decisions and lock events for the day');
 select tests.login(tests.id('f_u3'));

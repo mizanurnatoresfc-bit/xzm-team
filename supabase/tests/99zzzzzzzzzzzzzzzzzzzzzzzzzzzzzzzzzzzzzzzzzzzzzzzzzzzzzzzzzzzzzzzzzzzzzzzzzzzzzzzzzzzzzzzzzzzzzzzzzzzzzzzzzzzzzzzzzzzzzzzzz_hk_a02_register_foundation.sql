@@ -214,6 +214,7 @@ select tests.ok(public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (sel
 
 -- ================= pending: approved-only totals, closes by itself, final only when complete =================
 -- HK-FINAL-01: "complete" means the main pending/return duty roster (riders one and two), not every active employee
+select tests.logout();
 insert into public.wf_register_duty (hub_id, register_kind, employee_id, is_backup, assigned_by, assigned_at)
 select tests.id('hub_a1'), 'pending_return', tests.id(e), false, tests.id('hub_mgr'), now() - interval '10 days'
   from (values ('a2_r1'), ('a2_r2')) v(e);
