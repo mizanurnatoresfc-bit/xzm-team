@@ -17,6 +17,41 @@ Format:
 
 ---
 
+## TASK-08 — HK-A02 Hub Register final DEMO test (Staging) — 2026-12-01 (Asia/Dhaka)
+
+- **Environment:** Supabase **staging** `mbpjvqeizwjjsvnbjerb`, DEMO Hub (`DEMO-HUB`; other-zone hub `DEMO-HUB-3`), the five DEMO logins
+  `1@xzm.com` super admin · `2@xzm.com` zonal manager · `3@xzm.com` hub manager · `4@xzm.com` staff · `5@xzm.com` rider.
+  Database level (each step runs as that login's identity: `request.jwt.claims` + role `authenticated`). No Production query or change.
+- **Pre-check (read-only):** 216 migrations; the four HK-A02 files recorded under their repository names
+  (`20261128120000_hub_registers_fixes`, `20261130110000_hk04_pickup_return_register`, `20261130120000_hub_registers_audit_fixes`,
+  `20261201090000_hk_a02_register_foundation`); 12/12 `hub_register_switch_guard` triggers; 13 public `hk4_*` RPCs; the #226 wrapper
+  `public.wf_pending_month` intact; `hk4-autoclose` cron scheduled; 0 HK-04 rows before the test. Migrations were **not** re-applied.
+- **Functional E2E — `scripts/role-demo/hk_a02_staging_e2e.sql` (unchanged, md5 `b5c3a490…`): 31 passed, 0 failed.**
+  Duty assignment; empty box refused; rider and staff write; duplicate write refused (revision); manager approves one, returns one with a
+  reason; archive reads HK-04 approved-only (5 parcels, "review"); staff corrects and resends; re-approval; approval posts by itself
+  (8 parcels, not final while open); dashboard counts; cross-hub / cross-zone / rider / anon refused; pickup switch off → rider and
+  manager writes refused by the database (55000), old records readable; attendance switch off → save refused, read works, auto-submit
+  writes nothing; pending waiting count kept out of the total, approved count posts, day incomplete while staff are missing; old day
+  closes by its window, "incomplete" not final, archive names who never wrote; zonal reopens with a reason; attendance drafts, lines and
+  waiting own marks unchanged.
+- **Role permissions + monthly register — `scripts/role-demo/hk_a02_staging_permissions.sql` (new): 26 passed, 0 failed.**
+  Rider: cannot approve, write for others or switch; sees own status. Staff: cannot approve, open the main register or reopen.
+  Hub manager: approves riders; **own entry waits and cannot be self-approved** (pickup and pending); no write in another hub; cannot
+  reopen or switch; monthly register lists the month with `missing_days`; five books in the overview. Zonal: approves the manager's own
+  entry, corrects it (revision 3, one row, history with reason), daily register approved-only (11 parcels, not final), monthly opens,
+  cannot switch. Super admin: switches pickup off; direct table UPDATE refused (42501), owner-level UPDATE refused by the guard (55000);
+  every write and decision is in `hk4_entry_log`.
+  First run of this script stopped at P18 because the *test* read `hk4_entries` as a signed-in user (correctly refused by RLS);
+  fixed in the test, not the app.
+- **Nothing left behind:** both blocks end with a deliberate RAISE (rollback). After the runs: `hk4_entries` 0, `hk4_entry_log` 0,
+  DEMO pickup duties 0, switches unset (defaults), today's pending snapshots 0, migrations 216.
+- **Local regression on this branch:** SQL suite 122 files / 0 failing (HK-A02 63/63); web unit 175 pass / 0 fail; typecheck and build
+  pass; browser `hka02.mjs` 21 ok, `hk02final.mjs` 129 ok; GitHub CI `database` and `website` green on #300 / #301.
+- **Not covered:** a signed-in browser walk against Staging (the preview site uses the Production database); a real Android device
+  (none attached — browser results are not claimed as Android).
+- **Bugs found in the app:** none.
+- **Outcome:** **PASS** — Staging functional 31/31, permissions 26/26.
+
 ## DE-01 — Data Entry integration — 2026-11-28
 
 - **Environment:** Local verification of GitHub test merge `61a7859` for main `6831f29` and the original draft head `be83e42`. Materialized snapshot checked against GitHub blob hashes.
