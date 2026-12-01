@@ -84,9 +84,11 @@ const until = async (fn, ms = 25000) => { const t = Date.now(); while (Date.now(
 const fill4 = async (scope, nums) => { const boxes = scope.locator('.hk4-boxes input'); for (let i = 0; i < 4; i++) await boxes.nth(i).fill(String(nums[i])) }
 const card = (page, name) => page.locator('article.hk4-card', { has: page.locator('h3', { hasText: name }) })
 
+const S_ref = {}   // for the finally block: the sessions and the switch helper, once they exist
 try {
   // ===== 0. the five DEMO logins through the real login page =====
   const S = {}
+  S_ref.S = S
   for (const r of Object.keys(ROLES)) await step(`0 ${r}: signs in through the login page`, async () => {
     S[r] = await login(r); check(/\/app/.test(S[r].page.url()), `0 ${r}: signs in through the login page and lands in the app`, S[r].page.url())
   })
@@ -95,6 +97,20 @@ try {
   const today = process.env.DAY || await S.mgr.page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date()))
   const PICK = `/app/hub-registers/pickup-return?date=${today}`
   for (const r of ['zonal', 'super']) await S[r].page.evaluate(([h]) => { for (const k of Object.keys(localStorage)) if (k.startsWith('xzm_work_hub:')) localStorage.setItem(k, h) }, [hubId])
+
+  // setup: step 7 switches the pickup register off and back on. A run stopped in between (a cancelled CI job) leaves it off,
+  // and every later run then sees "শীঘ্রই". Put it back on first, as the Super Admin, the same call step 7 uses.
+  const switchOn = async () => {
+    const was = (await rpcK(S.super.page, 'hub_register_switches', {})).body?.pickup_return
+    if (was === false) await rpcK(S.super.page, 'hub_register_switch_set', { p_kind: 'pickup_return', p_on: true })
+    return was
+  }
+  S_ref.switchOn = switchOn
+  await step('setup switch', async () => {
+    const was = await switchOn()
+    const now = (await rpcK(S.super.page, 'hub_register_switches', {})).body?.pickup_return
+    check(now === true, was === false ? 'setup: the pickup register was left switched off by an interrupted run; switched back on' : 'setup: the pickup register is switched on', `${was} → ${now}`)
+  })
 
   // setup: the manager puts the rider, the staff and himself on pickup duty (the duties page does the same call)
   await step('setup duty', async () => {
@@ -232,7 +248,11 @@ try {
     check(d.errors.length === 0, '8 desktop: no page errors', d.errors.join(' | '))
   })
   for (const r of Object.keys(ROLES)) if (S[r]) check(S[r].errors.length === 0, `9 ${r}: no browser page errors during the walk`, S[r].errors.join(' | ').slice(0, 200))
-} finally { await browser.close() }
+} finally {
+  // never leave the pickup register switched off, whatever failed above
+  try { if (S_ref.S?.super) await S_ref.switchOn?.() } catch { /* the next run's setup switches it on */ }
+  await browser.close()
+}
 console.log(`\nPASSED ${passed}  FAILED ${failed}`)
 console.log(JSON.stringify({ passed, failed, failures: results.filter(r => !r.ok) }))
 process.exit(failed ? 1 : 0)
