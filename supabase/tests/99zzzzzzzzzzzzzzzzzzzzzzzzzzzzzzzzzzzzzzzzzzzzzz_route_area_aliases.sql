@@ -54,5 +54,8 @@ select tests.ok((select sum((h->>'new')::int + (h->>'old')::int) = 4 from jsonb_
 select tests.ok((select (h->>'old')::int = 1 from jsonb_array_elements(public.route_area_history(tests.id('hub_a1'), 30)) h where h->>'place_id' = '00000000-0000-0000-0000-00000000a001'), 'old kept apart from new');
 select public.route_plan_file_remove(tests.id('f1'), 'wrong file');
 select tests.ok((select sum((h->>'new')::int + (h->>'old')::int) = 1 from jsonb_array_elements(public.route_area_history(tests.id('hub_a1'), 30)) h), 'rolled-back file leaves the history');
+select tests.ok((public.route_parcel_areas_save(tests.id('f2'), '[{"id":330000003,"place_id":"00000000-0000-0000-0000-00000000a002"},
+  {"id":330000004,"place_id":"00000000-0000-0000-0000-00000000a002"}]') ->> 'already_counted')::int = 0, 'recovery: the live file takes over the rolled-back parcel');
+select tests.ok((select sum((h->>'new')::int + (h->>'old')::int) = 2 from jsonb_array_elements(public.route_area_history(tests.id('hub_a1'), 30)) h), 'history after recovery: 2 parcels');
 select tests.logout();
 rollback;
