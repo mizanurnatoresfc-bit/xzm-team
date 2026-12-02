@@ -275,9 +275,12 @@ delete from public.hk4_times where hub_id = tests.id('hub_a1');
 alter table public.hk4_times enable trigger hk4_times_no_delete;
 insert into public.hk4_times (hub_id, zone_id, effective_from, report_time) values
   (tests.id('hub_a1'), tests.id('zone_a'), (select today from ht) - 1, time '06:00'), (tests.id('hub_a1'), tests.id('zone_a'), (select today from ht), null);
-insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_by, decided_at)
-  values (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k1'), (select today from ht) - 1, 20, 8, 4, 3, 'approved', 'rider', tests.id('hub_mgr'), now()),
-         (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k2'), (select today from ht) - 1, 9, 3, 0, 0, 'submitted', 'rider', null, null);
+-- PR-UI-01: hk4_entries now has one row per (employee, work_date, kind). Write both twins.
+insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_by, decided_at)
+  values (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k1'), (select today from ht) - 1, 'pickup', 20, 8, 0, 0, 'approved', 'rider', tests.id('hub_mgr'), now()),
+         (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k1'), (select today from ht) - 1, 'return', 0, 0, 4, 3, 'approved', 'rider', tests.id('hub_mgr'), now()),
+         (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k2'), (select today from ht) - 1, 'pickup', 9, 3, 0, 0, 'submitted', 'rider', null, null),
+         (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k2'), (select today from ht) - 1, 'return', 0, 0, 0, 0, 'submitted', 'rider', null, null);
 select tests.login(tests.id('hub_mgr'));
 select tests.ok((public.hk4_day(tests.id('hub_a1'), (select today from ht) - 1) -> 'day' ->> 'closed')::boolean, 'yesterday is closed by the clock (report time passed)');
 select tests.ok(public.hk4_day(tests.id('hub_a1'), (select today from ht) - 1) ->> 'state' = 'review', 'closed with an entry still waiting: the day says "review", not final');
@@ -336,8 +339,13 @@ select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_duty_retire(%L)$$,
 -- ============ 13. the main register: month, per person, per date, four totals apart ============
 reset role; reset request.jwt.claims;
 -- a spread of approved days (today − 2 … today − 5) written by the owner role: the register only reads
-insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_by, decided_at)
-select tests.id('hub_a1'), tests.id('zone_a'), tests.id(e), (select today from ht) - d, p, pm, r, rm, 'approved', 'rider', tests.id('hub_mgr'), now()
+-- PR-UI-01: each (employee, date) now holds a pickup twin and a return twin. Write both so the
+-- range sums below match. The kind_side check keeps pickup_* on pickup rows and return_* on return rows.
+insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_by, decided_at)
+select tests.id('hub_a1'), tests.id('zone_a'), tests.id(e), (select today from ht) - d, 'pickup', p, pm, 0, 0, 'approved', 'rider', tests.id('hub_mgr'), now()
+  from (values ('k1', 2, 10, 4, 2, 1), ('k2', 2, 8, 3, 1, 1), ('k1', 3, 5, 2, 0, 0), ('k3', 3, 6, 6, 2, 2), ('k2', 4, 0, 0, 0, 0), ('k1', 5, 12, 5, 3, 2)) v(e, d, p, pm, r, rm)
+union all
+select tests.id('hub_a1'), tests.id('zone_a'), tests.id(e), (select today from ht) - d, 'return', 0, 0, r, rm, 'approved', 'rider', tests.id('hub_mgr'), now()
   from (values ('k1', 2, 10, 4, 2, 1), ('k2', 2, 8, 3, 1, 1), ('k1', 3, 5, 2, 0, 0), ('k3', 3, 6, 6, 2, 2), ('k2', 4, 0, 0, 0, 0), ('k1', 5, 12, 5, 3, 2)) v(e, d, p, pm, r, rm);
 create temp table kx as select coalesce(sum(pickup_parcels), 0)::int as pp, coalesce(sum(pickup_merchants), 0)::int as pm, coalesce(sum(return_parcels), 0)::int as rp, coalesce(sum(return_merchants), 0)::int as rm
   from public.hk4_entries where hub_id = tests.id('hub_a1') and status = 'approved' and work_date >= (select today from ht) - 6;
