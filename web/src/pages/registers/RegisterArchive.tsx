@@ -244,10 +244,14 @@ export function explain(d: DayDetail, book: Book, L: LFn, n: (v: number) => stri
     case 'attendance': return L(`হাজিরা খাতা জমা হয়নি; ${num('unmarked')} জনের হাজিরা বাকি।`, `The register was not submitted; ${num('unmarked')} people are still unmarked.`)
     case 'delivery_cash': return f.sheet_status === 'submitted'
       ? L('শীট জমা হয়েছে, অ্যাকাউন্টস ম্যানেজার এখনো যাচাই করেননি।', 'The sheet was submitted; the accounts manager has not verified it yet.')
-      : L('শীট জমা হয়নি (খোলা বা সংশোধনের জন্য ফেরত)।', 'The sheet was not submitted (open, or sent back for correction).')
-    case 'hub_expense': return Number(f.claims_waiting ?? 0) > 0
+      : f.sheet_status === 'correction' ? L('শীট সংশোধনের জন্য ফেরত গেছে।', 'The sheet was sent back for correction.')
+      : L('শীট জমা হয়নি।', 'The sheet was not submitted.')
+    case 'hub_expense': return Number(f.approvals_waiting ?? 0) > 0
+      ? L(`${num('approvals_waiting')}টি খরচ জোনাল অনুমোদনের অপেক্ষায় (৳${num('approvals_waiting_amount')})।`, `${num('approvals_waiting')} expenses wait for the zonal approver (৳${num('approvals_waiting_amount')}).`)
+      : Number(f.claims_waiting ?? 0) > 0
       ? L(`${num('claims_waiting')}টি খরচের দাবি এখনো অপেক্ষায়।`, `${num('claims_waiting')} bill claims are still waiting.`)
       : f.sheet_status === 'submitted' ? L('শীট জমা হয়েছে, যাচাই বাকি।', 'The sheet was submitted; verification is pending.')
+      : f.sheet_status === 'correction' ? L('শীট সংশোধনের জন্য ফেরত গেছে।', 'The sheet was sent back for correction.')
       : L('শীট জমা হয়নি।', 'The sheet was not submitted.')
     case 'pickup_return': return L(`${num('waiting')}টি অপেক্ষায়, ${num('returned')}টি ফেরত, ${num('missing')} জন লেখেননি।`, `${num('waiting')} waiting, ${num('returned')} sent back, ${num('missing')} did not write.`)
     case 'pending_return': return L(`পেন্ডিং: ${num('waiting')}টি অপেক্ষায়, ${num('returned')}টি ফেরত, ${num('missing')} জনের অনুমোদিত গণনা নেই; রিটার্ন এন্ট্রি অপেক্ষায় ${num('return_entries_waiting')}টি।`,
@@ -267,7 +271,8 @@ function Figures({ d }: { d: DayDetail }) {
     [L('জমা', 'Paid'), num('paid_amount')], [L('বাকি', 'Due'), num('due')], [L('মোবাইল ব্যাংকিং', 'Mobile banking'), num('mobile_banking')]]
   : d.kind === 'hub_expense' ? [
     [L('খরচের সংখ্যা', 'Expense lines'), n(d.entries ?? 0)], [L('মোট খরচ', 'Total'), num('total')],
-    [L('অপেক্ষমাণ দাবি', 'Claims waiting'), num('claims_waiting')], [L('দাবির টাকা', 'Claim amount'), num('claims_waiting_amount')]]
+    [L('অপেক্ষমাণ দাবি', 'Claims waiting'), num('claims_waiting')], [L('দাবির টাকা', 'Claim amount'), num('claims_waiting_amount')],
+    [L('অনুমোদনের অপেক্ষায়', 'Awaiting approval'), num('approvals_waiting')], [L('বাতিল খরচ', 'Rejected'), num('rejected')]]
   : d.kind === 'pickup_return' && f.source === 'hk4' ? [
     [L('পিকআপ পার্সেল', 'Pickup parcels'), num('pickup_parcels')], [L('পিকআপ মার্চেন্ট', 'Pickup merchants'), num('pickup_merchants')],
     [L('রিটার্ন পার্সেল', 'Return parcels'), num('return_parcels')], [L('রিটার্ন মার্চেন্ট', 'Return merchants'), num('return_merchants')],

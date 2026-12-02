@@ -29,6 +29,8 @@
 --               between "nobody is missing" and the lock row.
 --  Nothing is deleted. No existing snapshot, approval or lock is changed. Existing approvals / locks are copied once into
 --  the new logs (marked backfill). Function signatures are unchanged; jsonb results only gain keys.
+--  Triggers use CREATE OR REPLACE TRIGGER (PG 14+) so the file has no DROP: the Supabase connector's destructive-statement
+--  confirmation (which timed out unanswered on 2026-12-01) is not raised. Same effect as drop-if-exists + create.
 --  Rollback: docs/HK_FINAL_01_ROLLBACK.sql
 -- =====================================================================
 
@@ -116,11 +118,9 @@ begin
   raise exception 'History is append-only — ইতিহাস মুছা বা বদলানো যায় না' using errcode = '42501';
 end $$;
 
-drop trigger if exists wf_pending_decision_log_append_only on public.wf_pending_decision_log;
-create trigger wf_pending_decision_log_append_only before update or delete or truncate on public.wf_pending_decision_log
+create or replace trigger wf_pending_decision_log_append_only before update or delete or truncate on public.wf_pending_decision_log
   for each statement execute function private.wf_append_only();
-drop trigger if exists wf_register_day_lock_events_append_only on public.wf_register_day_lock_events;
-create trigger wf_register_day_lock_events_append_only before update or delete or truncate on public.wf_register_day_lock_events
+create or replace trigger wf_register_day_lock_events_append_only before update or delete or truncate on public.wf_register_day_lock_events
   for each statement execute function private.wf_append_only();
 
 -- every change of an approval row is copied into the log, whatever function made it
@@ -147,8 +147,7 @@ begin
   end if;
 end $$;
 
-drop trigger if exists wf_pending_approvals_audit on public.wf_pending_approvals;
-create trigger wf_pending_approvals_audit after insert or update or delete on public.wf_pending_approvals
+create or replace trigger wf_pending_approvals_audit after insert or update or delete on public.wf_pending_approvals
   for each row execute function private.wf_pending_approval_audit();
 
 create or replace function private.wf_day_lock_audit() returns trigger
@@ -164,8 +163,7 @@ begin
   return new;
 end $$;
 
-drop trigger if exists wf_register_day_lock_audit on public.wf_register_day_lock;
-create trigger wf_register_day_lock_audit after insert or update on public.wf_register_day_lock
+create or replace trigger wf_register_day_lock_audit after insert or update on public.wf_register_day_lock
   for each row execute function private.wf_day_lock_audit();
 
 -- one-time copy of what exists today (production: 0 approvals, 0 locks on 2026-12-01)

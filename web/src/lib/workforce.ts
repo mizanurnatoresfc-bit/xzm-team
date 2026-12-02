@@ -201,6 +201,10 @@ export type BookMode = { full_month: boolean; from_day: number; to_day: number; 
 export type PendingMonthDay = {
   date: IsoDate; submissions: number; submitted_count: number
   approvals: number; approved_count: number | null; returned: number
+  /** HK-FINAL-02 — main duty roster of the day (absent on a database without 20261202090000). */
+  roster?: number; on_leave?: number; due?: number; reported?: number; approved_duty?: number
+  waiting_duty?: number; returned_duty?: number; missing?: number; off_roster?: number; locked?: boolean
+  state?: 'no_roster' | 'open' | 'complete' | 'locked'
 }
 
 export type PendingHubRow = {

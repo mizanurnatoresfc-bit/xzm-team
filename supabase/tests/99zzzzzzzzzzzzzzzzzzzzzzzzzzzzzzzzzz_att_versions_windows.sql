@@ -167,10 +167,11 @@ select tests.login(tests.id('zonal_a'));
 select tests.ok((select id::text from public.att_month_get(tests.id('hub_a1'), :'m'::date) g, lateral (select (g -> 'sub' ->> 'id') as id) q) is not null, 'the zonal manager sees the monthly submission');
 select tests.ok(public.att_month_send((select (public.att_month_get(tests.id('hub_a1'), :'m'::date) -> 'sub' ->> 'id')::uuid)) = 1, 'sent to the hub''s manager');
 -- the day is corrected afterwards: the old monthly version stays and the month must be submitted again
-select tests.ok((r ->> 'opened')::int = 1, 'a corrected day: one submitted register is opened') from public.att_reopen_open(tests.id('hub_a1'), :'y2'::date, :'y2'::date, 30, 'wrong status') r;
+-- (yesterday, not the day before: on the 1st and 2nd of a month the day before yesterday is in the previous month)
+select tests.ok((r ->> 'opened')::int = 1, 'a corrected day: one submitted register is opened') from public.att_reopen_open(tests.id('hub_a1'), :'y'::date, :'y'::date, 30, 'wrong status') r;
 select tests.login(tests.id('hub_mgr'));
-select tests.ok((s ->> 'version')::int = 2, 'corrected as version two of that day') from public.att_sheet_submit(tests.id('hub_a1'), :'y2'::date, jsonb_build_array(jsonb_build_object('employee_id', tests.id('s1'), 'final_status', 'absent', 'absence_reason', 'sick'))) s;
-select tests.ok((select (g ->> 'changed')::boolean and g -> 'changed_days' ->> 0 = :'y2'::text and g -> 'sub' ->> 'version_no' = '1' from public.att_month_get(tests.id('hub_a1'), :'m'::date) g),
+select tests.ok((s ->> 'version')::int = 2, 'corrected as version two of that day') from public.att_sheet_submit(tests.id('hub_a1'), :'y'::date, jsonb_build_array(jsonb_build_object('employee_id', tests.id('s1'), 'final_status', 'absent', 'absence_reason', 'sick'))) s;
+select tests.ok((select (g ->> 'changed')::boolean and g -> 'changed_days' ->> 0 = :'y'::text and g -> 'sub' ->> 'version_no' = '1' from public.att_month_get(tests.id('hub_a1'), :'m'::date) g),
   'the month says it must be submitted again, and which day moved');
 select tests.ok((m ->> 'version_no')::int = 2, 'submitted again as version two') from public.att_month_submit(tests.id('hub_a1'), :'m'::date) m;
 select tests.ok((select jsonb_array_length(g -> 'history') = 2 and not (g ->> 'changed')::boolean and jsonb_array_length(g -> 'checks') = 0 from public.att_month_get(tests.id('hub_a1'), :'m'::date) g),

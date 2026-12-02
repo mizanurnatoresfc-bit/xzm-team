@@ -477,3 +477,17 @@
 .hub-stat-names li { padding: .15rem 0; overflow-wrap: anywhere; }
 .hub-history { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
 .hub-history li { padding: .15rem 0; overflow-wrap: anywhere; }
+
+/* HK-FINAL-02 — monthly pending report: day state + month totals (mobile first) */
+.hk-mstate { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .8rem; white-space: nowrap; background: var(--chip-bg, #eef1f5); }
+.hk-mstate-complete, .hk-mstate-locked { background: #e3f6e8; color: #1b6b34; }
+.hk-mstate-open { background: #fff3d6; color: #7a5200; }
+.hk-mstate-no_roster { background: #fde5e5; color: #9b1c1c; }
+.hk-mtotals { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.hk-mtotals > span { flex: 1 1 140px; min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: var(--card-bg, #f6f7f9); }
+.hk-mtotals-warn { background: #fde5e5 !important; color: #9b1c1c; }
+@media (prefers-color-scheme: dark) {
+  .hk-mstate-complete, .hk-mstate-locked { background: #163d22; color: #9be3b0; }
+  .hk-mstate-open { background: #3d2f0a; color: #ffd98a; }
+  .hk-mstate-no_roster, .hk-mtotals-warn { background: #3d1515 !important; color: #ffb4b4; }
+}
