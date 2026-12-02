@@ -17,6 +17,77 @@ Format:
 
 ---
 
+## RA-FINAL-01 — Step 1 approach + isolated-DB blocker report — 2026-12-03 (Asia/Dhaka)
+
+- Test environment attempted: local Postgres 16.15 on this session.
+- Files inspected (PR #328 branch `claude/busy-ramanujan-ipqdrh`): `supabase/migrations/20261202110000_rider_own_lines_edit_withdraw.sql`, `supabase/tests/99zzzzzzzzzzzz_rider_own_lines.sql`, `supabase/tests/00_helpers.sql`.
+- Scope: the owner-fixed test sequence step 1 is "**isolated DB migration** — apply the migration on a throwaway / isolated Supabase branch, verify `up` and `down` clean"; step 2 is the SQL test.
+- Finding — **isolated DB cannot be run on bare local Postgres from this session:**
+  - The migration file depends on `public.da_rider_lines`, `public.da_sessions`, `public.da_sheet_collectors`, `private.my_employee_id`, `private.da_due`, `private.da_event`, `private.notify`, and on the `authenticated` role — defined by 178 earlier migrations.
+  - Those migrations use Supabase-only objects: `auth.uid()`, `auth.users`, `auth.jwt()`, the `anon` / `authenticated` / `service_role` roles, the `extensions` schema, `pg_net`, `storage.objects` RLS. Bare `psql` has none of them.
+  - The Supabase CLI and the Supabase local-dev Docker images cannot be installed here — this session's Bash has no outbound package registry access (verified in memory: "Network access for the Bash tool is off for this account, so pip, npm and other package installs, which normally work, are refused").
+  - The Supabase MCP connector attached to this session is read-only (verified in memory). Branch creation + migration apply need write access.
+- **Nothing applied anywhere.** No migration touched any database, local or Supabase. SQL test not yet executed.
+- Proposed path forward (one of the three, owner decides):
+  - (A) Grant the session's Supabase MCP write permission for a branch of `xzm-team-staging` (`mbpjvqeizwjjsvnbjerb`); use `create_branch` → `apply_migration` (the step-1 migration) → `execute_sql` (the step-2 test) → `delete_branch`. Lowest risk, matches "isolated" literally.
+  - (B) Owner runs the SQL test themselves on a Supabase branch and pastes the output; Claude writes the evidence block.
+  - (C) Owner approves skipping step 1 and going straight to staging apply — SQL test runs on staging immediately. Deviates from the owner-fixed sequence.
+- Outcome: **BLOCKED (step 1 not run) — awaits owner's choice of path A / B / C.**
+
+---
+
+## RP-FINAL-01 — CI unstable diagnosis — 2026-12-03 (Asia/Dhaka)
+
+- PR: #315, head `50eb962` on branch `claude/rp-super-02-r01`.
+- Check-run summary at that head:
+  - `Workers Builds: xzm-team` — **success** (Cloudflare authoritative build).
+  - `Plan` (GitHub Action) — success.
+  - `website` (GitHub Action) — success.
+  - `Redirect rules`, `Header rules`, `Pages changed` (Netlify) — neutral (Netlify credits expired, not a release blocker).
+  - `Android E2E (emulator + Maestro)` — **skipped**.
+  - `Android staging APK` — **skipped**.
+  - `Web E2E (Playwright, staging)` — **cancelled**.
+  - `Release Gate` — **failure** at the "Decide" step (step number 6).
+- Root cause: the `Decide` step reads the Web E2E result and fails when it is not `success`. Raw log line: `##[error]web E2E (roles,security,routepdf): cancelled` → `##[error]Process completed with exit code 1`.
+- Why Web E2E was cancelled: the Playwright staging suite reaches `staging.xzmteam.com`, which is not reachable from the CI runners in this configuration (same pattern recorded for HK-FINAL-02 and HK-A02 in TASK_TRACKER). The suite is cancelled by its own guard rather than run against an unreachable site.
+- This is **the same staging-reachability issue recorded for HK-FINAL-02 blockers**, not an RP-FINAL-01 code defect — PR #315's three successful code checks (`Workers Builds`, `Plan`, `website`) all pass on this head.
+- Options (owner decides):
+  - (A) Mark `Web E2E (Playwright, staging)` as a non-blocking check for release-01 PRs that do not touch backend routes (RP-FINAL-01 is browser-local only, no SQL/RPC — see PR body).
+  - (B) Owner runs the `routepdf` staging DEMO script locally against `staging.xzmteam.com` and provides output; Claude files the evidence.
+  - (C) Keep the gate; wait for the staging-reachability fix (shared blocker across HK/RP/DE).
+- Outcome: **DIAGNOSED (fix needs owner decision on A/B/C).** No code change pushed in this entry. Fixture-only DEMO test result stays as PR #315 recorded.
+
+---
+
+## REF-FINAL-01 — Read-only audit (round 1) — 2026-12-03 (Asia/Dhaka)
+
+- Test environment: source-tree read on main (`e74be19`), no database query, no page render.
+- Files read: `web/src/pages/staff/StaffList.tsx`, `web/src/pages/zonal/ZonalRequests.tsx`, `web/src/pages/zonal/HrRecords.tsx` (relocated from `/pages/hr/`), `web/src/pages/hr/Referrals.tsx`, `web/src/pages/hr/EmployeeProfile.tsx`, `web/src/pages/hr/ProfileExtras.tsx`, `web/src/lib/extra.ts`.
+- **Already built — reusable base for REF-FINAL-01:**
+  - **Referrals page** at `/app/hr/referrals` (`Referrals.tsx`): per-referrer summary (brought, active, by position, people-in-hand), zone filter. **No leaderboard, no points, no top-10 cut.**
+  - **Referrer lookup by Employee ID / User ID** — `referrals.lookup(code)` → RPC `hr_lookup_employee` returns `{ id, employee_code, full_name, position_name, hub_name, status }`. The owner-required "find account by Employee/User ID" flow is already backed.
+  - **Referrer assignment** — `hr_set_referrer`, `hr_reference_request`, `hr_reference_many` (bulk), `hr_reference_decide`. HR approval workflow present. `ReferralPanel` component in `ProfileExtras.tsx` handles the UI.
+  - **People-in-hand** — `referral_prospects` table + `referrals.prospects / saveProspect / archiveProspect` + prospect-columns. Covers "pre-assigned zone-wise manpower" at a per-referrer level.
+  - **Dynamic Employee Profile Settings** — `employee_field_sections` table + `ExtraFields` component + `extraApi.createSection(...)`. The owner-required "profile fields come from Dynamic Employee Profile Settings" is backed.
+  - **Zonal Requests inbox** — `ZonalRequests.tsx` handles `id_create`, `id_transfer`, `left-the-job`, `reactivate`; company-format file written on approval (comment line 55). Approvals are zonal-manager only, with a two-person rule for `id_create` the current user originated.
+- **Gaps vs owner's REF-FINAL-01 requirement (Re-Audit final):**
+  1. **Two-step points** (Step-1 account created, Step-2 profile complete) — NOT present. Current `referrals.summary` returns `brought` and `active`, no `step1_points`, `step2_points`, or total.
+  2. **Top-10 leaderboard, zone-wise** — NOT present. The summary is an open list; no `limit 10`; no `order by points desc, employee_code asc` (the owner-fixed tie-break by older Employee/User ID).
+  3. **Account creation flow by Employee/User ID → phone + password** — PARTIAL. `hr_lookup_employee` exists; **no linked flow that then sets phone + password on the looked-up employee**. `ReferralPanel` sets the *referrer* relationship, not the referee's credentials.
+  4. **Profile completion %** — NOT shown on the employee card. `REQUIRED_DOCS` is hard-coded (`nid_front, nid_back, photo`) in `EmployeeProfile.tsx`; it does not read the completion ratio from Dynamic Employee Profile Settings, and no `%` card appears on the overview tab.
+  5. **Employee = User invariant** — Partially enforced (`profiles` is 1:1 with `auth.users` per foundation migration), but no explicit audit check anywhere that proves "one profile ↔ one auth user" on live DEMO data; no visible report for the zonal manager / super admin.
+  6. **Pre-assigned zone-wise manpower** — present as *per-referrer* prospects; NOT present as a **zone-wide pre-assigned pool** that hub requests can only pull from.
+- **Not changed by this audit.** No code touched; no SQL run; no schema change.
+- Proposed follow-up small PRs (owner approves scope before any code):
+  - **REF-FINAL-01a** (backend) — add Step-1 / Step-2 point columns and a `hr_referral_leaderboard(p_zone uuid, p_limit int default 10)` RPC with tie-break on older `employee_code`; no cash column; no company-wide view.
+  - **REF-FINAL-01b** (backend) — add `hr_account_create_by_code(p_code, p_phone, p_password)` built on the existing auth-create path; Employee=User invariant unchanged.
+  - **REF-FINAL-01c** (frontend) — profile completion % card on `EmployeeProfile.tsx`; the required-field list read from `employee_field_sections` (Dynamic Employee Profile Settings), not hard-coded.
+  - **REF-FINAL-01d** (frontend) — top-10 leaderboard section on `Referrals.tsx`, zone-scoped, read-only, with the tie-break shown.
+- **Explicitly NOT in scope** (owner's final corrections): no probation point cancellation, no company-wide leaderboard, no cash reward, no change to existing Auth Architecture.
+- Outcome: **AUDIT ROUND 1 COMPLETE.** Four scoped follow-up PRs proposed. No code written. Awaits owner's scope approval before any of them is drafted.
+
+---
+
 ## DE-SET-01 — Existing Data Entry simplification & mobile UX — 2026-12-02 (Asia/Dhaka)
 
 - Test environment: local build (`vite build` + `vite preview`), Playwright/Chromium with every Supabase answer faked in the browser test (DEMO-like hub "Natore Sadar", zone "Natore Area", 3 active + 1 removed worker). **Not run:** staging DEMO Hub E2E with real logins (no staging credentials in this session), Android emulator / Maestro, real Android phone — see "Not claimed".
