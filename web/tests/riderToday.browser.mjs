@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { moduleRegistry } from '../src/lib/moduleRelease.ts'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
 const PORT = 4187, BASE = `http://localhost:${PORT}`, KEY = 'sb-xzmrider-auth-token'
@@ -32,6 +33,8 @@ async function open(browser, viewport, { rider = true, failFirst = false } = {})
     if (u.includes('/auth/v1/user')) return j(user)
     if (u.includes('rpc/my_permissions')) return j([{ permission_code: 'hr.attendance.self', scope_type: 'hub', zone_id: null, hub_id: 'h1', is_super: false }])
     if (u.includes('rpc/my_menu')) return j(RIDER_MENU)
+    // System Control Center: every module published (the same stub as tests/smoke.mjs).
+    if (u.includes('rpc/module_release_snapshot')) return j(Object.fromEntries(Object.keys(moduleRegistry).map(id => [id, { allowed: true, order: null }])))
     if (u.includes('rpc/my_employee_id')) return j('e5')
     if (u.includes('/rest/v1/employees')) return j([{ id: 'e5', employee_code: '5005', full_name: 'DEMO Rider', mobile: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p1', status: 'active' }])
     if (u.includes('rpc/da_rider_open_managers')) {

@@ -1,5 +1,5 @@
 appId: com.xzmteam.erp.staging
-name: "Super Admin (1@xzm.com) — login, home, menu"
+name: "Super Admin (1@xzm.com) — login, home, menu, System Control Center"
 tags: [super_admin, auth, view]
 env:
   ROLE: super_admin
@@ -15,3 +15,16 @@ env:
 - extendedWaitUntil:
     visible: "(আরও|More)( ?, .*)?"
     timeout: 15000
+# SCC-FINAL-01: the System Control Center opens in the Android app with System Health and the module switches.
+- scrollUntilVisible:
+    element: ".*(সিস্টেম নিয়ন্ত্রণ কেন্দ্র|System Control Center).*"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn: ".*(সিস্টেম নিয়ন্ত্রণ কেন্দ্র|System Control Center).*"
+- extendedWaitUntil:
+    visible: ".*(সিস্টেম হেলথ|System Health).*"
+    timeout: 30000
+- assertVisible: ".*(মডিউল · Modules|Modules).*"
+- takeScreenshot: super_admin-03-system-control-center
+- pressKey: back

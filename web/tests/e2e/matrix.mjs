@@ -47,8 +47,11 @@ export const MATRIX = [
     path, note: 'Zonal pages: zonal + super_admin only',
     ...all({ expect: 'closed' }), zonal: { expect: 'open' }, super_admin: { expect: 'open' } })),
 
-  // Module & menu control (issue #159). There is no /app/module-control route; the live pages are the menu editor
-  // (system.settings.configure) and the role × menu matrix (system.role.edit).
+  // System Control Center (SCC-FINAL-01): Super Admin only, by direct URL too (ProtectedRoute redirects everyone else).
+  { path: '/app/module-control', note: 'System Control Center: Super Admin only',
+    ...all({ expect: 'closed' }), super_admin: { expect: 'open' } },
+
+  // Menu editor (system.settings.configure) and the role × menu matrix (system.role.edit).
   ...['/app/menu', '/app/menu-roles'].map(path => ({
     path, note: 'Module / menu control: Super Admin only',
     ...all({ expect: 'closed' }), super_admin: { expect: 'open' } })),

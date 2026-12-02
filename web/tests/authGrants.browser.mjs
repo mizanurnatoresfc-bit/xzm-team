@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { moduleRegistry } from '../src/lib/moduleRelease.ts'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
 const PORT = 4188, BASE = `http://localhost:${PORT}`, KEY = 'sb-xzmrider-auth-token'
@@ -32,6 +33,8 @@ async function open(browser, { hangFirst }) {
     if (u.includes('/auth/v1/user')) return j(user)
     if (u.includes('rpc/my_permissions')) { seen.perms++; if (hang > 0) { hang--; return } return j(GRANTS) }   // the first one never answers
     if (u.includes('rpc/my_menu')) return j(['/app', PAGE])
+    // System Control Center: every module published (the same stub as tests/smoke.mjs).
+    if (u.includes('rpc/module_release_snapshot')) return j(Object.fromEntries(Object.keys(moduleRegistry).map(id => [id, { allowed: true, order: null }])))
     if (u.includes('rpc/hub_register_switches')) return j({ pickup_return: true, attendance: true })
     if (u.includes('/rest/v1/hubs')) return j([{ id: 'h1', code: 'DEMO-HUB', name: 'DEMO Hub', name_bn: null, zone_id: 'z1', archived_at: null }])
     if (u.includes('/rest/v1/zones')) return j([{ id: 'z1', name: 'DEMO Zone', archived_at: null }])
