@@ -105,8 +105,14 @@ try {
     check(await until(async () => await m.page.getByRole('button', { name: /মাসিক পেন্ডিং রিপোর্ট|Monthly pending report/ }).count() > 0), `2 manager ${name}: review queue opens with the month button`)
     await shot(m.page, `2-manager-${name}-queue`)
     await m.page.getByRole('button', { name: /মাসিক পেন্ডিং রিপোর্ট|Monthly pending report/ }).click(); await settle(m.page)
-    const text = await main(m.page)
-    check(/দায়িত্বে|On duty/.test(text) && /জমা বাকি|Missing/.test(text), `2 manager ${name}: month report shows the duty columns (on duty, missing)`, text.slice(0, 160))
+    // the month summary (missing · in correction · open days) is drawn whatever the table layout (phone cards or desktop table)
+    const totals = m.page.locator('.hk-mtotals')
+    const shown = await until(async () => await totals.count() > 0 && /জমা বাকি|missing/.test(await totals.first().innerText()))
+    if (shown) await totals.first().scrollIntoViewIfNeeded()
+    check(shown, `2 manager ${name}: duty-based month report opens (missing · in correction · open days)`, (await main(m.page)).slice(-200))
+    // phone cards name each number with data-label (CSS), so look at the DOM, not the visible text
+    check(await until(async () => await m.page.locator('th, td[data-label]').filter({ hasText: /^(দায়িত্বে|On duty)$/ }).count()
+      + await m.page.locator('td[data-label="দায়িত্বে"], td[data-label="On duty"]').count() > 0), `2 manager ${name}: month table has the "on duty" column`)
     check(await noSideScroll(m.page), `2 manager ${name}: no sideways scroll`)
     await shot(m.page, `2-manager-${name}-month`)
   })
@@ -146,7 +152,9 @@ try {
     await go(a.page, REG); await shot(a.page, '6-super-registers')
     for (const kind of ['delivery_cash', 'hub_expense']) {
       const d = await rpcK(a.page, 'hk_register_day', { p_hub: hubId, p_kind: kind, p_date: today })
-      check(d.status === 200 && typeof d.body?.state === 'string', `6 super admin: ${kind} day answers`, d.status)
+      // a day without an Accounts sheet answers {exists: false, state: null}; a day with one names its state
+      check(d.status === 200 && typeof d.body?.exists === 'boolean' && (d.body.exists ? typeof d.body.state === 'string' : d.body.state === null),
+        `6 super admin: ${kind} day answers`, `${d.status} ${JSON.stringify(d.body).slice(0, 120)}`)
       await go(a.page, `/app/registers?book=${kind}&hub=${hubId}`); await shot(a.page, `6-super-archive-${kind}`)
       check(!/Something went wrong|কিছু একটা ভুল/.test(await main(a.page)), `6 super admin: ${kind} archive page opens`)
     }
