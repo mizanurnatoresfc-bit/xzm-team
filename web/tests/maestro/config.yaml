@@ -1,0 +1,15 @@
+# Maestro workspace for the XZM Staging Android app (com.xzmteam.erp.staging, opens https://staging.xzmteam.com → Supabase staging).
+# The APK carries the Release Candidate's own pages (bundle mode); 00_rc_build proves it on screen.
+# Run by scripts/release-tests/android-e2e.sh on a GitHub Actions emulator. Order matters: the rider writes before the manager approves.
+flows:
+  - "*"
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 00_rc_build
+    - 01_super_admin
+    - 02_zonal
+    - 03_rider
+    - 04_staff
+    - 05_hub_manager
+    - 06_data_entry_staff

@@ -12,6 +12,7 @@ import { OwnOps, OwnRounds, ReportForm, useOpsMine, usePoints } from './OwnOps'
 import { Modal, useLoad } from '../accounts/ui'
 import { TargetExplanation, useOwnDataEntryTargets } from './DataEntryTargets'
 import { FairnessAndChecks, MyPerformance, PerformanceHistory } from './PerformancePanels'
+import { StaffHero } from './StaffHero'
 import './data-entry.css'
 
 // DE-S03: four pages. Live Control · Team and settings · Work and verification · Performance and history.
@@ -792,6 +793,8 @@ function OwnShift({ children }: { children: ReactNode }) {
       const remaining = worker?.actual_remaining?.parcels ?? null
       const target = remaining == null || worker == null ? null : remaining + worker.completed
       return <article className="data-entry-record" key={hub.id}>
+      <StaffHero hub={hub} ops={opsHub(hub)}
+        duties={(part2.duties?.items ?? []).filter(duty => duty.hub_id === hub.id && duty.date === hub.day)} />
       <div className="de-hub-head">
         <h3>{hub.name}</h3>
         <span className="de-hub-date">{hub.day}</span>
@@ -881,9 +884,13 @@ function ReportPopup({ hub, slot, ops, onClose, onDone }: { hub: OwnHub; slot: n
   const existing = ops?.rounds.find(r => r.slot === slot)?.report ?? null
   return <Modal title={hub.name + ' · ' + L(...name)} onClose={onClose}
     actions={<button type="button" className="secondary" onClick={onClose}>{L('পরে জমা দেব', 'Submit later')}</button>}>
+    {/* This pop-up opens by itself. Focus lands here, not in the number box: on a phone that box would open the keyboard at once,
+        cover the form and hide the bottom bar. The worker taps the box to type. */}
+    <div data-autofocus tabIndex={-1} className="rp-focus">
     <ReportForm hub={hub.id} day={hub.day} slot={slot} smart={!!(ops?.smart ?? hub.smart)} existing={existing}
       previous={prev ? { attempted: prev.attempted, merchants: prev.merchants } : !existing && hub.last_attempted != null ? { attempted: hub.last_attempted, merchants: null } : null}
       onDone={async () => { await onDone(); onClose() }} />
+    </div>
   </Modal>
 }
 

@@ -48,6 +48,8 @@ jobs:
         run: npm run test:dataentry
       - name: Data Entry duty, parcel and report rules (DE-S02)
         run: npm run test:dataentry2
+      - name: Data Entry staff hero — progress, badges, distribution, timeline (SMART-ANDROID-RELEASE-03)
+        run: npm run test:dataentry3
       - name: Register switches (চালু / শীঘ্রই)
         run: npm run test:switch
       - name: Menu and page access rules

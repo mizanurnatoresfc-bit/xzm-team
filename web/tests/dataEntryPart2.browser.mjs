@@ -53,10 +53,12 @@ const ops = { hubs: [{ hub_id: 'h1', hub: 'Natore Sadar', day: today, running: t
   mine: { ...ledger[0], member_id: 'm1' }, totals: { allocated: 390, completed: 195, remaining: 210, excess: 15, unassigned: 130 },
   rounds: [{ slot: 1, kind: 'scheduled', opens_at: points[0].at, reason: '', report: { attempted: 100, merchants: 9, entry_minutes: null, note: '', submitted_at: points[0].at, reviewed_at: points[0].at, correct: 96, returned_at: null, return_note: null, correction_count: 0 } },
     { slot: 2, kind: 'extra', opens_at: points[1].at, reason: 'trigger:parcels_up 40', report: { attempted: 150, merchants: 12, entry_minutes: null, note: '', submitted_at: points[1].at, reviewed_at: null, correct: null, returned_at: points[1].at, return_note: 'মার্চেন্ট যোগ করুন', correction_count: 0 } },
-    { slot: 3, kind: 'scheduled', opens_at: points[2].at, reason: '', report: null }], transfers: [] }] }
+    { slot: 3, kind: 'scheduled', opens_at: points[2].at, reason: '', report: null }],
+  transfers: [{ id: 't1', kind: 'assist', parcels: 25, status: 'approved', from_id: 'm2', to_id: 'm1', reason: 'Karim-এর বাকি কাজ', mine: true }] }] }
 const dutyMine = { items: [{ id: 'i9', hub_id: 'h1', hub: 'Natore Sadar', date: today, title: 'সিল চেক', detail: 'সব ব্যাগে সিল', importance: 'normal', impact: 'low', minutes: 10, due_at: new Date(Date.now() + 3600e3).toISOString(), status: 'open', report: '', proof: '', require_proof: true, decision_note: '', return_count: 0, overdue: false }] }
 const mine = { heads: [], hubs: [{ id: 'h1', name: 'Natore Sadar', day: today, running: true, smart: true, attendance: 'present', independent: true, can_attend: false, attendance_source: 'self', due_slots: [2, 3],
-  last_attempted: 150, last_minutes: null, colleagues: [{ id: 'm2', name: 'Karim' }], duties: [] }] }
+  last_attempted: 150, last_minutes: null, colleagues: [{ id: 'm2', name: 'Karim' }],
+  duties: [{ id: 'x1', member_id: 'm1', name: 'Rahim', kind: 'loading', minutes: 30, note: '', completed_at: new Date().toISOString(), approved_at: null }] }] }
 
 const fails = [], calls = []
 const check = (ok, what) => { if (!ok) fails.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`) }
@@ -164,6 +166,38 @@ try {
     check(await page.getByText('আমার টার্গেট (তিনটি আলাদা)').count() === 1, `${size}: the worker sees their own three targets`)
     check(await page.getByText('ফেরত এসেছে').count() >= 1, `${size}: a returned report shows the verifier's note and can be corrected`)
     check(await page.getByText('আমার দায়িত্ব').count() >= 1, `${size}: the worker sees the duties given to them`)
+    // SMART-ANDROID-RELEASE-03 Phase 3: the hero on top — avatar, ring of verified/allocated (80/200 = 40%), steps, badges,
+    // distribution of the hub's parcels, duty glance and a timeline with a "now" marker; all from the faked Smart Engine answers
+    await page.waitForSelector('.sh-hero', { timeout: 15000 })
+    check(await page.locator('.sh-hero .sh-av').count() === 1, `${size}: hero shows the worker's avatar`)
+    await page.waitForFunction(() => document.querySelector('.sh-ring-text b')?.textContent === '40%', null, { timeout: 5000 }).catch(() => undefined)
+    check(await page.locator('.sh-ring-text b').innerText() === '40%', `${size}: the ring counts verified 80 of allocated 200 = 40%`)
+    check(await page.locator('.sh-step.on').count() === 1, `${size}: one milestone (25%) is reached`)
+    const earned = await page.locator('.sh-badge.on').allInnerTexts()
+    check(earned.some(t => t.includes('প্রথম রিপোর্ট')) && !earned.some(t => t.includes('নির্ভুল')) && !earned.some(t => t.includes('টার্গেট পূর্ণ')), `${size}: badges follow real events (first report yes; a returned report means no "spot on"; target not done) — ${earned.join(',')}`)
+    const legend = await page.locator('.sh-legend').innerText()
+    check(['৮০', '১২০', '১৯০', '১৩০'].every(v => legend.includes(v)), `${size}: distribution = my done 80, my remaining 120, colleagues 390−200 = 190, not allocated 130 — ${legend.replace(/\n/g, ' ')}`)
+    check(await page.locator('.sh-tl .sh-now').count() === 1, `${size}: the report timeline marks "now" once`)
+    check(await page.locator('.sh-ev.bad').count() >= 1, `${size}: the returned report is red on the timeline`)
+    check(await page.getByText('পরের দায়িত্ব').count() === 1, `${size}: the next duty is named`)
+    // XZM-SMART-RELEASE-04 Package B: the extra work card — 1 extra report (handed in), 25 parcels taken over, 1 extra duty done (30 min)
+    const extraCard = await page.locator('.sh-extra').innerText().catch(() => '')
+    check(/১\/১|1\/1/.test(extraCard) && /২৫|25/.test(extraCard) && /৩০|30/.test(extraCard), `${size}: the extra work card shows the extra report, the take-over and the extra duty [${extraCard.replace(/\n/g, ' / ').slice(0, 160)}]`)
+    const smallHero = await page.evaluate(() => [...document.querySelectorAll('.sh-hero button')].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 43 }).length)
+    check(smallHero === 0, `${size}: every hero button is at least 44 px high (${smallHero} too small)`)
+    // DE-FINAL-01: the due-report pop-up opens by itself. Focus in its number box opened the phone keyboard at once, and the keyboard
+    // hides the bottom bar (`kb-open`): the Android staff flows never saw "আরও" (runs 46657682696, 46662571832). Focus goes to the dialog.
+    const popupOpen = await page.locator('.da-modal').count() > 0
+    const typing = await page.evaluate(() => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) })
+    check(popupOpen && !typing, `${size}: the due-report pop-up is open and does not put focus in a text box (no keyboard on open)`)
+    if (process.env.SHOTS) {
+      const later = page.getByRole('button', { name: 'পরে জমা দেব' })
+      for (let i = 0; i < 4 && await later.count(); i++) { await later.first().click(); await page.waitForTimeout(150) }   // close the due-report popups for a clean picture
+      await page.locator('.sh-hero').first().screenshot({ path: `${process.env.SHOTS}/${size}-staff-hero.png` })
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await page.locator('.sh-hero').first().screenshot({ path: `${process.env.SHOTS}/${size}-staff-hero-dark.png` })
+      await page.emulateMedia({ colorScheme: 'light' })
+    }
     await noSideways('Staff panel')
     await shot('staff')
     staff = false

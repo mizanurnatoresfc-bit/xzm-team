@@ -14,6 +14,7 @@ import { DailyOpsCard } from '../../components/DailyOpsCard'
 import { PersonalMenu, useWfCounts } from '../../components/PersonalMenu'
 import { WorkforceAlerts } from '../../components/WorkforceAlerts'
 import { RiderSendCard } from '../../components/RiderQuick'
+import { RiderToday } from './RiderToday'
 import { MyAvatarUpload } from '../../components/MyAvatar'
 import { MyRouteCard } from '../../components/MyRoute'
 import { MyParcelsCard } from '../zonal/RoutePlan'
@@ -302,6 +303,8 @@ export function StaffPanel() {
             : <a href="#sp-att" className={`sp-att go t-${attTone}`} onClick={toAtt}><Icon name="clock" size={15} />{returned ? L('হাজিরা আবার দিন', 'Give it again') : L('হাজিরা দিন', 'Mark attendance')}<Icon name="chev" size={14} /></a>
           : <span className={`sp-att t-${attTone}`}><Icon name={a ? 'check' : 'clock'} size={15} />{a ? L(a[0], a[1]) : waiting ? L('অনুমোদন বাকি', 'Waiting') : L('হাজিরা বাকি', 'Not marked')}</span>}
       </div>
+      {v?.me && <RiderToday hubId={v.me.hub_id} attDone={!attPending} attTitle={attTitle} attTone={attTone} routes={routes} duties={duties.length}
+        waitingBills={waitingBills.length} openIssues={myIssues.length} ok={ok} />}
       <div className="wf-under"><PersonalMenu variant="card" /><WorkforceAlerts /></div>
       {!!deskAssets.data?.length && <section className="panel">
         <h2>{L('আমার কাছে থাকা সম্পদ', 'Assets assigned to me')}</h2>

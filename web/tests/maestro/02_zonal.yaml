@@ -1,0 +1,21 @@
+appId: com.xzmteam.erp.staging
+name: "Zonal Manager (2@xzm.com) — login, pickup register of the zone"
+tags: [zonal, auth, view, hk04]
+env:
+  ROLE: zonal
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "2@xzm.com" }
+- runFlow:
+    file: subflows/open_register.yaml
+    env: { ROLE: "${ROLE}", BOOK: "(পিকআপ ও মার্চেন্ট ফেরত খাতা|Pickup and merchant return register)", STEP: "02-pickup" }
+# Cross zone: the other zone's hub must never be offered to this Zonal Manager
+- assertNotVisible: ".*DEMO Other Zone Hub.*"
+- pressKey: back
+# Android Back goes one page back inside the app. Wait for that page: right after Back it is still drawing on a slow CI emulator
+# (run 46673547660 checked at once and missed it; the same flow passed on the same code in run 46669326383).
+- extendedWaitUntil:
+    visible: "(খাতা লেখা|Write registers)"
+    timeout: 15000
+- takeScreenshot: zonal-03-back

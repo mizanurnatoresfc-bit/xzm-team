@@ -1,0 +1,52 @@
+# Sign in through the real login page of the app. env: EMAIL (a DEMO account), DEMO_PASSWORD (GitHub secret), ROLE (file name prefix).
+appId: com.xzmteam.erp.staging
+---
+- launchApp:
+    clearState: true          # a fresh app: no session from the previous role
+# a slow CI emulator may show "<app> isn't responding" (system ANR dialog) over the app: let it wait
+- runFlow:
+    when:
+      visible: ".*(isn't responding|সাড়া দিচ্ছে না).*"
+    commands:
+      - tapOn: "(Wait|অপেক্ষা করুন)"
+- extendedWaitUntil:
+    visible: "(সাইন ইন|Sign in)"
+    timeout: 90000            # first start of the WebView on an emulator is slow
+- takeScreenshot: ${ROLE}-00-login
+# Android WebView gives an input the hint "aria-label placeholder" (joined by a space, seen in the run log), and Maestro matches the WHOLE text:
+# match any text that contains the field's words (no other element on the page carries them).
+- tapOn: ".*(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email).*"
+- inputText: ${EMAIL}
+- hideKeyboard                # the keyboard opened by the ID field can cover the password field; WebView hides covered fields from Maestro
+- tapOn: "(পাসওয়ার্ড|Password)([ ,]+(পাসওয়ার্ড|Password))?"   # WebView hint = "label placeholder" ("পাসওয়ার্ড পাসওয়ার্ড", seen in the run log); never ".*পাসওয়ার্ড.*" (would hit "পাসওয়ার্ড দেখুন" / "পাসওয়ার্ড ভুলে গেছেন?")
+- inputText: ${DEMO_PASSWORD}
+- hideKeyboard
+- tapOn: "(সাইন ইন|Sign in)"
+- extendedWaitUntil:
+    notVisible: "(সাইন ইন|Sign in|প্রবেশ করা হচ্ছে…|Signing in…)"
+    timeout: 60000
+- assertNotVisible: ".*(অ্যাকাউন্ট লক|locked|ভুল পাসওয়ার্ড|Wrong password).*"
+# The app shell is on screen: the bottom menu ("আরও , ১০টি অপেক্ষায়" when alerts wait) — or, for a Data Entry worker with a report due,
+# the report pop-up that opens by itself on top of it (DEMO Staff on staging; runs 46657682696 and 46662571832).
+- extendedWaitUntil:
+    visible: "((আরও|More)( ?, .*)?|পরে জমা দেব|Submit later)"
+    timeout: 45000
+# The pop-up comes a moment after the shell (its data loads first): give it a few seconds to appear; most roles never get it.
+- extendedWaitUntil:
+    visible: "(পরে জমা দেব|Submit later)"
+    timeout: 8000
+    optional: true
+# Close it the way a worker does. A tap elsewhere would only close it through its backdrop and later taps would miss. Up to three rounds.
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          when:
+            visible: "(পরে জমা দেব|Submit later)"
+          commands:
+            - tapOn: "(পরে জমা দেব|Submit later)"
+- extendedWaitUntil:
+    visible: "(আরও|More)( ?, .*)?"
+    timeout: 15000
+- assertNotVisible: "(অনুমতি নেই|No permission)"
+- takeScreenshot: ${ROLE}-01-home

@@ -1,0 +1,15 @@
+appId: com.xzmteam.erp.staging
+name: "Staff (4@xzm.com) — login, own hub only"
+tags: [staff, auth, view, hk04]
+env:
+  ROLE: staff
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "4@xzm.com" }
+- runFlow:
+    file: subflows/open_register.yaml
+    env: { ROLE: "${ROLE}", BOOK: "(পিকআপ ও মার্চেন্ট ফেরত খাতা|Pickup and merchant return register)", STEP: "02-pickup" }
+- assertNotVisible: ".*(DEMO Same Zone Hub|DEMO Other Zone Hub).*"
+- assertNotVisible: ".*(DEMO Rider|DEMO Hub Manager).*"   # Permission: staff sees only the own entry, not the manager's review list
+- assertNotVisible: ".*(কোনো হাব নেই|There is no hub).*" # A7: staff on duty sees the writing boxes, not "no hub"

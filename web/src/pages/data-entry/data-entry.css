@@ -493,6 +493,8 @@
   .data-entry-panel .data-entry-metrics dd { font-size: 1rem; }
   .dst-time-value { font-size: .95rem; }
   .dst-title h3 { font-size: .85rem; }
+}
+
 /* XZM-020 UI clarity: stepped settings layout */
 .data-entry-step {
   margin: 1.1rem 0;
@@ -688,3 +690,4 @@ button.de-danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 .dst-step-extra .dst-step-name::after { content: ' ＋'; color: #b45309; }
 .dst-step-extra .dst-step-marker { border-style: dashed; }
 .de2 input[type=number], .de2 input[type=text], .de2 input[type=time], .de2 input[type=date], .de2 select, .de2 textarea { max-width: 100%; box-sizing: border-box; }
+.rp-focus:focus{outline:none}
