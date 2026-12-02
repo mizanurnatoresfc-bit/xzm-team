@@ -1,0 +1,42 @@
+name: Hub expense DEMO
+on:
+  pull_request:
+    paths:
+      - web/src/lib/hubExpense.ts
+      - web/src/pages/hub/HubExpenseRegister.tsx
+      - web/src/pages/hub/hub-expense.css
+      - scripts/role-demo/hk_expense_staging_web.mjs
+      - .github/workflows/hk-expense-demo.yml
+permissions:
+  contents: read
+concurrency:
+  group: hub-expense-demo
+  cancel-in-progress: false
+jobs:
+  demo:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: DEMO Hub expense workflow
+        env:
+          E2E_DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
+        run: node scripts/role-demo/hk_expense_staging_web.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HK-Expense-DEMO-screenshots
+          path: web/hk-expense-demo-out/*.png
+          if-no-files-found: warn
