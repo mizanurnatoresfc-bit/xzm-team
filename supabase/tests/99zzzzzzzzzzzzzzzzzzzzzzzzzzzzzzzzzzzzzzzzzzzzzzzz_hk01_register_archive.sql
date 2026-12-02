@@ -76,6 +76,11 @@ insert into public.wf_register_day_lock (hub_id, work_date, register_kind, locke
 select tests.id('hub_a1'), old, 'all', tests.id('hub_mgr') from hk_d
 union all select tests.id('hub_a1'), old, 'pending_return', tests.id('hub_mgr') from hk_d;
 
+-- HK-FINAL-01: the people who owe a pending count are the main pending/return duty roster (here both riders, from before `old`)
+insert into public.wf_register_duty (hub_id, register_kind, employee_id, is_backup, assigned_by, assigned_at)
+select tests.id('hub_a1'), 'pending_return', tests.id(e), false, tests.id('hub_mgr'),
+       ((select old from hk_d) - 1)::timestamp at time zone 'Asia/Dhaka'
+  from (values ('hk_e1'), ('hk_e2')) v(e);
 -- pending_return: old day both approved + lock; d1 one approved and one with no approval; d2 a returned one.
 -- one person has an older and a newer snapshot on d1: only the latest counts.
 insert into public.wf_pending_snapshots (employee_id, hub_id, work_date, pending_count, submitted_by)
