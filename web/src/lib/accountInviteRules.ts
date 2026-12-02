@@ -16,13 +16,13 @@ export function tokenKey(raw: string): string | null {
   return /^[0-9a-f]{48}$/.test(t) ? t : null
 }
 
-/** The token from a claim link (…/account/claim?t=<token>) or from the bare token. */
+/** The token from a claim link (…/account/claim#t=<token>) or from the bare token. */
 export function tokenFromLink(raw: string): string | null {
   const m = raw.match(/[?&#]t=([0-9a-fA-F\s]{48,60})/)
   return tokenKey(m ? m[1] : raw)
 }
 
-export const claimLink = (origin: string, token: string) => `${origin}/account/claim?t=${token}`
+export const claimLink = (origin: string, token: string) => `${origin}/account/claim#t=${token}`
 
 /** At least 6 characters, at most 72 (same rule as admin-users and account-claim). */
 export const passwordProblem = (pw: string, again: string): 'short' | 'long' | 'mismatch' | null =>

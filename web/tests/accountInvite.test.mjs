@@ -17,7 +17,9 @@ test('phoneKey: one canonical form, same rule as the database', () => {
 
 test('token from a link or bare, nothing else', () => {
   assert.equal(tokenKey(T.toUpperCase()), T)
-  assert.equal(tokenFromLink(claimLink('https://xzmteam.com', T)), T)
+  const link = claimLink('https://xzmteam.com', T)
+  assert.equal(new URL(link).search, '', 'new claim links keep the token in the fragment')
+  assert.equal(tokenFromLink(link), T)
   assert.equal(tokenFromLink(`https://x/account/claim?x=1&t=${T}`), T)
   assert.equal(tokenFromLink(T), T)
   assert.equal(tokenFromLink('https://x/account/claim?t=abc'), null)

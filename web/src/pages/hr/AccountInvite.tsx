@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { AppShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { Field } from '../accounts/ui'
@@ -23,7 +24,7 @@ export function AccountInvite() {
 
   const fail = (e: unknown) => { const [bn, en] = inviteMessage(e instanceof HrError ? e.code : undefined, e instanceof Error ? e.message : ''); setError(L(bn, en)) }
   const when = (iso: string) => new Date(iso).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' })
-  const link = made ? claimLink(location.origin, made.token) : ''
+  const link = made ? (Capacitor.isNativePlatform() ? made.token : claimLink(location.origin, made.token)) : ''
   const text = made ? L(`${made.full_name}, XZM-TEAM-এ আপনার নিজের অ্যাকাউন্ট তৈরি করুন: ${link} — আপনার মোবাইলে কোড যাবে, পাসওয়ার্ড শুধু আপনি দেবেন। লিংক ৭ দিন চালু।`,
     `${made.full_name}, create your own XZM-TEAM account: ${link} — a code goes to your mobile, and only you set the password. The link works for 7 days.`) : ''
 

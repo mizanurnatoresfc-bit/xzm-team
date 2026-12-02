@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { BrandMark, useBrandText } from '../components/Brand'
 import { supabaseConfigured } from '../lib/supabase'
@@ -15,8 +15,24 @@ import '../account-invite.css'
 export function AccountClaim() {
   const { L, lang, setLang, theme, setTheme } = usePrefs()
   const { name } = useBrandText()
-  const [params] = useSearchParams()
-  const [link, setLink] = useState(params.get('t') ?? '')
+  const { pathname, search, hash } = useLocation()
+  const navigate = useNavigate()
+  const linkedToken = new URLSearchParams(hash.slice(1)).get('t') ?? new URLSearchParams(search).get('t')
+  const [link, setLink] = useState(linkedToken ?? '')
+
+  useEffect(() => {
+    if (!linkedToken) return
+    setLink(linkedToken)
+    const query = new URLSearchParams(search)
+    const fragment = new URLSearchParams(hash.slice(1))
+    query.delete('t')
+    fragment.delete('t')
+    navigate({
+      pathname,
+      search: query.size ? '?' + query.toString() : '',
+      hash: fragment.size ? '#' + fragment.toString() : '',
+    }, { replace: true })
+  }, [hash, linkedToken, navigate, pathname, search])
   const [phone, setPhone] = useState('')
   const [step, setStep] = useState<'phone' | 'code' | 'done'>('phone')
   const [code, setCode] = useState('')
