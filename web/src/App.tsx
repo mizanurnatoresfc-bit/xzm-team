@@ -85,6 +85,7 @@ const Notifications = lazy(() => import('./pages/Notifications').then(m => ({ de
 const ChangePassword = lazy(() => import('./pages/ChangePassword').then(m => ({ default: m.ChangePassword })))
 const MyWorkforce = lazy(() => import('./pages/workforce/MyWorkforce').then(m => ({ default: m.MyWorkforce })))
 const HubRegisters = lazy(() => import('./pages/hub/HubRegisters').then(m => ({ default: m.HubRegisters })))
+const HubExpenseRegister = lazy(() => import('./pages/hub/HubExpenseRegister').then(m => ({ default: m.HubExpenseRegister })))
 const RegisterArchive = lazy(() => import('./pages/registers/RegisterArchive').then(m => ({ default: m.RegisterArchive })))
 const RegisterDuties = lazy(() => import('./pages/hub/RegisterDuties').then(m => ({ default: m.RegisterDuties })))
 const HK02Attendance = lazy(() => import('./pages/hub/HK02Attendance').then(m => ({ default: m.HK02Attendance })))
@@ -323,6 +324,7 @@ export default function App() {
       <Route path="/app/hub-registers/duties" element={<RegisterDuties />} />
       <Route path="/app/hub-registers/attendance" element={<HK02Attendance />} />
       <Route path="/app/hub-registers/pickup-return" element={<HK04Pickup />} />
+      <Route path="/app/hub-registers/expense" element={<HubExpenseRegister />} />
       {/* HK-01: the five main registers, read only (year → month → date). The writing page above stays separate. */}
       <Route path="/app/registers" element={<RegisterArchive />} />
       <Route path="/app/attendance" element={<AttendancePage />} />

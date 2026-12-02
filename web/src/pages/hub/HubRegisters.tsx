@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
-import { ATTENDANCE_HUB, ATTENDANCE_ZONE, linkAllowed } from '../../lib/navAccess'
+import { ATTENDANCE_HUB, ATTENDANCE_ZONE, linkAllowed, pageLinkAllowed } from '../../lib/navAccess'
 import { usePrefs } from '../../lib/prefs'
 import { ManagerPendingCard } from './ManagerPendingCard'
 import { StaffPendingCard } from './StaffPendingCard'
@@ -11,6 +11,7 @@ import { MyHubRegisterMonth } from './MyHubRegisterMonth'
 import { ComingSoonNote, RegisterSwitchPanel } from './RegisterSwitch'
 import { useRegisterSwitches, type SwitchKind } from '../../lib/registerSwitches'
 import { RegisterProgressStrip } from './RegisterProgressStrip'
+import { expensePath } from '../../lib/hubExpense'
 import { bookPath } from '../../lib/registerBooks'
 import './hub-registers.css'
 
@@ -66,8 +67,10 @@ export function HubRegisters() {
     },
     {
       key: 'expense', kind: 'hub_expense', icon: 'receipt', title: L('হাবের খরচের খাতা', 'Hub expense register'), status: 'live',
-      links: [[bookPath('hub_expense'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), 'primary', 'ledger']],
-      source: true,
+      links: [
+        [expensePath, L('খাতা খুলুন', 'Open the expense register'), 'primary', 'edit'],
+        [bookPath('hub_expense'), L('আগের হিসাবের আর্কাইভ', 'Previous accounts archive'), 'secondary', 'ledger'],
+      ],
     },
   ]
 
@@ -81,7 +84,7 @@ export function HubRegisters() {
     {access.can('system.settings.configure') && <RegisterSwitchPanel switches={sw.switches} available={sw.available} onChange={sw.apply} />}
     {!sw.ready ? <p role="status" className="muted">{L('লোড হচ্ছে…', 'Loading…')}</p> : <div className="hub-register-grid">
       {[...books].sort((a, b) => Number(a.status === 'coming') - Number(b.status === 'coming')).map(book => {
-        const links = book.links.filter(([to]) => linkAllowed(to, access))
+        const links = book.links.filter(([to]) => to === expensePath ? pageLinkAllowed(to, access) : linkAllowed(to, access))
         // A book that has links but none this person may open is hidden. A book with no links at all (off, or no writing page yet) stays visible.
         if (book.links.length > 0 && !links.length) return null
         const statusLabel = book.status === 'live' ? L('চালু', 'Live')
