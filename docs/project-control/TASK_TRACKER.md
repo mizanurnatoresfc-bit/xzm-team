@@ -72,6 +72,63 @@
 
 ## 4. Task Records
 
+### RA-FINAL-01 — Rider Accounts: own-line edit & withdraw until manager accepts (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Rider Accounts: `/app/accounts` rider card, `da_rider_edit`, `da_rider_withdraw`, `da_rider_open_managers`; frontend `RiderQuick.tsx`, `lib/dailyAccounts.ts` |
+| Category | AC · Rider self-service · Backend + frontend |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" — finish remaining work of PR #328: rider can edit or take back own sent lines until the manager accepts; after accept / khata close / sheet submit, the line is locked. Core accounts rule unchanged. |
+| Business Objective | A rider correcting their own mistake no longer needs the manager to send the line back — fewer manager interruptions, faster evening close. |
+| Priority | P0 |
+| Assigned AI | Claude (backend + frontend); ChatGPT Work (independent audit + Final Verification) |
+| Dependencies | PR #328 code already written; needs SQL test run, staging migration apply, five-role DEMO Hub verify. Must not disturb HK-FINAL-02 (#317) rider workflow. |
+| Current Status | **DRAFT PR #328 open — code ready, no SQL/migration applied anywhere, no DEMO Hub test yet.** |
+| Acceptance Criteria | (1) Rider can edit (pickup/delivery/amount/paid-at-office) and withdraw own line while status = pending. (2) After manager accepts OR khata closes OR sheet submits: line locked (edit + withdraw refused). (3) Rider cannot touch another rider's line (SQL test proves RLS/guard). (4) `da.rider_times` (default 3 sends/day) unchanged. (5) Five DEMO roles on `staging.xzmteam.com` DEMO Hub (web + Android): rider edits, withdraws, manager accepts, rider sees lock. (6) Backend contract published in `RPC_CONTRACTS.md`. (7) Rollback plan in migration file. |
+| Test Evidence | ⏳ TEST_REPORT "RA-FINAL-01" (to be written after DEMO Hub run). |
+| Owner Approval | ⏳ pending: (a) staging migration apply, (b) merge of PR #328, (c) production migration apply. |
+| Commit / PR Link | PR #328 (branch `claude/busy-ramanujan-ipqdrh`) |
+| Deployment Status | Staging: not applied. Production: not applied. |
+| Blockers | Staging apply needs owner's Supabase confirmation. No real Android device for Maestro run. |
+| Next Action | Owner approves next small step → Claude runs `supabase/tests/99zzzzzzzzzzzz_rider_own_lines.sql` on staging, applies migration on staging, runs five-role DEMO verify, posts evidence to TEST_REPORT. No production apply without owner approval. |
+
+### RP-FINAL-01 — Route Panel Release 01: parcel PDF import, address match, count check (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Route Panel: `RouteParcelPdfs.tsx`, `lib/routeAddress.ts`, `scripts/role-demo/route_pdf_staging_web.mjs`, browser-local address list (no central dictionary this batch) |
+| Category | COP · Route Panel · Frontend + release tests |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" — finish remaining work of PR #315: fix CI unstable state, run the DEMO Hub route PDF staging test (Zonal Manager desktop + phone, Hub Manager phone), produce evidence with the real `naldanga 3 (1).pdf` when owner supplies it; keep later batches (migrations, central alias, Smart Route Center, OCR, profile) out of scope. |
+| Business Objective | Hub & zonal managers can import a courier PDF, see declared vs read vs new/old/unmatched counts, flag header mismatches, and learn village-name aliases one correction at a time — no SQL risk. |
+| Priority | P0 |
+| Assigned AI | Claude (code + CI + staging test); ChatGPT Work (Frontend polish + UI/UX + Final Verification) |
+| Dependencies | PR #315 code already on branch `claude/rp-super-02-r01`; main `ef6330b` sync done. No SQL/migration in this batch. |
+| Current Status | **PR #315 open, mergeable `unstable` — CI has at least one failing/pending check; DEMO run uses fixture, not real PDF.** |
+| Acceptance Criteria | (1) Every GitHub Actions check green (website, lint, typecheck, release gate). (2) `routepdf` DEMO test runs clean on `staging.xzmteam.com` for Zonal Manager (desktop + phone) and Hub Manager (phone); writes nothing to DB. (3) Real `naldanga 3 (1).pdf` (owner supplies) produces declared/read/new/old/unmatched counts matching manual check. (4) Same PDF under another name refused. (5) Backend contract: unchanged (no RPC in this batch — stated in PR body). (6) Rollback plan: revert PR; no DB rollback needed. |
+| Test Evidence | ⏳ TEST_REPORT "RP-FINAL-01" with CI run links + DEMO test screenshots + fixture + real PDF diffs. |
+| Owner Approval | ⏳ pending: (a) real `naldanga 3 (1).pdf` upload, (b) merge of PR #315. |
+| Commit / PR Link | PR #315 (branch `claude/rp-super-02-r01`) |
+| Deployment Status | Staging: fixture-only test done per PR body. Production: not applied. |
+| Blockers | Real PDF not supplied; CI unstable check to diagnose. |
+| Next Action | Owner approves next small step → Claude diagnoses the unstable CI check, pushes fix on same branch, re-runs DEMO staging test, requests real PDF, posts evidence. |
+
+### REF-FINAL-01 — Manpower & Referral: finalize on existing staff + request module (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Manpower & Referral: `/app/staff/list` (StaffList), `/app/zonal/requests` (ZonalRequests), `/app/hr/records` (HrRecords). Base confirmed by owner 2026-12-03 — no new referral module, existing staff + request pages are the foundation. |
+| Category | HM · Manpower · Final verification |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" — treat the existing staff + request module as REF-FINAL base; audit it for: hub-manager-scoped request flow, zonal/HR full-list bulk actions, HR Records lifecycle (Active / Resigned / Terminated / Transferred / On Leave), company-format file auto-generation on status change. No new module, no schema change. |
+| Business Objective | A hub manager asks for staff through one form; the zonal manager picks from the central staff panel; status changes auto-produce the company-format archive file — one task, one page. |
+| Priority | P0 |
+| Assigned AI | Claude (audit + evidence); ChatGPT Work (Frontend polish + UI/UX + Final Verification) |
+| Dependencies | Already-shipped PRs: staff merge (StaffList), HR cleanup (HrRecords), `/app/hr/applications` + `/app/hr/leave` + `/app/hr` removal with redirects. No open PR yet for REF-FINAL. |
+| Current Status | **AUDIT NOT STARTED — baseline confirmed as existing staff + request module.** |
+| Acceptance Criteria | (1) Audit report covering: hub-scoped request creation, zonal/HR bulk approve/reject, HR Records auto-file on status change (Active / Resigned / Terminated / Transferred / On Leave), company-format archive path. (2) Five DEMO roles on DEMO Hub (web + Android): hub manager requests staff; zonal manager approves; status-change triggers archive file. (3) Backend contract: no change expected — any gap reported as a separate small PR. (4) Permission test: only zonal manager can approve requests; only HR / zonal can bulk-act. (5) Rollback plan: audit is docs-only; any later code PR carries its own rollback. |
+| Test Evidence | ⏳ TEST_REPORT "REF-FINAL-01" after audit. |
+| Owner Approval | ⏳ pending approval to start the audit. |
+| Commit / PR Link | TBA (this entry is the baseline docs-only PR). |
+| Deployment Status | N/A (audit). |
+| Blockers | Owner's go-ahead to spend the audit cycle. |
+| Next Action | Owner approves next small step → Claude runs the read-only audit, posts findings to TEST_REPORT REF-FINAL-01, lists gaps as small follow-up PR candidates. |
+
 ### HK-FINAL-02 — Final testing & release preparation of PR #317 (2026-12-02, Asia/Dhaka)
 | Field | Value |
 |---|---|
