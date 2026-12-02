@@ -161,6 +161,30 @@ export const routeModules: Readonly<Record<string, string>> = Object.freeze({
   '/app/workforce/given': 'workforce.given',
   '/app/workforce/hand': 'workforce.hand',
   '/app/module-control': 'core',
+  // Pages main shipped after the first control-center release (SCC-FINAL-01). Renamed pages share their old module.
+  '/app/staff/list/staff': 'staff.list',
+  '/app/staff/list/official': 'staff.list',
+  '/app/employee/records': 'zonal.hr-records',
+  '/app/employee/requests': 'hr.requests',
+  '/app/employee/duties': 'hr.duties',
+  '/app/employee/profile-gaps': 'hr.profile-gaps',
+  '/app/employee/profile/:id': 'hr.employees.id',
+  '/app/employee/fields': 'hr.fields',
+  '/app/employee/formats': 'hr.formats',
+  '/app/employee/referrals': 'hr.referrals',
+  '/app/employee/import': 'hr.import',
+  '/app/routes/parcel-pdfs': 'routes.tab-pdfs',
+  '/app/data-entry/live': 'data-entry.live',
+  '/app/data-entry/team': 'data-entry.team',
+  '/app/data-entry/work': 'data-entry.work',
+  '/app/data-entry/performance': 'data-entry.performance',
+  '/app/data-entry/targets': 'data-entry.team',
+  '/app/data-entry/reports': 'data-entry.work',
+  '/app/data-entry/updates': 'data-entry.work',
+  '/app/hub-registers/duties': 'hub-registers.duties',
+  '/app/hub-registers/attendance': 'hub-registers.attendance',
+  '/app/hub-registers/pickup-return': 'hub-registers.pickup-return',
+  '/app/registers': 'registers',
 })
 
 export const moduleRegistry: Readonly<Record<string, string | null>> = Object.freeze({
@@ -315,6 +339,17 @@ export const moduleRegistry: Readonly<Record<string, string | null>> = Object.fr
   'zonal.hub-ops.hub.hub.d': 'zonal.hub-ops.hub.hub',
   'zonal.profile': 'zonal',
   'zonal.requests': 'zonal',
+  'data-entry': null,
+  'data-entry.live': 'data-entry',
+  'data-entry.team': 'data-entry',
+  'data-entry.work': 'data-entry',
+  'data-entry.performance': 'data-entry',
+  'hub-registers.duties': 'hub-registers',
+  'hub-registers.attendance': 'hub-registers',
+  'hub-registers.pickup-return': 'hub-registers',
+  'registers': null,
+  'routes.tab-pdfs': 'routes',
+  'hr.formats': 'hr',
 })
 
 export function moduleForAddress(to: string): string | undefined {

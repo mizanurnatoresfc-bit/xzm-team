@@ -56,6 +56,11 @@ try {
         return json(1)
       }
       if (url.includes('/rpc/dashboard_home')) return json({ panels: [], me: null })
+      // EM-02: the shell reads the employee-page contract on every page (stubbed like tests/smoke.mjs).
+      if (url.includes('/rpc/employee_mgmt_access')) return json({ employee_id: null, view: superAdmin ? 'zonal' : 'staff', pages: {},
+        scope: { global: superAdmin, zone_ids: [], hubs: [] }, can: {} })
+      if (url.includes('/rpc/module_release_health')) return json({ modules: 1, stages: { published: 1 }, off: [], limited: [], recent: [],
+        guard_gaps: [], demo_hub: true, checked_at: '2026-12-02T00:00:00Z' })
       return json([])
     })
     const page = await context.newPage()
@@ -64,6 +69,10 @@ try {
     assert.equal(requestPlatform, platform)
     await page.goto(base + '/app/module-control')
     await page.getByRole('button', { name: 'Unpublish', exact: true }).waitFor()
+    // System Health and the module switch list render; no horizontal scroll on a phone.
+    await page.getByText('Every guarded API still checks release policy', { exact: false }).waitFor()
+    await page.getByRole('switch', { name: 'accounts.daily ON' }).waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, platform + ': no horizontal scroll')
     const ready = page.getByRole('option', { name: /Release Ready/ })
     assert.equal(await ready.isDisabled(), true)
     await page.getByLabel('Role', { exact: true }).selectOption('manager')

@@ -34,7 +34,7 @@ test('exact routes, nested routes, and legacy aliases share the expected release
 })
 
 test('release decisions can only restrict role permissions and menu visibility', () => {
-  const access = { can: p => p === 'da.sheet.view', menu: ['/app/accounts/daily'], releaseAllowed: () => true }
+  const access = { can: p => p === 'da.sheet.create', menu: ['/app/accounts/daily'], releaseAllowed: () => true }
   const path = '/app/accounts/daily'
   assert.equal(pageState(path, access), 'open')
   assert.equal(pageState(path, { ...access, can: () => false }), 'no-permission')
@@ -63,4 +63,24 @@ test('shared hub detection follows URL first, then workHub, and unscopes under S
   assert.equal(detect('/app/attendance', q(''), valid, null), valid)
   assert.equal(detect('/app/routes', q('tab=plan&hub=xyz'), valid, null), valid, 'query junk falls through to workHub')
   assert.equal(detect('/app/attendance', q('hub=' + valid), valid, 'any-role'), null, 'Super Admin preview unscopes hub')
+})
+
+test('pages main shipped after the first control-center release resolve to a module (SCC-FINAL-01)', () => {
+  assert.equal(moduleForAddress('/app/data-entry/live'), 'data-entry.live')
+  assert.equal(moduleForAddress('/app/data-entry/targets'), 'data-entry.team')
+  assert.equal(moduleForAddress('/app/hub-registers/pickup-return'), 'hub-registers.pickup-return')
+  assert.equal(moduleForAddress('/app/registers?book=attendance'), 'registers')
+  assert.equal(moduleForAddress('/app/routes?tab=pdfs'), 'routes.tab-pdfs')
+  assert.equal(moduleForAddress('/app/routes/parcel-pdfs'), 'routes.tab-pdfs')
+  assert.equal(moduleForAddress('/app/employee/profile/abc'), 'hr.employees.id')
+  assert.equal(moduleForAddress('/app/employee/requests'), moduleForAddress('/app/hr/requests'))
+  // Every Route Centre pane is filtered by routes.tab-<id>; an unregistered pane would vanish for everyone.
+  const panes = readFileSync(new URL('../src/lib/routeModule.ts', import.meta.url), 'utf8')
+  for (const [, id] of panes.matchAll(/\{ id: '([a-z]+)'/g)) assert.ok(Object.hasOwn(moduleRegistry, 'routes.tab-' + id), id)
+  // Every in-app link resolves to a module; an unresolved address is treated as release-unavailable.
+  const src = new URL('../src/', import.meta.url)
+  const files = readdirSync(src, { recursive: true }).filter(f => /\.tsx?$/.test(f))
+  const links = new Set(files.flatMap(f => [...readFileSync(new URL(f, src), 'utf8').matchAll(/['"`](\/app\/[a-z0-9/_:-]*[a-z0-9])['"`?]/g)].map(m => m[1])))
+  const prefixes = new Set(['/app/employee/profile', '/app/accounts']) // startsWith / tab-match prefixes, not pages
+  for (const to of links) if (!prefixes.has(to)) assert.notEqual(moduleForAddress(to.replace(/:\w+/g, 'x')), undefined, to)
 })
