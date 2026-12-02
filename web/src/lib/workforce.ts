@@ -201,6 +201,10 @@ export type BookMode = { full_month: boolean; from_day: number; to_day: number; 
 export type PendingMonthDay = {
   date: IsoDate; submissions: number; submitted_count: number
   approvals: number; approved_count: number | null; returned: number
+  /** HK-FINAL-02 — main duty roster of the day (absent on a database without 20261202090000). */
+  roster?: number; on_leave?: number; due?: number; reported?: number; approved_duty?: number
+  waiting_duty?: number; returned_duty?: number; missing?: number; off_roster?: number; locked?: boolean
+  state?: 'no_roster' | 'open' | 'complete' | 'locked'
 }
 
 export type PendingHubRow = {
@@ -215,9 +219,32 @@ export type PendingHubRow = {
 export type RegisterKind = 'delivery_cash' | 'pickup_return' | 'pending_return' | 'attendance' | 'hub_expense'
 export type DutyRow = { id: string; kind: RegisterKind; employee_id: string; name: string; is_backup: boolean; note: string | null; assigned_at: string }
 
+export type QueuePerson = { id: string; name: string; count?: number | null; role?: 'main' | 'backup' }
+export type QueueListKey = 'roster' | 'approved' | 'review' | 'returned' | 'missing' | 'on_leave' | 'self' | 'manager'
+/** HK-FINAL-01: counts are for the MAIN pending/return duty roster of today (not every active employee). */
 export type QueueSummary = {
   date: IsoDate; total_staff: number; approved: number; review_pending: number; returned: number
   not_submitted_count: number; not_submitted_people: { id: string; name: string }[]; locked: boolean
+  /** false = no main duty roster yet: the day can never be locked or shown as complete */
+  roster_set?: boolean; backup_count?: number; on_leave?: number
+  self_written?: number; manager_written?: number; outside_roster?: number
+  /** approved ÷ (main roster − on leave), whole percent; null when nobody is due */
+  completion?: number | null
+  lists?: Partial<Record<QueueListKey, QueuePerson[]>>
+  roles?: { id: string; role: 'main' | 'backup' | 'outside'; on_leave: boolean }[]
+}
+
+export type PendingHistory = {
+  date: IsoDate
+  decisions: { at: string; op: 'approve' | 'return' | 'reopen' | 'change' | 'remove' | 'backfill'; employee: string; count: number; actor: string; reason: string | null; prev_reason: string | null; prev_at: string | null }[]
+  entries: { at: string; employee: string; count: number; by: string; self: boolean; note: string | null }[]
+  locks: { at: string; action: 'lock' | 'unlock' | 'backfill_lock' | 'backfill_unlock'; actor: string; reason: string | null }[]
+}
+
+export type PendingToday = {
+  date: IsoDate; count: number | null; approved_at: string | null; return_reason: string | null
+  /** HK-FINAL-01 — absent on a database without the migration */
+  roster_set?: boolean; duty?: 'main' | 'backup' | null; can_submit?: boolean; locked?: boolean
 }
 
 export type OutsideLeaveRow = { employee_id: string; name: string; leave_applied_on: IsoDate; work_date: IsoDate }
@@ -243,6 +270,8 @@ export const wf = {
     rpc<{ snapshot_id: string; count: number }>('wf_pending_backup_save', { p_for_employee: forEmployee, p_count: count, p_reason: reason }),
   /** কতজনের তথ্য বাকি / who's missing */
   pendingQueueSummary: (hub: string) => rpc<QueueSummary>('wf_pending_queue_summary', { p_hub: hub }),
+  /** HK-FINAL-01: every entry, decision and lock/unlock of one hub-day (append-only history) */
+  pendingHistory: (hub: string, date: IsoDate) => rpc<PendingHistory>('wf_pending_history', { p_hub: hub, p_date: date }),
   /** অন্য কোম্পানির ছুটির আবেদনের শুধু তারিখ */
   outsideLeaveDates: (hub: string, month: IsoDate) =>
     rpc<OutsideLeaveRow[]>('wf_outside_leave_dates', { p_hub: hub, p_month: month }),
@@ -280,7 +309,7 @@ export const wf = {
   opsDeadlines: (zone?: string) => rpc<OpsDeadlines | null>('wf_ops_deadlines_get', { p_zone: zone ?? null }),
   saveOpsDeadlines: (zone: string, times: OpsDeadlineTimes) =>
     rpc<void>('wf_ops_deadlines_save', { p_zone: zone, p_times: times }),
-  pendingToday: () => rpc<{ date: IsoDate; count: number | null; approved_at: string | null; return_reason: string | null } | null>('wf_pending_today'),
+  pendingToday: () => rpc<PendingToday | null>('wf_pending_today'),
   savePendingToday: (count: number, date: IsoDate) =>
     rpc<{ date: IsoDate; count: number }>('wf_pending_today', { p_count: count, p_work_date: date }),
   ownOpsMonth: (month: IsoDate) => rpc<DailyOps[]>('wf_ops_own_month', { p_month: month }),

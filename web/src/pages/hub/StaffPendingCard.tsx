@@ -13,9 +13,13 @@ export function StaffPendingCard() {
   const [saved, setSaved] = useState(false)
   const today = query.data
   const locked = Boolean(today?.approved_at)
+  // HK-FINAL-01: once the hub has a duty roster only roster people (main / backup) may submit; a locked day takes nothing
+  const offDuty = today?.can_submit === false
+  const dayLocked = Boolean(today?.locked)
+  const closed = locked || offDuty || dayLocked
 
   async function submit() {
-    if (!today || value === '' || busy || Number(value) > 100000 || locked) return
+    if (!today || value === '' || busy || Number(value) > 100000 || closed) return
     setBusy(true)
     setError('')
     setSaved(false)
@@ -45,9 +49,19 @@ export function StaffPendingCard() {
     {today.return_reason && <p role="status" className="hub-returned">
       {L('ফেরতের কারণ', 'Return reason')} · {today.return_reason}
     </p>}
+    {today.duty && <p className="small muted">
+      {today.duty === 'main' ? L('আজ আপনি এই খাতার মূল দায়িত্বে', 'You are on main duty today')
+        : L('আজ আপনি এই খাতার ব্যাকআপ দায়িত্বে', 'You are on backup duty today')}
+    </p>}
     {locked ? <p className="muted">
       {L('ম্যানেজার অনুমোদন করেছেন। পরিবর্তনের জন্য ম্যানেজারকে বলুন।',
          'Manager has approved. Ask your manager to reopen for a change.')}
+    </p> : dayLocked ? <p className="muted" role="status">
+      {L('আজকের খাতা লক হয়ে গেছে। পরিবর্তনের জন্য জোনাল ম্যানেজার কারণসহ খুলতে পারেন।',
+         'Today’s register is locked. A zonal manager can reopen it with a reason.')}
+    </p> : offDuty ? <p className="muted" role="status">
+      {L('আজ আপনি পেন্ডিং ও রিটার্ন খাতার দায়িত্বে নেই, তাই এখানে লিখতে পারবেন না। প্রয়োজনে ম্যানেজারকে জানান।',
+         'You are not on today’s pending & return duty, so you cannot write here. Tell your manager if needed.')}
     </p> : <>
       <Field label={L('এখন কতটি পার্সেল বাকি?', 'How many parcels are pending now?')}>
         <input inputMode="numeric" disabled={busy} value={value}

@@ -72,6 +72,25 @@
 
 ## 4. Task Records
 
+### HK-FINAL-02 — Final testing & release preparation of PR #317 (2026-12-02, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Hub registers: pending & return (duty lock, history, month), delivery & cash and hub expense (Accounts-sourced), register settings |
+| Category | Hub registers · Backend + frontend + release tests |
+| Requirement | Owner brief HK-FINAL-02: on PR #317 — fix the staging timeout, apply staging, duty-based month, five DEMO roles, Playwright + Maestro, auto close / approval / correction / archive, five-register regression, delivery-cash + hub-expense gaps, mobile UI + register settings, CI green, docs, Issue #316. |
+| Business Objective | The pending register counts only the people on duty, never calls an incomplete day complete, keeps every decision, and the two Accounts-sourced books count corrections and approvals correctly. |
+| Priority | P0 |
+| Assigned AI | Claude |
+| Dependencies | HK-FINAL-01 (#317), HK-A02 (#300), DE-FINAL-01 (#319, merged) |
+| Current Status | **REVIEW — on staging, not on production, not merged.** |
+| Acceptance Criteria | Staging applied with parity; five-role E2E green; month by roster; Accounts-book counts right; CI + Release Gate green; rollback proven. |
+| Test Evidence | TEST_REPORT "HK-FINAL-02". |
+| Owner Approval | ⏳ (a) merge of PR #317, (b) production apply of `20261201150000`, `20261202090000`, `20261202100000` (in that order; production has no #226 wrappers, so the repo files apply unchanged). |
+| Commit / PR Link | PR #317 (branch `ccr-d4b9d0d6-ew88w5`, mirrored on `claude/hk-final-02-testing-release-3w2hso`) |
+| Deployment Status | Staging: applied 2026-12-02. Production: not applied. |
+| Blockers | Owner approval; real Android phone check (emulator only). |
+| Next Action | Owner review → approve merge + production apply → Claude applies, runs parity + a read-only check, then the managers set the pending roster per hub (production has 0 roster rows: until then hubs keep working but no day can be locked). |
+
 ### HK-A02 — Hub register foundation fix (2026-12-01, Asia/Dhaka)
 | Field | Value |
 |---|---|

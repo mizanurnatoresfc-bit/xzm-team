@@ -13,6 +13,14 @@
 - **Dashboards:** staff hero is the one place for progress, target/done/left and the report timeline; the live page shows its numbers once (Smart tiles open the names).
 - No backend, migration, RPC or permission change.
 
+## 2026-12-02 — HK-FINAL-02 Hub registers final testing (PR #317, on staging, not released)
+
+- **Pending & return monthly report counts by duty:** each day shows who was on duty, on leave, reported, approved, sent back and missing, and whether the day is complete or locked. A day without a duty list is never "complete".
+- **Delivery & cash / hub expense registers:** a sheet sent back for correction is now counted (it was always 0); a hub expense still waiting for the zonal approver no longer lets the day show as final. The two cards open their register archive.
+- **Duty page:** explains who counts for the pending register, warns when nobody is on main duty, asks before removing someone.
+- Staging migration now applies without the connector's confirmation question (no DROP in the file). Test-calendar bug fixed (attendance versions test failed on the 1st and 2nd of a month).
+- New release-test module `hkfinal` (five DEMO roles, phone 320/360/390 px, read-only).
+
 ## 2026-12-01 — DE-FINAL-01 Smart Data Entry 2.0 final integration (draft PR #319, Release Gate green, not released)
 
 - One branch: #318 (rider "আজকের সারাংশ" #302, Data Entry staff hero #311, release harness #312) + #313's Extra Work card + #299's DE-S03 release docs.
