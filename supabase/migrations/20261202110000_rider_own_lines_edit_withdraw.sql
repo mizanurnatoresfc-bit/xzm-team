@@ -49,7 +49,8 @@ begin
   if not coalesce(p_office,false) and coalesce(p_delivery,0) = 0 and coalesce(p_pickup,0) = 0 and coalesce(p_amount,0) = 0 then
     raise exception 'পিকআপ, ডেলিভারি বা টাকা — অন্তত একটা দিন।' using errcode = '22023'; end if;
   -- the "paid at the office" note follows the tick box
-  v_rem := replace(coalesce(l.remarks, ''), v_tag, '');
+  -- the stored note is trimmed when it stands alone, so take it off with and without the leading space
+  v_rem := replace(replace(coalesce(l.remarks, ''), v_tag, ''), trim(v_tag), '');
   v_rem := nullif(trim(v_rem || case when p_office then v_tag else '' end), '');
   update public.da_rider_lines set
     delivery_qty = coalesce(p_delivery,0), pickup_qty = coalesce(p_pickup,0), amount = coalesce(p_amount,0), paid_amount = coalesce(p_amount,0),

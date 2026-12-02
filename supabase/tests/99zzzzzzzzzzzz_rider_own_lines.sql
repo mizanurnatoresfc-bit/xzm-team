@@ -15,6 +15,8 @@ select tests.grant_role(tests.id('rider2_login'), 'rider', 'hub', null, tests.id
 -- the manager opens the khata
 select tests.login(tests.id('hub_mgr'));
 insert into t values ('s', public.da_start_session(tests.id('hub_a1'))::text);
+-- the manager's own khata opens with the manager's first line (as in 99zzzzzzzzzzz_rider_quick_submit.sql)
+select public.da_save_rider_line((select v::uuid from t where k = 's'), '812', 1, 0, 100, 100, 0);
 
 -- the rider sends twice during the day
 select tests.login(tests.id('rider_login'));
