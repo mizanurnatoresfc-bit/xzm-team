@@ -17,7 +17,7 @@ export function ProtectedRoute() {
   if (mustChangePassword && where.pathname !== '/app/password') return <Navigate to="/app/password" replace />
   const access = { can, menu, menuUnavailable }
   const state = pageState(where.pathname, access)
-  if (launchSeconds > 0 && where.pathname !== '/app/password') {
+  if (launchSeconds > 0 && !mustChangePassword) {
     const actions = launchActions.filter(({ to }) => {
       const path = to.split('?')[0]
       return (path !== '/app/users' || can('system.user.create')) && pageState(path, access) === 'open'
