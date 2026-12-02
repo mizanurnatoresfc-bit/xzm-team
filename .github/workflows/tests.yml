@@ -9,12 +9,14 @@ on:
     paths:
       - 'supabase/**'
       - 'scripts/test-db.sh'
+      - 'scripts/test-ref01a-race.sh'
       - '.github/workflows/tests.yml'
   push:
     branches: [main]
     paths:
       - 'supabase/**'
       - 'scripts/test-db.sh'
+      - 'scripts/test-ref01a-race.sh'
       - '.github/workflows/tests.yml'
   workflow_dispatch:
 
@@ -52,3 +54,5 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Migrations and SQL tests
         run: bash scripts/test-db.sh
+      - name: Concurrent account-claim race (REF-01a, parallel connections)
+        run: bash scripts/test-ref01a-race.sh
