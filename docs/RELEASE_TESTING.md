@@ -25,7 +25,7 @@ GitHub মোবাইল অ্যাপে: repository → **Actions** → **R
 
 | ঘর | কী লিখবেন |
 |---|---|
-| `modules` | `all` (সব) — অথবা কমা দিয়ে: `roles`, `security`, `hk04`, `android` |
+| `modules` | `all` (সব) — অথবা কমা দিয়ে: `roles`, `security`, `hk04`, `hkfinal`, `android` |
 | `android` | `auto` (all হলে চালাবে) · `yes` · `no` |
 | `roles` | View/Permission matrix-এর রোল: `staff,hub_mgr,zonal,super_admin,rider` (পাঁচটি DEMO রোল, PR #304) |
 
@@ -51,6 +51,7 @@ Actions → রানটি খুলুন → উপরে **Summary**-তে 
 | `roles` | **View + Permission** — পাঁচ DEMO রোলের আসল লগইন পাতা দিয়ে সাইন ইন, কোন পাতা খোলে/বন্ধ, অন্য হাবের নাম দেখায় কি না, Save বোতাম কার জন্য | Playwright | `web/tests/e2e/` — **PR #304** (বিদ্যমান DEMO Role Test Patch), এখানে শুধু সাইন-ইন origin ঠিক করা ও ফেলের স্ক্রিনশট যোগ |
 | `security` | **Cross Hub + Cross Zone** — staff/rider/hub manager/zonal-এর অন্য হাব বা অন্য জোনে পড়া-লেখা-duty-reopen-switch, সব আসল API ও RLS দিয়ে | Node (API) | `scripts/release-tests/security.mjs` — `scripts/role-demo/hk_a02_staging_crosshub.sql`-এর একই চেক, কিন্তু DB পাসওয়ার্ড ছাড়া CI-তে চলে |
 | `hk04` | **Input → Submit → Approve → Correction (ফেরত + আবার জমা) → Permission** (নিজের এন্ট্রি নিজে অনুমোদন নিষেধ, global switch), ডেস্কটপ ও ফোন | Playwright | `scripts/role-demo/hka02_staging_web.mjs` — TASK-09, অপরিবর্তিত |
+| `hkfinal` | **পেন্ডিং ও রিটার্ন খাতা (HK-FINAL-01/02)** — স্টাফের নিজের কার্ড (৩২০/৩৬০/৩৯০ px), ম্যানেজারের যাচাই তালিকা ও দায়িত্ব-ভিত্তিক মাসিক রিপোর্ট, ইতিহাস, অসম্পূর্ণ দিন লক নিষেধ, রাইডার/জোনাল/সুপার অ্যাডমিন সীমা, ডেলিভারি-ক্যাশ ও হাব খরচের আর্কাইভ। **শুধু পড়ে, কিছু লেখে না** | Playwright | `scripts/role-demo/hk_final02_staging_web.mjs` |
 | `android` | Staging APK emulator-এ install → পাঁচ রোল লগইন → খাতা লেখা মেনু → পিকআপ খাতায় রাইডারের Input+Submit → ম্যানেজারের Approve → হাজিরা খাতার Save বার → Android Back বোতাম → অন্য হাব/জোনের নাম না দেখানো | Maestro + GitHub Actions emulator (API 34) | `web/tests/maestro/`; APK বানায় বিদ্যমান `android-staging-apk.yml` (শুধু `workflow_call` যোগ) |
 
 ## ৩. কখন কী চলে (খরচ কম রাখতে)
@@ -59,7 +60,7 @@ Actions → রানটি খুলুন → উপরে **Summary**-তে 
 |---|---|---|
 | ছোট PR — শুধু docs | কিছু না (Plan + Gate, ~২০ সেকেন্ড) | না |
 | PR — `web/` বা `supabase/` বদল | `roles`, `security` | না |
-| PR — হাব খাতা / রেজিস্টার / নেভিগেশন / অনুমতি / migration / function বদল | + `hk04` | না |
+| PR — হাব খাতা / রেজিস্টার / নেভিগেশন / অনুমতি / migration / function বদল | + `hk04`, `hkfinal` | না |
 | PR-এ label `release-candidate` বা branch `rc/…` | সব | **হ্যাঁ** (না চললে Gate বন্ধ) |
 | হাতে Run workflow | যা বেছে নেবেন | `auto`/`yes`/`no` |
 

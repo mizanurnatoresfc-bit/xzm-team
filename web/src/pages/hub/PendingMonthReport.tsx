@@ -21,8 +21,8 @@ export function PendingMonthReport({ hub, archive }: { hub: string; archive: boo
   for (let date = month; date <= today && monthStart(date) === month; date = addDays(date, 1)) {
     rows.push({ date, pending: records.get(date) })
   }
-  // a database without HK-FINAL-02 sends no roster keys: keep the old five columns only
-  const dutyBased = query.data?.some(day => day.roster !== undefined) ?? false
+  // a database without HK-FINAL-02 sends rows without roster keys: keep the old five columns only
+  const dutyBased = !(query.data ?? []).some(day => day.roster === undefined)
 
   const stateLabel = (day?: PendingMonthDay): string => {
     if (!day) return L('দায়িত্ব নেই', 'No duty')
