@@ -14,8 +14,9 @@ const { chromium } = createRequire(web)('playwright')
 const contexts = []
 let browser, server
 const shot = (page, name) => page.screenshot({ path: new URL(name + '.png', out).pathname, fullPage: true })
-const purpose = 'DEMO · স্টেশনারি · ' + String(process.env.GITHUB_RUN_ID || Date.now())
-const bankPurpose = 'DEMO · ব্যাংক চার্জ · ' + String(process.env.GITHUB_RUN_ID || Date.now())
+const run = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT].filter(Boolean).join('.') || String(Date.now())
+const purpose = 'DEMO · স্টেশনারি · ' + run
+const bankPurpose = 'DEMO · ব্যাংক চার্জ · ' + run
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPioAAAAASUVORK5CYII=', 'base64')
 
 async function prepare() {
@@ -50,7 +51,7 @@ async function login(role, hub) {
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
   })
   const page = await context.newPage()
-  await page.goto(BASE + '/login')
+  await page.goto(BASE + '/staff/login')
   await page.getByLabel(/এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email/).fill(ACCOUNTS[role])
   await page.getByLabel(/^পাসওয়ার্ড$|^Password$/).fill(PASSWORD)
   await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
