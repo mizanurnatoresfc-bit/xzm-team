@@ -40,15 +40,15 @@ export function WorkHubSelector() {
     }
   }, [user, grants, viewAs])
 
-  const hubs = result?.user === user && result.grants === grants ? result.hubs : undefined
-  const onlyHubId = hubs?.length === 1 ? hubs[0].id : undefined
+  const hubs = result?.user === user && result.grants === grants ? result.hubs : []
+  const onlyHubId = hubs.length === 1 ? hubs[0].id : undefined
   useEffect(() => {
     // A role or hub assignment can change while this device still has a saved hub.
     if (user && !viewAs && onlyHubId && saved && saved !== onlyHubId) saveWorkHub(user, onlyHubId)
   }, [user, viewAs, onlyHubId, saved])
 
   if (!user || viewAs || onlyHubId) return null
-  if (!hubs?.length) return failed ? <span role="status" className="small muted">{L('হাব লোড হয়নি', 'Hubs unavailable')}</span> : null
+  if (!hubs.length) return failed ? <span role="status" className="small muted">{L('হাব লোড হয়নি', 'Hubs unavailable')}</span> : null
   const current = resolveWorkHub(hubs, saved)
   const label = L('কাজের হাব', 'Working hub')
   const zoneLabel = L('জোন', 'Zone')
