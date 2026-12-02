@@ -195,8 +195,11 @@ select tests.ok((select string_agg(a, ',' order by r) from (select (l ->> 'actio
 select tests.login(tests.id('k_u1'));
 select tests.ok(jsonb_array_length(public.hk4_entry_history(tests.hk4_eid(tests.id('k1')))) = 4, 'the rider can read his own history');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_entry_history(%L)$$, tests.hk4_eid(tests.id('k3')))) = '42501', 'but not another rider''s');
-select tests.ok(tests.hk4_note(tests.id('k_u1'), 'ম্যানেজার আপনার পিকআপ ও ফেরত সংখ্যা সংশোধন%') > 0
-                and tests.hk4_note(tests.id('k_u3'), 'ম্যানেজার আপনার পিকআপ ও ফেরত খাতা লিখেছেন%') > 0, 'riders are told when the manager corrected or wrote for them');
+-- PR-UI-01: notifications are per-kind now (one for pickup, one for return) — the title names the
+-- side that changed ("পিকআপ সংখ্যা সংশোধন" / "রিটার্ন সংখ্যা সংশোধন" instead of the legacy
+-- "পিকআপ ও ফেরত সংখ্যা সংশোধন"), so the LIKE just looks for the suffix.
+select tests.ok(tests.hk4_note(tests.id('k_u1'), 'ম্যানেজার আপনার%সংখ্যা সংশোধন%') > 0
+                and tests.hk4_note(tests.id('k_u3'), 'ম্যানেজার আপনার%সংখ্যা লিখেছেন%') > 0, 'riders are told when the manager corrected or wrote for them');
 select tests.login(tests.id('hub_mgr'));
 select tests.ok((select (c ->> 'approved')::int = 2 from (select public.hk4_day(tests.id('hub_a1')) -> 'counts' c) x)
                 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_parcels')::int = 14 + 7 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_merchants')::int = 5 + 2,
