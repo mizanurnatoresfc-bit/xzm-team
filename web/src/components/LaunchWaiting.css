@@ -1,0 +1,61 @@
+.launch-waiting {
+  min-height: 100dvh;
+  padding: 1rem;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at top, #163753, #091421 70%);
+  color: #f7fafc;
+}
+
+.launch-waiting__card {
+  width: min(100%, 34rem);
+  padding: clamp(1.25rem, 5vw, 2.75rem);
+  border: 1px solid #37546b;
+  border-radius: 1.5rem;
+  background: #102235;
+  text-align: center;
+  box-shadow: 0 1rem 3rem #0004;
+}
+
+.launch-waiting__card h1 {
+  color: inherit;
+  margin: 1.1rem 0 .65rem;
+  font-size: clamp(1.55rem, 5vw, 2.35rem);
+  line-height: 1.3;
+}
+
+.launch-waiting__card p {
+  color: #d2e0ed;
+  line-height: 1.65;
+}
+
+.launch-waiting__identity {
+  margin: 1.5rem 0;
+  display: grid;
+  gap: .25rem;
+}
+
+.launch-waiting__identity span {
+  color: #d2e0ed;
+}
+
+.launch-waiting__clock {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
+  margin-top: 1.5rem;
+}
+
+.launch-waiting__clock div {
+  display: grid;
+  padding: .8rem .25rem;
+  gap: .25rem;
+  border-radius: .75rem;
+  background: #20384e;
+}
+
+.launch-waiting__clock strong {
+  color: #ffd586;
+  font-size: clamp(1.4rem, 6vw, 2.1rem);
+  font-variant-numeric: tabular-nums;
+}

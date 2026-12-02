@@ -2,14 +2,17 @@ import { useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { pageState } from '../lib/menu'
+import { LaunchWaiting, useLaunchCountdown } from './LaunchWaiting'
 
 /** Every signed-in page. What a page needs is decided by lib/navAccess.ts (pageState), the same rule the menus and tabs use. */
 export function ProtectedRoute() {
   const { session, loading, can, mustChangePassword, viewAs, setViewAs, menu, menuUnavailable, refreshGrants } = useAuth()
   const [retrying, setRetrying] = useState(false)
   const where = useLocation()
+  const launchSeconds = useLaunchCountdown()
   if (loading) return <main className="center-screen">লোড হচ্ছে…</main>
   if (!session) return <Navigate to="/staff/login" replace />
+  if (launchSeconds > 0) return <LaunchWaiting key={session.user.id} user={session.user} seconds={launchSeconds} />
   // An account still flagged to change its password (or one that came in by the email reset link) opens nothing but the change-password page.
   // New logins and admin resets no longer set the flag (owner, 22 Nov 2026).
   if (mustChangePassword && where.pathname !== '/app/password') return <Navigate to="/app/password" replace />

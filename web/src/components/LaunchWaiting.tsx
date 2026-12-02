@@ -1,0 +1,71 @@
+import { useEffect, useState } from 'react'
+import type { User } from '@supabase/supabase-js'
+import { supabase } from '../lib/supabase'
+import './LaunchWaiting.css'
+
+const launchTime = Date.parse('2026-12-03T17:15:00+06:00')
+const launchSite = ['xzmteam.com', 'www.xzmteam.com'].includes(window.location.hostname)
+const remainingSeconds = () => Math.max(0, Math.ceil((launchTime - Date.now()) / 1000))
+const digits = new Intl.NumberFormat('bn-BD', { minimumIntegerDigits: 2, useGrouping: false })
+
+export function useLaunchCountdown() {
+  const enabled = launchSite || import.meta.env.VITE_PREVIEW_LAUNCH_COUNTDOWN === '1'
+  const [seconds, setSeconds] = useState(() => enabled ? remainingSeconds() : 0)
+  const running = seconds > 0
+  useEffect(() => {
+    if (!running) return
+    const interval = window.setInterval(() => setSeconds(remainingSeconds()), 250)
+    return () => window.clearInterval(interval)
+  }, [running]
+  return seconds
+}
+
+export function LaunchWaiting({ user, seconds }: { user: User; seconds: number }) {
+  const userId = user.id
+  const [identity, setIdentity] = useState<{ name?: string; position?: string }>({})
+
+  useEffect(() => {
+    const request = new AbortController()
+    const load = async () => {
+      const [employee, profile] = await Promise.all([
+        supabase.from('employees').select('full_name,full_name_bn,positions(name,name_bn)')
+          .eq('profile_id', userId).is('archived_at', null).abortSignal(request.signal).maybeSingle(),
+        supabase.from('profiles').select('full_name')
+          .eq('id', userId).abortSignal(request.signal).maybeSingle(),
+      ])
+      if (request.signal.aborted) return
+      const post = employee.data?.positions
+      const position = Array.isArray(post) ? post[0] : post
+      setIdentity({
+        name: employee.data?.full_name_bn || employee.data?.full_name || profile.data?.full_name,
+        position: position?.name_bn || position?.name,
+      })
+    }
+    void load().catch(() => undefined)
+    return () => request.abort()
+  }, [userId])
+
+  const name = identity.name || (typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '')
+  const countdown = [
+    { label: 'ঘণ্টা', value: Math.floor(seconds / 3600) },
+    { label: 'মিনিট', value: Math.floor(seconds / 60) % 60 },
+    { label: 'সেকেন্ড', value: seconds % 60 },
+  ]
+
+  return <main className="launch-waiting" lang="bn">
+    <section className="launch-waiting__card" aria-labelledby="launch-title">
+      <img src="/logo-192.png" width="56" height="56" alt="XZM TEAM" />
+      <h1 id="launch-title">চমকটা কী? দেখা হবে আগামীকাল!</h1>
+      <p>সবার জন্য প্রস্তুত XZM TEAM। নতুন প্যানেল খুলবে ৩ ডিসেম্বর বিকেল ৫:১৫-তে, বাংলাদেশ সময়।</p>
+      {(name || identity.position) && <div className="launch-waiting__identity">
+        {name && <strong>{name}</strong>}
+        {identity.position && <span>{identity.position}</span>}
+      </div>}
+      <div className="launch-waiting__clock" role="timer" aria-label="চালু হতে বাকি সময়">
+        {countdown.map(({ label, value }) => <div key={label}>
+          <strong>{digits.format(value)}</strong><span>{label}</span>
+        </div>)}
+      </div>
+    </section>
+  </main>
+}
