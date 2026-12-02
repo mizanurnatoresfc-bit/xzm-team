@@ -8,8 +8,25 @@ select tests.fixture();
 select tests.hr_fixture();
 create function tests.a2_state(statement text) returns text language plpgsql as $$
 begin execute statement; return null; exception when others then return sqlstate; end $$;
+-- PR-UI-01: an HK-04 day now holds two twins per rider (kind = 'pickup' and 'return'). For the
+-- existing tests that only want "the entry" we return the pickup twin deterministically; a
+-- companion a2_eid_return helper is kept for places that need to approve or history-walk the return
+-- side, and a2_decide_day helper approves BOTH twins to preserve the "approve the day" semantic
+-- that the pre-split tests assumed.
 create function tests.a2_eid(p_emp uuid, p_date date) returns uuid language sql security definer as
-  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
+  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'pickup' $$;
+create function tests.a2_eid_return(p_emp uuid, p_date date) returns uuid language sql security definer as
+  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'return' $$;
+create function tests.a2_decide_day(p_emp uuid, p_date date, p_rev integer, p_approve boolean, p_reason text default null) returns void
+  language plpgsql security definer as $$
+  declare xp public.hk4_entries; xr public.hk4_entries;
+  begin
+    select * into xp from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'pickup';
+    select * into xr from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'return';
+    if xp.id is not null then perform public.hk4_decide(xp.id, xp.revision, p_approve, p_reason); end if;
+    if xr.id is not null then perform public.hk4_decide(xr.id, xr.revision, p_approve, p_reason); end if;
+  end $$;
+grant execute on function tests.a2_eid_return(uuid, date), tests.a2_decide_day(uuid, date, integer, boolean, text) to authenticated;
 create function tests.a2_snap(p_emp uuid, p_date date) returns bigint language sql security definer as
   $$ select id from public.wf_pending_snapshots where employee_id = p_emp and work_date = p_date order by id desc limit 1 $$;
 grant execute on function tests.a2_eid(uuid, date), tests.a2_snap(uuid, date) to authenticated;
@@ -108,7 +125,8 @@ select tests.ok((public.hk4_save(tests.id('hub_a1'), (select today from t2), 3, 
 
 -- ================= 2. HK-04 on the main register archive =================
 select tests.login(tests.id('hub_mgr'));
-select public.hk4_decide(tests.a2_eid(tests.id('a2_r1'), (select today from t2)), 1, true);
+-- PR-UI-01: approve BOTH twins so the day's four totals match the rider's full entry.
+select tests.a2_decide_day(tests.id('a2_r1'), (select today from t2), 1, true);
 create temp table d2 as select public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (select today from t2)) as j;
 grant select on d2 to authenticated;
 select tests.ok((select j -> 'extra' ->> 'source' from d2) = 'hk4' and (select (j ->> 'exists')::boolean from d2),
@@ -127,7 +145,8 @@ select tests.ok(exists (select 1 from jsonb_array_elements(public.hk_register_ov
 select tests.ok((select (k -> 'counts' ->> 'approved')::int = 1 and (k -> 'counts' ->> 'submitted')::int = 2
                    from jsonb_array_elements(public.hk_register_dashboard(tests.id('hub_a1'), (select today from t2), 'pickup_return') -> 'books') k),
   'the main dashboard counts HK-04 entries (two written, one approved)');
-select public.hk4_decide(tests.a2_eid(tests.id('a2_r2'), (select today from t2)), 1, true);
+-- PR-UI-01: approve BOTH twins of rider 2 (even the 0/0 return side) so the day becomes "final".
+select tests.a2_decide_day(tests.id('a2_r2'), (select today from t2), 1, true);
 select tests.ok(public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (select today from t2)) ->> 'state' in ('approved', 'draft'),
   'all approved but the day not closed yet: "approved" (or incomplete if someone is missing) — never final');
 select tests.ok((public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (select today from t2)) -> 'figures' ->> 'pickup_parcels')::int = 8,
@@ -255,8 +274,10 @@ select tests.ok(public.hk_register_day(tests.id('hub_a1'), 'pending_return', (se
 -- ================= security regression: nobody approves the own entry; one entry per person per day; history kept =================
 -- (kept at the end: the manager becomes an active staff member of the hub, which would change the "missing" counts above)
 select tests.logout();
+-- PR-UI-01: the day now has two twin rows per rider; a2_row reports max status and max revision
+-- across the two, with n = 1 per (employee, date) to match the pre-split "one row per day" assertions.
 create function tests.a2_row(p_emp uuid, p_date date) returns table (status text, revision integer, n bigint) language sql security definer as
-  $$ select max(status), max(revision), count(*) from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
+  $$ select max(status), max(revision), count(distinct work_date) from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
 grant execute on function tests.a2_row(uuid, date) to authenticated;
 insert into tests.ids values
   ('a2_m', tests.active_employee('Hub A1 Mgr', '8803', tests.id('hub_a1'), '01711008803', '8800000003', 20000, tests.id('hub_mgr')));

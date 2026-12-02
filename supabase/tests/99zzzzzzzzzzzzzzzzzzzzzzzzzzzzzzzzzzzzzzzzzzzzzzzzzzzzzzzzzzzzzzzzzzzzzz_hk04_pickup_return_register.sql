@@ -10,12 +10,15 @@ create function tests.hk4_msg(statement text) returns text language plpgsql as $
 begin execute statement; return null; exception when others then return sqlerrm; end $$;
 
 
+-- PR-UI-01: hk4_entries now has one row per (employee, work_date, kind). The helpers below prefer
+-- the pickup twin so the pre-split tests that count "the entry of the day" keep making sense;
+-- hk4_cnt counts distinct work_dates so "ONE row per day" assertions remain valid for the pair.
 create function tests.hk4_eid(p_emp uuid, p_date date default null) returns uuid language sql security definer as
-  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = coalesce(p_date, private.wf_today()) $$;
+  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = coalesce(p_date, private.wf_today()) and kind = 'pickup' $$;
 create function tests.hk4_cnt(p_emp uuid, p_date date) returns bigint language sql security definer as
-  $$ select count(*) from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
+  $$ select count(distinct work_date) from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
 create function tests.hk4_val(p_emp uuid, p_date date, p_col text) returns text language plpgsql security definer as
-  $$ declare v text; begin execute format('select %I::text from public.hk4_entries where employee_id = $1 and work_date = $2', p_col) into v using p_emp, p_date; return v; end $$;
+  $$ declare v text; begin execute format('select %I::text from public.hk4_entries where employee_id = $1 and work_date = $2 and kind = ''pickup''', p_col) into v using p_emp, p_date; return v; end $$;
 create function tests.hk4_note(p_profile uuid, p_like text) returns bigint language sql security definer as
   $$ select count(*) from public.notifications where profile_id = p_profile and title like p_like $$;
 create function tests.hk4_duty_id(p_emp uuid) returns bigint language sql security definer as
@@ -113,9 +116,11 @@ select tests.ok((public.hk4_save(tests.id('hub_a1'), (select today from ht), 12,
                 and tests.hk4_cnt(tests.id('k1'), (select today from ht)) = 1, 'the rider changes his own waiting entry: still ONE row, revision 2');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_save(%L, %L, 1, 1, 1, 1, null, %L, 2)$$, tests.id('hub_a1'), (select today from ht), tests.id('k2'))) = '42501', 'a rider cannot write for another rider');
 reset role; reset request.jwt.claims;
-select tests.ok(tests.hk4_sqlstate(format($$insert into public.hk4_entries (hub_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants) values (%L, %L, %L, 1, 1, 0, 0)$$,
-  tests.id('hub_a1'), tests.id('k1'), (select today from ht))) = '23505', 'the database itself refuses a second row for the same person and date');
-select tests.ok(tests.hk4_sqlstate(format($$insert into public.hk4_entries (hub_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants) values (%L, %L, %L, 1, 2, 0, 0)$$,
+-- PR-UI-01: the unique is now (employee, work_date, kind). A second row with the SAME kind on the
+-- same day is refused (23505); the insert must specify kind too (not-null column).
+select tests.ok(tests.hk4_sqlstate(format($$insert into public.hk4_entries (hub_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants) values (%L, %L, %L, 'pickup', 1, 1, 0, 0)$$,
+  tests.id('hub_a1'), tests.id('k1'), (select today from ht))) = '23505', 'the database itself refuses a second pickup row for the same person and date');
+select tests.ok(tests.hk4_sqlstate(format($$insert into public.hk4_entries (hub_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants) values (%L, %L, %L, 'pickup', 1, 2, 0, 0)$$,
   tests.id('hub_a1'), tests.id('k4'), (select today from ht))) = '23514', 'the database itself refuses merchants above parcels');
 
 -- ============ 5. the smart dashboard and the manager''s view ============
