@@ -17,6 +17,8 @@ for f in supabase/migrations/*.sql; do psql -q -v ON_ERROR_STOP=1 -f "$f"; done
 psql -q -f supabase/tests/00_helpers.sql
 psql -q -f scripts/role-demo/seed.sql
 
+# (the five database lines above in one command: bash scripts/role-demo/reset-demo.sh)
+
 # 2. a copy of the site that talks to a made-up address (every request is answered locally)
 cd web && npm ci && npm i --no-save pg
 VITE_SUPABASE_URL=https://xzmdemo.supabase.co VITE_SUPABASE_ANON_KEY=demo npx vite build --outDir dist-demo
@@ -40,3 +42,31 @@ PATHS=/app,/app/staff OUT=/tmp/ux PORT=4201 ROLES=rider_login node ../scripts/ro
 ```
 
 Full-page screenshots and `report-<role>-<size>.json` land in `OUT`. Result of 23 Nov 2026: `docs/UI_UX_AUDIT_2026-11-23.md`.
+
+## DE-03 — Data Entry attendance → target, signed in (`de03.mjs`)
+
+Same set-up as above (a fresh `xzm_demo` each run: the script adds a Data Entry fixture and fixes the shift clock at 16:05 Dhaka inside that throwaway database). It opens Live Control, Targets and the staff panel as the Zonal Manager and a staff worker at PC and phone size, checks the DE-02 behaviour on screen (pending counted in the forecast, absent/leave at 0, actual only for confirmed attendance, the report flow) and prints `ok` / `FAIL` / `FINDING` lines. See `docs/DE03_BROWSER_VERIFICATION.md`.
+
+```bash
+CHROME=/opt/pw-browsers/chromium node scripts/role-demo/de03.mjs      # screenshots + de03-report.json in web/role-demo-out/de03/
+```
+
+## DE-R01 — header Hub/Zone selector and Data Entry assignment rules (`der01.mjs`)
+
+Same set-up (a fresh `xzm_demo` for each run). Zone Manager, admin (two zones), Hub Manager and staff in a real browser at 320, 360, 390 and 430 px (and an Android-like context): one Zone/Hub selector in the app header and none inside any Data Entry page, hub changes in the header change every Data Entry page, a Hub Manager has nothing until appointed Head, a worker's Data Entry card follows assignment. Use a free `PORT=` for each run; a leftover `vite preview` on the same port makes the script test the wrong build.
+
+```bash
+PORT=4193 CHROME=/opt/pw-browsers/chromium node scripts/role-demo/der01.mjs      # screenshots + der01-report.json in web/role-demo-out/der01/
+```
+
+
+## HK-A02 — register foundation in a real browser (`hka02.mjs`)
+
+Same set-up. Rider, Hub Manager and Zonal Manager at 390 px: with the pickup register switched off the page says "শীঘ্রই" and a direct write
+is refused by the database (55000); approval alone puts the numbers on the main register; the archive of the pickup book shows the HK-04
+numbers; a closed old day that one rider never wrote is "অসম্পূর্ণ" and names the rider, a complete one is final by itself; the Zonal
+Manager reopens it with a reason. 21 checks.
+
+```bash
+PORT=4196 CHROME=/opt/pw-browsers/chromium node scripts/role-demo/hka02.mjs      # screenshots in web/role-demo-out/hka02/
+```

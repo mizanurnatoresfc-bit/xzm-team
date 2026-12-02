@@ -39,7 +39,7 @@ export function Manpower() {
   const reload = async (m: string) => { toast(m); setSp(new URLSearchParams(), { replace: true }); await list.reload() }
 
   return <AppShell title="লোক লাগবে" subtitle="হাবে লোকের দরকার হলে এখানে জানান — পিকআপ, ডেলিভারি, বড় পার্সেল আর সমস্যা লিখে। অনুমোদন হলে হাব বা জোনের সবাই নোটিফিকেশন পাবেন, পরিচিত কেউ থাকলে রেফার করবেন।"
-    actions={<button className="hide-phone-plus" onClick={() => setForm(true)}><Icon name="plus" size={16} />লোক চাই</button>}>
+    actions={<button className="hide-phone-plus" onClick={() => setForm(true)}><Icon name="plus" size={16} />{approver ? 'লোক সেট' : 'লোক চাই'}</button>}>
     {node}
     <div className="da-stats">
       <Stat icon="clock" tone={all.some(r => r.status === 'submitted') ? 'warn' : undefined} label="অনুমোদনের অপেক্ষায়" value={bn(all.filter(r => r.status === 'submitted').length)} />
@@ -70,21 +70,23 @@ export function Manpower() {
             {r.status === 'approved' && r.notified_count > 0 && <div className="muted small">{bn(r.notified_count)} জনকে জানানো হয়েছে</div>}</> },
           { key: 'act', label: '', noExport: true, render: r => <span className="row-acts">
             {r.status === 'submitted' && approver && <button className="sm" onClick={() => setDec(r)}>সিদ্ধান্ত দিন</button>}
-            {r.status === 'approved' && <Link className="btn-ghost" to="/app/hr/requests?tab=new">লোক আছে → রেফার</Link>}
+            {r.status === 'approved' && <Link className="btn-ghost" to="/app/employee/requests?tab=new">লোক আছে → রেফার</Link>}
             {r.status === 'approved' && approver && <button className="secondary sm" onClick={() => setClose(r)}>বন্ধ করুন</button>}
             {r.status === 'submitted' && me.data && r.submitter_employee_id === me.data.id &&
               <button className="secondary sm" onClick={() => void manpower.close(r.id, 'cancelled', null, '').then(() => reload('তুলে নেওয়া হয়েছে'), e => toast(hrFriendly(e)))}>তুলে নিন</button>}
           </span> },
         ]} />
     </section>
-    {form && <RequestForm myHub={me.data?.hub_id ?? null} myPost={me.data?.position_id ?? null} onClose={() => { setForm(false); if (sp.get('new')) setSp(new URLSearchParams(), { replace: true }) }} onDone={async () => { setForm(false); await reload('চাহিদা জমা হয়েছে — অনুমোদনকারীকে জানানো হয়েছে') }} />}
+    {form && <RequestForm myHub={me.data?.hub_id ?? null} myPost={me.data?.position_id ?? null} onClose={() => { setForm(false); if (sp.get('new')) setSp(new URLSearchParams(), { replace: true }) }} onDone={async set => { setForm(false); await reload(set ? 'লোকের চাহিদা সেট হয়েছে — হাবকে জানানো হয়েছে' : 'চাহিদা জমা হয়েছে — অনুমোদনকারীকে জানানো হয়েছে') }} />}
     {dec && <DecideForm r={dec} onClose={() => { setDec(null); setSp(new URLSearchParams(), { replace: true }) }} onDone={async n => { setDec(null); await reload(n >= 0 ? `সেভ হয়েছে — ${bn(n)} জনকে নোটিফিকেশন গেছে` : 'বাতিল করা হয়েছে') }} />}
     {close && <CloseForm r={close} onClose={() => setClose(null)} onDone={async () => { setClose(null); await reload('বন্ধ করা হয়েছে') }} />}
   </AppShell>
 }
 
-function RequestForm({ myHub, myPost, onClose, onDone }: { myHub: string | null; myPost: string | null; onClose: () => void; onDone: () => Promise<void> }) {
+function RequestForm({ myHub, myPost, onClose, onDone }: { myHub: string | null; myPost: string | null; onClose: () => void; onDone: (set: boolean) => Promise<void> }) {
   const { can } = useAuth()
+  const approver = can('hr.request.approve')
+  const [direct, setDirect] = useState(approver)   // the zonal manager sets the need for a hub in one step: asked and approved
   const o = useOrg()
   const [f, setF] = useState({ hub: myHub ?? '', position: '', needed: '1', reason: '', pickup: '', delivery: '', big: '', issues: '' })
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
@@ -94,12 +96,17 @@ function RequestForm({ myHub, myPost, onClose, onDone }: { myHub: string | null;
   async function save() {
     if (!f.hub) return setErr('হাব বেছে নিন')
     if (!num(f.needed)) return setErr('কতজন লাগবে লিখুন')
-    if (f.reason.trim().length < 3) return setErr('কেন লাগবে লিখুন')
+    if (!(direct && approver) && f.reason.trim().length < 3) return setErr('কেন লাগবে লিখুন')
     setBusy(true); setErr('')
-    try { await manpower.submit({ hub: f.hub, position: f.position || null, needed: num(f.needed)!, reason: f.reason.trim(), pickup: num(f.pickup), delivery: num(f.delivery), big: num(f.big), issues: f.issues.trim() }); await onDone() }
+    try {
+      const id = await manpower.submit({ hub: f.hub, position: f.position || null, needed: num(f.needed)!, reason: f.reason.trim() || 'জোনাল ম্যানেজারের নির্ধারণ', pickup: num(f.pickup), delivery: num(f.delivery), big: num(f.big), issues: f.issues.trim() })
+      if (direct && approver) await manpower.decide(id, 'approved', '', 'hub', [], null)
+      await onDone(direct && approver)
+    }
     catch (e) { setErr(hrFriendly(e)) } finally { setBusy(false) }
   }
-  return <Modal title="লোক চাই" onClose={onClose} actions={<><button className="secondary" onClick={onClose}>বাতিল</button><button disabled={busy} onClick={() => void save()}>জমা দিন</button></>}>
+  return <Modal title={approver ? 'লোক সেট — পদবি ও সংখ্যা' : 'লোক চাই'} onClose={onClose} actions={<><button className="secondary" onClick={onClose}>বাতিল</button><button disabled={busy} onClick={() => void save()}>{direct && approver ? 'সেট করুন' : 'জমা দিন'}</button></>}>
+    {approver && <label className="da-check"><input type="checkbox" style={{ width: 'auto' }} checked={direct} onChange={e => setDirect(e.target.checked)} /> সরাসরি সেট করুন — চাহিদা একবারেই অনুমোদিত হবে, হাবের স্টাফরা রেফার করার জন্য জানতে পারবেন</label>}
     <div className="hr-form" style={{ gridTemplateColumns: '1fr 1fr' }}>
       <Field label="হাব"><select value={f.hub} onChange={e => setF({ ...f, hub: e.target.value })} disabled={!anyHub && !!myHub}>
         <option value="">বেছে নিন…</option>{hubs.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></Field>

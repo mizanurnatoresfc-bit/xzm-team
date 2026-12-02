@@ -44,6 +44,24 @@ jobs:
         run: npm run test:plan
       - name: Offline check-in tests
         run: npm run test:checkin
+      - name: Working zone and hub tests
+        run: npm run test:workscope
+      - name: Data Entry rules (DE-S01)
+        run: npm run test:dataentry
+      - name: Data Entry duty, parcel and report rules (DE-S02)
+        run: npm run test:dataentry2
+      - name: Data Entry staff hero — progress, badges, distribution, timeline (SMART-ANDROID-RELEASE-03)
+        run: npm run test:dataentry3
+      - name: Register switches (চালু / শীঘ্রই)
+        run: npm run test:switch
+      - name: Menu and page access rules
+        run: npm run test:nav
+      - name: Main register books and archive
+        run: npm run test:registers
+      - name: Attendance register rules (HK-02)
+        run: npm run test:hk02
+      - name: Pickup and merchant return register rules (HK-04)
+        run: npm run test:hk04
       - name: Build app
         run: npm run build
       # The browser download is kept between runs (free cache); only its system packages are installed each time.

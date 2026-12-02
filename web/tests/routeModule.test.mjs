@@ -10,6 +10,28 @@ import { ROUTE_CHECKS, runChecks } from '../src/lib/routeChecks.ts'
 import { assess, bulkToStops, nameFromLibrary, nameScore, norm, parseBulkRows, parseBulkText, resolveBulk, searchLocal, nearHub, LOCATION_SOURCES } from '../src/lib/routeLocation.ts'
 import { hasPageAccess, inMenu, pageAllowed, pageNeeds, pageState } from '../src/lib/navAccess.ts'
 
+import { parsePlanPdf } from '../src/lib/planPdf.ts'
+
+test('mobile delivery lists read both split and combined column headings after a summary page', () => {
+  const item = (s, x, y) => ({ s, x, y })
+  const page = (split, id) => [
+    item('ID', 46, 743),
+    item(split ? 'MERCHANT' : 'MERCHANT DETAILS', 122, 743),
+    ...(split ? [item('DETAILS', 180, 743)] : []),
+    item('INVOICE', 266, 743),
+    item(split ? 'CUSTOMER' : 'CUSTOMER DETAILS', 414, 743),
+    ...(split ? [item('DETAILS', 471, 743)] : []),
+    item('#' + id, 46, 692),
+    item('Demo Area', 414, 678),
+  ]
+  const areas = []
+  const result = parsePlanPdf([[item('Delivery List Information Date: Nov 26, 2026 Grand Total: 2', 46, 780)],
+    page(true, 123456789), page(false, 123456790)], areas)
+  assert.equal(result.counts.parcels, 2)
+  assert.deepEqual(result.warnings, [])
+  assert.deepEqual(areas, [{ id: 123456789, text: 'Demo Area' }, { id: 123456790, text: 'Demo Area' }])
+})
+
 const src = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
 const canOf = (...p) => x => p.includes(x)
 const near = (a, b, d = 0.0005) => assert.ok(Math.abs(a - b) <= d, `${a} is not near ${b}`)
@@ -228,4 +250,30 @@ test('a sheet with headings is read by its headings; without headings column 1 i
 test('distance helper agrees with the parser (a point read back lands where it was typed)', () => {
   const p = parseLocation('24.3745, 88.6042')
   assert.ok(meters(p, { lat: 24.3745, lng: 88.6042 }) < 1)
+})
+
+test('delivery PDF draft reads split table headers and counts each parcel once', async () => {
+  const { parsePlanPdf } = await import('../src/lib/planPdf.ts')
+  const item = (s, x, y) => ({ s, x, y })
+  const summary = [
+    item('Delivery List Information', 0, 100),
+    item('Date: November 25, 2026 Hub: Naldanga Assigned By: Demo', 0, 90),
+    item('Total Parcels ( New ): 1 Total Parcels ( Old from other lists ): 1 Grand Total: 2', 0, 80),
+  ]
+  const splitHeader = [
+    item('ID', 46, 100), item('MERCHANT', 122, 100), item('DETAILS', 180, 100),
+    item('INVOICE', 266, 100), item('CUSTOMER', 414, 100), item('DETAILS', 471, 100),
+  ]
+  const combinedHeader = [
+    item('ID', 46, 100), item('MERCHANT DETAILS', 122, 100),
+    item('INVOICE', 266, 100), item('CUSTOMER DETAILS', 414, 100),
+  ]
+  const first = [item('#10000001', 46, 81), item('খাজুরা', 414, 67)]
+  const second = [item('#10000002', 46, 81), item('মাদনাগ', 414, 67)]
+  const areas = []
+  const result = parsePlanPdf([summary, [...splitHeader, ...first], [...combinedHeader, ...second],
+    [...splitHeader, ...first]], areas)
+  assert.deepEqual(result.counts, { parcels: 2, declared_parcels: 2, declared_new: 1, declared_old: 1 })
+  assert.deepEqual(result.warnings, [])
+  assert.deepEqual(areas, [{ id: 10000001, text: 'খাজুরা' }, { id: 10000002, text: 'মাদনাগ' }])
 })

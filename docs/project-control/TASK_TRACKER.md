@@ -72,6 +72,190 @@
 
 ## 4. Task Records
 
+### HK-A02 — Hub register foundation fix (2026-12-01, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Hub registers: global switch, pickup book in the main archive, day closing and day state (`hk4_*`, `hk_*`, `wf_pending_*`, `att_*` guards) |
+| Category | Hub registers · Backend + small frontend wording |
+| Requirement | HK-A01 master audit, Release 1 (F-01, F-03, F-06) and the Owner instruction of 2026-12-01: complete HK-A02 with real code and test proof of Backend Write Protection, Pickup Archive Connection, Auto Posting and Incomplete Day Status; prepare CI, migration and staging release; no production deploy. |
+| Business Objective | A switched-off register cannot be written by any road; the main register shows the approved HK-04 numbers; a day is never called final while somebody is missing; approval is posting. |
+| Priority | P0 |
+| Assigned AI | Claude |
+| Dependencies | #227, HK-01 (#254, #256), HK-02 (#266), HK-04 (#280), #288, #294. |
+| Current Status | **WEB RELEASED 2026-12-01 (`e54f1eb`, PR #300 with #301); database on staging only.** The production apply of `20261201090000` still needs the Owner's approval; until then production keeps the display-only switch and the old pickup archive source. |
+| Acceptance Criteria | (1) Switch off = the database refuses every write to that register's tables (12 tables, statement trigger, errcode 55000); reading and settings keep working; the two server jobs skip it. (2) Archive, day view and dashboard of the pickup book read `hk4_entries`, approved numbers only; older dates with only `wf_daily_ops` still show (source = legacy). (3) Closed day with somebody missing = incomplete, never final; month cards count calendar days with no register. (4) No separate final submit: approval or the manager's own save puts the numbers on the register; an old day closes by its writing window; the zonal manager reopens with a reason. (5) No table created or altered, nothing deleted, draft attendance sheets and waiting marks untouched. |
+| Test Evidence | TEST_REPORT "HK-A02". |
+| Owner Approval | ⏳ pending: (a) the connector confirmation for the staging apply, (b) merge of PR #300, (c) production apply of the one migration. |
+| Commit / PR Link | PR #300; PR #298 is superseded by it (close on the Owner's word). |
+| Deployment Status | Staging: not applied. Production: not applied. |
+| Blockers | Staging apply needs a person to answer the Supabase confirmation prompt. Live and staging sites are not reachable from the AI's network; no real Android device. |
+| Next Action | Owner: approve the staging apply → Claude applies the four files, runs the parity check and `hk_a02_staging_e2e.sql`. Then Owner approval for merge and for the production apply of `20261201090000`. |
+
+### RR-01 — Immediate Release & Recovery: attendance register usable on phone (2026-12-01, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | `/app/hub-registers/attendance` (HK-02), `/app/attendance` final and month sheet; test suites; CI |
+| Category | Hub registers (হাজিরা খাতা) · Bug fix · Testing |
+| Requirement | Owner brief 2026-12-01 (Bangla, "Immediate Release & Recovery"): fix only what blocks use, run Web and Android tests automatically, fix failing tests, do not depend on the Owner's manual DEMO testing. Priority: attendance, the five hub registers, Data Entry, leave and daily accounts, Employee Management. |
+| Business Objective | A hub manager on a phone can see and tap Save / Submit on the attendance register. |
+| Priority | P0 |
+| Assigned AI | Claude |
+| Dependencies | HK-02 (#258, #263, #266). No database change. |
+| Current Status | **RELEASED 2026-12-01** — PR #300 squash-merged as `e54f1eb`; website live (Owner instruction). No migration. A signed-in phone check by a person is still open. |
+| Acceptance Criteria | (1) On a phone and in the Android app the Save / Submit bar of both attendance writing pages is visible above the bottom menu. (2) The full SQL suite passes on any date and hour. (3) The register unit tests run in CI. (4) A page walk reports a pinned bar covered by the bottom menu. |
+| Test Evidence | TEST_REPORT "RR-01". |
+| Owner Approval | ⏳ pending (merge of PR #300 = production web release) |
+| Commit / PR Link | PR #300, branch `claude/xzm-team-release-recovery-g8oe3d` |
+| Deployment Status | Not deployed. |
+| Blockers | `xzmteam.com` and `staging.xzmteam.com` are blocked by this session's network policy; no DEMO passwords; no real Android device. Staging database has no HK-04 and no #227 / #288 functions, so the hub-register DEMO cannot run there (see AI_HANDOVER). |
+| Next Action | Owner: approve the merge of PR #300. After the release: one hub manager submits one day on a phone; production then shows the first `att_day_sheets.status = 'submitted'`. HK-A02 (PR #298) stays a separate decision. |
+
+### EM-01 — Employee Management Master Audit
+| Field | Value |
+|---|---|
+| Module | Employee Management |
+| Category | AU — Audit |
+| Requirement | Read-only inventory and EM-02–06 implementation plan. |
+| Business Objective | Preserve necessary functions and consolidate mobile employee management without an HR section. |
+| Priority | P1 |
+| Assigned AI | ChatGPT Work |
+| Dependencies | main `7fd9edd696`, Supabase catalog, live web metadata, PRs #194, #222–224, #226, #239–240. |
+| Current Status | **UNDER_REVIEW** |
+| Acceptance Criteria | KEEP/MERGE/IMPROVE/REMOVE/MISSING inventory, role and lifecycle contract, format separation, release verification plan. |
+| Test Evidence | [Master audit](audits/EM-01_EMPLOYEE_MANAGEMENT_MASTER_AUDIT.md) and [test evidence](TEST_REPORT.md#em-01--employee-management-read-only-evidence). |
+| Owner Approval | EM-01 requested 2026-11-29 Dhaka; implementation approval pending. |
+| Commit / PR Link | EM-01 docs-only branch; audited SHA `7fd9edd696`. |
+| GitHub Issue # | — |
+| Deployment Status | N/A |
+| Blockers | Authenticated role/device acceptance and exact future company templates pending. |
+| Next Action | Review EM-01, settle overlap with #194/#226, then begin approved EM-02. |
+
+| Planned task | Status | Owner / scope |
+|---|---|---|
+| EM-02 | REVIEW (+ EM-02A) | Claude (Owner instruction 2026-11-29) — backend: category, Company Format gate, access contract, prospect target hub, permission floor; staging verified; see entries below |
+| EM-03 | PROPOSED (inputs ready after EM-02) | Claude — Mobile First pages and HR navigation cleanup |
+| EM-04 | PROPOSED | ChatGPT backend / Claude UI — lifecycle and target-hub referral |
+| EM-05 | PROPOSED | Claude UI / ChatGPT access review — Company Format and field collection |
+| EM-06 | PROPOSED | ChatGPT independent QA / Owner release decision — live and Android acceptance |
+
+### EM-02 — HR Removal & Employee Management Restructure (Backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management (ex-HR) |
+| Category | DS — Database & Security |
+| Requirement | Remove HR as a separate department; move needed HR functions under Employee Management; Staff/Official classification; Staff self profile; Manager ×2 and Zonal ×2 employee pages' backend; keep "আমার লোক" for all hubs; keep Add New / Active / Inactive / Transfer / Delete; safe DB/RPC/RLS/permission migration; keep attendance, routes, Data Entry, sorting, accounts connected. |
+| Business Objective | One employee-management surface under Zonal Management; Company Format only for zonal management. |
+| Priority | P1 |
+| Assigned AI | Claude (per Owner EM-02 instruction 2026-11-29; EM-01 had planned ChatGPT) |
+| Dependencies | EM-01 (PR #241) |
+| Current Status | **REVIEW** (draft PR; backend only, no frontend change) |
+| Acceptance Criteria | (a) no HR table/RPC/permission removed; (b) `positions.employee_category`; (c) Staff/Manager cannot read or export company formats; (d) `employee_mgmt_access()` contract; (e) prospect `target_hub_id`; (f) full SQL suite green; (g) migration idempotent and applied to a prod-shaped rehearsal DB; (h) no production write. |
+| Test Evidence | [TEST_REPORT § EM-02](TEST_REPORT.md#em-02--hr-removal--employee-management-backend--2026-11-29); [audit](audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md). 99 files, 2,927 assertions, 0 failing (baseline 98 / 2,879). |
+| Owner Approval | ⏳ pending — migration apply to staging/production requires explicit approval |
+| Commit / PR Link | branch `claude/hr-removal-employee-restructure-1xrw3x` (draft PR) |
+| GitHub Issue # | — |
+| Deployment Status | Staging applied (see EM-02A); production NOT deployed |
+| Blockers | None for code. (Hub CC = Official confirmed 2026-11-29. Role baseline drift is addressed by EM-02A's add-only permission floor; production apply needs approval.) |
+| Next Action | Review → Owner approves staging apply → signed-in role tests → EM-03. |
+
+### EM-02A — Permission Fix & Staging Verification
+| Field | Value |
+|---|---|
+| Module | Employee Management (ex-HR) |
+| Category | DS — Database & Security |
+| Requirement | Verify and safely correct Manager / Zonal Manager employee permissions (Manager = own hub, Zonal = own zone); keep আমার লোক for all hubs; keep Staff and Manager out of Company Format; no unnecessary permission; migrate on staging and test with DEMO Staff, Manager, Zonal; confirm existing functions. |
+| Business Objective | The new Employee Management pages can show data and act, with exactly the rights each role needs. |
+| Priority | P1 |
+| Assigned AI | Claude (Owner instruction 2026-11-29) |
+| Dependencies | EM-02 (PR #242) |
+| Current Status | **REVIEW** (PR #242 updated; staging applied and verified; production NOT touched) |
+| Acceptance Criteria | (a) add-only role floor with per-permission justification; (b) fail-closed Company Format check; (c) staging migration applied; (d) DEMO Staff/Manager/Zonal tests incl. cross-hub and cross-zone denials; (e) existing module connections checked; (f) SQL suite green. |
+| Test Evidence | [Audit](audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md); [TEST_REPORT § EM-02A](TEST_REPORT.md#em-02a--permission-fix--staging-verification--2026-11-29). Local 100 files / 2,971 assertions, 0 failing. Staging versions `20261129035334`, `20261129035344`. |
+| Owner Approval | Staging apply/test: instructed 2026-11-29. Production apply: ⏳ pending, explicit approval required. |
+| Commit / PR Link | PR #242 (branch `claude/hr-removal-employee-restructure-1xrw3x`) |
+| GitHub Issue # | — |
+| Deployment Status | STAGING (`xzm-team-staging`) only. Production: not deployed. |
+| Blockers | Owner production approval. (Hub CC = Official confirmed by Owner 2026-11-29.) |
+| Next Action | Review PR #242 → Owner approval → apply both migrations to production → sign-in check → EM-03. |
+
+### EM-04 — Company Format & Employee Action Management (backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Company Format |
+| Category | DS — Database & Security |
+| Requirement | Zonal manager makes a real change, a company format, or both (A / B / C) for Add New, Active, Inactive, Transfer; reuse existing formats and RPCs; Format Only changes nothing; Company Format zonal-only; zone isolation. |
+| Business Objective | Mobile-easy company files without touching employee records unless asked. |
+| Priority | P1 |
+| Assigned AI | Claude (backend + contract); frontend with ChatGPT Work (EM-03) |
+| Dependencies | PR #242 (EM-02/02A); PR #243 (frontend) |
+| Current Status | **REVIEW (WIP)** — PR #244 (draft) |
+| Acceptance Criteria | (a) no new write path for Format Only, proven by state comparison; (b) Company Format closed to Staff/Manager on RPC, RLS and direct table reads; (c) zone isolation; (d) Manager's new-staff form keeps its boxes; (e) staging apply + DEMO sessions; (f) docs and contract. |
+| Test Evidence | [Audit](audits/EM-04_COMPANY_FORMAT_ACTIONS.md); local suite 101 files / 3,027 assertions, 0 failing; CI green on PR #244. Staging not yet verified. |
+| Owner Approval | Design of the Manager page approved 2026-11-29. Staging apply/production: pending. |
+| Commit / PR Link | PR #244, branch `claude/em-04-company-format-actions` |
+| Deployment Status | Not deployed. Staging apply unconfirmed (tool timed out waiting for a confirmation). |
+| Blockers | Supabase confirmation on staging apply; company sample files for Active/Inactive layouts; frontend adoption of `hr_join_form`. |
+| Next Action | Verify staging state read-only → apply → DEMO sessions → finish docs → Owner review. |
+
+### EM-04B — Dynamic Employee Profile & Universal Company Format (backend)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Profile, Company Format, Data Collection |
+| Category | DS — Database & Security |
+| Requirement | One Employee Profile, many Company Formats: dynamic formats (no hardcode), dynamic profile fields (Staff/Official, no duplicates), smart data collection through Pulse, permanent vs current vs action-specific data, Universal Auto Fill; Zonal controls it from mobile; Staff/Manager never see a Company Format; adding any of this needs no code, migration or app update. |
+| Priority | P1 |
+| Assigned AI | Claude (backend + contract); frontend ChatGPT Work (EM-03) |
+| Dependencies | PR #242, #244 |
+| Current Status | **REVIEW** — PR #246 (draft, stacked on #244). Staging applied and verified with DEMO Staff/Manager/Zonal (Owner approved 2026-11-29). |
+| Test Evidence | [Audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md) §7 (29 DEMO checks, 124-check regression, Format Only state comparison) and §8 (final frontend contract); local suite 102 files / 3,082 assertions, 0 failing. |
+| Owner Approval | Staging migration approved 2026-11-29. Production: pending. |
+| Deployment Status | STAGING only (`em04`, `em04b`, `em04b_access_contract_manage_flags`). Production: not deployed. |
+| Blockers | Frontend adoption of audit §8 (PR #243 is `dirty`, ChatGPT Work's branch); production approval. |
+| Next Action | Owner review of PR #246 → ChatGPT Work builds the UI on §8 → Owner approves production apply. |
+
+### EM-05 — Dynamic Employee Profile & Universal Company Format (frontend, mobile first)
+| Field | Value |
+|---|---|
+| Module | Employee Management — Frontend |
+| Category | FE — Frontend & Integration |
+| Requirement | Build the complete mobile-first UI on the final contract (EM-04B audit §8): Format Studio (Excel sample → profile match → typed inputs → versions → default per action), Universal Company Format file maker (Add New / Active / Inactive / Transfer / Employee list / any format; modes A real / B Format Only / C both; missing-data marks; Excel / Text / PDF), Dynamic Profile boxes manager (Staff/Official, no duplicates), Smart Data Collection (Pulse field + staff popup), dynamic boxes in the profile fill, Manager page (owner-approved design), Zonal "লোক সেট". Reuse existing code; no hard-coded format. |
+| Priority | P1 |
+| Assigned AI | Claude (owner assigned the frontend to Claude on 2026-11-29; ChatGPT Work's EM-03 pages are the base) |
+| Dependencies | PR #243 (EM-03, conflict resolved by merging #242), PR #244, PR #246 |
+| Current Status | **REVIEW** — branch `claude/em-05-dynamic-profile-company-format-ui` (draft PR). Deployed to STAGING and tested as DEMO Zonal / Manager / Staff on a 390 px phone. |
+| Test Evidence | TEST_REPORT.md "EM-05". `tsc -b` clean, `vite build` ok, `npm run test:nav` 17/17, parser/routes/plan/checkin tests pass. |
+| Owner Approval | Development + staging test approved 2026-11-29. Production: **not approved, not deployed**. |
+| Deployment Status | STAGING only (Cloudflare Pages `xzm-team-staging-web`, alias `claude-em-05-dynamic-profile`). Production: not deployed. |
+| Blockers | Production approval. Active / Inactive company layouts still need the company's sample Excel (the Zonal Manager uploads it in Format Studio — no code). |
+| Next Action | Owner review → merge order #242 → #243 → #244 → #246 → EM-05 → production approval. |
+
+### EM-03 — Frontend Integration (PREPARED, not started)
+| Field | Value |
+|---|---|
+| Status | **PROPOSED → READY after EM-02 merge** |
+| Inputs ready (verified on staging with DEMO roles) | `employee_mgmt_access()`, `positions.employee_category` embed filter, `target_hub_id`, Company Format denial behaviour; handoff list in audit §5. |
+| Scope | Mobile-first Staff self / Manager ×2 / Zonal ×2 pages; **Owner notes 2026-11-29:** small employee cards show the position (পদবি); no "আমার লোক" button/menu on the Team page (it stays in the personal menu); explain/keep the "অপেক্ষমাণ আবেদন" tab (requests sent by the Manager and waiting for the Zonal Manager); remove "এইচআর" labels, `/app/hr/*` menu entries and aliases (keep redirects with query/hash); no Company Format for Staff/Manager. Coordinate with ChatGPT Work's Mobile UI/UX and open PRs #194 #222 #224 #226. |
+
+### DE-01 — Data Entry inventory and main integration
+| Field | Value |
+|---|---|
+| Module | Data Entry |
+| Category | AU — Audit |
+| Requirement | Review PR #207 and current main, preserve existing behavior, integrate main into the draft, and run build and regression checks. |
+| Business Objective | Establish a verified baseline for Staff and Zonal Data Entry workflows. |
+| Priority | P1 |
+| Assigned AI | ChatGPT Work |
+| Dependencies | PR #207, project-control rules, current main at `6831f29`. |
+| Current Status | **REVIEW** — DE-01 validation recorded on the existing draft. |
+| Acceptance Criteria | Feature and RPC inventory, conflict check, build, regression evidence and handover. |
+| Test Evidence | [DE-01 inventory](audits/DE-01_DATA_ENTRY_INVENTORY.md) and [Test Report](TEST_REPORT.md#de-01--data-entry-integration--2026-11-28). |
+| Owner Approval | ✅ DE-01 only, 2026-11-28 (Asia/Dhaka). |
+| Commit / PR Link | [Draft PR #207](https://github.com/mizanurnatoresfc-bit/xzm-team/pull/207), tested code tree `61a7859`. |
+| GitHub Issue # | — |
+| Deployment Status | N/A |
+| Blockers | Hosted DEMO sign-in, staging scheduler and Android-device evidence remain release checks outside DE-01. |
+| Next Action | Keep PR #207 in draft pending separate release review. |
+
 ### XZM-001 — ChatGPT Workspace Setup (historical)
 | Field | Value |
 |---|---|
@@ -566,25 +750,25 @@
 | Blockers | Awaiting Owner approval |
 | Next Action | Owner approval → backend contract to ChatGPT Backend Team |
 
-### XZM-012 — Hub Switching Verification *(proposed)*
+### XZM-012 — Hub Switching Development
 | Field | Value |
 |---|---|
-| Module | AppShell + all pages |
-| Category | UX + AU |
-| Requirement | grep-verify singleton hub-switcher widget in global header; UI QA confirms no per-page duplicate |
-| Business Objective | Confirm Owner memory rule — single hub switcher — holds across all pages |
-| Priority | P3 |
-| Assigned AI | Claude |
+| Module | Global working hub |
+| Category | UX |
+| Requirement | Move the existing working hub selector into the shared header and verify hub-scoped pages and backend boundaries |
+| Business Objective | Keep the selected working hub consistent and prevent saving an open form under a different hub |
+| Priority | P1 |
+| Assigned AI | ChatGPT |
 | Dependencies | XZM-007A/B-3 Finding G-3 |
-| Current Status | **PROPOSED** |
-| Acceptance Criteria | grep-backed inventory of HubPicker usages + screenshot evidence; zero duplicates found |
-| Test Evidence | — |
-| Owner Approval | ⏳ pending |
-| Commit / PR Link | — |
+| Current Status | **REVIEW** (independent review fixes on draft #219) |
+| Acceptance Criteria | Shared header, per-user persistence, safe switching, server-enforced access and verified web/Android module coverage |
+| Test Evidence | TEST_REPORT.md, XZM-012 |
+| Owner Approval | ✅ Development approved in the XZM-012 request |
+| Commit / PR Link | `6506ef3` / [Draft #219](https://github.com/mizanurnatoresfc-bit/xzm-team/pull/219) |
 | GitHub Issue # | — |
 | Deployment Status | N/A |
-| Blockers | Awaiting Owner approval |
-| Next Action | Owner approval → Claude runs grep audit |
+| Blockers | Data Entry depends on open draft #207 and its route/RPC contracts. Physical Android WebView and production authorization parity remain unverified. Existing offline route SQL fixture can fail across Dhaka midnight. |
+| Next Action | Review draft, coordinate open PR overlap and complete the remaining module and role checks before requesting deployment approval. |
 
 ### XZM-013 — Employee Duty Evidence *(proposed)*
 | Field | Value |
@@ -690,6 +874,110 @@
 | Next Action | Owner approval → design XLSX export |
 | Conflict check | No XZM-017 elsewhere — SAFE |
 
+### XZM-018 — Operation Center Phase 1 (independent-review corrections of PR #222)
+| Field | Value |
+|---|---|
+| Module | AppShell (ROUTES group) + HubOps (OperationCenterDashboard) |
+| Category | ZM + UX |
+| Requirement | Central Operation Dashboard tab on `/app/zonal/hub-ops` (default `tab=center`), 12 KPI tiles, drill-down to existing pages, zonal manager quick-link grid. Additive, read-only; no new RPC/table. Independent-review corrections: (a) missing-data vs actual-zero, (b) preserve zone/hub/date on drill-down, (c) per-tile and per-quick-link permission check, (d) "অসম্পূর্ণ কাজ" tile opens the pending-tasks list, (e) Approval count and Approval details share the same source, (f) Hub filter, (g) zone change hides stale data. |
+| Business Objective | Zonal manager starts the day on one central page; separate Task ID from XZM-014 Fair Workload so the two don't contend. |
+| Priority | P2 |
+| Assigned AI | Claude (frontend) |
+| Dependencies | — (uses existing `hub_ops_summary` + `zm_dashboard` RPCs) |
+| Current Status | **REVIEW** (PR #222 — ChatGPT independent review corrections pushed) |
+| Acceptance Criteria | (1) Missing data shows "—", actual zero shows "০". (2) KPI and quick-link drill-downs carry `zone`, `hub`, `date` query params. (3) Every KPI tile and quick link is gated by the same permissions as its destination page. (4) "অসম্পূর্ণ কাজ" tile links to `/app/zonal?tab=tasks` (the pending-tasks list). (5) "অনুমোদনের অপেক্ষায়" tile and its drill-down both use `claims_pending + awaiting_confirmation`, destination `/app/zonal/requests`. (6) Hub filter added; picking a hub scopes KPIs to that hub. (7) Changing the zone hides stale summary (`sum.data.zone_id !== zone`) and the component is remounted via `key={zone}`. (8) `npm run test:nav`, `test:parser`, `test:routes`, `test:plan`, `test:checkin` all pass. |
+| Test Evidence | See TEST_REPORT.md section 20 (XZM-018). |
+| Owner Approval | ⏳ pending (post review-fix) |
+| Commit / PR Link | PR #222 (branch `feat/xzm-014-operation-center-phase-1`; keep branch name for history, but task ID is **XZM-018** — XZM-014 Fair Workload Task ID is intact and separate) |
+| GitHub Issue # | — |
+| Deployment Status | N/A (not yet merged) |
+| Blockers | None |
+| Next Action | ChatGPT independent re-review → owner approval → merge |
+| Conflict check | XZM-014 (Fair Workload) retains its own Task ID and scope; XZM-018 is the Operation Center work. SAFE. |
+
+### HK-04 — Pickup & Merchant Return Register (পিকআপ ও মার্চেন্ট রিটার্ন খাতা)
+| Field | Value |
+|---|---|
+| Module | `/app/hub-registers/pickup-return` — rider, hub-manager and zonal-manager panels, main register (day / month / older days) |
+| Category | Hub registers (পিকআপ ও মার্চেন্ট ফেরত খাতা) |
+| Requirement | Owner brief 2026-11-30 (Bangla): four rider inputs (pickup parcels, pickup merchants, return parcels, return merchants) + optional note, zero accepted, empty is not zero, rider name automatic; manager approves / corrects / sends back with a reason / writes for a rider, and approval or the manager's own save puts the numbers on the main register — no separate Final Submit; smart dashboard of six numbers with names; day, month, older-day register with per-person and per-date totals and four separate totals (monthly merchants = sum of the daily numbers); zonal manager assigns / removes duty, sets the report time, watches every hub, the day closes by itself at the time and opens again only with a reason; Bangladesh time; mobile first, small yellow hub chip in the header, no hub/zone selector inside the page; no connection to Data Entry; HK-01 and HK-02 unchanged. |
+| Business Objective | A rider on a phone reports the day's pickups and merchant returns in one tap; the hub manager reviews on a phone; the zonal manager sees every hub and controls the cut-off. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | HK-01 (#254, #256), HK-02 (#258, #263, #266), the duty list `wf_register_duty` (#227), existing permissions `ops.staff_daily.view/edit`, `hr.attendance.configure`. PR #225 (ChatGPT draft) reviewed, not reused. |
+| Current Status | **IN REVIEW — draft PR #280** (not merged; no staging or production migration applied). Built and verified locally and in a real browser; waiting for the owner's review and the decision below. |
+| Acceptance Criteria | (1) Four boxes; zero accepted; an empty box refused by the page and the database. (2) Merchants cannot exceed parcels and parcels need a merchant. (3) One row per person per date (duplicate = same row, revision +1; stale revision refused). (4) Manager: approve, correct, send back (reason), write for a rider; manager cannot approve his own entry. (5) Only approved / manager-written rows are on the register totals. (6) Dashboard: assigned, wrote himself, not sent, manager wrote, approved, sent back — names behind each. (7) Month: per person and per date, four totals apart, merchants summed. (8) Report time per hub (06:00–23:59, Dhaka), closes by itself, reopened only by the zonal manager with a reason, closes again when the hours end. (9) RLS: tables closed to direct access; cross-hub and cross-zone refused. (10) HK-01, HK-02, Accounts, Data Entry and `wf_daily_ops` untouched. |
+| Test Evidence | Local PostgreSQL 16: full suite 3,445 assertions, 0 failing files (144 new). Web: `test:hk04` 13, nav 17, registers 14, hk02 20, routes 24, plan 16, checkin 19, parser 11; TypeScript and build clean. Real browser workflow (`scripts/role-demo/hk04.mjs`, Rider + Hub Manager + Zonal Manager; phone, PC, Android-sized with a Capacitor stand-in): 159 checks, 0 failed. Details: TEST_REPORT “HK-04”. |
+| Owner Approval | ⏳ pending |
+| Commit / PR Link | PR #280 |
+| Deployment Status | N/A (not deployed) |
+| Blockers | Real Android WebView and hosted staging / production runs are not possible from this environment. |
+| Design decision to confirm | HK-04 keeps its own rows (`hk4_entries`) instead of writing into `wf_daily_ops`, because the old row has no merchant counts and cannot tell "empty" from "zero", and writing through would put a false approved zero into the pending / return register. Consequence: the HK-01 archive card for this book still reads the old `wf_daily_ops` data; pointing it at HK-04 is a one-function change in HK-01 that was not made because HK-01 must stay unchanged. |
+| Next Action | Owner review of PR #280; decide the HK-01 archive hookup; apply the migration to staging, then production. |
+
+### HK-02 — Attendance Register writing page (mobile-first, single-submit = final)
+| Field | Value |
+|---|---|
+| Module | `/app/hub-registers/attendance` — new mobile-first writing page |
+| Category | Hub registers (হাজিরা খাতা) |
+| Requirement | Owner directive 2026-11-29 (Bangla): all assigned hub staff auto-appear; manager can approve, write themselves, correct, and (via unlock) return; one submit is the final submit — no separate Final Submit; outside-company leave application date retained on absent lines; no new Leave system; daily / monthly / archive still work; mobile-first. |
+| Business Objective | A hub manager on a phone can write the day's attendance in one page and submit it as the final register in one tap; HK-01 archive immediately reflects it as চূড়ান্ত (final). |
+| Priority | P1 |
+| Assigned AI | Claude (full ownership from 2026-11-29; was previously ChatGPT) |
+| Dependencies | HK-01 PR #254 (shipped), HK-01 Dashboard PR #256 (shipped), existing att_* RPCs from 20261122000800_att_final_sheet.sql (with 20261124000200_att_versions_windows.sql updates). |
+| Current Status | **RELEASED (HK-02 Complete, PR #263, main `9ed79cf`, production DB migration applied 2026-11-29)** — first page released as PR #258 (`9bedcc2`). The completion adds: send a staff member's own attendance back with a reason, zonal reopen and manager-own-line confirmation on the page, submitted-by/version/due, monthly register tab, older-days tab (14 days + archive link), assigned staff = every active hub staff in the HK-01 dashboard, dashboard 'returned' for attendance, outside-company application date cannot be after today. One additive migration `20261129180000_hk02_attendance_register.sql` (no table, no column). |
+| Acceptance Criteria | (1) Auto-populate from att_sheet_people (every active staff of the hub). (2) Manager actions available: approve self-mark, write/correct per line, (via unlock) return. (3) ONE Submit button that calls att_sheet_submit — sets `att_day_sheets.status='submitted'` → HK-01 shows 'final'. (4) Outside-company leave date exposed as `absence_app_date` input on absent lines; no new Leave system. (5) Daily navigation via date picker; monthly + archive via links to existing /app/attendance?tab=month and /app/registers?book=attendance. (6) Mobile-first CSS (2-col at phone, 3-col ≥720px; 44px+ tap targets). (7) HK-01 `/app/registers` and `hk_register_*` untouched. |
+| Test Evidence | `npm run test:hk02` 9/9 green; `test:nav` 17/17; `test:registers` 14/14; Cloudflare Website CI green (TypeScript, build, Browser smoke, Offline check-in). Live DEMO Hub workflow (staging, rolled back): sheet auto-populated 3 staff, manager submit took `status='submitted'`, HK-01 `hk_register_day` returned `state='final'` with `present=2, absent=1`, HK-01 dashboard `submitted=3 approved=2 manager_wrote=2 returned=0`. |
+| Owner Approval | Owner instructed the release (2026-11-29). Signed-in check of the live page by a person still advised. |
+| Commit / PR Link | PR #258 (`9bedcc2`, first page) and PR #263 (`9ed79cf`, completion) |
+| Deployment Status | Frontend: Cloudflare Worker build of `9ed79cf`. Database: migration `hk02_attendance_register` applied to staging and production; definitions equal the repo (md5). See DEPLOYMENT_LOG. |
+| Blockers | None. |
+| Conflict check | HK-01 contract preserved: `hk_` prefix untouched, `/app/registers` untouched, `att_*` tables read by HK-01 and written only through existing `att_sheet_*` RPCs. Open ChatGPT drafts #197/#210/#225 not touched. |
+| Follow-up (owner, 2026-11-29) — Steadfast Courier questions | **RELEASED with HK-02 Final (PR #266, main `9d13da6`).** Manager's register asks per line: present / late / half day → "Steadfast Courier-এ অনলাইন হাজিরা দিয়েছেন? হ্যাঁ/না", না → the application date is compulsory; absent → "অনলাইনে আবেদন করেছেন? হ্যাঁ/না", হ্যাঁ → the application date, না → "আবেদন করতে হবে": that day's date is chosen and the staff member is asked (reason `no_application`) and replies in the staff panel; late → "আগে জানিয়েছেন? হ্যাঁ/না", না → the staff member is asked and replies. One additive column `att_day_lines.late_informed`; the reason list of `att_explanations` gains `no_application`. |
+| HK-02 Final Live Release (owner brief 2026-11-30) | **RELEASED — PR #266 squash-merged as `9d13da6`; production and staging database migrations applied 2026-11-30.** Day register: every assigned hub staff on the register by themselves; under the name "হাবে এসেছেন — সকাল ৯:০২ মিনিটে" (server time of the person's own online mark, Bangladesh clock); present / late pre-filled from the online mark by the hub's time and corrected / approved by the manager; three main buttons উপস্থিত · দেরিতে · অনুপস্থিত, inside absent: জানিয়ে অনুপস্থিত, পেইড ছুটি, না জানিয়ে অনুপস্থিতি, সাধারণ ছুটি, সাপ্তাহিক ছুটি; the company leave-application date (kept for a paid leave too); comment optional; ONE submit = final + main register. Time control: new `att_hub_times` (start + extra minutes per hub, kept with its first day; a day reads the setting in force on that day, so older days and submitted registers are never recalculated), zonal manager's "সময়" tab (`att_hub_time_save`, `hr.attendance.configure` at zone scope), minute precision, no time set = nothing changes. Morning cut-off (zone, `wf_att_policy`) and late limit are two different clocks: both shown with the gap, a late limit before the morning cut-off is a warning (assumption, not a refusal). Month: a total for every kind (present, late, half day, absent, absent without telling, paid leave, general holiday, weekly off, unchecked) per person and for the hub, colour day cells and a colour hub calendar, older months/days via the month picker, the older tab and the HK-01 archive. HK-01 menu and archive unchanged. Migrations: `20261129190000_hk02_steadfast_questions.sql`, `20261130100000_hk02_hub_times_month.sql` (additive; applied to both databases in seven smaller parts, see DEPLOYMENT_LOG). Not verified: a signed-in session on the live site (no DEMO passwords, `xzmteam.com` is blocked from the AI's network), real Android WebView. |
+
+### HK-01D — Main Register Dashboard (follow-up to HK-01)
+| Field | Value |
+|---|---|
+| Module | `/app/registers` Landing dashboard + `hk_register_dashboard` RPC |
+| Category | UX + Hub registers |
+| Requirement | Owner directive 2026-11-29 (Bangla): "হাবের খাতার মূল Dashboard সম্পূর্ণ করো" — show 6 KPIs per খাতা for a picked date (মোট দায়িত্বপ্রাপ্ত · জমা দিয়েছে · জমা বাকি · ম্যানেজার নিজে লিখেছেন · অনুমোদন · সংশোধনে ফেরত); each number opens the staff-name list behind it; mobile-first; role permission respected; DEMO Hub tested. |
+| Business Objective | A manager opens one page and sees, at a glance, who did what on today's registers and who still owes work. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | HK-01 (shipped as PR #254). HK-02 attendance workflow is OWNED BY ChatGPT — not touched. |
+| Current Status | **RELEASED** — PR #256 squash-merged to `main`; migration `hk01_register_dashboard` applied on staging (`mbpjvqeizwjjsvnbjerb`) and production (`ndgnhvbpmtxrpplgsslz`); Cloudflare Pages deployed `xzmteam.com`. Add-only role grants applied to production: `manager` += `da.sheet.view`; `zonal_manager` += `hr.attendance.view`, `ops.staff_daily.view`, `da.sheet.view`. |
+| Acceptance Criteria | (1) Six KPI tiles per book, Bangla labels exactly as owner spec. (2) Each tile is a button; clicking it toggles the name list. (3) Zero-count tiles are disabled, not clickable. (4) `can_view=false` books show "অনুমতি নেই" line, not KPIs. (5) RPC is `STABLE SECURITY DEFINER` and executes `private.hk_can` per book. (6) Mobile-first grid (2 columns at phone width). (7) No schema change, no touch of att_* / wf_* writing paths. (8) `npm run test:registers` and `npm run test:nav` green. |
+| Test Evidence | `web/tests/registerBooks.test.mjs` cases 12–14. See TEST_REPORT "HK-01 Dashboard" section. |
+| Owner Approval | ⏳ pending |
+| Commit / PR Link | PR (to be opened), branch `feat/hk-01-dashboard` |
+| GitHub Issue # | — |
+| Deployment Status | Not merged. Migration not applied anywhere yet. |
+| Blockers | None. |
+| Next Action | ChatGPT independent review → owner approval → merge → apply migration to staging then production. |
+| Conflict check | SAFE for HK-02: `hk_` prefix reserved for HK-01; `/app/registers` route owned by HK-01; attendance tables READ only inside the RPC, never written. |
+
+### HK-01 — Main Register Menu & Archive (XZM-018 slice)
+| Field | Value |
+|---|---|
+| Module | AppShell sidebar + `/app/registers` archive + `hk_register_*` read functions |
+| Category | UX + Hub registers |
+| Requirement | Five main registers named in the sidebar; opening one navigates old registers by year → month → date from existing data; an incomplete register is never shown complete; an archive that is not working/empty is never shown live; the manager's writing page (`/app/hub-registers`, now "খাতা লেখা") stays separate from the main registers; Accounts behaviour untouched. |
+| Business Objective | The owner and managers can open any past day of each of the five hub registers and trust what each day's mark says. |
+| Priority | P1 |
+| Assigned AI | Claude (HK-01 only; HK-02 is another AI's task) |
+| Dependencies | #227 (merged: day lock, queue, duties). #225, #210, #197 are open drafts and **not** relied on (see audit §1). |
+| Current Status | **RELEASED** (merged 2026-11-29 05:43 UTC as `96d4f3b`, PR #254; migration applied to staging and production) |
+| Acceptance Criteria | (1) Sidebar lists the 5 names, only to people holding the book's permission. (2) Archive by year/month/date, each level a bookmarkable address. (3) Day states final/approved/review/draft; no "complete". (4) Empty/no-access books are not called live. (5) Read-only; no schema change; Accounts untouched. (6) Phone-size layout with no sideways scroll. (7) Permission scope per hub proven in SQL. |
+| Test Evidence | TEST_REPORT.md "HK-01" section. |
+| Owner Approval | ⏳ pending |
+| Commit / PR Link | PR #254, main `96d4f3b` |
+| GitHub Issue # | — |
+| Deployment Status | Staging: migration applied and verified. Production: Worker build of `96d4f3b` succeeded and is at 100%; DB migration `hk01_register_archive` applied, 7 function definitions identical to the repo. See DEPLOYMENT_LOG. |
+| Blockers | None for HK-01. Production role baseline: the `zonal_manager` role holds none of `hr.attendance.view`, `ops.staff_daily.view`, `da.sheet.view`, and `manager` lacks `da.sheet.view` — see Next Action. |
+| Next Action | Owner decision: add-only grant of the three book permissions to production `zonal_manager` (zone scope) and `da.sheet.view` to the roles that should read the two Accounts books; a signed-in check on the live site by a person (this session's network cannot reach xzmteam.com). |
+| Conflict check | HK-02 contract in `audits/HK-01_MAIN_REGISTER_ARCHIVE.md` §1. #225 (Codex's five-register rewrite) is dirty and overlaps in concept (locked final submissions) — not merged, not reused; reconcile separately. SAFE for HK-02 as long as it keeps `/app/registers` and the `hk_` prefix out of its changes. |
+
 ### XZM-004R — Central Documentation Recovery & Synchronization *(this task)*
 | Field | Value |
 |---|---|
@@ -709,6 +997,16 @@
 | Blockers | None |
 | Next Action | ChatGPT review → Owner approval → merge → `claude/` becomes scratch-only |
 
+### EM-03 — Mobile-first Employee Management
+
+| Item | Status |
+|---|---|
+| State | REVIEW on stacked branch `em-03-mobile-employee-management`, based on backend PR #242 at `12432d430`. |
+| Scope | Two category pages for Manager and Zonal Manager, Staff self-service, mobile cards, scoped hub filters, lifecycle actions, referrals and Company Format. |
+| Data contract | `employee_mgmt_access()`, `positions.employee_category`, existing lifecycle RPCs and `referral_prospects.target_hub_id`. |
+| Verification | See EM-03 in TEST_REPORT. Android device and connected frontend acceptance remain open. |
+| Release | Owner approval required before production. Recheck overlapping draft PRs #194, #222, #224 and #226 before merge. |
+
 ## 5. Historical PRs (pre-tracker, for reference only)
 
 | Ref | Title | Status | Note |
@@ -716,6 +1014,216 @@
 | PR #177 | Route setup — OSM load + Draw area | MERGED | Owner-tested per memory; no formal XZM-ID |
 | PR #178 | Sidebar personal-row follows role menu | MERGED | Shipped 2026-11-26 |
 | PR #208 | Rename sorting dashboard to সর্টিং সেন্টার | CLOSED | Branding consistency |
+
+### DE-FINAL-01 — Smart Data Entry 2.0 final integration and production readiness (2026-12-01)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing; no new module, no new function) + release-test harness |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "XZM TEAM — DE-FINAL-01": integrate #279/#291/#292/#299, #318 + #313, keep #302/#311/#312; recover staging (timeout, 546/503) without a compute upgrade; full functional, UI, five-role web + Android, security tests; production release after the Owner's final approval; reports. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **VERIFIED — draft PR #319, Release Gate green (final run 46684555930 on `afa7627`). NOT merged, NOT deployed to production** (waits for the Owner's final approval). Staging `auth-login` v5 deployed on the Owner's approval (2026-12-01). |
+| Commit / PR Link | PR #319, branch `ccr-e7544b1a-2jlrkv`, head `e297650`. Contains #318 (= #302 + #311 + #312), #313 (Extra Work), #299 (DE-S03 docs). #279, #291, #292 already on `main`. |
+| What changed | (1) Integration; one CHANGELOG conflict. (2) `auth-login`: 25 s deadline → 503 busy; fail closed if the lock state cannot be read; Login page "server busy" message. (3) `wait-staging.sh`: fail instead of going on into a busy staging; health probe before any sign-in. (4) Android harness: per-failed-account screen dump + WebView console errors in the job log. (5) Data Entry: the self-opening due-report pop-up no longer focuses its number box (keyboard hid the bottom bar); Maestro sign-in closes due pop-ups as a worker would; post-Back checks wait for the page. (6) Auth: a failed or hung permission load is retried (root cause of the HK-04 desktop "manager pickup page shows the people" failure). |
+| Acceptance Criteria | See TEST_REPORT DE-FINAL-01. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md) DE-FINAL-01. |
+| Owner Approval | Development: the brief. Staging `auth-login` deploy: ✅ 2026-12-01 ("Staging auth-login fix deploy করার অনুমোদন দিলাম"). Merge to `main`, production deploy, production `auth-login`: **pending**. |
+| Rollback | Website: revert the merge commit. Staging `auth-login`: redeploy `docs/DE_FINAL_01_ROLLBACK_staging_auth_login_v4.ts` (staging v4 as it was). No migration in this PR. |
+| Remaining / not claimed | Real Android phone; signed-in live-site check; production `auth-login` (production keeps its own origin list — deploy production's v11 + the same two changes, not the repo file); Natore: enter the day's real total so the allocation runs; R-DE-1 advisory-lock deadlock (once, logged); override audit row has empty reason; staging push not testable (no Firebase secret). |
+| Next Action | Owner: final approval → squash-merge #319 → website deploys from `main` → Zonal Manager enters Natore's real total and watches Live Control. |
+
+### DE-V2-R1 — Senior Rank 1–8 (Data Entry V2 · Release 1)
+| Field | Value |
+|---|---|
+| Module | Data Entry |
+| Category | EDM — Employee Duty Management |
+| Requirement | Add zone-scoped Senior Ranks 1–8 with editable percentages; make rank assignable per team member. Keep Phase 1 target-split behavior unchanged in R1. |
+| Business Objective | Foundation for owner-requested Rank/Percentage system (paste 2026-11-28, Phase 02 item 3) and later Smart Setup Center Rank Builder. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | PR #207 (Data Entry Phase 1 — merged) |
+| Current Status | REVIEW |
+| Acceptance Criteria | Migration applies cleanly; seeding creates ranks 1–8 per zone; frontend lets Zonal Manager edit name_bn/multiplier/active and assign a rank to a member; existing Phase 1 flows unchanged; `target_split` calculation NOT modified in R1. |
+| Test Evidence | Pending — draft PR, no CI run yet; `npm install` blocked by offline network in session. |
+| Owner Approval | ⏳ pending (DE-V2 full-ownership handover 2026-11-28) |
+| Commit / PR Link | branch `claude/de-v2-r1-senior-ranks` |
+| Deployment Status | N/A (draft PR) |
+| Blockers | none |
+| Next Action | Owner review + staging apply + prod apply per DE-V2 direct-to-prod instruction. R1.5 (apply rank multiplier to target_split) follows after R1 merges. |
+
+### DE-UI-02 — Data Entry employee add & remove control (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (Team and duties page only) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Zonal Manager adds, assigns (hub, rank), removes and re-adds Data Entry staff from a compact mobile-first roster. A ⋮ menu per person: change hub, change duty/rank, remove. Remove asks for confirmation and cancels only the Data Entry duty. |
+| Business Objective | Make team management fully usable without SQL: see who is active and who was removed, and bring a removed person back. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | PR #259 (`data_entry_team_save` + default rules), #260/#261/#265 (Data Entry UI, Live Control) — all merged |
+| Current Status | **RELEASED (PR #267, main `f2567eb`, 2026-11-29)** — frontend only: `DataEntryTeam.tsx` + `data-entry.css`. Reuses the existing `data_entry_team_save` (remove = `p_is_active=false` with the member's revision; re-add = same call with `true`); no migration, no new RPC, no new page. Active/removed counts and names; removed staff folded under "সরানো কর্মী" with an Add-back button (one tap when the old hub is still available, else the hub form). Hub form and rank dialog open as sheets; the menu opens upwards near the bottom bar. |
+| Acceptance Criteria | Remove keeps employee account, attendance, old reports and rank; target split recomputes without the removed person and includes them again after re-add; hub manager, another zone's manager and anonymous are refused; 360px has no horizontal scroll. |
+| Test Evidence | New SQL test `99zzzzzzzzzzzzzzz_data_entry_team_remove_readd.sql` (17 assertions: add, assign rank + extra hub, permission denials, remove, target re-split, record preservation, re-add without duplicate, audit log). Full DB suite 3187 assertions green before the new file. UI: scripted 360px run against mocked RPCs (add → assign → cancel → remove → removed list → re-add, revision numbers advance correctly). `tsc`, node tests, browser smoke pass. Not done: a signed-in run on the real DEMO Hub (no app login in the AI session). |
+| Owner Approval | Owner instructed the work (2026-11-29). Signed-in check of the live page still advised. |
+| Commit / PR Link | PR #267, main `f2567eb` |
+| Deployment Status | Live: Cloudflare Worker deployment `347f3fbe` (13:21 UTC, 100%) after merge; deploy workflow run 46266821992 success. No database change. The page was not opened signed-in by the AI. |
+| Blockers | none |
+| Next Action | Owner/Zonal Manager (signed in): on DEMO Hub, remove a worker and re-add; confirm the Live Control target splits as expected. |
+
+### DE-01-F — Data Entry Final Employee Assignment & Access (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (Team and duties page + staff own panel) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Make the Data Entry employee lifecycle fully usable end-to-end: Add, Assign (hub + rank), Correct, Remove, Re-add. Remove must preserve employee profile, attendance and past reports. DE-assigned staff must see the DE card on their own panel; removal must revoke that access. Zonal Manager keeps full control; web and Android stay in sync (same React code, same RPCs). |
+| Business Objective | Zonal Managers can take people on and off Data Entry duty without SQL, and the staff panel reflects the change the next time the worker opens the app. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Dependencies | DE-UI-02 (PR #267 `f2567eb`) ships the roster UI; DE-V2 R1/R2 already in production supply `data_entry_team_save`, `data_entry_team_snapshot`, `data_entry_shift_mine`. No new RPC needed. |
+| Current Status | **RELEASED — live DEMO Hub verification + regression test added.** No backend / frontend / permission change — all ten owner requirements were already met by DE-UI-02 and the earlier DE-V2 ship; DE-01-F closed the "we never actually proved access flips" gap. |
+| Acceptance Criteria | 1–5 add/assign/correct/remove/preserve (DE-UI-02 scope). 6 the DE-assigned staff's `/app/staff` shows the DE card (`data_entry_shift_mine` returns their hub). 7 removing drops the card the next time they open the app. 8 only the Zone Manager of the zone can toggle; hub manager + cross-zone refused. 9 web and Android behave the same (same React app, same RPCs). 10 add → assign → login → see → remove → login → gone → re-add → see, on DEMO Hub. |
+| Test Evidence | **Live staging DEMO Hub end-to-end (2026-11-29 Asia/Dhaka, rolled back, 0 rows leaked) — 11/11 PASS:** staff 4@ sees DEMO Hub before remove; zonal 2@ remove succeeds (member inactive, revision 1→2); staff 4@ `shift_mine.hubs` empty after remove; zonal 2@ re-add succeeds; staff 4@ sees DEMO Hub again; employee row still active; attendance rows unchanged; past shift report preserved; hub manager 3@ refused with "Data entry team permission required"; staff 4@ refused cross-zone. **New DB regression** `supabase/tests/99zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz_de01_access_revoke.sql` (10 assertions) wraps the same remove/re-add/correct flow around `data_entry_shift_mine` (the own-panel RPC the DE-UI-02 test did not cover) so the access flip is protected forever. |
+| Owner Approval | Owner-directed 2026-11-29 ("DE-01 Final Employee Assignment & Access Fix"). |
+| Commit / PR Link | PR #TBD once opened. |
+| Deployment Status | Regression test + docs only — no migration, no code change. |
+| Blockers | none |
+| Next Action | Owner (optional): sign in on live DEMO Hub via https://xzmteam.com and spot-check once more. |
+
+### DE-UI-03 — Per-hub office start for Data Entry attendance (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (shift timing, target attendance) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner: office start 10:00, pickup vehicle arrival 17:00, loading finished 23:00. The shift runs 17:00–23:00 (existing Shift start + length 360 min, settable today); 10:00 is only the start of attendance counting. Attendance given before it is not counted; present / late / half-day count, absent and leave do not. Setting is per hub. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #269, main `c074d59`, 2026-11-29; migration applied to production, owner chose to skip staging). Staging NOT applied — it is 11 Data Entry migrations behind production (no `data_entry_ranks`, `data_entry_shift_departures`, `data_entry_shift_start`), so this migration cannot be applied there until those are.** New nullable `private.data_entry_shift_settings.office_start` (null = no cut-off = today's behaviour, so nothing changes until a Zone Manager sets it). `private.data_entry_office_started()` helper. `public.data_entry_shift_office_start(hub, time)` — Zone Manager only, 05:00–16:00, null clears, refreshes the day's target; audited by the existing settings trigger. `data_entry_shift_timing` also returns `office_start`. `data_entry_target_snapshot` = the 20261128260000 body with three filters. Cut applies only to present/late/half_day and only to timed sources: morning submission `submitted_at`, register row `updated_at` (when the manager recorded it), self-mark `marked_at`. Not cut: leave, evening availability decided by the Zone Manager, absent/holiday rows, submitted shift reports. UI: Live Control → "অফিস শুরু ও হাজিরা গণনা" (owner only). |
+| Commit / PR Link | PR #269, main `c074d59` |
+| Deployment Status | Live: Cloudflare Worker deployment `93a100a4` (14:38 UTC, 100%); deploy workflow run 46273863547 success. Production DB migration applied (see DEPLOYMENT_LOG). Not opened signed-in by the AI; no hub has an office start set yet. |
+| Test Evidence | New SQL test `99zzzzzzzzzzzzzzzz_data_entry_office_start.sql` (18 assertions). Full DB suite 3222 assertions, 0 failing files (local throwaway PG16). 360px browser run on mocked RPCs (open section, set 10:00, shows "এখন: ১০:০০", clear sends null, no horizontal scroll); tsc, node tests, smoke pass. |
+| Owner Approval | Owner chose: shift 17:00–23:00 with 10:00 as attendance start only; present/late/half-day count; before 10:00 not counted; per-hub setting. Owner approved applying to production directly ("2"), without staging. |
+| Rollback | `alter table private.data_entry_shift_settings drop column office_start;` then restore the previous bodies of `data_entry_target_snapshot` (20261128260000) and `data_entry_shift_timing` (20261128290000); drop `data_entry_shift_office_start` and `data_entry_office_started`. |
+| Next Action | Owner (signed in), per hub in Live Control: Schedule form 17:00 / 360 min, and "অফিস শুরু ও হাজিরা গণনা" 10:00. Staging catch-up (11 older Data Entry migrations) is a separate decision. |
+
+### DE-UI-04 — Compact Senior Rank Settings (2026-11-29)
+| Field | Value |
+|---|---|
+| Module | Data Entry (Team and duties page, Senior ranks 1–8 panel only) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Task title from the owner: "Compact Senior Rank Settings" (no further text). Interpreted as a mobile-first compaction of the existing Senior ranks panel; no new function. |
+| Priority | P2 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #272, main `984bc9c`, 2026-11-29)** — frontend only (`DataEntryTeam.tsx` `RankPanel`, `data-entry.css`). The panel is folded by default (summary: "N চালু · অসংরক্ষিত N"). Inside, one line per rank: `#`, name, `%`, on/off (the old card per rank with its own Save is gone). Edited rows are marked; **one Save** sends every edited rank (each with its own revision; a rank that fails keeps its edit and the error names the rank); Discard; % outside 0–300 is refused before any call. Same `data_entry_rank_save` / `data_entry_rank_seed_defaults` calls — no migration, RPC or page. The old note "percentages are not yet applied to target distribution" was out of date (the rank percentage already scales a person's share in `data_entry_target_snapshot`) and is replaced by "100% = a normal share; higher gives a larger share". |
+| Test Evidence | 360px run on mocked RPCs (8 ranks): folded 73px, open 665px (was ≈1500px); one Save sent exactly 2 updates for 2 edited ranks; out-of-range % refused with no call; summary counts correct; no horizontal scroll. `tsc`, node tests and browser smoke pass. Not done: a signed-in run on the real DEMO Hub. |
+| Owner Approval | Owner instructed the task (2026-11-29). |
+| Deployment Status | Live: Cloudflare Worker deployment `d6471126` (18:12 UTC, 100%); deploy workflow run 46293736467 success. No database change. Not opened signed-in by the AI. |
+| Next Action | Owner: tell me if "compact" meant something else (for example hiding rank percentages from some roles). |
+
+### DE-02 — Attendance, Shift Timing & Target Integration (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (target engine, staff panel, report gate) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Office start counting; online attendance and valid reports show as presence; absent and leave excluded; forecast and actual targets; fair split by rank, capacity and duties; forecast/target showing zero fixed; DEMO Hub end-to-end; Web and Android consistent. Owner rule: **pending counts in the forecast, actual targets follow confirmed attendance only**. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #274, main `7a0df39`, 2026-11-30; migration applied to staging and production).** Root cause of the zero target: all workers `pending` were treated like absent (production: forecast 580, 6 workers, 0 assigned). Migration `20261130090000` = four `create or replace function`: the snapshot (forecast uses `planned_minutes`, actual uses confirmed `entry_minutes`), the report gate (only approved leave blocks a due report, brought in from the staging-only hotfix), and the live staff reads `data_entry_shift_mine` and `data_entry_target_mine`. UI: one explanatory line and planned minutes on the Targets page. No new function. |
+| Commit / PR Link | PR #274, main `7a0df39` |
+| Deployment Status | Production DB applied (see DEPLOYMENT_LOG); staging caught up (14 migrations). Frontend deploys from `main` through the Cloudflare build. |
+| Test Evidence | DB suite 3254 assertions, 0 failing files (22 new; the new test fails on the old code); staging DEMO Hub end-to-end 9 of 9 (rolled back, 0 rows left); `tsc` 0 errors, node tests, browser smoke; CI green on `57ad4e2`. Production read check: forecast 580 all assigned, 6 of 6 workers with a forecast. Not done: a signed-in browser run on the DEMO Hub. |
+| Owner Approval | Owner approved staging ("apply to staging"), confirmed the pending rule, and answered "ওকে" to the production approval question. |
+| Rollback | `docs/DE02_ROLLBACK.sql` (restores the four previous bodies; tested). |
+| Next Action | Owner: set the office start per hub in Live Control (no hub has one yet). Reports: `docs/DE02_ATTENDANCE_TARGET_REPORT.md`, `docs/DE02_FINAL_RELEASE_REPORT.md`. |
+
+### DE-R01 — F1 fix, global Hub/Zone selector, assignment rules (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (header selector, four Data Entry pages, staff panel Head box) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner approval R-01 (audit reference PR #279). (1) F1: a worker whose attendance is still pending can give the due report. (2) Hub and Zone selector in the main app header only; no duplicate selector inside any daily Data Entry page; a hub change in the header changes every related page; the current hub is marked with a small yellow mark; mobile first. (3) Assignment rules: Hub + Person + Permission assigned and removed with the existing functions; only an assigned worker gets Data Entry for the assigned hub; a Manager post alone gives no Data Entry permission. New permission architecture is R-05. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #279 squash-merged to `main` `73bb815`, 2026-11-30; owner approved the production release).** Frontend only: no migration, no new function, no new table. (1) F1: the same one-line change as draft #278 (reviewed, CI green there) is on this branch; `de03.mjs` now submits as the pending worker. (2) `WorkHubSelector` (app header) now also shows a Zone selector when the person can see two or more zones; the zone is the zone of the working hub (nothing new is stored); the current hub is marked 🟡 inside the control and in its list. The Zone/Hub selectors in `DataEntryTeam`, `DataEntryShiftHub` and `DataEntryTargetSettings` are removed; each page shows a plain line "🟡 Hub: name" taken from the header hub (with a note if the saved hub is not in the page's zone). `lib/zoneHubMemory.ts` (separate storage) is deleted; pure logic is in `lib/workScope.ts`. Phones: with two zones the selectors take their own row (≤640 px), with one zone the hub selector stays in the header row (own row only ≤359 px); sticky bars under the header move down by that row. (3) No code change was needed for the rules: the existing `data_entry_team_save` and `appoint_head` / `revoke_head` already enforce them; a regression test now proves it. |
+| Acceptance Criteria | One selector in the header and none in the page on all six Data Entry pages; header hub change updates every page and persists across reload; yellow mark on the current hub; no sideways scrolling and a usable header at 320, 360, 390 and 430 px; Hub Manager not appointed has no Data Entry menu, page, Head box or database access; an appointed Head has only the appointed hub and the given flags; revoke / remove take effect at once; pending worker can submit the due report. |
+| Test Evidence | See [TEST_REPORT](TEST_REPORT.md#de-r01--f1-fix-global-hubzone-selector-assignment-rules--2026-11-30-asia-dhaka). New: `web/tests/workScope.test.mjs` (6), `supabase/tests/…_de_r01_assignment_rules.sql` (18), `scripts/role-demo/der01.mjs` (70 browser checks; against the old build it reports the in-page selectors and the missing yellow mark). Full DB suite 3,319 assertions, 0 failing files; smoke 1,036; `de03.mjs` 48/48. Staging DEMO role test (rolled back, 0 rows left). |
+| Owner Approval | R-01 development approved by the owner (2026-11-30). Production release approved by the owner (2026-11-30) and PR #279 merged on that approval. |
+| Commit / PR Link | PR #279, main `73bb815` (it also holds the DE-F01 audit report). Draft #278 holds only the F1 line and is now redundant; it is left open until the owner says to close it. |
+| Deployment Status | Live: all checks on `73bb815` succeeded — Cloudflare Pages `xzm-team` (production), Workers Builds, Cloudflare Pages `xzm-team-staging-web`, `database`, `apk`. The Android app loads the same site, so no APK is needed. No database step. Not opened signed-in on the live site by the AI (`xzmteam.com` is not reachable from the session). |
+| Rollback | Revert the merge commit (frontend only). Nothing in the database changes. |
+| Limits | Not run on a hosted staging web build or the live site (no DEMO passwords; `xzmteam.com` not reachable from the AI session): the browser tests ran on the local demo database with real RLS. Android was imitated with a mobile user agent and touch, not a physical device or the real WebView. A Zone Manager still gets `data_entry.team.edit` through the `zonal_manager` role (migration `20261129160000`); changing that is the R-05 permission work, not R-01. |
+| Next Action | Owner (signed in, phone): open Data Entry and check the header selector and the hub switch once on the live site; say whether to close draft #278. Then R-02 per the owner's plan. |
+
+### DE-S01 — Smart Data Entry 2.0 · Part 01: Independent Smart Operations (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing module upgraded; no new module, no new page) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "Smart Data Entry 2.0 — Part 01/03" (reference PR #279 and `main` `1724782`): Data Entry independent under the Zonal Manager; own hub attendance; automatic shift opening at the hub's time; Asia/Dhaka; Hub + Person + Permission assignment and removal; 1–2 responsible workers per hub (reuse Head appointment); junior / senior / team leader / person Basic Target; a team leader may do data entry but never verifies own work, the Zonal Manager verifies the team leader; keep the header Hub/Zone selector; old targets and reports keep working. Part 02 / 03 features not started. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **RELEASED (PR #285, main `a833e56`, 2026-11-30; migration applied to staging and production on the Owner's go-live; the independent audit was not run and remains open).** The new attendance mode is OFF on every hub until the Zonal Manager switches it. Migration `20261130120000_data_entry_s01_independent_operations.sql` (additive); rollback `docs/DE_S01_ROLLBACK.sql` (tested: restores byte-identical function bodies, old suites pass). |
+| What already existed | Team + hub assignment (`data_entry_team_save`), one Head per hub (`appoint_head`), per-hub schedule in Asia/Dhaka, three-slot reports, target engine (equal/smart, ranks 1–8, per-person rule), office start, header Hub/Zone selector (DE-R01). The engine read the general attendance register, the morning register, online self-marks and HR leave. |
+| What changed | (1) **Own attendance**: per-hub switch (default off = unchanged); in own mode the engine and the report gate ignore the general register, morning register, self-marks and HR leave; states present/late/half_day/absent/leave/off from worker self-mark (present within the hub grace, late after), Head or Zonal Manager; applies from the switch day, history untouched, the switch day is carried over. (2) **Automatic shift opening**: one record per hub and day, opened by the existing one-minute tick at the hub's start time, first worker action as fallback. (3) **1–2 Heads** per hub, each with own flags; third refused. (4) **Levels** junior/senior/team_leader and **Basic Target** per level with person override and clear. (5) **Team leader rule**: no self-verification (reports and duties); a Head cannot verify a team leader. (6) **Own volume** entry (Zonal Manager or Head) used before the pickup register. UI inside existing pages only: staff panel "আমার হাজিরা", Live Control (attendance, source switch, volume, shift-opened), Team page (levels, Basic Target panel, Heads 1–2), reports (team leader marking). |
+| Acceptance Criteria | See TEST_REPORT DE-S01. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md#de-s01--smart-data-entry-20-part-01--2026-11-30-asiadhaka). |
+| Owner Approval | Development approved by the Owner's brief. Go-live approved by the Owner (2026-11-30). Independent audit still open. |
+| Rollback | `docs/DE_S01_ROLLBACK.sql`; or per hub, switch back to the general register from Live Control (own attendance is kept). |
+| Remaining / not claimed | Staging apply and DEMO Hub run on the hosted staging; real Android device; `pg_cron` job check on staging/production (shift opening needs the existing `data-entry-smart-targets` job; without cron the first worker action opens it); pickup register is still read as a fallback when no own volume is entered (Part 02 decides); Zonal Manager still gets `data_entry.team.edit` through the role (R-05 permission split); Notifications and report return/correction (audit items 3–4) are Part 02/03; no hub has an office start set; hubs must be switched to own attendance by the Zonal Manager. |
+| Next Action | Owner: check Live Control on a phone, switch the DEMO hub to own attendance first, then real hubs; set office start per hub. Independent audit. |
+
+### DE-S03 — Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing module upgraded; no new module; four pages instead of six) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "Smart Data Entry 2.0 — Part 03/03": Smart Performance Engine (nine verified factors, rules/weights/rewards/penalties set by the Zonal Manager); next-day Dynamic Target (Basic Target permanent, Daily Weight within min/max and a daily step, reasons shown; no penalty for low hub volume, for a smaller share received because of someone else, for approved extra work or for pending verification); Fairness verification (auto flag, Zonal Manager decides, team leader never verifies own work, correction recomputes, one incident one penalty, audit history); Daily duty completion (Zonal Manager rule, vehicle load/departure verification, pending vs incomplete); one monthly duty-day number in the existing hub monthly register; four-page Zonal panel, staff performance card, team-leader/Head panel; full audit; production release. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **DEPLOYED 2026-11-30** — PR #292 squash-merged to `main` as `04f6e5b`; migration applied to staging and production (seven parts `de_s03_part01…07`, verified by signature against the tested build). **Smart Performance is switched off for every zone** until the Zonal Manager turns it on (Team and settings → Performance rules); it then applies from that day. Rollback `docs/DE_S03_ROLLBACK.sql` (tested locally).
+| What already existed | Team, levels, Basic Target, own attendance, shift opening, reports (3 slots) and review, extra duties with approval, target engine with forecast, actual split, live rebalancing, `under_assigned` / `protected_from_negative_eval` markers, departure time, notifications helper, audit trigger, HK-02 monthly register. All reused. |
+| What changed | (0) **Switch, off by default**: `data_entry_perf_settings.enabled` / `enabled_since` per zone — nothing is calculated, no target moves and nobody is notified until the Zonal Manager switches the zone on; it applies from the switch day. (1) `private.data_entry_daily_performance` built from verified facts by `private.data_entry_perf_compute` (tick `data_entry-performance` + lazy on overview); status running / incomplete / final / excused; pending never finalises or punishes. (2) `private.data_entry_target_weights` (+ append-only log): next working day's Daily Weight = prior ± reward/penalty, capped by the zone's daily step and min/max; Basic Target untouched; the engine multiplies capacity by the weight (smart mode; equal mode intentionally ignores it). (3) `private.data_entry_fairness_flags`: flag only when someone entered far above the assignment while a colleague ended far below it; only the Zonal Manager decides; unique per (hub, day, worker, kind). (4) Duty days: `private.data_entry_duty_days` (one per worker and day), Zonal Manager rule (min verified reports, attendance, duties approved, vehicle), vehicle load/departure checks by the Zonal Manager or a Head (never own, team leader only by the Zonal Manager). (5) `att_month_sheet` returns one extra number `de_duty_days` per person; the page shows it. (6) UI: Live Control · Team and settings · Work and verification · Performance and history (old Targets/Reports/Updates links redirect); staff "আমার পারফরম্যান্স ও টার্গেট" card (medal, streak, duty days, weight and reasons, 7-day bars); Head/team-leader panel gets vehicle verification. |
+| Acceptance Criteria | See TEST_REPORT DE-S03. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md#de-s03--smart-data-entry-20-part-03--2026-11-30-asiadhaka). |
+| Owner Approval | ✅ 2026-11-30 — "ওয়েবসাইট আমার লাইভ করার জন্য যেটা করা লাগে সেইটা করে লাইভ করো". The independent audit was not done before the release (Owner's choice).
+| Rollback | `docs/DE_S03_ROLLBACK.sql` (restores the two function bodies byte-identically, drops every new object, unschedules `data-entry-performance`); frontend: revert the merge commit. |
+| Remaining / not claimed | Independent audit; a signed-in browser check on the live site and a real Android device/WebView (`xzmteam.com` is not reachable from the AI session; the staging DEMO Hub run was at the database/API level with the real DEMO accounts); no zone has Smart Performance switched on yet. Design limits: the Daily Weight affects Smart mode only (Equal mode treats everyone as 1); "assigned work" is the Part 02 ledger's entitlement, or for a hub that is not on Part 02 the first calculation after the day's real volume was entered, so a day without volume is not judged; a Part 02 hub's extra work is decided in Part 02's queue (one mechanism: Part 03 reads the ledger, `rule_break` and the queue; its own flags only run for hubs not on Part 02); Part 02 duties count in the daily-duties factor and the duty day by status (verified / submitted / open); notifications only for target weight changes.
+| Next Action | Owner (signed in, phone and Android app): open Data Entry, check the four pages; when ready, switch Smart Performance on for the zone and watch one day. Independent audit of #292. Because the Owner switched the Natore hub to Smart Pickup at 21:06 on 2026-11-30, enter the day's real total in Live Control so the allocation is not empty.
+### DE-S02 — Smart Data Entry 2.0 · Part 02: Smart Duty, Parcel & Report Engine (2026-11-30)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing module upgraded; no new module, no new page, no header selector in a page) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "Smart Data Entry 2.0 — Part 02/03" (reference: Part 01 code, PR, contract and test report): (1) Dynamic Duty Engine; (2) Smart Pickup Forecast; (3) Smart Parcel Distribution (three separate targets, benefit counted once); (4) Live Parcel Balancing; (5) Fair Distribution & Target Protection; (6) Dynamic Report Engine; (7) Smart Live Control; (8) Testing & Release. Preserve production data; no production release without a staging test and the Owner's approval; prepare verified data and an API contract for the Part 03 Performance Engine. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **REVIEW — draft PR #291, NOT released.** Backend, frontend, permissions and tests complete locally; CI green on the branch head. **Applied to staging and the DEMO Hub scenario run there on the Owner's instruction (35 checks; 4 script assumptions corrected and re-run 7/7; everything rolled back).** **No production step has been taken.** |
+| Commit / PR Link | Draft PR #291 (branch `claude/smart-duty-parcel-report-yn5pd8`, base `main` after DE-S01 `a833e56`). |
+| What changed | Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` (additive; 14 private tables, 53 functions; replaces 9 Part 01 function bodies by their previous text plus small guarded changes, listed in the rollback). Per-hub **Smart Pickup switch (default off = exactly Part 01)**. Duties, forecast and real total, allocation ledger, transfers, Verification Queue, report plan / rounds / correction / return, notices, `data_entry_live_overview`, `data_entry_ops_mine`, `data_entry_performance_feed` (Part 03). Frontend inside the existing pages: `SmartLive.tsx`, `Duties.tsx`, `OwnOps.tsx`, `part2Shared.tsx`, `lib/dataEntryPart2.ts`, the timeline now draws any number of rounds (also fixes a latent crash for slot ≥ 4), Targets page shows the three targets apart, Reports page shows returned / corrected state. |
+| Acceptance Criteria | See TEST_REPORT DE-S02 (sections A–G of the SQL file map to brief items 1–8). |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md#de-s02--smart-data-entry-20-part-02--2026-11-30-asiadhaka). |
+| Owner Approval | Development approved by the Owner's brief; staging apply + DEMO Hub run requested by the Owner ("demo hub e chalao"). Production database apply: **done 2026-11-30 on the Owner's answer "প্রোডাকশনে প্রয়োগ"** (switch off for every hub). Web merge + switching a hub on: pending the Owner. |
+| Rollback | `docs/DE_S02_ROLLBACK.sql` (restores the Part 01 function bodies byte for byte, drops everything added; tested). Per hub, the Zonal Manager can switch Smart Pickup off. |
+| Remaining / not claimed | Signed-in browser on the staging web build (not opened); real Android device / WebView; `pg_cron`: confirmed active on staging and production (last production run succeeded); the `push-send` edge function needs its Firebase secret to deliver phone push (notices are written regardless); independent audit; R-05 permission split. |
+| Next Action | Owner: review PR #291 and approve the web merge → Zonal Manager switches **one** hub to Smart Pickup and watches Live Control → then widen. |
+
+### Quick Release — pending work completion (2026-11-29)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| Data Entry departure time | #239 | **DONE / LIVE** | squash `e73f6b8`, migration applied, DEPLOYMENT_LOG |
+| Data Entry Equal/attendance/refresh/staff panel/mode label | #240 | **DONE / LIVE** | squash `84aaebe`, 3 migrations applied |
+| Sorting staff picker UI | #132 → #248 | **DONE / LIVE** | `89738ac`; #132 closed (no merge base) |
+| PDF split headings | #195 | **DONE / LIVE** | `96e0a37` |
+| PDF Naldanga import + clean install | #198 | **DONE / LIVE** | `2698559` |
+| Hub & Rider PDFs | #199 | **DONE / LIVE** | landed via release PR #249, squash `6ee83e7`; integrated-tree CI green; Cloudflare Pages `xzm-team` success |
+| Operations Center Phase 1 | #222 | **DONE / LIVE** | landed via release PR #249, squash `6ee83e7`; integrated-tree CI green; Cloudflare Pages `xzm-team` success |
+| Role permission | #178 | **BLOCKED — Owner decision** | `inMenu()` would hide personal rows, hub registers, references and notices for roles with a page list; `main`'s smoke test expects them shown. Pick one rule, then adjust either the PR or the test. |
+| Hub Registers fix pack | #227 | **DONE / LIVE** | squash `1828408`; its 14 `wf_*` RPCs on prod equal the repo migration after whitespace/comment normalization (verified by hash); its own CI green; merged-tree `tsc`/build/unit tests pass |
+| Hub Registers workflow | #225 | **HELD — DB risk** | own CI green and 2949 DB assertions pass with main, but the migration installs row triggers on live `att_day_lines`, `att_day_sheets`, `attendance_self_marks`, `wf_daily_ops`, `wf_pending_*`, `da_rider_lines`, `da_expenses`, `da_expense_claims` that raise when a register is locked, and it adds a second lock system beside #227's `wf_register_day_lock`. Needs staging apply, a decision on one lock model, then resolve `HubRegisters.tsx`/`hub-registers.css` (kept both blocks in a trial merge). Migration not applied on prod. |
+| Master Module Control Center | #226 | **HELD — release gates open** | PR states its own open gates (no staging app tables for DEMO acceptance, backend mapping incomplete, Android device run outstanding); 12 migrations, guards 8 Nodi/route-plan RPCs and route-plan RLS in production. Docs conflicts only (`BUG_REGISTER`, `DEPLOYMENT_LOG`). |
+| Employee Management EM-01..04B | #241–#246 | PENDING | stacked draft PRs, backend WIP; EM-02 (#242) is the base |
+| System Control Center #204 | #204 | docs only | not release work |
 
 ## 6. GitHub Issues Coordination
 

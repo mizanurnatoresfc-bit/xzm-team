@@ -38,6 +38,7 @@ const Hubs = lazy(() => import('./pages/org/Hubs').then(m => ({ default: m.Hubs 
 const StaffList = lazy(() => import('./pages/staff/StaffList').then(m => ({ default: m.StaffList })))
 const EmployeeProfile = lazy(() => import('./pages/hr/EmployeeProfile').then(m => ({ default: m.EmployeeProfile })))
 const ImportEmployees = lazy(() => import('./pages/hr/ImportEmployees').then(m => ({ default: m.ImportEmployees })))
+const FormatStudio = lazy(() => import('./pages/hr/CompanySheets').then(m => ({ default: m.FormatStudio })))
 const FieldSettings = lazy(() => import('./pages/hr/FieldSettings').then(m => ({ default: m.FieldSettings })))
 const Referrals = lazy(() => import('./pages/hr/Referrals').then(m => ({ default: m.Referrals })))
 const ZonalDashboard = lazy(() => import('./pages/zonal/ZonalDashboard').then(m => ({ default: m.ZonalDashboard })))
@@ -77,6 +78,7 @@ const AccessCenter = lazy(() => import('./pages/access/AccessCenter').then(m => 
 const RoleBuilder = lazy(() => import('./pages/access/RoleBuilder').then(m => ({ default: m.RoleBuilder })))
 const UserAccess = lazy(() => import('./pages/access/UserAccess').then(m => ({ default: m.UserAccess })))
 const Fleet = lazy(() => import('./pages/fleet/Fleet').then(m => ({ default: m.Fleet })))
+const DataEntryTeam = lazy(() => import('./pages/data-entry/DataEntryTeam').then(m => ({ default: m.DataEntryTeam })))
 const FleetMine = lazy(() => import('./pages/fleet/FleetMine').then(m => ({ default: m.FleetMine })))
 const StaffPanel = lazy(() => import('./pages/staff/StaffPanel').then(m => ({ default: m.StaffPanel })))
 const NoticeBoard = lazy(() => import('./pages/NoticeBoard').then(m => ({ default: m.NoticeBoard })))
@@ -85,6 +87,10 @@ const Notifications = lazy(() => import('./pages/Notifications').then(m => ({ de
 const ChangePassword = lazy(() => import('./pages/ChangePassword').then(m => ({ default: m.ChangePassword })))
 const MyWorkforce = lazy(() => import('./pages/workforce/MyWorkforce').then(m => ({ default: m.MyWorkforce })))
 const HubRegisters = lazy(() => import('./pages/hub/HubRegisters').then(m => ({ default: m.HubRegisters })))
+const RegisterArchive = lazy(() => import('./pages/registers/RegisterArchive').then(m => ({ default: m.RegisterArchive })))
+const RegisterDuties = lazy(() => import('./pages/hub/RegisterDuties').then(m => ({ default: m.RegisterDuties })))
+const HK02Attendance = lazy(() => import('./pages/hub/HK02Attendance').then(m => ({ default: m.HK02Attendance })))
+const HK04Pickup = lazy(() => import('./pages/hub/HK04Pickup').then(m => ({ default: m.HK04Pickup })))
 const AttendancePage = lazy(() => import('./pages/workforce/AttendancePage').then(m => ({ default: m.AttendancePage })))
 
 // After the first screen is shown, quietly fetch the pages so later taps open at once (an app does not wait on each tap).
@@ -108,6 +114,7 @@ const ALL: Array<[string, () => Promise<unknown>]> = [
   ['./pages/hr/EmployeeProfile', () => import('./pages/hr/EmployeeProfile')],
   ['./pages/hr/ImportEmployees', () => import('./pages/hr/ImportEmployees')],
   ['./pages/hr/FieldSettings', () => import('./pages/hr/FieldSettings')],
+  ['./pages/hr/CompanySheets', () => import('./pages/hr/CompanySheets')],
   ['./pages/hr/Referrals', () => import('./pages/hr/Referrals')],
   ['./pages/zonal/ZonalDashboard', () => import('./pages/zonal/ZonalDashboard')],
   ['./pages/zonal/ZonalFiles', () => import('./pages/zonal/ZonalFiles')],
@@ -144,6 +151,7 @@ const ALL: Array<[string, () => Promise<unknown>]> = [
   ['./pages/access/RoleBuilder', () => import('./pages/access/RoleBuilder')],
   ['./pages/access/UserAccess', () => import('./pages/access/UserAccess')],
   ['./pages/fleet/Fleet', () => import('./pages/fleet/Fleet')],
+  ['./pages/data-entry/DataEntryTeam', () => import('./pages/data-entry/DataEntryTeam')],
   ['./pages/fleet/FleetMine', () => import('./pages/fleet/FleetMine')],
   ['./pages/staff/StaffPanel', () => import('./pages/staff/StaffPanel')],
   ['./pages/NoticeBoard', () => import('./pages/NoticeBoard')],
@@ -179,6 +187,11 @@ function OldRolePage() {
 }
 /** An old attendance address (/app/workforce/hub, /zone, /attendance) -> the one attendance page, keeping the rest of the address (hub, date, give=today …). */
 /** An old address that now lives on another page: go there and keep what was asked (…?tab=pending, ?id=…, #part), so a saved bookmark or notification still lands on the same thing. */
+function LegacyEmployeeProfile() {
+  const { id } = useParams()
+  return <RedirectKeep to={`/app/employee/profile/${encodeURIComponent(id ?? '')}`} />
+}
+
 function RedirectKeep({ to }: { to: string }) {
   const { search, hash } = useLocation()
   return <Navigate to={`${to}${search}${hash}`} replace />
@@ -232,6 +245,8 @@ export default function App() {
       <Route path="/app/org/hubs" element={<Hubs />} />
       <Route path="/app/zonal" element={<ZonalDashboard />} />
       <Route path="/app/staff/list" element={<StaffList />} />
+      <Route path="/app/staff/list/staff" element={<StaffList category="staff" />} />
+      <Route path="/app/staff/list/official" element={<StaffList category="official" />} />
       <Route path="/app/zonal/staff" element={<RedirectKeep to="/app/staff/list" />} />
       <Route path="/app/zonal/hub-ops" element={<HubOps />} />
       <Route path="/app/zonal/hub-ops/hub/:hubId" element={<HubOpsPanel />} />
@@ -239,9 +254,10 @@ export default function App() {
       {/* Staff lifecycle: the hub manager asks, the zonal manager decides, every approval leaves a file */}
       <Route path="/app/manager/staff" element={<RedirectKeep to="/app/staff/list" />} />
       <Route path="/app/zonal/requests" element={<ZonalRequests />} />
-      <Route path="/app/zonal/hr-records" element={<HrRecords />} />
+      <Route path="/app/employee/records" element={<HrRecords />} />
       {/* Route module: all route work on one page. The four old route pages (zone map, hub routes, parcel plan, sorting routes) redirect to its parts. */}
       <Route path="/app/routes" element={<RouteModule />} />
+      <Route path="/app/routes/parcel-pdfs" element={<RouteModule standalonePdfs />} />
       <Route path="/app/zonal/routes" element={<RouteRedirect />} />
       <Route path="/app/routes/plan" element={<RouteRedirect tab="plan" />} />
       <Route path="/app/hub/routes" element={<RouteRedirect tab="hub" />} />
@@ -256,22 +272,38 @@ export default function App() {
       <Route path="/app/hub/:section" element={<HubManagement />} />
       <Route path="/app/sorting" element={<Navigate to="/app/sorting/dashboard" replace />} />
       <Route path="/app/sorting/:section" element={<Sorting />} />
-      <Route path="/app/hr/requests" element={<Requests />} />
-      <Route path="/app/hr/duties" element={<Duties />} />
-      <Route path="/app/hr/profile-gaps" element={<ProfileGaps />} />
+      <Route path="/app/employee/requests" element={<Requests />} />
+      <Route path="/app/employee/duties" element={<Duties />} />
+      <Route path="/app/employee/profile-gaps" element={<ProfileGaps />} />
       <Route path="/app/office" element={<Navigate to="/app/office/overview" replace />} />
       <Route path="/app/office/:section" element={<Office />} />
       <Route path="/app/office/residential" element={<Navigate to="/app/office/residential/overview" replace />} />
       <Route path="/app/office/residential/:section" element={<Office key="residential" scope="residential" />} />
       <Route path="/app/issues" element={<Issues />} />
       <Route path="/app/fleet" element={<Fleet />} />
+      <Route path="/app/data-entry/live" element={<DataEntryTeam page="live" />} />
+      <Route path="/app/data-entry/team" element={<DataEntryTeam page="team" />} />
+      <Route path="/app/data-entry/work" element={<DataEntryTeam page="work" />} />
+      <Route path="/app/data-entry/performance" element={<DataEntryTeam page="performance" />} />
+      {/* DE-S03: six pages became four; the old links keep working */}
+      <Route path="/app/data-entry/targets" element={<RedirectKeep to="/app/data-entry/team" />} />
+      <Route path="/app/data-entry/reports" element={<RedirectKeep to="/app/data-entry/work" />} />
+      <Route path="/app/data-entry/updates" element={<RedirectKeep to="/app/data-entry/work" />} />
       <Route path="/app/fleet/mine" element={<FleetMine />} />
       {/* the old vehicle pages were replaced by /app/fleet (owner, 16 Nov) */}
       <Route path="/app/vehicles/mine" element={<Navigate to="/app/fleet/mine" replace />} />
       <Route path="/app/vehicles/*" element={<Navigate to="/app/fleet" replace />} />
       <Route path="/app/hr" element={<RedirectKeep to="/app/staff/list" />} />
+      <Route path="/app/hr/requests" element={<RedirectKeep to="/app/employee/requests" />} />
+      <Route path="/app/hr/duties" element={<RedirectKeep to="/app/employee/duties" />} />
+      <Route path="/app/hr/profile-gaps" element={<RedirectKeep to="/app/employee/profile-gaps" />} />
+      <Route path="/app/hr/fields" element={<RedirectKeep to="/app/employee/fields" />} />
+      <Route path="/app/hr/referrals" element={<RedirectKeep to="/app/employee/referrals" />} />
+      <Route path="/app/hr/import" element={<RedirectKeep to="/app/employee/import" />} />
+      <Route path="/app/zonal/hr-records" element={<RedirectKeep to="/app/employee/records" />} />
+      <Route path="/app/hr/employees/:id" element={<LegacyEmployeeProfile />} />
       <Route path="/app/hr/employees" element={<RedirectKeep to="/app/staff/list" />} />
-      <Route path="/app/hr/employees/:id" element={<EmployeeProfile />} />
+      <Route path="/app/employee/profile/:id" element={<EmployeeProfile />} />
       <Route path="/app/hr/applications" element={<RedirectKeep to="/app/zonal/requests" />} />
       <Route path="/app/hr/attendance" element={<LegacyAttendanceRedirect view="hub" />} />
       <Route path="/app/hr/leave" element={<RedirectKeep to="/app/staff" />} />
@@ -286,10 +318,16 @@ export default function App() {
       <Route path="/app/rollout" element={<Rollout />} />
       <Route path="/app/training" element={<Training />} />
       <Route path="/app/zonal/assistant" element={<ZonalAssistant />} />
-      <Route path="/app/hr/fields" element={<FieldSettings />} />
+      <Route path="/app/employee/fields" element={<FieldSettings />} />
+      <Route path="/app/employee/formats" element={<FormatStudio />} />
       {/* হাজিরা খাতা: one page for staff, hub manager and zonal manager; what it shows follows the person's permissions.
           The old addresses (also inside saved notifications) lead here. */}
       <Route path="/app/hub-registers" element={<HubRegisters />} />
+      <Route path="/app/hub-registers/duties" element={<RegisterDuties />} />
+      <Route path="/app/hub-registers/attendance" element={<HK02Attendance />} />
+      <Route path="/app/hub-registers/pickup-return" element={<HK04Pickup />} />
+      {/* HK-01: the five main registers, read only (year → month → date). The writing page above stays separate. */}
+      <Route path="/app/registers" element={<RegisterArchive />} />
       <Route path="/app/attendance" element={<AttendancePage />} />
       <Route path="/app/workforce" element={<Navigate to="/app/attendance" replace />} />
       <Route path="/app/workforce/attendance" element={<LegacyAttendanceRedirect view="me" />} />
@@ -300,8 +338,8 @@ export default function App() {
       {/* What each of these needs is in lib/navAccess.ts (pagePermissions): the menus and these routes read the same table. */}
       <Route path="/app/users" element={<Users />} />
       <Route path="/app/users/:id" element={<UserDetail />} />
-      <Route path="/app/hr/referrals" element={<Referrals />} />
-      <Route path="/app/hr/import" element={<ImportEmployees />} />
+      <Route path="/app/employee/referrals" element={<Referrals />} />
+      <Route path="/app/employee/import" element={<ImportEmployees />} />
       <Route path="/app/roles" element={<OldRolePage />} />
       <Route path="/app/roles/:id" element={<OldRolePage />} />
       <Route path="/app/access" element={<AccessPage><AccessCenter /></AccessPage>} />
@@ -324,7 +362,7 @@ export default function App() {
     {/* short addresses of the staff lifecycle pages */}
     <Route path="/manager/staff" element={<RedirectKeep to="/app/staff/list" />} />
     <Route path="/zonal/requests" element={<Navigate to="/app/zonal/requests" replace />} />
-    <Route path="/zonal/hr-records" element={<Navigate to="/app/zonal/hr-records" replace />} />
+    <Route path="/zonal/hr-records" element={<Navigate to="/app/employee/records" replace />} />
     <Route path="*" element={<Navigate to="/staff/login" replace />} />
   </Routes></Suspense></ReleaseProvider></BrowserRouter></AuthProvider></PrefsProvider>
 }

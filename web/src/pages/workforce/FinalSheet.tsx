@@ -1,3 +1,5 @@
+import { useWorkHubBlocker } from '../../lib/workHub'
+import { useAuth } from '../../auth/AuthProvider'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
@@ -9,6 +11,7 @@ import { announceWfChange, monthOf, useLiveLoad, wfFriendly, type IsoDate } from
 import { Badge, Field, Modal, Stat, useToast } from '../accounts/ui'
 import { askReason } from '../../components/ask'
 import { Empty, KindBadge, Loading, NoteDialog, Notice, Section, Who, exportRows, fmtDay, fmtLong, fmtStamp, fmtTime, fmtWeekday, lastMonths, monthName } from './shared'
+import { SteadfastQuestions } from './SteadfastQuestions'
 import '../../att-sheet.css'
 
 /**
@@ -54,6 +57,8 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
   }, [d]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  const { session } = useAuth()
+  useWorkHubBlocker(session?.user.id ?? '', dirty || busy)
   const [preview, setPreview] = useState(false)
   const [unlock, setUnlock] = useState(false)
   const [sendAsk, setSendAsk] = useState(false)
@@ -170,7 +175,7 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
         </div>
 
         {!people.length ? <Empty>{L('এই হাবে কোনো সক্রিয় কর্মী নেই।', 'No active staff in this hub.')}</Empty> :
-          <ul className="as-list">{shown.map(p => <PersonLine key={p.employee_id} p={p} v={val(p)} edit={edit} problem={problems[p.employee_id]} onChange={patch => set(p.employee_id, patch)} />)}</ul>}
+          <ul className="as-list">{shown.map(p => <PersonLine key={p.employee_id} p={p} v={val(p)} date={date} edit={edit} problem={problems[p.employee_id]} onChange={patch => set(p.employee_id, patch)} />)}</ul>}
 
         {err ? <p className="da-error" role="alert">{err}</p> : null}
 
@@ -234,15 +239,15 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
   </>
 }
 
-function PersonLine({ p, v, edit, problem, onChange }: { p: SheetPerson; v: LineValue; edit: boolean; problem: string | null; onChange: (patch: Partial<LineValue>) => void }) {
+function PersonLine({ p, v, date, edit, problem, onChange }: { p: SheetPerson; v: LineValue; date: IsoDate; edit: boolean; problem: string | null; onChange: (patch: Partial<LineValue>) => void }) {
   const { L, lang } = usePrefs()
   const yesNo = (cur: boolean | null, on: (b: boolean) => void, label: string) => <span className="as-yn" role="group" aria-label={label}>
     <button type="button" className={`wm-chip${cur === true ? ' on ok' : ''}`} aria-pressed={cur === true} disabled={!edit} onClick={() => on(true)}>{L('হ্যাঁ', 'Yes')}</button>
     <button type="button" className={`wm-chip${cur === false ? ' on bad' : ''}`} aria-pressed={cur === false} disabled={!edit} onClick={() => on(false)}>{L('না', 'No')}</button></span>
-  const pick = (s: FinalStatus) => onChange({ final_status: s, ...(s !== 'late' ? { late_time: null } : {}), ...(s !== 'absent' ? { unauthorized: false, absence_app_date: null, absence_app_ref: null, absence_reason: null } : {}),
-    ...(!isPresentLike(s) ? { online_marked: null, online_reason: null } : {}) })
+  // the Steadfast answer means "gave attendance" on a present line and "applied" on an absent one: a new status asks again
+  const pick = (s: FinalStatus) => onChange({ final_status: s, ...(s !== 'late' ? { late_time: null, late_informed: null } : {}),
+    online_marked: null, online_reason: null, absence_app_date: null, absence_app_ref: null, absence_reason: null, unauthorized: false })
   const onLeave = v.final_status === 'leave' && !!v.leave_ref          // approved leave puts itself on the line and cannot be changed here
-  const markedOnline = p.mark?.kind === 'present'                      // "marked online" is the person's own mark, with the server time of it
 
   return <li className={`as-line${problem && edit ? ' todo' : ''}`}>
     <div className="as-head">
@@ -271,20 +276,7 @@ function PersonLine({ p, v, edit, problem, onChange }: { p: SheetPerson; v: Line
     {v.final_status === 'late' && <div className="as-row"><span className="as-k">{L('কখন এসেছেন', 'Arrived at')}</span>
       <input type="time" value={v.late_time ?? ''} disabled={!edit} onChange={e => onChange({ late_time: e.target.value || null })} aria-label={L('আসার সময়', 'Arrival time')} /></div>}
 
-    {isPresentLike(v.final_status) && <div className="as-row"><span className="as-k">{L('অনলাইন হাজিরা', 'Online attendance')}</span>
-      {markedOnline ? <><Badge tone="ok">{L('হ্যাঁ', 'Yes')}</Badge><small className="muted">{L('কর্মীর নিজের হাজিরা', 'their own mark')} · {fmtStamp(p.mark!.marked_at, lang)}</small></>
-        : <><Badge tone="warn">{L('না', 'No')}</Badge>
-          <input type="text" className="as-in" value={v.online_reason ?? ''} disabled={!edit} maxLength={500}
-            placeholder={L('অনলাইনে না দেওয়ার কারণ লিখুন', 'Why no online attendance — reason')} aria-label={L('অনলাইনে না দেওয়ার কারণ', 'Reason')} onChange={e => onChange({ online_reason: e.target.value })} /></>}</div>}
-
-    {v.final_status === 'absent' && <div className="as-row as-abs">
-      <label className="wm-ck"><input type="checkbox" checked={v.unauthorized} disabled={!edit} onChange={e => onChange({ unauthorized: e.target.checked, ...(e.target.checked ? { absence_app_date: null, absence_app_ref: null, absence_reason: null } : {}) })} />
-        <span>{L('না জানিয়ে অনুপস্থিত (কারণ অজানা)', 'Absent without telling (reason unknown)')}</span></label>
-      {!v.unauthorized && <>
-        <Field label={L('কারণ (জানা থাকলে)', 'Reason (if known)')}><input type="text" value={v.absence_reason ?? ''} disabled={!edit} maxLength={500} onChange={e => onChange({ absence_reason: e.target.value || null })} /></Field>
-        <Field label={L('অনলাইন আবেদনের তারিখ', 'Online application date')}><input type="date" value={v.absence_app_date ?? ''} disabled={!edit} max={todayDhaka()} onChange={e => onChange({ absence_app_date: e.target.value || null })} /></Field>
-        <Field label={L('আবেদন নম্বর (থাকলে)', 'Application no. (if any)')}><input type="text" value={v.absence_app_ref ?? ''} disabled={!edit} maxLength={60} onChange={e => onChange({ absence_app_ref: e.target.value || null })} /></Field></>}
-    </div>}
+    <SteadfastQuestions person={p} value={v} today={todayDhaka()} workDate={date} edit={edit} onChange={onChange} />
 
     {p.explanations.length > 0 && <div className="as-expl">{p.explanations.map(x => <p key={x.id}>
       <Badge tone={x.reply ? 'info' : 'warn'}>{L(REASON_META[x.reason].bn, REASON_META[x.reason].en)}</Badge>{' '}

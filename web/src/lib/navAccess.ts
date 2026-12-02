@@ -4,13 +4,14 @@
 // Pure file (it imports only routeAccess.ts, which is constants): it is also run by tests/navAccess.test.mjs. This only hides and blocks pages; what data may be
 // read or changed is decided again by the database (RLS / RPC).
 // `menu` null = no limit. A role limited to "শুধু এই কয়টা পাতা" has a list.
-import { ROUTE_ANY, ROUTE_OLD_PAGES, ROUTE_PAGE } from './routeAccess.ts'
+import { ROUTE_ANY, ROUTE_OLD_PAGES, ROUTE_PAGE, ROUTE_PDFS_PAGE, ROUTE_PERMS } from './routeAccess.ts'
+import { REGISTER_ANY, REGISTER_PAGE } from './registerBooks.ts'
 
 /** Always open: the home page, the staff panel and one's own profile, accounts, vehicle, password and device settings.
  *  These show only the person's own things; a role's page list limits the work pages. */
 const ALWAYS = ['/app', '/app/staff', '/app/accounts/mine', '/app/fleet/mine', '/app/me', '/app/me/complete', '/app/me/permissions', '/app/notifications', '/app/notices', '/app/references', '/app/password', '/app/settings',
   // My Workforce: a person's own people lists and attendance book (the hub and zone report pages follow the role's page list)
-  '/app/hub-registers', '/app/workforce', '/app/workforce/given', '/app/workforce/hand', '/app/workforce/attendance']
+  '/app/hub-registers', '/app/hub-registers/duties', '/app/hub-registers/attendance', '/app/hub-registers/pickup-return', '/app/workforce', '/app/workforce/given', '/app/workforce/hand', '/app/workforce/attendance']
 /** The same list, for pages that explain which pages a role can be limited to. */
 export const ALWAYS_OPEN: readonly string[] = ALWAYS
 /** The one attendance page. It opens for everybody (a person's own book; its hub and zone parts follow the person's permissions),
@@ -33,6 +34,18 @@ const WITH: Record<string, string[]> = {
 /** "রোল ও অনুমতি" (inside the Android app) and "অ্যাডভান্সড রোল ও পারমিশন" (website) are one sub-menu: a list that has either has both. */
 const TWIN: Record<string, string> = { '/app/roles': '/app/access', '/app/access': '/app/roles' }
 export const withTwins = (menu: string[]) => [...new Set([...menu, ...menu.map(p => TWIN[p.split('?')[0]]).filter(Boolean)])]
+const EMPLOYEE_LIST = '/app/staff/list'
+const EMPLOYEE_LIST_ALIASES = ['/app/hr', '/app/hr/employees', '/app/hub/team', '/app/zonal/staff', '/app/manager/staff', '/manager/staff']
+const EMPLOYEE_MOVES: Record<string, string> = {
+  '/app/hr/requests': '/app/employee/requests',
+  '/app/hr/duties': '/app/employee/duties',
+  '/app/hr/profile-gaps': '/app/employee/profile-gaps',
+  '/app/hr/fields': '/app/employee/fields',
+  '/app/hr/referrals': '/app/employee/referrals',
+  '/app/hr/import': '/app/employee/import',
+  '/app/zonal/hr-records': '/app/employee/records',
+}
+const employeePath = (p: string) => EMPLOYEE_LIST_ALIASES.includes(p) ? EMPLOYEE_LIST : EMPLOYEE_MOVES[p] ?? p
 const bare = (p: string) => p.split('?')[0].replace(/\/+$/, '') || '/app'
 /** The Residential pages (/app/office/residential/x) are the residence side of the office page /app/office/x:
  *  a role whose page list has the office page may open its residential twin, so splitting the menu took nothing away from anyone. */
@@ -47,15 +60,25 @@ export const inMenu = (menu: string[] | null, to: string): boolean => {
   if (!menu || ALWAYS.includes(bare(to)) || menu.includes(to) || withTwins(menu.map(bare)).includes(bare(to))) return true
   if (bare(to) === ATTENDANCE && menu.some(p => ATTENDANCE_OLD.includes(bare(p)))) return true
   if (bare(to) === ROUTE_PAGE && menu.some(p => bare(p) in ROUTE_OLD_PAGES)) return true
+  const path = bare(to)
+  if (menu.some(entry => {
+    const listed = employeePath(bare(entry))
+    return listed === employeePath(path) || (listed === EMPLOYEE_LIST && path.startsWith(EMPLOYEE_LIST + '/'))
+  })) return true
   const twin = beforeSplit(menu) ? officeTwin(bare(to)) : null; return !!twin && inMenu(menu, twin)
 }
 /** A page may be opened when it is on the list, under a listed page, or belongs to one. */
 export function pageAllowed(menu: string[] | null, pathname: string): boolean {
   if (!menu) return true
-  const here = bare(pathname)
+  const raw = bare(pathname)
+  const here = raw.startsWith('/app/hr/employees/') ? raw.replace('/app/hr/employees/', '/app/employee/profile/') : employeePath(raw)
   if (ALWAYS.includes(here) || here === ATTENDANCE) return true
   const twin = beforeSplit(menu) ? officeTwin(here) : null; if (twin && pageAllowed(menu, twin)) return true
-  const open = menu.map(bare).flatMap(p => [p, ...(WITH[p] ?? [])])
+  const open = menu.map(p => employeePath(bare(p))).flatMap(p => [
+    p, ...(WITH[p] ?? []),
+    ...(p === EMPLOYEE_LIST || p.startsWith(EMPLOYEE_LIST + '/') ? ['/app/employee/profile'] : []),
+  ])
+  if (here === EMPLOYEE_LIST && open.some(p => p.startsWith(EMPLOYEE_LIST + '/'))) return true
   return open.some(p => p !== '/app' && (here === p || here.startsWith(p + '/')))
 }
 
@@ -78,12 +101,13 @@ export const HUB_SECTION_PERMS = {
   pickup: ['ops.pickup.view', 'ops.pickup_as_hub_manager.create', 'ops.pickup_as_pickup_manager.create', 'ops.pickup_as_rider.create'],
   tasks: ['zonal.task.view', 'zonal.task.create'],
   ops: ['zonal.hub_metric.view', 'zonal.hub_metric.create'],
-  accounts: ['da.sheet.view', 'da.sheet.create'],
+  accounts: ['da.sheet.create'],
   logins: ['system.user_hub.create'],
 } as const satisfies Record<string, readonly string[]>
 
-/** Daily-accounts pages: the sheet may be seen or made. */
-export const DA_SHEET = ['da.sheet.view', 'da.sheet.create'] as const
+/** Daily-accounts pages: the person must be able to make the sheet. `da.sheet.view` alone only opens the delivery-cash and hub-expense books
+ *  in the register archive (registerBooks.ts); it does not open the Accounts menu or its pages. */
+export const DA_SHEET = ['da.sheet.create'] as const
 const sheetPermissions = DA_SHEET
 /** What a work page needs: the person must hold at least one of the permissions. A page that is not here needs none beyond its role's page list
  *  (it shows the person's own things). Every menu row, tab and quick action that points to one of these pages is checked against it, and so is the route. */
@@ -92,18 +116,27 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/accounts/center': sheetPermissions,
   '/app/accounts/daily': sheetPermissions,
   '/app/accounts/learn': sheetPermissions,
-  '/app/accounts/report-import': ['da.import.create', 'da.sheet.view'],
+  '/app/accounts/report-import': ['da.import.create'],
   '/app/accounts/reports': ['da.report.view'],
   '/app/accounts/settings': ['da.settings.configure'],
-  '/app/hr/duties': ['hr.duty.view', 'hr.duty.edit'],
-  '/app/hr/import': ['hr.import.create'],
-  '/app/hr/profile-gaps': ['hr.employee.view'],
-  '/app/hr/referrals': ['hr.referral.view'],
+  // HK-01: the main register archive — opens for anyone who may read at least one of the five books (each book checks its own permission)
+  [REGISTER_PAGE]: REGISTER_ANY,
+  // HK-02: the hub-manager writing page for the attendance register (uses existing att_sheet_* RPCs; one submit → final)
+  '/app/hub-registers/attendance': ['hr.attendance.view'],
+  '/app/employee/duties': ['hr.duty.view', 'hr.duty.edit'],
+  '/app/employee/import': ['hr.import.create'],
+  '/app/employee/formats': ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'],
+  '/app/employee/profile-gaps': ['hr.employee.view'],
+  '/app/employee/referrals': ['hr.referral.view'],
   '/app/manpower': ['hr.employee.view', 'hr.request.create', 'hr.request.approve'],
   '/app/nodi': ['nodi.settings.configure'],
   '/app/nodi/chat': ['nodi.assistant.view', 'nodi.settings.configure'],
   '/app/rollout': ['hr.employee.view'],
   '/app/branding': ['system.settings.configure'],
+  '/app/data-entry/live': ['data_entry.team.edit'],
+  '/app/data-entry/team': ['data_entry.team.edit'],
+  '/app/data-entry/work': ['data_entry.team.edit'],
+  '/app/data-entry/performance': ['data_entry.team.edit'],
   '/app/menu': ['system.settings.configure'],
   '/app/menu-roles': ['system.role.edit'],
   '/app/role-dashboards': ['system.role.edit'],
@@ -112,10 +145,13 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/users': ['system.user.view'],
   // the route module: each part checks its own permission (lib/routeModule.ts); the page opens for anyone who may use one of them
   [ROUTE_PAGE]: ROUTE_ANY,
+  [ROUTE_PDFS_PAGE]: ROUTE_PERMS.zone,
   '/app/staff/list': ['hr.employee.view', 'hr.application.create', 'hr.request.create'],
+  '/app/staff/list/staff': ['hr.employee.view'],
+  '/app/staff/list/official': ['hr.employee.view'],
   '/app/zonal': ['zonal.dashboard.view'],
   '/app/zonal/files': ['hr.request.create', 'hr.request.approve'],
-  '/app/zonal/hr-records': ['hr.request.approve'],
+  '/app/employee/records': ['hr.request.approve'],
   '/app/zonal/profile': ['hr.employee.view'],
   '/app/zonal/hub-ops': ['zonal.hub_ops.view', 'zonal.hub_ops.create'],
   '/app/zonal/requests': ['hr.request.approve'],
@@ -132,7 +168,7 @@ export const PAGE_PERMISSION_PATHS: readonly string[] = Object.keys(pagePermissi
 export function pageNeeds(to: string): readonly string[] | null {
   const path = bare(to).toLowerCase()
   const parent = NESTED.find(p => path.startsWith(p + '/'))
-  return pagePermissions[parent ?? path] ?? null
+  return pagePermissions[parent ?? EMPLOYEE_MOVES[path] ?? path] ?? null
 }
 
 /** Work-page requirements shared by navigation links and direct routes. */

@@ -12,8 +12,8 @@ import { hubLabel } from '../../lib/hr'
 /**
  * "আমার লোক দেওয়া" — everything on one page, no trip to the profile:
  *   হাব বাছুন → পদবী বাছুন → নামে চাপুন → আপডেট করুন
- * Below it, every name stays listed: already counted for me, and waiting for HR.
- * Uses the same database calls as the profile's referral part (hr_reference_many), so HR approval works the same.
+ * Below it, every name stays listed: already counted for me, and waiting for the reviewer.
+ * Uses the same database calls as the profile's referral part (hr_reference_many), so Employee approval works the same.
  */
 export function BroughtPicker({ me }: { me: EmpRow }) {
   const { L, n } = usePrefs()
@@ -55,7 +55,7 @@ export function BroughtPicker({ me }: { me: EmpRow }) {
       const r = await referrals.referenceMany(ids, 'set', me.id)
       setSel({}); void brought.reload(); void pend.reload()
       toast([r.applied && L(`${n(r.applied)} জন যোগ হয়েছে`, `${r.applied} added`),
-        r.waiting && L(`${n(r.waiting)} জন এইচআর অনুমোদনের অপেক্ষায়`, `${r.waiting} waiting for HR`)].filter(Boolean).join(' · ') || L('আপডেট হয়েছে', 'Updated'))
+        r.waiting && L(`${n(r.waiting)} জন কর্মী ব্যবস্থাপনা অনুমোদনের অপেক্ষায়`, `${r.waiting} waiting for the reviewer`)].filter(Boolean).join(' · ') || L('আপডেট হয়েছে', 'Updated'))
     } catch (e) { setErr(e instanceof Error && /[ঀ-৿]/.test(e.message) ? e.message : extraFriendly(e)) } finally { setBusy(false) }
   }
   async function remove(id: string, name: string) {
@@ -63,7 +63,7 @@ export function BroughtPicker({ me }: { me: EmpRow }) {
     try {
       const r = await referrals.referenceMany([id], 'remove', me.id, why)
       void brought.reload(); void pend.reload()
-      toast(r.waiting ? L('সরানোর অনুরোধ এইচআর-এ গেছে', 'Sent to HR') : L('সরানো হয়েছে', 'Removed'))
+      toast(r.waiting ? L('সরানোর অনুরোধ কর্মী ব্যবস্থাপনা-এ গেছে', 'Sent for review') : L('সরানো হয়েছে', 'Removed'))
     } catch (e) { toast(e instanceof Error && /[ঀ-৿]/.test(e.message) ? e.message : extraFriendly(e)) }
   }
 
@@ -74,7 +74,7 @@ export function BroughtPicker({ me }: { me: EmpRow }) {
     <button type="button" className={`wf-note${open ? ' on' : ''}`} aria-expanded={open} onClick={() => setOpen(v => !v)}>
       <span className="wf-note-i"><Icon name="userplus" size={20} /></span>
       <span className="tx"><b>{L('নাম যোগ বা বদল করুন', 'Add or change names')}</b>
-        <span>{L('হাব → পদবী বেছে নামে চাপুন, তারপর আপডেট করুন। এইচআর অনুমোদন দিলে নিচের তালিকায় বসবে।', 'Pick hub → post, tap names, then update. They count once HR approves.')}</span></span>
+        <span>{L('হাব → পদবী বেছে নামে চাপুন, তারপর আপডেট করুন। কর্মী ব্যবস্থাপনা অনুমোদন দিলে নিচের তালিকায় বসবে।', 'Pick hub → post, tap names, then update. They count once the reviewer approves.')}</span></span>
       <Icon name={open ? 'x' : 'chev'} size={18} /></button>
 
     {open && <section className="panel bp-pick">
@@ -107,7 +107,7 @@ export function BroughtPicker({ me }: { me: EmpRow }) {
       {err && <p className="da-error" role="alert">{err}</p>}
       <div className="bp-go">
         <button type="button" disabled={busy || !count} onClick={() => void save()}>{busy ? '…' : L(`আপডেট করুন (${n(count)})`, `Update (${count})`)}</button>
-        <small className="muted"><Icon name="clock" size={12} /> {L('এইচআর অনুমোদন দিলে তালিকায় গোনা হবে', 'Counts once HR approves')}</small></div>
+        <small className="muted"><Icon name="clock" size={12} /> {L('কর্মী ব্যবস্থাপনা অনুমোদন দিলে তালিকায় গোনা হবে', 'Counts once the reviewer approves')}</small></div>
     </section>}
 
     <div className="bp-h"><h3>{L('আমি যাদের নিয়ে এসেছি', 'People I brought')} <span className="muted small">({n(total)})</span></h3>

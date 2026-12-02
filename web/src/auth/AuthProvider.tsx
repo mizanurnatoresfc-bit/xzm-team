@@ -112,12 +112,25 @@ export function AuthProvider({ children }: PropsWithChildren) {
       return
     }
     try {
-      const [{ data, error }, prof] = await withTimeout(Promise.all([
+      // One failed or hung load used to be final: grants stayed empty (no menu, no manager pages) until a reload.
+      // DE-FINAL-01, release run 46677086685: a hub manager's fresh sign-in sent no my_permissions at all and the pickup
+      // page showed only the personal panel. Try twice more while the same person is still signed in, then give up as before.
+      const load = () => withTimeout(Promise.all([
         supabase.rpc('my_permissions'),
         supabase.from('profiles').select('must_change_password').eq('id', current.user.id).maybeSingle(),
-      ]), 8000)
-      if (error) throw error
-      if (prof.error) throw prof.error
+      ]), 8000).then(([perm, profile]) => { if (perm.error) throw perm.error; if (profile.error) throw profile.error; return [perm, profile] as const })
+      let res: Awaited<ReturnType<typeof load>> | null = null
+      for (let attempt = 0; !res; attempt++) {
+        try { res = await load() } catch (e) {
+          // Straight to the snapshot below when there is no internet or a snapshot to open with (offline use stays as fast as before).
+          // A timeout reads as "network" too: on a fresh sign-in (no snapshot yet) that is exactly the case to try again.
+          const noNet = typeof navigator !== 'undefined' && navigator.onLine === false
+          const snapshot = looksOffline(e) && !!readAuthSnapshot<PermissionGrant>(offlineStore, current.user.id)
+          if (attempt >= 2 || noNet || snapshot || (await currentSession())?.user.id !== current.user.id) throw e
+          await new Promise(r => setTimeout(r, attempt === 0 ? 1000 : 3000))
+        }
+      }
+      const [{ data }, prof] = res
       const mustChange = Boolean((prof.data as { must_change_password?: boolean } | null)?.must_change_password)
       const loaded = (data ?? []) as PermissionGrant[]
       const menu = await menuApi.mine().catch(() => undefined)

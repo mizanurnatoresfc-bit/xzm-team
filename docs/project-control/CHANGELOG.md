@@ -4,6 +4,182 @@
 
 ---
 
+## 2026-12-01 — DE-FINAL-01 Smart Data Entry 2.0 final integration (draft PR #319, Release Gate green, not released)
+
+- One branch: #318 (rider "আজকের সারাংশ" #302, Data Entry staff hero #311, release harness #312) + #313's Extra Work card + #299's DE-S03 release docs.
+- **Data Entry:** the due-report pop-up that opens by itself no longer puts focus in its number box. On a phone that opened the keyboard at once, covered the form and hid the bottom bar (`kb-open`) — the Android staff flows never saw "আরও". Focus goes to the dialog; the worker taps the box to type. New browser check.
+- **Permissions after sign-in:** a failed or hung permission load is tried twice more instead of leaving the person with no menu and no manager pages until a reload (root cause of the last HK-04 desktop failure). Offline start unchanged. New browser test.
+- **Sign-in:** `auth-login` answers 503 "busy" after 25 s instead of hanging to the 150 s limit (546), and refuses (instead of skipping the lockout) when the lock state cannot be read. Login page: "সার্ভার এখন ব্যস্ত" message. Deployed to staging (v5); production unchanged.
+- **Release tests:** fail instead of going on when staging stays busy; staging health probe before any sign-in; on an Android failure the job log shows each failed account's own screen and the WebView console errors. Maestro sign-in closes due report pop-ups as a worker would.
+- Cause of the 2026-12-01 staging outage: about 25 overlapping release runs from three branches on the Free-plan staging project. No compute upgrade.
+
+## 2026-12-01 — Staff & Rider Smart UI/UX final release candidate (#302 + #311 + #312, draft PR, not released)
+
+- One branch carries the rider "আজকের সারাংশ" block (#302), the Data Entry staff hero (#311) and the release-test harness with Android emulator + Release Gate (#312). The only merge conflict was the `test:*` script list in `web/package.json` (all kept).
+- **Fix:** `web/src/pages/data-entry/data-entry.css` had an unclosed `@media (max-width: 480px)` block (since main), so every Data Entry rule after it (XZM-020 stepped settings and later) applied only on phones. Closed it; the build's `css-syntax-error` warning is gone.
+- **Test matrix** (`web/tests/e2e/matrix.mjs`): the 5 staff/rider cells that disagreed with the app now follow the current rules in `lib/navAccess.ts`: `/app/registers` and `/app/hub-registers/attendance` closed for staff and rider (no register-book / `hr.attendance.view` permission), `/app/hub-registers/pickup-return` open for staff (always-open page, own hub only). No permission or app behaviour was changed. Granting staff or rider these pages is still the owner's decision.
+
+## 2026-12-01 — SMART-ANDROID-RELEASE-03 Phase 3: Data Entry staff panel — Smart Native hero (draft PR, not released)
+
+- New hero on top of "আজকের ডাটা এন্ট্রি" in the staff panel, one per hub: avatar and greeting (Asia/Dhaka), shift / attendance / level chips, an **animated progress ring** of verified parcels against today's allocation, 25/50/75/100% steps, **badges earned only from real events** (first report, every report in, all verified, no correction, target done, extra work, all duties done) and a day-stage XP bar (encouragement only, never changes target, score or pay).
+- **Parcel distribution** of the hub (my done · my remaining · colleagues' share · not allocated), **duty glance** (verified / handed in / to do / returned / overdue, next duty with time), and a **dynamic report timeline** (shift opened, each report submitted / verified / returned, rounds due now or later, duties due) with a "now" marker and a whole-day toggle.
+- Reads only what the panel already loads from the Smart Engine (`data_entry_shift_mine`, `data_entry_ops_mine`, `data_entry_duty_mine`). No new RPC, no write, no migration, no backend change.
+- Tests: `npm run test:dataentry3` (9 unit tests, in CI), `tests/dataEntryPart2.browser.mjs` gains 9 hero checks at 390 px and 320 px. Screenshots: `docs/screenshots/de-staff-hero/`.
+
+## 2026-12-01 — HK-A02 Hub register foundation fix (PR #300, website released 2026-12-01 as `e54f1eb`)
+
+- **Switch enforced by the database:** a register set to "শীঘ্রই" refuses every write (attendance, pickup, pending — 12 tables), whatever page or call tries it. Reading old registers and preparing duty / times still work.
+- **Pickup book in the main register:** the archive, the day and the dashboard read the pickup and merchant return register (HK-04); only approved numbers count.
+- **No false "final":** a closed day that somebody never wrote is "অসম্পূর্ণ" and names the person; month cards show days with no register.
+- **Approval is posting:** no separate final submit; an old day closes by itself and the zonal manager can reopen it with a reason.
+- Migration `20261201090000_hk_a02_register_foundation.sql` (no table created or altered, nothing deleted), rollback `docs/HK_A02_ROLLBACK.sql`, staging runbook `docs/HK_A02_STAGING_RELEASE.md`. Not applied to staging or production.
+
+## 2026-12-01 — RR-01 Immediate Release & Recovery: attendance register usable on phone (PR #300, website released 2026-12-01 as `e54f1eb`)
+
+- **Fixed:** on a phone and in the Android app the Save / Submit bar of the attendance register (new page and the old final / month sheet) was hidden behind the bottom menu. It now sits just above the menu.
+- **Tests:** three SQL tests no longer depend on the date or the hour; the attendance browser workflow handles days 1–17 (staff give attendance in the book); the page walk reports a pinned bar covered by the bottom menu.
+- **CI:** `test:nav`, `test:registers`, `test:hk02`, `test:hk04` run on every pull request.
+- Frontend and tests only. No migration, no production change.
+
+## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (PR #292, released; switched off until the Zonal Manager turns it on)
+
+- **Off by default.** The Zonal Manager switches Smart Performance on per zone (Team and settings → Performance rules); it applies from that day.
+- Daily performance from verified facts (nine factors; weight, reward and penalty set by the Zonal Manager); a day stays "verification pending" until everything is verified — no penalty and no target change meanwhile.
+- Next working day's Daily Weight moves within the Zonal Manager's minimum/maximum and a daily step, with the reasons shown to the worker and the manager; Basic Target stays permanent.
+- Fairness: suspicious distribution is flagged, only the Zonal Manager decides, one incident = one penalty, a corrected decision recomputes performance, target and duty days; low hub volume and a smaller share received because of someone else never reduce performance or target.
+- Daily duty completion by a Zonal Manager rule, vehicle load/departure verification; the existing hub monthly register shows one number: the worker's data entry duty days.
+- Zonal Manager panel is four pages (Live control · Team and settings · Work and verification · Performance and history); old links redirect. Staff panel gets "আমার পারফরম্যান্স ও টার্গেট".
+- Migration `20261130210000_data_entry_s03_performance.sql` (additive; not applied anywhere) and `docs/DE_S03_ROLLBACK.sql`. Built on Part 02 (PR #291): reads its allocation ledger, queue and duties; merge #291 first.
+## 2026-11-30 — DE-S02 Smart Data Entry 2.0 · Part 02: Smart Duty, Parcel & Report Engine (draft PR #291, not released)
+
+- **Dynamic duties:** the Zonal Manager creates daily / weekday / one-time duties for the whole team, hubs, levels (junior, senior, team leader) or named people, with a due time, minutes, importance and performance impact. Workers see them in their panel, report and add proof; a Head or the Zonal Manager verifies or sends back. Nobody verifies their own work; a team leader's work is the Zonal Manager's.
+- **Smart Pickup (per hub, off by default):** first estimate by the Zonal Manager, then the average of the last 7 verified days (never zero when unknown); day override with reason; the responsible worker updates the real total (revision, verification, history). No pickup register, no other module.
+- **Live parcel balancing:** every person's allocation (completed + remaining) is kept and re-split on new parcels, fewer parcels, absence, late arrival, new duties; completed work is never lost; unassigned work is shown; manual override with a reason; every change in a history.
+- **Fair distribution:** approved transfers, extra-work detection into the Zonal Manager Verification Queue, protected workers, rank benefit counted once.
+- **Dynamic reports:** 1–8 scheduled reports per hub, extra reports (manual or automatic triggers) with a minimum interval, a final report before vehicle loading, cumulative totals, optional minutes and note, duplicate prevention, correction and return, reminders and push without repeats; the animated timeline shows any number of rounds.
+- **Smart Live Control:** one screen for the Zonal Manager; every number opens its list.
+- **Part 03 feed:** `data_entry_performance_feed` (read only).
+- Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` (additive; **applied to production 2026-11-30 with the Smart Pickup switch off for every hub**; web screens still in draft PR #291), rollback `docs/DE_S02_ROLLBACK.sql`. No new page.
+
+## 2026-11-30 — DE-S01 Smart Data Entry 2.0 · Part 01: Independent Smart Operations (PR #285, released)
+
+- Data Entry attendance can run on its own, per hub, switched by the Zonal Manager: worker "আমি উপস্থিত" (present, or late after the hub's grace), Head or Zonal Manager decisions (present, late, half day, absent, leave, off). In own mode the general attendance register, morning register, online self-mark and HR leave are not read. Earlier days keep their old sources.
+- The shift opens by itself at the hub's own Asia/Dhaka start time (one record per hub and day).
+- One or two responsible workers (Heads) per hub, each with their own permission flags.
+- Team levels junior / senior / team leader; Basic Target per level with a personal override; a team leader does data entry but never verifies own work, and the Zonal Manager verifies the team leader.
+- Zonal Manager or a Head can enter the hub's own pickup volume; it is used before the pickup register.
+- Migration `20261130120000_data_entry_s01_independent_operations.sql` (additive; applied to staging and production, new mode off until switched) and `docs/DE_S01_ROLLBACK.sql`. No new page. Part 02 / 03 not started.
+
+## 2026-11-30 — HK-04 Pickup & Merchant Return Register (draft PR #280)
+
+- New page `/app/hub-registers/pickup-return` (পিকআপ ও মার্চেন্ট রিটার্ন খাতা): the rider writes four numbers (pickup parcels / merchants, return parcels / merchants) and a note in one tap (zero accepted, empty refused); the hub manager approves, corrects, sends back with a reason or writes for a rider — that is what reaches the register, there is no separate Final Submit; a dashboard of six numbers with the names behind each; the day, month (per person and per date, four separate totals, merchants summed) and older days; the zonal manager assigns duty, sets each hub's report time, sees every hub, and opens a closed day again only with a reason. The day closes by itself at the report time. Bangladesh time throughout. Small yellow hub chip in the header; no hub / zone selector in the page.
+- Migration `20261130110000_hk04_pickup_return_register.sql` (additive; not applied to any live database). HK-01, HK-02, Accounts and Data Entry unchanged.
+
+## 2026-11-29 — EM-05 Dynamic Employee Profile & Universal Company Format (frontend)
+
+- New: `CompanyFormatDialog` (people → company format → modes A/B/C → typed inputs → missing-data marks → preview → Excel / Text / PDF), `FormatEditor` + `/app/employee/formats` (Format Studio, versions, default per action, profile match), `CollectDataDialog` (Pulse data collection), `BoxInput` (any profile box), profile boxes manager with Staff/Official and a duplicate guard, dynamic boxes in the profile fill / "আরও তথ্য", staff popup for a data question.
+- Manager page = owner-approved design (hub card with লোক লাগবে / আবেদন counts, position chips, position badge). Zonal "লোক সেট" (asks and approves in one step). "আমার লোক" removed from the Team page (stays in the personal menu). New-staff form reads `hr_join_form`.
+- Removed: `lib/idCreateFile.ts` (hard-coded ID Create layout) and `components/ExportByFormat.tsx` (superseded). Format choice is by `action` + `is_default`, never by name.
+- Staging only. `auth-login` (staging) now accepts any `*.xzm-team-staging-web.pages.dev` preview origin. Production not touched.
+
+## 2026-11-29 — EM-04B Dynamic Employee Profile & Universal Company Format (backend)
+
+- Migration `20261129000400`: zone-owned, versioned company sheets (`action`, `is_default`, restore, typed `input:<key>` columns); profile boxes with Staff/Official applicability and a duplicate guard; `hr_hub_profile_save` saves any active box (it saved two hard-coded ones); Pulse data collection whose answer is stored once in the profile; role floor for zonal (profile fields, pulse) and managers (fill the own hub's profiles). No new profile or format system.
+- Applied to **staging** with Owner approval (2026-11-29) and verified end to end with DEMO Staff/Manager/Zonal; 124-check regression clean. `employee_mgmt_access()` gains `manage_formats`, `manage_fields`, `collect_data`. Final frontend contract in the audit §8. Suite: 102 files, 3,082 assertions. Production not touched. See [EM-04B audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md).
+
+## 2026-11-29 — EM-04 Company Format & Employee Actions (backend, WIP)
+
+- Migration `20261129000300`: `hr_join_form(hub)` (fixes the Manager's new-staff form after EM-02), zone-aware `employee_formats` read, `hr_record_files` and `hr_change_register` limited to Company Format holders, profile-privacy rule applied to company files.
+- Format Only proven read-only by a before/after state comparison. Contract for A / B / C in [EM-04 audit](audits/EM-04_COMPANY_FORMAT_ACTIONS.md). Approved Manager page design recorded for EM-03. Not applied to staging or production.
+
+## 2026-11-29 — EM-02A Permission fix & staging verification
+
+- Addendum: Zonal Manager also gets `hr.request.create` (sets a hub's "লোক লাগবে" himself); `mp_submit` hub check fixed so a login without a hub-bearing employee row can no longer ask for any hub (found by test; present on production, fixed on staging only).
+
+- Migration `20261129000200_em02a_employee_permissions.sql` (add-only): Manager (`hub_manager`, `manager`) +5 employee permissions for own-hub control; Zonal Manager +12 for own-zone control (Add New, Active/Inactive, Transfer, Delete, request decisions, আমার লোক approval, Company Format). Staff none. Migration aborts if a Staff/Rider/Manager role holds a Company Format permission.
+- Applied to **staging only** with EM-02; verified with DEMO Staff, Manager and Zonal sessions. Production untouched. See [EM-02A audit](audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md).
+
+## 2026-11-29 — EM-02 HR Removal & Employee Management restructure (backend)
+
+- Migration `20261129000100_em02_employee_management.sql`: `positions.employee_category` (staff/official), `hr.company_format.view` + gate on company layouts and `hr_export_rows` / `hr_sheet_people` (Staff and Manager lose access; Zonal/admin roles keep it), `employee_mgmt_access()` contract for the five surfaces, `referral_prospects.target_hub_id` (আমার লোক for any hub), HR label removed from the role name, new request numbers (`EM-`) and six user-visible messages.
+- Nothing dropped: `hr_*` functions, `hr.*` permission keys, tables and history stay as internal compatibility. Existing tests updated only where Manager access to company layouts was asserted (now denied by Owner rule).
+- No frontend, APK or production change. See [EM-02 audit](audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md).
+
+## 2026-11-29 — EM-01 Employee Management Master Audit
+
+- Recorded employee surface and dependency inventory, production/staging catalog comparison, live web and APK metadata, conflict pointers, and planned EM-02–06.
+- Project-control documentation only. No application, APK, or database change.
+## 2026-11-29 — Quick Release (pending-work completion)
+
+- **DE-V2 #240:** Equal mode now splits every parcel; attendance order is leave, availability, morning, register, self-mark, report; a failing refresh no longer blocks attendance or reports; Data Entry staff keep the full staff panel; Targets page shows the saved mode.
+- **DE-V2 #239:** Zone Manager sets the vehicle departure time; shift clock, check-ins and staff panel count from it.
+- **PDF #195/#198/#199:** split-heading Steadfast PDFs, Naldanga import and clean installs, Hub & Rider PDFs page in Route Centre.
+- **#132 (via #248):** Sorting staff picker checkbox and name on one row.
+- **XZM-014 #222:** Operations Center menu and central dashboard.
+- **Held:** #178 (role menu vs main's limited-menu expectations), #225/#227/#226 (see TASK_TRACKER "Quick Release").
+
+## 2026-11-28 — DE-V2-R2.C Smart/Equal distribution-mode UI toggle
+
+- `DataEntryTargets.tsx` `HubTargetSettings` gains a small mode toggle (Smart ↔ Equal) wired to the R2.B public RPC `data_entry_distribution_mode_set`. Reads the current mode from `data.latest.distribution_mode` (snapshot root), shows the human label in Bangla/English, and offers the "switch to the other" button. When the snapshot carries `fair_equal_share_parcels`, it is shown as a hint next to the toggle.
+- Minimal CSS additions in `data-entry.css` (one flex row).
+- No type change beyond extending the `Summary` type with the two additive fields R2.B already exposed.
+- Backend unchanged; owner directive "Smart ও Equal UI Control সচল করো" met without any new RPC.
+
+## 2026-11-28 — DE-V2-R2.B Equal distribution mode + fair-share protection flags
+
+- New column `private.data_entry_target_hubs.distribution_mode text` (`'smart'`|`'equal'`, default `'smart'`) + new public RPC `data_entry_distribution_mode_set(p_hub uuid, p_mode text)` (zone-owner only; also triggers a target refresh so the new mode takes effect immediately).
+- `private.data_entry_target_snapshot` rewritten:
+  - honours the hub's `distribution_mode` — in `'equal'` every eligible active member (positive `forecast_capacity`) contributes capacity 1 to `data_entry_target_split`, so shares are exactly equal via largest-remainder rounding. Rank is ignored in equal mode, by design.
+  - adds `fair_equal_share_parcels` at the snapshot root (`forecast_pickups / eligible_count`).
+  - adds per-worker `distribution_mode`, `under_assigned` (forecast parcels below the fair equal share), and `protected_from_negative_eval` (under-assigned OR completed every parcel actually given today). Owner's "কম কাজ পেয়ে নেতিবাচক মূল্যায়ন নয়" rule now has first-class backend support.
+  - `rule` key bumped to `smart_or_equal_v1`.
+- Backend-only; chatgpt/de-v2-frontend branch unaffected.
+
+## 2026-11-28 — DE-V2-R2.A Staff weekly RPC + Phase 1 surface documented
+
+- New public RPC `data_entry_staff_week(p_days integer default 7)` — self-scoped, returns per-day `{work_date, hub_id, hub_name, target, assigned, submitted, verified}` for the trailing N days (1–90). Days with no engine run / report / observation are omitted so the UI draws a sparse series rather than misleading zeros. Owner-requested for ChatGPT's staff-dashboard charts.
+- `docs/project-control/RPC_CONTRACTS.md` extended with the full Phase 1 shift-popup schedule + three-slot cumulative report flow, the complete extra-duty assignment flow with kind ↔ owner-category mapping, and the zonal override surface (`limit`, `availability`, `seed_pickups`, `appoint_head`/`revoke_head`, `schedule`). Equal-distribution mode flagged as R2.B.
+- Backend-only. Zero frontend touch — ChatGPT's `chatgpt/de-v2-frontend` branch unaffected.
+
+## 2026-11-28 — DE-V2-R1.1 Rank system correctness hotfix (post-merge)
+
+- Addresses ChatGPT's independent SQL review of PR #228 (real correctness items):
+  - `data_entry_rank_assign` 3-arg overload: `CREATE OR REPLACE` with null-safe `is distinct from` zone comparison.
+  - New 4-arg overload `data_entry_rank_assign(…, p_version integer)` adds optimistic concurrency matching `data_entry_team_save`. SQLSTATE `40001` on stale revision. Frontend may migrate at its own pace — the 3-arg overload still works.
+  - New BEFORE-trigger `data_entry_team_members_rank_zone` enforces the same-zone invariant between a member and its rank at the DB level, independent of the RPC layer.
+- `docs/project-control/RPC_CONTRACTS.md` published as the coordination spec between the backend branch (Claude) and the frontend branch (ChatGPT), per owner-approved ownership split 2026-11-28.
+- Applied to production Supabase before this commit.
+
+## 2026-11-28 — DE-V2-R1.5 Rank wired into target-split engine
+
+- New migration `20261128200000_data_entry_rank_wire_split.sql`: `CREATE OR REPLACE private.data_entry_target_snapshot` so each worker's `capacity` passed to `data_entry_target_split` is multiplied by `rank_multiplier_pct / 100`.
+- Unranked members and inactive ranks fall back to `1.0` — full Phase 1 backward compatibility.
+- Snapshot's per-worker output gains `rank_multiplier_pct` and `effective_forecast_capacity` for transparency. The `rule` key is bumped from `smart_auto_v1` to `smart_auto_v1_rank`.
+- No table/column/signature change; no new permission; no frontend change.
+
+## 2026-11-28 — Hosting architecture verified (docs-only)
+
+- `PROJECT_CONNECTIONS.md` §3 (Netlify) marked NOT PRODUCTION; §4 (Cloudflare) fully populated with the verified account/zone/Pages projects/DNS/Workers inventory; §8 "Live Website Deployment Source" rewritten to the verified GitHub → Cloudflare Pages `xzm-team` → `xzmteam.com` chain.
+- `DEPLOYMENT_LOG.md` gained a "Hosting architecture (verified 2026-11-28)" preamble and a full DE-V2-R1 production-deploy entry (PR #228 merge, Cloudflare Pages deployment stages, Supabase migration apply, smoke test).
+- Earlier "PENDING VERIFICATION" and Netlify-auto-deploy lines corrected.
+
+## 2026-11-28 — DE-V2-R1 Senior Rank 1–8 (Data Entry V2 · Release 1)
+
+- New migration `20261128190000_data_entry_senior_ranks.sql`: adds `public.data_entry_ranks` (zone-scoped, rank 1–8, editable `name_bn` and `target_multiplier_pct` default 100), adds nullable `rank_id` on `data_entry_team_members`, four RPCs (`data_entry_rank_list`, `data_entry_rank_seed_defaults`, `data_entry_rank_save`, `data_entry_rank_assign`), and extends `data_entry_team_snapshot` with `rank_id` + `rank_number` member fields. Permission reused: `data_entry.team.edit`.
+- Frontend `DataEntryTeam.tsx` grows a Senior Rank panel (seed defaults 1–8 if empty, inline name + percent + active edit) and an inline rank selector on each team member.
+- `target-split` engine deliberately unchanged in R1 — rank multiplier readable but not yet applied to distribution; wiring deferred to R1.5 for a separate safe release.
+- Opens as draft PR; direct production deploy decided by Owner per `AI_HANDOVER` revision for DE-V2 full ownership.
+
+## 2026-11-28 — DE-01 Data Entry integration
+
+- Verified the Data Entry draft against current main, recorded the panel, database and RPC inventory, and added regression evidence to the draft PR.
+
+## 2026-11-27 (XZM-012 Hub Switching Development)
+
+- Moved the user-keyed working hub selector to the shared header and synchronized tabs.
+- Protected active hub-dependent editors during switches, and suppressed attendance and staff responses from the previous hub.
+- Kept report filters, comparison views and explicit record references available.
+
 ## 2026-11-27 (XZM-006A + XZM-006B Critical Backup Recovery — docs + read-only verification)
 
 - **XZM-006A — Android Signing Key** audit doc added: `docs/project-control/audits/XZM-006A_ANDROID_SIGNING_KEY.md`. Covers (a) six-location Owner checklist for finding the original keystore; (b) `apksigner verify --print-certs` fingerprint extraction from the public live APK + `keytool -list -v` match verification against any found `.jks`; (c) GPG-AES256 encrypted bundle (keystore + keystore.properties + README) stored in two independent locations (password-manager vault + offline media), with passphrase kept separately. Cites `.github/workflows/android-apk.yml` lines 115–140 and 171–196 for the production signer-match logic. XZM-006A status → UNDER_REVIEW; follow-up XZM-006A-impl opens helper scripts + PROJECT_CONNECTIONS.md §11 fingerprint record.
@@ -56,6 +232,18 @@
   (11) `TEST_REPORT.md`, `DECISION_LOG.md`, `TASK_TRACKER.md`, `AI_HANDOVER.md`, `CHANGELOG.md` cross-synchronized with XZM-004R Review-Response entries.
   (12) XZM-010..017 all verified as PROPOSED.
 - **Status:** PR #213 remains Draft. Awaiting Second ChatGPT Independent Review.
+
+## 2026-11-30 — HK-02 Final
+
+- **HK-02 (final):** হাজিরা খাতা — কর্মীর নামের নিচে "হাবে এসেছেন — সকাল ৯:০২ মিনিটে"; অনলাইন হাজিরা অনুযায়ী উপস্থিত/দেরিতে অটো মার্ক (হাবের শুরুর সময় + অতিরিক্ত মিনিট, বাংলাদেশ সময়); তিনটি বাটন উপস্থিত · দেরিতে · অনুপস্থিত, অনুপস্থিতির ভিতরে পেইড ছুটি, না জানিয়ে অনুপস্থিতি, সাধারণ ছুটি, সাপ্তাহিক ছুটি; কোম্পানিতে ছুটির আবেদনের তারিখ; মন্তব্য ঐচ্ছিক; জোনাল ম্যানেজারের "সময়" ট্যাব (পুরোনো দিনের হিসাব বদলায় না); মাসিক খাতায় প্রতিটি ধরনের মোট সংখ্যা ও রঙিন ক্যালেন্ডার। Steadfast Courier প্রশ্নগুলোও এই রিলিজে। দুটি additive migration।
+
+## 2026-11-29 — HK-02
+
+- **HK-02 (completion):** হাজিরা খাতা — ফেরত দেওয়া (কারণসহ), জোনাল খোলা ও ম্যানেজারের নিজের লাইন চূড়ান্ত পাতা থেকেই, মাসিক ও পুরোনো ট্যাব; HK-01 ড্যাশবোর্ডে হাজিরার "দায়িত্বপ্রাপ্ত" = হাবের সব সক্রিয় কর্মী এবং "ফেরত" গোনা; বাইরের কোম্পানির আবেদনের তারিখ আজকের পরে নয়। একটি additive migration, নতুন table/column বা Leave সিস্টেম নেই।
+
+## 2026-11-29 — HK-01
+
+- **HK-01:** Main Register Menu & Archive — sidebar "মূল খাতা" with the five registers; `/app/registers` archive by year → month → date (read only, existing data); honest day states (final / approved / review / draft — never "complete"); empty or closed books are not shown as live. New read-only functions `hk_register_overview|months|days|day` (migration not yet applied to live). Writing page renamed "খাতা লেখা", paths unchanged. Accounts untouched.
 
 ## 2026-11-27
 

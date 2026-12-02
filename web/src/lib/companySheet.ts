@@ -1,5 +1,5 @@
 // Company sheets: the company's own Excel layouts (ID create, ID transfer, ...), learnt from the
-// company's file, filled from HR requests or the staff records, and downloaded looking the same.
+// company's file, filled from Employee requests or the staff records, and downloaded looking the same.
 // When the company changes its layout, the new file is read again and the columns that stayed keep
 // their source; only what is new has to be pointed at something.
 import { supabase } from './supabase'
@@ -11,12 +11,30 @@ import type { CField } from './extra'
 import type { BookSheet } from './sheetRead'
 import { download, laidXlsxBlob, type LaidSheet } from './xlsx'
 
-export type SheetCol = { head: string; group?: string; src: string; w?: number }
+export type SheetCol = { head: string; group?: string; src: string; w?: number; /** the type of a typed-in (input:) column */ type?: InputType; options?: string[] }
+export type InputType = 'text' | 'number' | 'date' | 'dropdown'
+/** What a format is for. Chosen on the format, never guessed from its name. */
+export type SheetAction = 'add_new' | 'active' | 'inactive' | 'transfer' | 'employee_list' | 'custom'
+export const ACTIONS: Array<[SheetAction, string, string]> = [
+  ['add_new', 'নতুন কর্মী (Add New)', 'Add New'], ['active', 'আইডি চালু (Active)', 'Active'], ['inactive', 'আইডি বন্ধ (Inactive)', 'Inactive'],
+  ['transfer', 'বদলি (Transfer)', 'Transfer'], ['employee_list', 'কর্মী তালিকা', 'Employee list'], ['custom', 'অন্য ফরমেট', 'Other format'],
+]
+export const actionLabel = (a: string | null | undefined) => ACTIONS.find(x => x[0] === a)?.[1] ?? 'অন্য ফরমেট'
 export type CompanySheet = {
   id: string; name: string; name_bn: string | null; source: 'requests' | 'staff'; kind: ReqKind | null; format_id: string | null
   title: string | null; title_at: [number, number] | null; columns: SheetCol[]; file_name: string | null; sort_order: number; archived_at: string | null
+  zone_id: string | null; action: SheetAction | null; is_default: boolean; version: number
 }
-export type SheetDraft = Omit<CompanySheet, 'id' | 'archived_at' | 'sort_order'> & { id?: string; sort_order?: number }
+export type SheetDraft = Omit<CompanySheet, 'id' | 'archived_at' | 'sort_order' | 'version'> & { id?: string; sort_order?: number }
+export type SheetVersion = { id: string; sheet_id: string; version: number; note: string | null; created_at: string; snapshot: { name?: string; columns?: SheetCol[]; action?: string | null } }
+export type ProfileMatch = { kind: 'standard' | 'custom'; code: string; label: string } | null
+
+/** The format that serves an action: the zone's own default first, then the company-wide default, then any of that action. No name guessing. */
+export function pickSheet(list: CompanySheet[], action: SheetAction, zone: string | null): CompanySheet | undefined {
+  const mine = list.filter(s => !s.archived_at && s.action === action && (!s.zone_id || s.zone_id === zone))
+  const rank = (s: CompanySheet) => (s.zone_id ? 0 : 2) + (s.is_default ? 0 : 1)
+  return [...mine].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))[0]
+}
 
 const fail = (e: { message: string; code?: string } | null) => { if (e) throw new HrError(e.message, e.code) }
 
@@ -28,13 +46,28 @@ export const companySheets = {
   save: async (s: SheetDraft) => {
     const row = { name: s.name, name_bn: s.name_bn || null, source: s.source, kind: s.source === 'requests' ? s.kind : null,
       format_id: s.source === 'requests' ? s.format_id || null : null, title: s.title || null, title_at: s.title_at ?? null,
-      columns: s.columns.map(c => ({ head: c.head, ...(c.group ? { group: c.group } : {}), src: c.src, ...(c.w ? { w: c.w } : {}) })), file_name: s.file_name || null }
+      columns: s.columns.map(c => ({ head: c.head, ...(c.group ? { group: c.group } : {}), src: c.src, ...(c.w ? { w: c.w } : {}),
+        ...(c.type && c.type !== 'text' ? { type: c.type } : {}), ...(c.options?.length ? { options: c.options } : {}) })),
+      file_name: s.file_name || null, zone_id: s.zone_id ?? null, action: s.action ?? 'custom', is_default: s.is_default }
     const r = s.id ? await supabase.from('company_sheets').update(row).eq('id', s.id) : await supabase.from('company_sheets').insert(row)
     fail(r.error)
   },
   archive: async (id: string, reason: string) => {
     const { error } = await supabase.from('company_sheets').update({ archived_at: new Date().toISOString(), archive_reason: reason || null }).eq('id', id)
     fail(error)
+  },
+  versions: async (id: string): Promise<SheetVersion[]> => {
+    const { data, error } = await supabase.from('company_sheet_versions').select('*').eq('sheet_id', id).order('version', { ascending: false }).limit(30)
+    fail(error); return (data ?? []) as SheetVersion[]
+  },
+  /** Makes an older version the live one again (a new version is written; nothing is lost). */
+  restore: async (id: string, version: number, note?: string) => {
+    const { error } = await supabase.rpc('company_sheet_restore', { p_sheet: id, p_version: version, p_note: note || null }); fail(error)
+  },
+  /** Does the profile already have a box for this heading? null = no. */
+  profileMatch: async (text: string): Promise<ProfileMatch> => {
+    const { data, error } = await supabase.rpc('profile_field_match', { p_text: text }); fail(error)
+    return (data ?? null) as ProfileMatch
   },
   people: async (ids: string[], fields: string[]): Promise<Record<string, Record<string, unknown>>> => {
     if (!ids.length) return {}
@@ -51,6 +84,7 @@ export function sheetFriendly(err: unknown): string {
   if (/does not match the kind/i.test(m)) return 'ফর্ম আর শিটের ধরন মিলছে না'
   if (/company_sheets_name_uq|duplicate key|unique/i.test(m)) return 'এই নামে একটা শিট আগেই আছে — অন্য নাম দিন'
   if (/company_sheets.*does not exist|schema cache|PGRST205/i.test(m)) return 'কোম্পানি শিট এখনো ডাটাবেসে চালু হয়নি (migration 20261121000500 বসাতে হবে)'
+  if (/company_sheets_default_uq|already.*default/i.test(m)) return 'এই কাজের জন্য আরেকটা ডিফল্ট ফরমেট আগেই আছে — সেটা ডিফল্ট থেকে সরিয়ে আবার চেষ্টা করুন'
   if (/row-level security|42501|Not authorised/i.test(m)) return 'এই কাজের অনুমতি আপনার নেই'
   if (/Too many people/i.test(m)) return 'এক শিটে সর্বোচ্চ ৫০০০ জন — হাব বা তারিখ বেছে ছোট করুন'
   return m
@@ -71,6 +105,10 @@ export const DOC_SRC: Array<[string, string]> = [['doc:photo', 'ছবি জম
 export const REQ_SRC: Array<[string, string]> = [['req.hub', 'রিকুয়েস্টের হাব (বদলিতে: পুরোনো হাব)'], ['req.no', 'রিকুয়েস্ট নং'], ['req.date', 'রিকুয়েস্টের তারিখ'], ['req.status', 'রিকুয়েস্টের অবস্থা'],
   ['req.result', 'ফলাফল'], ['req.note', 'নোট'], ['req.decision', 'সিদ্ধান্তের নোট']]
 
+/** Typed in while the file is made (the new hub, the date, the reason…): used only in the file, never saved to the employee. */
+export const INPUT_SRC: Array<[string, string]> = [['input:to_hub', 'নতুন হাব (টাইপ/বাছাই)'], ['input:effective_date', 'কার্যকরের তারিখ (টাইপ)'], ['input:reason', 'কারণ (টাইপ)'],
+  ['input:remarks', 'মন্তব্য (টাইপ)'], ['input:extra', 'অন্য তথ্য (টাইপ)']]
+export const INPUT_KEY_LABEL: Record<string, string> = { to_hub: 'নতুন হাব', from_hub: 'আগের হাব', effective_date: 'কার্যকরের তারিখ', reason: 'কারণ', remarks: 'মন্তব্য', extra: 'অন্য তথ্য' }
 export type SrcCtx = { source: 'requests' | 'staff'; fields: ReqField[]; custom: CField[] }
 export type SrcGroup = { label: string; items: Array<[string, string]> }
 
@@ -78,6 +116,7 @@ export type SrcGroup = { label: string; items: Array<[string, string]> }
 export function srcGroups(ctx: SrcCtx): SrcGroup[] {
   const out: SrcGroup[] = [
     { label: 'সাধারণ', items: [['sl', 'ক্রমিক নং (১, ২, ৩…)'], ['blank', 'খালি — নামানোর আগে হাতে লিখব'], ['ref', 'রেফারেন্স — নাম ও আইডি'], ['fixed:', 'সব সারিতে একই লেখা…']] },
+    { label: 'ফাইল বানানোর সময় টাইপ', items: INPUT_SRC },
     { label: 'কর্মীর তথ্য', items: [...EXPORT_FIELDS.map(([f, bn]) => [`emp:${f}`, bn] as [string, string]),
       ...ctx.custom.map(c => [`emp:cf:${c.code}`, `${c.label_bn || c.label} (প্রোফাইলের ঘর)`] as [string, string])] },
     { label: 'কাগজপত্র', items: DOC_SRC },
@@ -91,6 +130,7 @@ export function srcGroups(ctx: SrcCtx): SrcGroup[] {
 }
 export function srcLabel(part: string, ctx: SrcCtx): string {
   if (part.startsWith('fixed:')) return `“${part.slice(6)}”`
+  if (part.startsWith('input:') && !INPUT_SRC.some(i => i[0] === part)) return `টাইপ: ${INPUT_KEY_LABEL[part.slice(6)] ?? part.slice(6)}`
   for (const g of srcGroups(ctx)) { const hit = g.items.find(i => i[0] === part); if (hit) return hit[1] }
   if (part.startsWith('req:')) return `ফর্মের ঘর: ${part.slice(4)}`
   return part
@@ -214,7 +254,9 @@ export type BuiltRow = { id: string; label: string; status?: ReqStatus; /** made
 export type Built = { rows: BuiltRow[]; hidden: number }
 export type BuildOpts = { from?: string | null; to?: string | null; hub?: string | null; zone?: string | null; statuses?: ReqStatus[]; status?: string | null; q?: string | null
   /** also list transfers / status changes made straight in the system, which have no request */ withDirect?: boolean
-  custom: CField[]; lang?: string }
+  custom: CField[]; lang?: string
+  /** staff sheet: exactly these people (the ones ticked on the screen) instead of a filter */ ids?: string[]
+  /** typed-in values for input: columns — per row id, and one value for everybody */ inputs?: Record<string, Record<string, string>>; common?: Record<string, string> }
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -226,9 +268,10 @@ let hubCache: Promise<Record<string, string>> | null = null
 /** Hub names as the company writes them (no number code added). */
 const hubNames = () => (hubCache ??= org.hubs().then(l => Object.fromEntries(l.map(h => [h.id, h.name]))).catch(() => { hubCache = null; return {} as Record<string, string> }))
 
-function valueOf(part: string, i: number, emp: Record<string, unknown> | undefined, r: HrRequest | undefined, hubs: Record<string, string>, o: BuildOpts): string | number {
+function valueOf(part: string, i: number, emp: Record<string, unknown> | undefined, r: HrRequest | undefined, hubs: Record<string, string>, o: BuildOpts, rid = ''): string | number {
   if (part === 'sl') return i + 1
   if (part === 'blank') return ''
+  if (part.startsWith('input:')) { const k = part.slice(6); return o.inputs?.[rid]?.[k] ?? o.common?.[k] ?? '' }
   if (part.startsWith('fixed:')) return part.slice(6)
   if (part === 'ref') {
     const name = r?.ref_name || (emp?.referrer_name as string | undefined) || '', code = r?.ref_name ? r.ref_code : r?.ref_code || (emp?.referrer_code as string | undefined)
@@ -280,15 +323,14 @@ export async function buildSheet(sheet: Pick<CompanySheet, 'source' | 'kind' | '
   const empFields = [...new Set([...all.filter(p => p.startsWith('emp:')).map(p => p.slice(4)), ...all.filter(p => p.startsWith('doc:')),
     ...(all.includes('ref') ? ['referrer_name', 'referrer_code'] : []), 'full_name', 'employee_code'])]
   const hubs = await hubNames()
-  const cells = (i: number, emp: Record<string, unknown> | undefined, r: HrRequest | undefined) =>
-    chains.map(ch => { for (const p of ch) { const v = valueOf(p, i, emp, r, hubs, o); if (v !== '' && v !== '—') return v } return '' })
+  const cells = (i: number, emp: Record<string, unknown> | undefined, r: HrRequest | undefined, rid = '') =>
+    chains.map(ch => { for (const p of ch) { const v = valueOf(p, i, emp, r, hubs, o, rid); if (v !== '' && v !== '—') return v } return '' })
 
   if (sheet.source === 'staff') {
-    const base = await staffAdmin.exportRows(['employee_code', 'full_name'], { zone: o.zone, hub: o.hub, status: o.status, q: o.q })
-    const ids = base.map(b => String(b._id))
+    const ids = o.ids ?? (await staffAdmin.exportRows(['employee_code', 'full_name'], { zone: o.zone, hub: o.hub, status: o.status, q: o.q })).map(b => String(b._id))
     const people = await companySheets.people(ids, empFields)
     const seen = ids.filter(id => people[id])
-    return { rows: seen.map((id, i) => ({ id, label: String(people[id].full_name ?? ''), cells: cells(i, people[id], undefined) })), hidden: ids.length - seen.length }
+    return { rows: seen.map((id, i) => ({ id, label: String(people[id].full_name ?? ''), cells: cells(i, people[id], undefined, id) })), hidden: ids.length - seen.length }
   }
   const ofKind = (await hrReq.between(o.from ?? null, o.to ?? null)).filter(r => r.kind === sheet.kind && (!sheet.format_id || r.format_id === sheet.format_id))
   const direct = o.withDirect && DIRECT_KINDS.includes(sheet.kind ?? 'custom') ? await directChanges(sheet.kind!, o, ofKind, hubs) : []
@@ -296,7 +338,7 @@ export async function buildSheet(sheet: Pick<CompanySheet, 'source' | 'kind' | '
     .sort((a, b) => a.created_at.localeCompare(b.created_at))
   const people = await companySheets.people([...new Set(list.map(r => r.employee_id).filter(Boolean) as string[])], empFields)
   return { rows: list.map((r, i) => { const emp = r.employee_id ? people[r.employee_id] : undefined
-    return { id: r.id, label: String(r.data.full_name || emp?.full_name || r.request_no), status: r.status, direct: r.id.startsWith('direct:') || undefined, cells: cells(i, emp, r) } }), hidden: 0 }
+    return { id: r.id, label: String(r.data.full_name || emp?.full_name || r.request_no), status: r.status, direct: r.id.startsWith('direct:') || undefined, cells: cells(i, emp, r, r.id) } }), hidden: 0 }
 }
 
 /** The merged cells above the headings: the title and the grouped headings, placed as in the company's file. */
@@ -334,4 +376,57 @@ export function downloadSheet(sheet: Pick<CompanySheet, 'name' | 'title' | 'titl
   const file = `${base} ${today()}.xlsx`
   download(laidXlsxBlob([{ name: 'Sheet1', ...bandOf(sheet), heads: sheet.columns.map(c => c.head), rows: body, widths: sheet.columns.map(c => c.w) }]), file)
   return file
+}
+
+// ------------------------------------------------------------------ what a cell still needs (the "missing data" marks)
+export type CellNeed = 'auto' | 'input' | 'none'
+/** 'auto' = comes from the profile (empty = data is missing); 'input' = typed while making the file; 'none' = fixed / blank / serial. */
+export function colNeed(c: Pick<SheetCol, 'src'>): CellNeed {
+  const p = srcParts(c.src)
+  if (p.some(x => x.startsWith('input:'))) return 'input'
+  if (p.some(x => x.startsWith('emp:') || x.startsWith('doc:'))) return 'auto'
+  return 'none'
+}
+/** The profile box a column reads (emp:cf:<code> → code), so a missing value can be collected. */
+export function colProfileCode(c: Pick<SheetCol, 'src'>): string | null {
+  const p = srcParts(c.src).find(x => x.startsWith('emp:cf:')); return p ? p.slice(7) : null
+}
+/** The input keys a format asks for while the file is made. */
+export function inputKeys(cols: SheetCol[]): Array<{ key: string; col: SheetCol }> {
+  const seen = new Set<string>(), out: Array<{ key: string; col: SheetCol }> = []
+  for (const c of cols) for (const p of srcParts(c.src)) if (p.startsWith('input:')) { const key = p.slice(6); if (!seen.has(key)) { seen.add(key); out.push({ key, col: c }) } }
+  return out
+}
+
+/** A format written for requests (req:<box> columns) used on people picked from the list: each request box becomes a typed input of the same name,
+ *  so "New Hub Name" (req:to_hub) is asked for while the file is made. Formats already written for people are returned as they are. */
+export function asPeopleSheet<T extends Pick<CompanySheet, 'source' | 'columns'>>(sheet: T): T & { source: 'staff' } {
+  // request boxes that are simply facts about the person are read from the profile (the old hub is the hub he is in now)
+  const PROFILE: Record<string, string> = { full_name: 'emp:full_name', employee_code: 'emp:employee_code', mobile: 'emp:mobile', position: 'emp:position_name',
+    from_hub: 'emp:hub_name', hub: 'emp:hub_name', old_hub: 'emp:hub_name', nid: 'emp:nid_number', address: 'emp:permanent_address', joining_date: 'emp:joining_date' }
+  // the rest is asked while the file is made
+  const KEY: Record<string, string> = { last_date: 'effective_date', new_hub: 'to_hub', reason_type: 'reason', note: 'remarks' }
+  const map = (part: string) => {
+    if (part.startsWith('req:')) { const k = part.slice(4); return PROFILE[k] ?? `input:${KEY[k] ?? k}` }
+    if (part === 'req.hub') return 'emp:hub_name'
+    if (part === 'req.date') return 'input:effective_date'
+    if (part === 'req.note' || part === 'req.decision') return 'input:remarks'
+    if (part.startsWith('req.')) return 'blank'
+    return part
+  }
+  if (sheet.source !== 'requests') return sheet as T & { source: 'staff' }
+  return { ...sheet, source: 'staff' as const, columns: sheet.columns.map(c => {
+    const parts = srcParts(c.src).map(map)
+    const typed = parts.find(p => p.startsWith('input:'))
+    return { ...c, src: joinSrc([...new Set(parts)]), ...(typed && /date/i.test(typed) ? { type: 'date' as const } : {}) }
+  }) }
+}
+
+/** Headings that are asked for while the file is made, not read from the profile (new hub, effective date, reason). null = not one of them. */
+export function guessInput(head: string): { src: string; type: InputType } | null {
+  const h = norm(head)
+  if (/(new|to|transfer|নতুন|গন্তব্য).*(hub|হাব)|(hub|হাব).*(new|to|নতুন)/.test(h) && !/old|present|from|পুরো|বর্তমান/.test(h)) return { src: 'input:to_hub', type: 'text' }
+  if (/(effective|last working|from date|কার্যকর|শেষ কর্মদিবস)|^date$|তারিখ/.test(h) && !/birth|জন্ম|join|যোগদান/.test(h)) return { src: 'input:effective_date', type: 'date' }
+  if (/reason|remark|কারণ|মন্তব্য/.test(h)) return { src: 'input:reason', type: 'text' }
+  return null
 }

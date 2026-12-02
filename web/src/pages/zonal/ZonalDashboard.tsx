@@ -61,7 +61,7 @@ export function ZonalDashboard() {
     if (d.hubs.unverified_days) a.push({ tone: 'warn', text: L(`${n(d.hubs.unverified_days)} দিনের হাব হিসাব যাচাই বাকি`, `${d.hubs.unverified_days} hub-days not verified`), to: '/app/hub/ops' })
     if (d.tasks.awaiting_confirmation) a.push({ tone: 'warn', text: L(`${n(d.tasks.awaiting_confirmation)}টি কাজ জমা পড়েছে, নিশ্চিত করা বাকি`, `${d.tasks.awaiting_confirmation} tasks waiting for confirmation`), to: '/app/hub/tasks' })
     if (d.claims_pending) a.push({ tone: 'warn', text: L(`${n(d.claims_pending)}টি যাতায়াত ক্লেইম অনুমোদনের অপেক্ষায়`, `${d.claims_pending} travel claims waiting`), act: () => setTab('visits') })
-    if (d.data_completion.incomplete) a.push({ tone: 'info', text: L(`${n(d.data_completion.incomplete)} জনের প্রোফাইল অসম্পূর্ণ (গড় ${n(d.data_completion.average_pct)}%)`, `${d.data_completion.incomplete} profiles incomplete`), to: '/app/hr/profile-gaps' })
+    if (d.data_completion.incomplete) a.push({ tone: 'info', text: L(`${n(d.data_completion.incomplete)} জনের প্রোফাইল অসম্পূর্ণ (গড় ${n(d.data_completion.average_pct)}%)`, `${d.data_completion.incomplete} profiles incomplete`), to: '/app/employee/profile-gaps' })
     if (d.travel.unclaimed) a.push({ tone: 'info', text: L(`${n(d.travel.unclaimed)}টি ভিজিটের ক্লেইম জমা হয়নি`, `${d.travel.unclaimed} visits not claimed`), act: () => setTab('visits') })
     return a
   }, [d, hubs.data, L, n])
@@ -149,7 +149,7 @@ export function ZonalDashboard() {
     {tab === 'plan' && <WorkforcePlan zone={zone} from={from} to={to} onToast={toast} />}
     {tab === 'visits' && <VisitsClaims zone={zone} from={from} to={to} onToast={m => { toast(m); void dash.reload() }} />}
 
-    {detail && <WorkList stat={detail.stat} title={detail.title} zone={z} from={from} to={to} onClose={() => setDetail(null)} onOpen={id => nav(`/app/hr/employees/${id}`)} />}
+    {detail && <WorkList stat={detail.stat} title={detail.title} zone={z} from={from} to={to} onClose={() => setDetail(null)} onOpen={id => nav(`/app/employee/profile/${id}`)} />}
     {!can('zonal.dashboard.view') && <p className="muted small">{L('এই পাতা দেখার অনুমতি দরকার: zonal.dashboard.view', 'Needs zonal.dashboard.view')}</p>}
     <AppDownloadCard />
   </AppShell>

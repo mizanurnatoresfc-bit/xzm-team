@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
-const PORT = 4179, BASE = `http://localhost:${PORT}`
+const authStorageKey = process.env.TEST_AUTH_STORAGE_KEY ?? 'sb-ndgnhvbpmtxrpplgsslz-auth-token'
+const PORT = process.env.XZM_HUB_ONLY ? 4181 : 4179, BASE = `http://localhost:${PORT}`
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u1', role: 'authenticated', exp: 4102444800, email: 'owner@example.com' })}.sig`
 const session = { access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800,
@@ -82,15 +83,15 @@ try {
   for (const [size, viewport] of [['pc', { width: 1366, height: 800 }], ['phone', { width: 390, height: 800 }]]) {
     // --- not signed in: every app page goes to the login screen
     const anon = await browser.newContext({ viewport, serviceWorkers: 'block' })
-    await anon.route(/supabase\.co|fonts\.(googleapis|gstatic)/, r => r.abort())
+    await anon.route(/supabase\.co|xzm-hub-test\.invalid|fonts\.(googleapis|gstatic)/, r => r.abort())
     const lp = await anon.newPage()
     await lp.goto(`${BASE}/app/hr/employees`); await lp.waitForURL(/\/staff\/login/, { timeout: 8000 }).catch(() => {})
     check(/\/staff\/login/.test(lp.url()), `${size}: signed-out visitor is sent to the login page`)
     // forgot password: an Employee ID gets told whom to ask; an email gets a link (the same answer whether or not it exists)
     const recover = []
-    await anon.unroute(/supabase\.co|fonts\.(googleapis|gstatic)/)
+    await anon.unroute(/supabase\.co|xzm-hub-test\.invalid|fonts\.(googleapis|gstatic)/)
     await anon.route(/fonts\.(googleapis|gstatic)/, r => r.abort())
-    await anon.route(/supabase\.co/, r => {
+    await anon.route(/supabase\.co|xzm-hub-test\.invalid/, r => {
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors })
       if (r.request().url().includes('/auth/v1/recover')) { recover.push({ url: r.request().url(), body: r.request().postDataJSON() }); return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{}' }) }
@@ -107,16 +108,22 @@ try {
 
     // --- signed in as the Super Admin
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' })
-    await ctx.addInitScript(s => { localStorage.setItem('sb-ndgnhvbpmtxrpplgsslz-auth-token', s) }, JSON.stringify(session))
+    await ctx.addInitScript(({ key, data }) => { localStorage.setItem(key, data) }, { key: authStorageKey, data: JSON.stringify(session) })
     await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|tile\.openstreetmap\.org|nominatim\.openstreetmap\.org|router\.project-osrm\.org/, r => r.abort())
     const nodiParts = { chat: true, teach: true, office: true, gaps: true, followup: true }
+    let authenticatedUser = session.user
+    let permittedHubs = hubRows
+    let scopedGrants = null
+    let holdMorningSave = null
     let morningDone = false
     let morningWindow = 'open'
     let morningBoundary = 0
-    const created = [], accounts = [], mobiles = [], removed = [], recoded = [], exported = [], acted = [], posted = [], started = [], pwChanged = [], flowCalls = []
+    const created = [], accounts = [], mobiles = [], removed = [], recoded = [], exported = [], acted = [], posted = [], started = [], pwChanged = [], flowCalls = [], hkCalls = []
     let asEmployee = false, withGaps = false, mineOpen = false, menuNow = null, menuFail = false, plainStaff = false, permsNow = null, homePanels = ['my_work', 'quick_links'], ownInstalled = false, staffSecs = null
     let opsDeadlines = { zone_id: 'z1', pickup: '18:00', pickup_return: null, delivery_return: '19:20', delivery: '21:00' }
     let withOpsDeadlineCard = false
+    let entryDemoSlots = null
+    const entryDemoReports = []
     const prospects = []
     const routePlaces = [['আমহাটি', 'Amhati', 24.4315, 89.0003], ['দিঘাপতিয়া', 'Dighapatia', 24.4400, 88.9800], ['ছাতনী', 'Chhatni', 24.4500, 88.9500], ['হালসা', 'Halsa', 24.3800, 89.0400],
       ['বড়হরিশপুর', 'Barahorishpur', 24.4000, 89.0300], ['তেবাড়িয়া', 'Tebaria', 24.4200, 88.9500], ['কাফুরিয়া', 'Kafuria', 24.3900, 88.9600], ['লক্ষীপুর', 'Laxmipur', 24.4600, 89.0200]]
@@ -159,13 +166,74 @@ try {
       rq('q2', 'HR-00002', 'e02', 'h4', 'processing', { employee_code: '5002', full_name: 'Karim Ali', from_hub: 'Boraigram', to_hub: 'h1', effective_date: '2026-11-22', reason: 'Punishment transfer', new_basic: '14000' }),
       rq('q1', 'HR-00001', 'e01', 'h4', 'submitted', { employee_code: '5001', full_name: 'Rahim Sheikh', from_hub: 'Boraigram', to_hub: 'h2', effective_date: '2026-11-20', reason: 'Lalpur service better' }, { ref_name: 'Zonal Karim', ref_code: '777' }),
       { ...rq('q3', 'HR-00003', 'e03', 'h1', 'submitted', { full_name: 'Someone Else' }), kind: 'id_active', format_id: 'f-active' }]
-    await ctx.route(/supabase\.co/, r => {
+    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, async r => {
       const u = r.request().url()
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
       const j = d => r.fulfill({ status: 200, contentType: 'application/json', headers: { ...cors, 'content-range': '0-0/0' }, body: JSON.stringify(d) })
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors })
-      if (u.includes('/auth/v1/user')) return j(session.user)
+      if (u.includes('/auth/v1/user')) return j(authenticatedUser)
+      if (u.includes('/auth/v1/logout')) return r.fulfill({ status: 204, headers: cors })
+      // HK-01: the five main registers (read-only archive). One hub, a few days; pickup/return has no data, expenses are readable but empty.
+      if (/rpc\/hk_register_/.test(u)) {
+        const body = r.request().postDataJSON() ?? {}, fn = u.split('rpc/')[1].split('?')[0]
+        hkCalls.push({ fn, ...body })
+        if (fn === 'hk_register_overview') return j([
+          { kind: 'delivery_cash', can_view: true, first_date: '2026-11-02', last_date: '2026-11-26', days: 3, final_days: 1, last_state: 'review', live: true },
+          { kind: 'pickup_return', can_view: true, first_date: null, last_date: null, days: 0, final_days: 0, last_state: null, live: false },
+          { kind: 'pending_return', can_view: false, first_date: null, last_date: null, days: 0, final_days: 0, last_state: null, live: false },
+          { kind: 'attendance', can_view: true, first_date: '2025-12-04', last_date: '2026-11-26', days: 6, final_days: 3, last_state: 'draft', live: true },
+          { kind: 'hub_expense', can_view: true, first_date: null, last_date: null, days: 0, final_days: 0, last_state: null, live: false }])
+        if (fn === 'hk_register_months') return j([
+          { month: '2026-11-01', days: 3, final_days: 1, approved_days: 0, review_days: 0, draft_days: 2 },
+          { month: '2026-10-01', days: 2, final_days: 2, approved_days: 0, review_days: 0, draft_days: 0 },
+          { month: '2025-12-01', days: 1, final_days: 0, approved_days: 0, review_days: 0, draft_days: 1 }])
+        if (fn === 'hk_register_days') return j(body.p_month === '2026-11-01' ? [
+          { date: '2026-11-04', state: 'final', entries: 2, figures: { present: 2 }, closed_at: '2026-11-04T12:00:00Z' },
+          { date: '2026-11-25', state: 'draft', entries: 2, figures: { present: 1, unmarked: 1 }, closed_at: null },
+          { date: '2026-11-26', state: 'draft', entries: 2, figures: { present: 1, unmarked: 1 }, closed_at: null }]
+          : body.p_month === '2025-12-01' ? [{ date: '2025-12-04', state: 'draft', entries: 1, figures: { unmarked: 1 }, closed_at: null }] : [])
+        if (fn === 'hk_register_dashboard') {
+          // HK-01D: five books, six KPIs each, names behind every number.
+          const empty = { total_assigned: [], submitted: [], pending: [], manager_wrote: [], approved: [], returned: [] }
+          const zero  = { total_assigned: 0,  submitted: 0,  pending: 0,  manager_wrote: 0,  approved: 0,  returned: 0  }
+          return j({ hub_id: body.p_hub, work_date: body.p_date, books: [
+            { kind: 'delivery_cash',  can_view: true,  counts: { ...zero, total_assigned: 2, submitted: 1, pending: 1 },
+              names: { ...empty, total_assigned: [{ employee_id: 'e00', name: 'Staff 00' }, { employee_id: 'e01', name: 'Staff 01' }],
+                       submitted: [{ employee_id: 'e00', name: 'Staff 00' }], pending: [{ employee_id: 'e01', name: 'Staff 01' }] } },
+            { kind: 'pickup_return',  can_view: true,  counts: zero, names: empty },
+            { kind: 'pending_return', can_view: false, counts: { total_assigned: null, submitted: null, pending: null, manager_wrote: null, approved: null, returned: null }, names: empty },
+            { kind: 'attendance',     can_view: true,  counts: { ...zero, total_assigned: 2, submitted: 2, approved: 2, manager_wrote: 1 },
+              names: { ...empty, total_assigned: [{ employee_id: 'e00', name: 'Staff 00' }, { employee_id: 'e01', name: 'Staff 01' }],
+                       submitted:    [{ employee_id: 'e00', name: 'Staff 00' }, { employee_id: 'e01', name: 'Staff 01' }],
+                       approved:     [{ employee_id: 'e00', name: 'Staff 00' }, { employee_id: 'e01', name: 'Staff 01' }],
+                       manager_wrote: [{ employee_id: 'e01', name: 'Staff 01' }] } },
+            { kind: 'hub_expense',    can_view: true,  counts: zero, names: empty },
+          ] })
+        }
+        if (fn === 'hk_register_day') return j(body.p_date === '2026-11-04'
+          ? { kind: body.p_kind, date: body.p_date, exists: true, hub_name: 'Natore Sadar', state: 'final', entries: 2, figures: { present: 2, late: 0, half_day: 0, absent: 0, leave: 0, unmarked: 0 }, closed_at: '2026-11-04T12:00:00Z',
+              rows: [{ employee_id: 'e00', name: 'Staff 00', status: 'present', late_time: null, note: null }, { employee_id: 'e01', name: 'Staff 01', status: 'present', late_time: null, note: null }], extra: { sheet_status: 'submitted' } }
+          : { kind: body.p_kind, date: body.p_date, exists: true, hub_name: 'Natore Sadar', state: 'draft', entries: 2, figures: { present: 1, late: 0, half_day: 0, absent: 0, leave: 0, unmarked: 1 }, closed_at: null,
+              rows: [{ employee_id: 'e00', name: 'Staff 00', status: 'present', late_time: null, note: null }, { employee_id: 'e01', name: 'Staff 01', status: null, late_time: null, note: null }], extra: { sheet_status: 'draft' } })
+      }
+      if (u.includes('/functions/v1/auth-login') && r.request().postDataJSON()?.email === 'second@example.test') {
+        authenticatedUser = { ...session.user, id: 'u2', email: 'second@example.test', user_metadata: { full_name: 'Second user' } }
+        const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u2', role: 'authenticated', exp: 4102444800 })}.sig`
+        return j({ access_token: token, refresh_token: 'second-fixture-refresh' })
+      }
       if (u.includes('/functions/v1/admin-users')) { const b = r.request().postDataJSON(); if (b?.action === 'change_password') { pwChanged.push(b); return j({ ok: true }) } }
+      // employee_mgmt_access (EM-02): what the employee pages and the menu rows may do, taken from the same grants the test sets
+      if (u.includes('rpc/employee_mgmt_access')) {
+        const gs = scopedGrants ?? (permsNow ? permsNow.map(c => ({ permission_code: c })) : plainStaff ? [] : [{ permission_code: '*', is_super: true }])
+        const has = c => gs.some(g => g.is_super || g.permission_code === '*' || g.permission_code === c)
+        const view = has('hr.employee.edit') || has('hr.request.approve') ? 'zonal' : has('hr.employee.view') ? 'manager' : 'staff'
+        const on = view !== 'staff', z = view === 'zonal'
+        return j({ employee_id: null, view, pages: { staff_self: true, manager_staff: view === 'manager', manager_official: view === 'manager', zonal_staff: z, zonal_official: z },
+          scope: { global: z, zone_ids: [], hubs: permittedHubs.map(h => ({ id: h.id, zone_id: h.zone_id ?? 'z1', code: h.code ?? '', name: h.name })) },
+          can: { view_list: on, see_sensitive: z, edit_profile: on, request_new: on, request_exit: on, decide_requests: z, add_new_direct: z, issue_id: z, change_status: z, transfer: z,
+            delete_wrong_entry: z, bring_people: on, company_format: z, export_list: z, manage_formats: z, manage_fields: z, collect_data: z } })
+      }
+      if (u.includes('rpc/my_permissions') && scopedGrants) return j(scopedGrants)
       if (u.includes('rpc/my_permissions') && permsNow) return j(permsNow.map(c => ({ permission_code: c, scope_type: 'global', zone_id: null, hub_id: null, is_super: false })))
       if (u.includes('rpc/my_permissions')) return j(plainStaff ? [{ permission_code: 'hr.attendance.self', scope_type: 'global', zone_id: null, hub_id: null, is_super: false }]
         : [{ permission_code: '*', scope_type: 'global', zone_id: null, hub_id: null, is_super: true }])
@@ -191,6 +259,8 @@ try {
           { key: 'reason', label: 'বিস্তারিত কারণ', type: 'textarea', required: true }] }])
       if (u.includes('rpc/ref_hub_people')) return j(staffRows.map(e => ({ id: e.id, employee_code: e.employee_code, full_name: e.full_name, post: 'Rider', mobile: e.mobile ?? null })))
       if (u.includes('rpc/hr_referrals')) return j([{ id: 'e07', employee_code: '1007', full_name: 'Karim Mia', position_name: 'Rider', hub_name: 'Lalpur', zone_name: 'Natore', status: 'active', joining_date: '2026-10-01' }])
+      if (u.includes('rpc/profile_field_match')) return j(null)
+      if (u.includes('rpc/ref_zone_hubs')) return j([{ id: 'h1', name: 'Natore Sadar' }, { id: 'h2', name: 'Lalpur' }])
       if (u.includes('/rest/v1/referral_prospects') && r.request().method() === 'POST') { prospects.push(r.request().postDataJSON()); return j(null) }
       if (u.includes('rpc/role_admin_list')) return j(roles)
       // advanced role & permission pages
@@ -206,6 +276,20 @@ try {
       if (/rpc\/(role_admin_save|access_overrides_save|user_admin_assign_role|user_admin_revoke_role)(\?|$)/.test(u)) { const fn = u.split('rpc/')[1].split('?')[0]
         flowCalls.push({ fn, ...r.request().postDataJSON() }); return j(fn === 'role_admin_save' ? r.request().postDataJSON()?.p_id ?? 'r9' : fn === 'access_overrides_save' ? { added: 1, kept: 1, removed: 0 } : fn === 'user_admin_assign_role' ? 'a9' : null) }
       if (u.includes('rpc/role_dashboard_list')) return j([{ role_id: 'r2', code: 'hub_manager', name: 'Hub Manager', name_bn: null, is_super: false, panels: ['my_work', 'quick_links'], user_count: 4, default_view: 'self' }])
+      if (u.includes('rpc/data_entry_shift_mine')) return j({ heads:[], hubs:entryDemoSlots ? [
+        { id:'h1', name:'DEMO Data Entry Hub', day:dhakaToday, running:true, attendance:'present', due_slots:entryDemoSlots,
+          last_attempted:0, last_minutes:0, colleagues:[], duties:[] },
+      ] : [] })
+      if (u.includes('rpc/data_entry_shift_timing')) { const start = new Date(Date.now() - 30 * 60_000)
+        return j({ day: dhakaToday, elapsed: 30, open_minutes: 480, running: true, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 480 * 60_000).toISOString(),
+          standing_start: '18:00', departure: '19:30', next_day: dhakaToday, next_departure: null,
+          checkpoints: [0, 90, 180].map((m, i) => ({ slot: i + 1, minute: m, at: new Date(start.getTime() + m * 60_000).toISOString() })) }) }
+      if (u.includes('rpc/data_entry_shift_action')) {
+        const request = r.request().postDataJSON()
+        entryDemoReports.push(request)
+        entryDemoSlots = entryDemoSlots?.filter(slot => slot !== request.p_values.slot) ?? null
+        return j(null)
+      }
       if (u.includes('rpc/staff_panel_sections')) return j(staffSecs)
       if (u.includes('rpc/role_staff_sections_save')) { flowCalls.push({ fn: 'role_staff_sections_save', ...r.request().postDataJSON() }); return j(null) }
       if (u.includes('rpc/role_dashboard_save')) { flowCalls.push({ fn: 'role_dashboard_save', ...r.request().postDataJSON() }); return j(null) }
@@ -304,6 +388,7 @@ try {
           people: [{ employee_id: 'e02', code: '7982', name: 'Alamin Sarker', position: 'Rider', position_code: 'rider', has_login: true, saved: false, record_status: null, explanations: [],
             mark: { id: 'm1', kind: 'present', note: null, status: 'waiting', marked_at: `${d}T04:00:00Z`, applied_on_site: null, site_applied_on: null, site_ref: null, application_no: null },
             value: { manager_ok: null, final_status: null, late_time: null, online_marked: null, online_reason: null, absence_app_date: null, absence_app_ref: null, unauthorized: false, note: null } }] }) }
+      if (u.includes('rpc/att_sheet_save')) return j('fixture-sheet')
       if (u.includes('rpc/wf_applications')) return j([])
       // the staff work profile: one person with a submitted and a draft register, a cancelled route and a delivery line
       if (u.includes('rpc/staff_profile_people')) return j([{ id: 'e02', code: '7982', name: 'Alamin Sarker', post: 'Rider', status: 'active' }])
@@ -333,7 +418,10 @@ try {
         if (fn !== 'wf_morning_get') flowCalls.push({ fn, ...body })
         if (fn === 'wf_morning_submit') { morningDone = true; return j({ revision: 1, mode: 'manager', submitted_at: '2026-11-24T02:00:00Z', already: false }) }
         if (fn === 'wf_morning_return') return j(2)
-        if (fn === 'wf_morning_save') return j(null)
+        if (fn === 'wf_morning_save') {
+          if (holdMorningSave) await holdMorningSave
+          return j(null)
+        }
         const instant = Date.now()
         if (!morningBoundary) morningBoundary = instant + 1400
         const cutoff = morningWindow === 'closing' ? morningBoundary : instant + 3600_000
@@ -493,6 +581,11 @@ try {
       if (u.includes('/rest/v1/leave_types')) return j([{ id: 'lt1', code: 'CL', name: 'Casual leave', name_bn: 'নৈমিত্তিক ছুটি', is_paid: true, annual_quota: 10, status: 'active' }])
       if (u.includes('/rest/v1/leave_requests') && u.includes('status=eq.approved')) return j([{ employee_id: 'e03' }])
       // two of them sit in another hub, so the list has a column a remembered filter could narrow
+      // the menu's active-employee numbers (head count requests): 7 in all, 4 staff, 3 official
+      if (u.includes('/rest/v1/employees') && r.request().method() === 'HEAD' && u.includes('status=eq.active')) {
+        const total = u.includes('employee_category=eq.staff') ? 4 : u.includes('employee_category=eq.official') ? 3 : 7
+        return r.fulfill({ status: 200, headers: { ...cors, 'access-control-expose-headers': 'content-range', 'content-range': `*/${total}` }, body: '' })
+      }
       if (u.includes('/rest/v1/employees') && u.includes('limit=60')) return j(staffRows.slice(0, 3))
       if (u.includes('/rest/v1/employees') && u.includes('limit=2000') && r.request().method() === 'GET' && !u.includes('profile_id=is.null')) return j(staffRows.map((e, i) => ({ ...e, zone_id: 'z1', hub_id: i >= 10 ? 'h1' : e.hub_id,
         full_name_bn: null, email: null, department_id: 'd1', joining_date: '2026-01-01', status_since: '2026-01-01', archived_at: null, profile_id: null, reporting_manager_id: null,
@@ -501,8 +594,8 @@ try {
         { id: 'e99', employee_code: null, full_name: 'No ID Yet', mobile: null, hub_id: 'h2', zone_id: 'z1', position_id: 'p1' }])
       if (u.includes('/rest/v1/employees') && u.includes('id=eq.e01')) return j([{ ...staffRows[1], mobile: null, full_name_bn: null, joining_date: '2026-01-01', department_id: 'd1', zone_id: 'z1' }])
       if (u.includes('/rest/v1/zones')) return j([{ id: 'z1', name: 'Natore Area', code: 'NT', archived_at: null }])
-      if (u.includes('/rest/v1/hubs')) return j(hubRows)
-      if (u.includes('/rest/v1/positions')) return j([{ id: 'p1', department_id: 'd1', code: 'rider', name: 'Rider', name_bn: null, status: 'active', archived_at: null, default_role_id: 'r3' }])
+      if (u.includes('/rest/v1/hubs')) return j(permittedHubs)
+      if (u.includes('/rest/v1/positions')) return j([{ id: 'p1', department_id: 'd1', code: 'rider', name: 'Rider', name_bn: null, status: 'active', archived_at: null, default_role_id: 'r3', employee_category: 'staff' }])
       if (u.includes('/rest/v1/employees') && u.includes('mobile=eq.01711000000')) return j([{ id: 'e01', employee_code: '1001', full_name: 'Staff 01', status: 'active', hub_id: 'h2' }])
       if (u.includes('/rest/v1/employees') && u.includes('hub_id=eq.h2') && r.request().method() === 'GET') return j(staffRows)
       if (u.includes('/rest/v1/issues') && u.includes('DUP123456')) return j([{ id: 'i9', issue_no: 'IS-0009', title: 'x', status: 'open' }])
@@ -521,6 +614,140 @@ try {
     const nativeDialogs = []; page.on('dialog', d => { nativeDialogs.push(`${d.type()}: ${d.message().slice(0, 60)}`); void d.accept() })
     const fits = async where => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${size}: ${where} does not scroll sideways`)
 
+    await page.goto(`${BASE}/app/me/permissions`)
+    {
+      const workHub = page.getByRole('combobox', { name: 'কাজের হাব', exact: true })
+      await workHub.selectOption('h2')
+      await page.waitForSelector('.mp-current:has-text("Lalpur #81")')
+      check(await page.locator('header .work-hub-select').count() === 1
+        && await page.locator('main .work-hub-select').count() === 0, `${size}: the working hub selector is in the global header`)
+      await fits('my permissions')
+      await page.goto(`${BASE}/app/attendance?view=hub`)
+      await page.waitForSelector('.wm .da-bar:has-text("Lalpur #81")')
+      await page.goBack()
+      await page.waitForSelector('.mp-current:has-text("Lalpur #81")')
+      await page.goForward()
+      await page.waitForSelector('.wm .da-bar:has-text("Lalpur #81")')
+      const secondTab = await ctx.newPage()
+      await secondTab.goto(`${BASE}/app/me/permissions`)
+      await secondTab.getByRole('combobox', { name: 'কাজের হাব', exact: true }).selectOption('h1')
+      await page.waitForSelector('.wm .da-bar:has-text("Natore Sadar #80")')
+      check(await workHub.inputValue() === 'h1', `${size}: changing the hub in another tab updates attendance and the header`)
+      await secondTab.close()
+      await page.reload()
+      await page.waitForSelector('.wm .da-bar:has-text("Natore Sadar #80")')
+      check(await workHub.inputValue() === 'h1', `${size}: the working hub persists across navigation and refresh`)
+      await page.goto(`${BASE}/app/attendance?view=hub&hub=h2`)
+      await page.waitForSelector('.wm .da-bar:has-text("Lalpur #81")')
+      check(await workHub.inputValue() === 'h1' && (await page.locator('.wm .da-bar').innerText()).includes('রেকর্ডের হাব'), `${size}: a hub deep link opens its own hub while preserving the working hub`)
+      await page.goto(`${BASE}/app/attendance?view=hub&hub=unlisted`)
+      await page.getByText('লিংকের হাবটি দেখা যাচ্ছে না।', { exact: false }).waitFor()
+      check(await page.locator('.wm .da-bar').count() === 0, `${size}: an unlisted hub link does not substitute another hub's data`)
+    }
+    if (process.env.XZM_HUB_ONLY) {
+      const workHub = page.locator('header .work-hub-select')
+      await page.goto(`${BASE}/app/attendance?view=hub&tab=final`)
+      await page.getByRole('button', { name: 'বাকি সবাই উপস্থিত' }).click()
+      await workHub.selectOption('h2')
+      await page.getByText('হাব বদলানোর আগে বর্তমান কাজ সেভ করুন।').waitFor()
+      check(await workHub.inputValue() === 'h1', `${size}: an unsaved final register blocks a header switch`)
+      const secondTab = await ctx.newPage()
+      await secondTab.goto(`${BASE}/app/me/permissions`)
+      await secondTab.locator('header .work-hub-select').selectOption('h2')
+      const draft = page.locator('.as-bar').getByRole('button', { name: 'সেভ করুন', exact: true })
+      check(await draft.isEnabled() && await workHub.inputValue() === 'h1', `${size}: an unsaved register defers a switch from another tab`)
+      const saveRequest = page.waitForRequest(r => r.url().includes('/rpc/att_sheet_save'))
+      await draft.click()
+      check((await saveRequest).postDataJSON().p_hub === 'h1', `${size}: the draft saves against the displayed hub`)
+      await page.waitForFunction(() => document.querySelector('header .work-hub-select')?.value === 'h2')
+      await secondTab.close()
+      await page.goto(`${BASE}/app/issues?new=1&hub=unlisted`)
+      const dialog = page.locator('.da-modal')
+      const chooseIssueHub = dialog.locator('select').first()
+      await chooseIssueHub.waitFor()
+      check(await chooseIssueHub.inputValue() === '' && await dialog.getByRole('button', { name: 'ইস্যু তৈরি করুন' }).isDisabled(), `${size}: invalid linked issue hub requires explicit selection`)
+      const issueTab = await ctx.newPage()
+      await issueTab.goto(`${BASE}/app/me/permissions`)
+      await issueTab.locator('header .work-hub-select').selectOption('h1')
+      await chooseIssueHub.selectOption('h1')
+      check(await workHub.inputValue() === 'h2', `${size}: an open issue form defers a cross-tab hub change`)
+      await dialog.getByRole('button', { name: 'বাতিল' }).click()
+      await page.waitForFunction(() => document.querySelector('.work-hub-select')?.value === 'h1')
+      await page.evaluate(() => localStorage.setItem('xzm_work_hub:u1', 'unlisted'))
+      await page.goto(`${BASE}/app/accounts/daily`)
+      await page.getByRole('button', { name: /হিসাব শুরু/ }).filter({ visible: true }).first().click()
+      check(await dialog.locator('select').inputValue() === '' && await dialog.getByRole('button', { name: 'হ্যাঁ, শুরু করুন' }).isDisabled(), `${size}: accounts creation requires an eligible hub`)
+      await issueTab.locator('header .work-hub-select').selectOption('h2')
+      check(await workHub.inputValue() === '', `${size}: an open accounts form defers a cross-tab hub change`)
+      await dialog.locator('select').selectOption('h4')
+      const accountRequest = page.waitForRequest(r => r.url().includes('/rpc/da_start_session'))
+      await dialog.getByRole('button', { name: 'হ্যাঁ, শুরু করুন' }).click()
+      check((await accountRequest).postDataJSON().p_hub === 'h4', `${size}: accounts creation sends the explicitly chosen hub`)
+      await page.waitForURL('**/app/accounts/daily/s9')
+      await page.evaluate(() => localStorage.setItem('xzm_work_hub:u1', 'unlisted'))
+      await page.goto(`${BASE}/app/issues?order=store`)
+      await dialog.locator('.od-to').waitFor()
+      check(await dialog.getByRole('button', { name: 'অর্ডার দিন', exact: true }).isDisabled(), `${size}: an unavailable working hub does not preselect an order hub`)
+      await issueTab.locator('header .work-hub-select').selectOption('h1')
+      check(await workHub.inputValue() === '', `${size}: an open order form defers a cross-tab hub change`)
+      await dialog.getByRole('button', { name: 'বাতিল' }).click()
+      await page.waitForFunction(() => document.querySelector('.work-hub-select')?.value === 'h1')
+      await issueTab.close()
+
+      permsNow = ['hr.attendance.view', 'hr.attendance.create', 'hr.employee.view']
+      await page.goto(`${BASE}/app?morningHub=h1`)
+      const firstMark = page.locator('.mo-table select').first()
+      const beforeSaves = flowCalls.filter(x => x.fn === 'wf_morning_save').length
+      let releaseSave
+      holdMorningSave = new Promise(resolve => { releaseSave = resolve })
+      const firstSave = page.waitForRequest(r => r.url().includes('/rpc/wf_morning_save'))
+      await firstMark.selectOption('present')
+      await firstSave
+      await firstMark.selectOption('absent')
+      // Let the second debounce expire while the first request is still in flight.
+      await page.waitForTimeout(850)
+      check(flowCalls.filter(x => x.fn === 'wf_morning_save').length === beforeSaves + 1, `${size}: morning autosaves do not overlap`)
+      let releaseLatest
+      holdMorningSave = new Promise(resolve => { releaseLatest = resolve })
+      const latestSave = page.waitForRequest(r => r.url().includes('/rpc/wf_morning_save'))
+      releaseSave()
+      await latestSave
+      check(await page.getByText('খসড়া সেভ হয়েছে', { exact: true }).count() === 0, `${size}: an older autosave response cannot clear the current pending state`)
+      holdMorningSave = null
+      releaseLatest()
+      await page.getByText('খসড়া সেভ হয়েছে', { exact: true }).waitFor()
+      const saves = flowCalls.filter(x => x.fn === 'wf_morning_save').slice(beforeSaves)
+      check(saves.length === 2 && saves[0].p_lines[0].state === 'present' && saves[1].p_lines[0].state === 'absent' && await firstMark.inputValue() === 'absent',
+        `${size}: latest morning edit wins and only its response clears saving`)
+      permsNow = null
+      await page.evaluate(() => localStorage.setItem('xzm_work_hub:u1', 'h2'))
+      for (const [role, scope, count] of [['Zonal Manager', 'zone', 2], ['Hub Manager', 'hub', 1], ['Staff', 'hub', 1], ['Rider', 'hub', 1]]) {
+        permittedHubs = hubRows.slice(0, count)
+        scopedGrants = [{ permission_code: 'org.hub.view', scope_type: scope, zone_id: scope === 'zone' ? 'z1' : null, hub_id: scope === 'hub' ? 'h1' : null, is_super: false }]
+        await page.goto(`${BASE}/app/me/permissions`)
+        await workHub.waitFor()
+        check((await workHub.locator('option:not([disabled])').count()) === count, `${size}: ${role} sees only the hub roster returned for their fixture`)
+        if (role === 'Hub Manager') {
+          check(await workHub.inputValue() === '', `${size}: a saved hub outside the updated roster is rejected`)
+          await workHub.selectOption('h1')
+        }
+      }
+      scopedGrants = null
+      permittedHubs = hubRows
+      await page.evaluate(() => localStorage.setItem('xzm_work_hub:u2', 'h2'))
+      await page.getByRole('button', { name: 'প্রোফাইল মেনু' }).click()
+      await page.getByRole('menuitem', { name: 'লগআউট' }).click()
+      await page.waitForURL(/\/staff\/login/)
+      check(await workHub.count() === 0, `${size}: logout removes the working hub selector`)
+      await page.getByRole('textbox', { name: 'এমপ্লয়ি আইডি, মোবাইল বা ইমেইল' }).fill('second@example.test')
+      await page.getByLabel('পাসওয়ার্ড', { exact: true }).fill('fixture-password')
+      await page.getByRole('button', { name: 'সাইন ইন', exact: true }).click()
+      await workHub.waitFor()
+      check(await workHub.inputValue() === 'h2' && await page.evaluate(() => localStorage.getItem('xzm_work_hub:u1')) === 'h1',
+        `${size}: the next account loads its own saved hub while preserving the previous preference`)
+      await ctx.close()
+      continue
+    }
     await page.goto(`${BASE}/app`); await page.waitForSelector('.da-main h1', { state: 'attached' })
     check((await page.locator('.da-main h1').textContent()).includes('হোম') && (await page.locator('.greet h2').textContent()).includes('Owner'), `${size}: dashboard opens (title হোম, name in the greeting)`); await fits('dashboard')
     // আমার অনুমোদন: riders' pickup, delivery and money, and staff bills, on one card
@@ -672,12 +899,12 @@ try {
       permsNow = ['hr.attendance.self', 'org.hub.view', 'hr.duty.view']
       await page.goto(`${BASE}/app/settings`); await page.waitForSelector('.font-pick')
       check(await settingsLink('/app/me/permissions').count() === 1 && await settingsLink('/app/org/hubs').count() === 0
-        && await settingsLink('/app/hr/duties').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
+        && await settingsLink('/app/employee/duties').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
         `${size}: staff Settings shows personal links and omits setup`)
       permsNow = ['hr.attendance.view', 'hr.attendance.create', 'org.hub.view', 'hr.duty.view', 'da.settings.configure']
       await page.goto(`${BASE}/app/settings`)
       await page.getByText(/পরদিন দৈনিক হাজিরা খাতা জমা|Next-day attendance register/).waitFor()
-      check(await settingsLink('/app/org/hubs').count() === 1 && await settingsLink('/app/hr/duties').count() === 1
+      check(await settingsLink('/app/org/hubs').count() === 1 && await settingsLink('/app/employee/duties').count() === 1
         && await settingsLink('/app/accounts/settings').count() === 0 && await settingsLink(zoneTimeLink).count() === 0,
         `${size}: Hub Manager sees hub setup links and read-only attendance times`)
       permsNow = ['zonal.dashboard.view', 'hr.attendance.configure', 'system.user.view', 'da.settings.configure']
@@ -706,6 +933,55 @@ try {
     } finally {
       permsNow = null
       withOpsDeadlineCard = false
+    }
+
+    // HK-01: the five main registers in the sidebar; year → month → date archive; honest states; the writing page stays separate
+    try {
+      permsNow = ['hr.attendance.view', 'ops.staff_daily.view', 'da.sheet.view', 'hr.employee.view']
+      await page.goto(`${BASE}/app/registers`); await page.waitForSelector('.reg-grid', { timeout: 10000 })
+      const books = await page.locator('aside.side .ndiv-books a').evaluateAll(a => a.map(x => x.querySelector('.t')?.textContent ?? ''))
+      check(books.map(t => t.trim()).join('|') === 'ডেলিভারি ও টাকা খাতা|পিকআপ ও মার্চেন্ট ফেরত খাতা|পেন্ডিং ও রিটার্ন খাতা|হাজিরা খাতা|হাবের খরচের খাতা',
+        `${size}: the sidebar lists the five main registers by name (${books.join(' | ')})`)
+      check(await page.locator('aside.side a[href="/app/hub-registers"]').count() === 1 && await page.locator('aside.side .ndiv-books a[href="/app/hub-registers"]').count() === 0,
+        `${size}: the manager's writing page is its own row, outside the five main registers`)
+      check(await page.locator('.reg-card').count() === 5 && await page.locator('.reg-card.reg-live').count() === 2 && await page.locator('.reg-card.reg-empty').count() === 2
+        && await page.locator('.reg-card.reg-no_access').count() === 1, `${size}: the landing says which archives are live, which are empty and which are closed to this person`)
+      check((await page.locator('.reg-card.reg-empty').first().innerText()).includes('চালু নয়') && !(await page.locator('.reg-card.reg-empty').first().innerText()).includes('আর্কাইভ চালু'),
+        `${size}: an archive with no data is not called live`)
+      await fits('main registers landing')
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-registers-landing.png` })
+      await page.locator('.reg-card.reg-live', { hasText: 'হাজিরা খাতা' }).locator('a.reg-open').click()
+      await page.waitForSelector('.reg-years', { timeout: 10000 })
+      check(/book=attendance/.test(page.url()) && await page.locator('.reg-year').count() === 2 && await page.locator('.reg-year.on').innerText().then(t => t.includes('২০২৬')),
+        `${size}: opening a register lists its years and starts on the newest (${page.url()})`)
+      await page.waitForSelector('.reg-cal')
+      check(await page.locator('.reg-cell.st-final').count() === 1 && await page.locator('.reg-cell.st-draft').count() === 2 && await page.locator('.reg-cell.st-final i').innerText() === '✓',
+        `${size}: the newest month's calendar marks final and incomplete days differently`)
+      await fits('register calendar')
+      await page.locator('.reg-year', { hasText: '২০২৫' }).click()
+      await page.waitForSelector('.reg-month'); await page.waitForSelector('.reg-cal', { state: 'detached' })
+      check(/y=2025/.test(page.url()) && await page.locator('.reg-month').count() === 1 && !(await page.locator('.reg-cal').count()),
+        `${size}: choosing an older year shows only that year's months`)
+      await page.locator('.reg-month').first().click(); await page.waitForSelector('.reg-cal')
+      check(/m=2025-12/.test(page.url()) && await page.locator('.reg-cell.st-draft').count() === 1, `${size}: choosing a month shows its days (${page.url()})`)
+      await page.locator('.reg-year', { hasText: '২০২৬' }).click(); await page.locator('.reg-month', { hasText: 'নভেম্বর' }).click(); await page.waitForSelector('.reg-cal')
+      await page.locator('.reg-cell.st-draft').last().click(); await page.waitForSelector('.reg-day .reg-state')
+      const draftText = await page.locator('.reg-day').innerText()
+      check(draftText.includes('অসম্পূর্ণ') && !draftText.includes('চূড়ান্ত') && draftText.includes('১ জনের হাজিরা বাকি'),
+        `${size}: an unsubmitted day says incomplete and why — never final`)
+      await fits('register day')
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-registers-day.png`, fullPage: true })
+      await page.locator('.reg-cell.st-final').click(); await page.waitForFunction(() => document.querySelector('.reg-day .reg-state')?.textContent?.includes('চূড়ান্ত'))
+      check(/d=2026-11-04/.test(page.url()), `${size}: a final day says final (${page.url()})`)
+      await page.goto(`${BASE}/app/registers?book=pickup_return`); await page.waitForSelector('.notice')
+      check(await page.locator('.reg-years').count() === 0 && (await page.locator('.notice').first().innerText()).includes('চালু হয়নি'),
+        `${size}: an empty archive shows no years or dates and says it is not live`)
+      check(hkCalls.length > 0 && hkCalls.every(c => /^hk_register_(overview|months|days|day|dashboard)$/.test(c.fn)), `${size}: the archive only calls the five read functions`)
+      permsNow = ['hr.attendance.self']
+      await page.goto(`${BASE}/app/registers`); await page.waitForSelector('.center-screen .notice', { timeout: 10000 })
+      check(await page.locator('aside.side .ndiv-books').count() === 0, `${size}: staff has no main-register rows and no page by address`)
+    } finally {
+      permsNow = null
     }
 
     // the shared list: search, sort, filter, pages, views, remembered choice
@@ -867,24 +1143,6 @@ try {
     await page.goto(`${BASE}/app/attendance`); await page.waitForSelector('.wm, .wf', { timeout: 10000 }).catch(() => {})
     check(await page.locator('.wm, .wf').count() > 0, `${size}: the attendance page opens`)
     await fits('attendance page')
-    await page.goto(`${BASE}/app/me/permissions`)
-    { const workHub = page.getByRole('combobox', { name: 'কাজের হাব', exact: true })
-      const applyHub = page.getByRole('button', { name: 'বদলান', exact: true })
-      await workHub.fill('81')
-      await page.getByRole('option', { name: /Lalpur #81/ }).click()
-      check((await page.locator('.mp-current').innerText()).includes('Natore Sadar #80'), `${size}: choosing a hub leaves the current hub in place until Switch`)
-      await applyHub.click()
-      await page.waitForSelector('.mp-current:has-text("Lalpur #81")')
-      await fits('my permissions')
-      await page.goto(`${BASE}/app/attendance?view=hub`)
-      await page.waitForSelector('.wm .da-bar:has-text("Lalpur #81")')
-      check(await page.locator('.wm-top select[aria-label="হাব"], .wm-top select:has(option[value="h2"])').count() === 0, `${size}: attendance uses the saved hub and has no working-hub dropdown`)
-      await page.goto(`${BASE}/app/me/permissions`)
-      await page.waitForSelector('.mp-current:has-text("Lalpur #81")')
-      await workHub.fill('80')
-      await page.getByRole('option', { name: /Natore Sadar #80/ }).click()
-      await applyHub.click()
-    }
     // The approval queue groups waiting items. The final register is still how attendance reaches the register.
     await page.goto(`${BASE}/app/attendance?view=hub`); await page.waitForSelector('.wm .wm-tabs', { timeout: 10000 }).catch(() => {})
     { const parts = await page.locator('.wm .wm-tabs').first().innerText().catch(() => '')
@@ -1038,8 +1296,13 @@ try {
       const links = await page.locator('.side a.nl').evaluateAll(els => els.map(e => e.getAttribute('href')))
       const adminPanels = (await panels()).split(',')
       check(['accounts', 'hr', 'zone', 'admin'].every(k => adminPanels.includes(k)) && !adminPanels.includes('self') && !adminPanels.includes('hub') && new Set(adminPanels).size === adminPanels.length
-        && await inPanel('hr', 'কর্মী তালিকা') === 1 && await inPanel('admin', 'অ্যাডভান্সড রোল ও পারমিশন') === 1 && await inPanel('zone', 'রোল ও অনুমতি') === 0,
+        && await inPanel('hr', 'স্টাফ কর্মী') === 1 && await inPanel('admin', 'অ্যাডভান্সড রোল ও পারমিশন') === 1 && await inPanel('zone', 'রোল ও অনুমতি') === 0,
         `${size}: the Super Admin sees the accounts and HR groups and the zonal panel, but no staff or manager panel`)
+      { const txt = async sel => ((await page.locator(sel).first().textContent().catch(() => '')) ?? '').trim()
+        await page.waitForFunction(() => document.querySelector('.side .ngrp[data-panel=hr] .ngh .ncount'), null, { timeout: 8000 }).catch(() => {})
+        check(await page.locator('.side .ngh .ncount').count() === 1 && await txt('.side .ngrp[data-panel=hr] .ngh .ncount') === '৭'
+          && await txt('.side a.nl[href="/app/staff/list/staff"] .count') === '৪' && await txt('.side a.nl[href="/app/staff/list/official"] .count') === '৩',
+          `${size}: no menu group shows a page count; Employee Management shows the active total, staff and official numbers (${await page.locator('.side .ngh .ncount').count()} ${await txt('.side .ngrp[data-panel=hr] .ngh .ncount')} ${await txt('.side a.nl[href="/app/staff/list/staff"] .count')} ${await txt('.side a.nl[href="/app/staff/list/official"] .count')})`) }
       check(await page.locator('.side > a.nl[href="/app/fleet"]').count() === 1 && await page.locator('.side .ngrp a.nl[href="/app/fleet"]').count() === 0, `${size}: vehicle management sits in the main rows, not in a panel`)
       check(await page.locator('.side a.nl[href="/app/attendance"]').count() === 0, `${size}: personal attendance is not repeated in the menu`)
       const officeLinks = page.locator('.side a.nl[href^="/app/office/"]')
@@ -1191,7 +1454,7 @@ try {
       await page.goto(`${BASE}/app/settings`); await page.waitForSelector('.nodi-fab-seg button')
       if (process.env.SHOTS) await page.locator('.nodi-fab-seg').screenshot({ path: `${process.env.SHOTS}/${size}-nodi-fab-setting.png` })
       await page.locator('.nodi-fab-seg button', { hasText: 'চালু' }).click()
-      await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp')
+      await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp'); await page.waitForSelector('.nodi-fab', { timeout: 6000 }).catch(() => {})
       check(fabOff === 0 && await page.locator('.nodi-fab').count() === 1 && await page.locator('.side a.nl[href="/app/nodi/chat"]').count() === 1,
         `${size}: the floating Nodi button turns off on the chat screen and back on in Setting; the menu entry stays`)
       permsNow = ['hr.employee.view', 'hr.attendance.view', 'hr.attendance.create', 'da.sheet.view', 'da.sheet.create', 'org.hub.view', 'sorting.parcel.view', 'nodi.assistant.view']
@@ -1203,7 +1466,7 @@ try {
         && await inPanel('accounts', 'নতুন ভাউচার') === 1 && await inPanel('accounts', 'হিসাব সেটিংস') === 0,
         `${size}: a hub manager has no staff or manager panel; the zonal pages they may open are plain main rows`)
       if (process.env.SHOTS && size === 'pc') await page.locator('.side').screenshot({ path: `${process.env.SHOTS}/menu-manager.png` })
-      { const dl = page.locator('.app-dl'); await dl.waitFor({ timeout: 5000 }).catch(() => {})
+      { const dl = page.locator('.apk-card'); await dl.waitFor({ timeout: 5000 }).catch(() => {})
         check(await dl.count() === 1 && await dl.locator('input').count() === 0 && await dl.locator('button').count() === 4,
           `${size}: the dashboard ends with the Android app card (download, WhatsApp, share, copy link)`)
         if (process.env.SHOTS) await dl.screenshot({ path: `${process.env.SHOTS}/${size}-app-download.png` }) }
@@ -1224,7 +1487,7 @@ try {
           `${size}: one tap sends pickup, delivery and amount (Bangla digits too) to the chosen manager`) }
       check(await extras() === '0,0,0' && await page.locator('.first-steps').count() === 0, `${size}: nor has a staff member's screen (their home is the staff panel)`)
       check((await panels()).split(',').sort().join() === 'routes' && await inPanel('routes', 'রুট কেন্দ্র') === 1 && await inPanel('routes', 'তথ্য সংগ্রহ কেন্দ্র') === 0 && await inPanel('routes', 'রোল ও অনুমতি') === 0,
-        `${size}: a rider sees only Route Centre under Operations Central, no staff panel`)
+        `${size}: a rider sees only Route Centre under Operations Center, no staff panel`)
       if (process.env.SHOTS && size === 'pc') await page.locator('.side').screenshot({ path: `${process.env.SHOTS}/menu-rider.png` })
       permsNow = null; asEmployee = false }
     // arranging a role's home page: add, remove, put in order — and the home page follows the saved order
@@ -1265,17 +1528,17 @@ try {
     await page.locator('#role-pages button', { hasText: 'পাতা বাছুন' }).click(); await page.waitForSelector('.da-modal')
     await page.locator('.da-modal .da-seg button').last().click()
     // "হাজিরার দিন মেলানো" is off the menu (HIDDEN_PAGES), so it is not offered here either
-    check(await page.locator('.pg-pick label', { hasText: 'কর্মী তালিকা' }).count() === 1 && await page.locator('.pg-pick label', { hasText: 'হাজিরার দিন মেলানো' }).count() === 0, `${size}: a page taken off the menu is not offered when picking a role's pages`)
-    await page.locator('.pg-pick label', { hasText: 'কর্মী তালিকা' }).locator('input').check(); await page.locator('.pg-pick label', { hasText: 'হাজিরা খাতা' }).locator('input').check()
+    check(await page.locator('.pg-pick label', { hasText: 'স্টাফ কর্মী' }).count() === 1 && await page.locator('.pg-pick label', { hasText: 'হাজিরার দিন মেলানো' }).count() === 0, `${size}: a page taken off the menu is not offered when picking a role's pages`)
+    await page.locator('.pg-pick label', { hasText: 'স্টাফ কর্মী' }).locator('input').check(); await page.locator('.pg-pick label', { hasText: 'হাজিরা খাতা' }).locator('input').check()
     await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
-    check(flowCalls.at(-1)?.fn === 'role_menu_save' && flowCalls.at(-1)?.p_role === 'r2' && [...(flowCalls.at(-1)?.p_menu ?? [])].sort().join() === '/app/attendance,/app/staff/list', `${size}: the Super Admin picks the pages of a role (${flowCalls.at(-1)?.p_menu})`)
+    check(flowCalls.at(-1)?.fn === 'role_menu_save' && flowCalls.at(-1)?.p_role === 'r2' && [...(flowCalls.at(-1)?.p_menu ?? [])].sort().join() === '/app/attendance,/app/staff/list/staff', `${size}: the Super Admin picks the pages of a role (${flowCalls.at(-1)?.p_menu})`)
     // a list saved before the days page was hidden still names it: it stays off the strip but opens by its address
     menuNow = ['/app/staff/list', '/app/attendance', '/app/hub/days', '/app/accounts/khata']
     await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-team.png` })
     check(await page.locator('.eb-chips .chip-toggle').count() >= 2, `${size}: the staff list opens from a limited menu and shows a chip per post`)
     const sideLinks = await page.locator('aside.side a[href^="/app/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))])
-    const expectedSideLinks = ['/app/staff/list', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
+    const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
     check(sideLinks.length === expectedSideLinks.length && expectedSideLinks.every(path => sideLinks.includes(path)),
       `${size}: the limited menu shows its assigned pages, hub registers and personal shortcuts (${sideLinks.join(' ')})`)
     { await page.goto(`${BASE}/app/hub/days`); await page.waitForURL(/\/app\/attendance/, { timeout: 10000 }).catch(() => {})
@@ -1360,12 +1623,13 @@ try {
         ['/app/hub/days', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hub/late', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hr/attendance', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
-        ['/app/hub/team', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/app/hr/employees', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/app/manager/staff?tab=pending', '/app/staff/list', 'tab=pending', 'work', '/app/staff/list'],
-        ['/app/zonal/staff', '/app/staff/list', '', 'work', '/app/staff/list'],
-        ['/manager/staff?tab=pending', '/app/staff/list', 'tab=pending', 'work', '/app/staff/list'],
-        ['/app/hr/employees/e01', '/app/hr/employees/e01', '', 'all', '/app/staff/list'],   // the profile page has no page grant on purpose (a referrer or draft owner opens one); the database decides what it returns
+        ['/app/hub/team', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/app/hr/employees', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/app/manager/staff?tab=pending', '/app/staff/list/staff', 'tab=pending', 'work', '/app/staff/list'],
+        ['/app/zonal/staff', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
+        ['/manager/staff?tab=pending', '/app/staff/list/staff', 'tab=pending', 'work', '/app/staff/list'],
+        ['/app/hr/employees/e01', '/app/employee/profile/e01', '', 'all', '/app/staff/list'],
+        ['/app/hr/requests?id=r1', '/app/employee/requests', 'id=r1', 'all', null],   // the profile page has no page grant on purpose (a referrer or draft owner opens one); the database decides what it returns
       ]
       // the phone's tabs follow the home view a person picked (kept in the browser); a hub manager's own view is "hub"
       const setHomeView = async v => page.evaluate(x => { try { if (x) { localStorage.setItem('xzm_view', x); sessionStorage.setItem('xzm_view', x) } else { localStorage.removeItem('xzm_view'); sessionStorage.removeItem('xzm_view') } } catch { /* ignore */ } }, v)
@@ -1383,7 +1647,7 @@ try {
       }
       // notification links that did not move: still the same page, and a staff member's home tab stays on at the panel
       permsNow = ROLE.staff; await setHomeView('self')   // a staff member's home view is their own app
-      for (const ok of ['/app/staff', '/app/me', '/app/hr/requests?id=r1', '/app/notices', '/app/fleet/mine']) {
+      for (const ok of ['/app/staff', '/app/me', '/app/notices', '/app/fleet/mine']) {
         await page.goto(`${BASE}${ok}`); await settle()
         check(new URL(page.url()).pathname === ok.split('?')[0] && await page.locator('.center-screen .notice').count() === 0, `${size}: staff opens ${ok} (${new URL(page.url()).pathname})`) }
       if (phone) { await page.goto(`${BASE}/app/staff`); await settle(); check(JSON.stringify(await lit()) === '["/app"]', `${size}: a staff member's panel address lights the home tab (${await lit()})`)
@@ -1520,18 +1784,25 @@ try {
     // A hub filter this device remembered from the list's own filter bar (before the page had its own filters)
     // must not hide staff: it once left 2 rows on screen while the page's cards said 145.
     await page.evaluate(() => { try { const all = JSON.parse(localStorage.getItem('xzm_dataview') || '{}'); all.employees = { ...all.employees, filters: { hub: ['Natore Sadar #80'] } }; localStorage.setItem('xzm_dataview', JSON.stringify(all)) } catch { /* ignore */ } })
-    await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .da-table tbody tr, .emp-board .dv-list > li'   // table on a PC, compact list on a phone
-    await page.waitForSelector(staffSel)
+    await page.goto(`${BASE}/app/hr/employees`); const staffSel = '.emp-board .dv-card, .emp-board .dv-list > li, .emp-board .sc'   // cards on a PC, the compact 3-line card on a phone
+    await page.waitForSelector(staffSel, { timeout: 15000 }).catch(async e => { console.log('DEBUG-URL', page.url()); console.log('DEBUG-BODY', (await page.locator('main').first().innerText().catch(() => 'no main')).replace(/\s+/g, ' ').slice(0, 900)); throw e })
     const staffRowsShown = () => page.locator(staffSel).count()
     check(await staffRowsShown() === 12 && (await page.locator('.eb-chips').innerText()).includes('Rider'), `${size}: the staff list shows everyone with a chip per post (${await staffRowsShown()})`)
     check(await page.locator('.emp-board .dv-fbtn').count() === 0 && (await page.locator('.eb-count').innerText()).includes('১২ জনের মধ্যে ১২ জন'),
       `${size}: the staff list has one set of filters, and its heading counts what is on screen`)
-    check(await page.locator(staffSel).first().locator('.row-acts button').count() === 2, `${size}: every row has Edit and View`)
-    { const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), (async () => { await page.locator('.hr-more button').click(); await page.getByRole('menuitem', { name: /আইডি তৈরির ফাইল/ }).click() })()])
-      const sent = exported.at(-1), asked = flowCalls.findLast(c => c.fn === 'hr_sheet_people')
-      check(!!dl && /^New-Admin-Rider-ID-Creat-Information \d{4}-\d\d-\d\d\.xlsx$/.test(dl.suggestedFilename()) && sent?.p_status === 'active' && asked?.p_ids?.join() === 'e02,e01'
-        && ['nid_number', 'cf:blood_group', 'doc:nid_front', 'basic_salary'].every(f => asked.p_fields.includes(f)), `${size}: the staff page makes the company's ID Create sheet`)
-      if (dl && process.env.KEEP_ID_FILE) await dl.saveAs(process.env.KEEP_ID_FILE) }
+    // A phone shows the compact card: exactly three lines, with call, WhatsApp and Edit always visible and the actions in the ⋮ menu.
+    const scCards = await page.locator('.emp-board .sc').count() > 0, firstRow = page.locator(staffSel).first()
+    check(scCards
+      ? await firstRow.locator(':scope > div').count() === 3 && await firstRow.getByRole('button', { name: /Edit/ }).count() === 1 && await firstRow.locator('.row-menu-btn').count() === 1
+        && await firstRow.locator('a[href^="tel:"]').count() >= 2 && await firstRow.locator('a[href*="wa.me"]').count() === 1
+      : await firstRow.getByRole('button', { name: 'দেখুন' }).count() === 1 && await firstRow.locator('.row-acts').count() === 1,
+      `${size}: every row has its actions menu and a View / Edit button${scCards ? ' (three-line card)' : ''}`)
+    // Company Format: one dialog for every format — it lists the actions and the zone's formats, nothing is hard-coded in the page
+    { await page.getByRole('button', { name: 'Company Format' }).first().click(); await page.waitForSelector('.cfd', { timeout: 8000 }).catch(() => {})
+      const acts = await page.locator('.cfd-pills .chip-toggle').count()
+      check(acts === 6 && await page.locator('.cfd-pills').innerText().then(t => ['Add New', 'Active', 'Inactive', 'Transfer'].every(x => t.includes(x))),
+        `${size}: Company Format opens one dialog with Add New, Active, Inactive, Transfer, the list and other formats`)
+      await page.locator('.da-modal-acts button, .modal-actions button').first().click().catch(() => {}); await page.waitForFunction(() => !document.querySelector('.cfd'), null, { timeout: 4000 }).catch(() => {}) }
     await page.locator('.eb-chips .chip-toggle').last().click()
     check(await staffRowsShown() === 1, `${size}: the leave chip shows who is on leave today`)
     await page.locator('.eb-chips .chip-toggle').first().click()
@@ -1539,7 +1810,9 @@ try {
     check(await staffRowsShown() === 1, `${size}: the staff search finds an ID typed in Bangla digits`)
     await page.locator('.emp-board .emp-search input').fill(''); await fits('staff list')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-list.png`, fullPage: true })
-    await page.locator('.emp-board input[aria-label^="সারি"]').nth(0).check(); await page.locator('.emp-board input[aria-label^="সারি"]').nth(1).check()
+    // a phone card is marked by tapping its avatar; a PC card has a tick box
+    if (scCards) { await page.locator('.emp-board .sc .sc-av').nth(0).click(); await page.locator('.emp-board .sc .sc-av').nth(1).click() }
+    else { await page.locator('.emp-board input[aria-label^="সারি"]').nth(0).check(); await page.locator('.emp-board input[aria-label^="সারি"]').nth(1).check() }
     await page.waitForSelector('.dv-bulk')
     await page.locator('.dv-bulk button.danger').click(); await page.waitForSelector('.da-modal input')
     await page.locator('.da-modal input').fill('একই লোক দুবার'); await page.locator('.da-modal-acts button.danger').click()
@@ -1596,11 +1869,27 @@ try {
     // a staff member's home page is the staff panel
     await page.goto(`${BASE}/app`); await page.waitForSelector('.sp .nv-row', { timeout: 10000 }).catch(() => {})
     check(await page.locator('.sp-hero').count() === 1 && await page.locator('.bottom-nav a[href="/app/staff"]').count() === 0, `${size}: a staff member's home is the staff panel`)
+    entryDemoSlots = [1,2]
+    await page.goto(`${BASE}/app/staff`)
+    const entryDialog = page.getByRole('dialog')
+    await entryDialog.getByRole('heading', { name: /শুরুর রিপোর্ট|Opening report/ }).waitFor({ timeout: 12000 })
+    await entryDialog.getByRole('button', { name: /পরে জমা দেব|Submit later/ }).click()
+    check(await page.locator('.sp-hero').count() === 1 && await page.locator('#sp-att').count() === 1,
+      `${size}: a Data Entry team member still gets the rest of the staff panel (hero and attendance), not only the Data Entry card`)
+    await entryDialog.getByRole('heading', { name: /অগ্রগতি রিপোর্ট|Progress report/ }).waitFor({ timeout: 5000 })
+    await entryDialog.locator('input[name=attempted]').fill('25')
+    await entryDialog.getByRole('button', { name: /রিপোর্ট জমা দিন|Submit report/ }).click()
+    await entryDialog.waitFor({ state:'hidden', timeout:5000 })
+    check(entryDemoReports.at(-1)?.p_values?.slot === 2 && entryDemoReports.at(-1)?.p_values?.attempted === 25,
+      `${size}: DEMO Data Entry popup submits the new stage even after the earlier stage was deferred`)
+    check(await page.getByRole('region', { name: /শিফটের টাইমিং|Shift timing/ }).first().innerText().then(t => /গাড়ি ছাড়ার সময়|Vehicle departure/.test(t) && /(ঘণ্টা গণনা চলছে|Hours are counting)/.test(t)).catch(() => false),
+      `${size}: the Data Entry staff panel shows the vehicle departure time and the running shift hours`)
+    entryDemoSlots = null
     // staff panel: one screen with the person's whole day, in the owner's order
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
     await page.waitForFunction(() => document.querySelector('.sp')?.textContent?.includes('১ জন'), null, { timeout: 5000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-panel.png`, fullPage: true })
-    check(await page.locator('.app-dl').count() === 1, `${size}: the staff panel ends with the Android app card`)
+    check(await page.locator('.apk-card').count() === 1, `${size}: the staff panel ends with the Android app card`)
     { const sp = await page.locator('.sp').innerText()
       // Today's attendance is not given yet, so it comes first; the rest keep the owner's order.
       const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => sp.indexOf(x))
@@ -1685,7 +1974,9 @@ try {
     check((await page.locator('.sd').innerText()).includes('Karim Mia'), `${size}: the people I brought are listed`); await fits('people I brought')
     await page.goto(`${BASE}/app/hr/requests?tab=new&do=hand`); await page.waitForSelector('.sd .nv-empty button')
     await page.locator('.sd .nv-empty button').click(); await page.waitForSelector('.da-modal input')
-    await page.locator('.da-modal input').first().fill('Jamal Hossain'); await page.locator('.da-modal-acts button').last().click()
+    await page.locator('.da-modal input').first().fill('Jamal Hossain')
+    await page.locator('.da-modal select').nth(1).selectOption({ index: 1 })   // the destination hub is asked for (EM-02: target_hub_id)
+    await page.locator('.da-modal-acts button').last().click()
     await page.waitForFunction(() => !document.querySelector('.da-modal'), null, { timeout: 5000 }).catch(() => {})
     check(prospects.at(-1)?.full_name === 'Jamal Hossain' && prospects.at(-1)?.referrer_id === 'e01', `${size}: a person in hand is saved under my name`)
     await page.locator('.sd-top button').first().click(); await page.waitForSelector('.sd-hero')
@@ -2010,31 +2301,28 @@ try {
       await cs.waitForFunction(() => document.querySelector('.da-toast')?.textContent?.includes('কাজ চলছে'), null, { timeout: 5000 }).catch(() => {})
       { const moved = flowCalls.filter(c => c.fn === 'hr_request_update'); check(moved.length >= 1 && moved.every(c => c.p_id === 'q1' && c.p_status === 'processing'), `${size}: on request, the waiting ones move to "in progress" after the download` ) }
       // the company sends a changed file: the same sheet reads it again
-      await cs.locator('.cs-acts button').first().click(); await cs.waitForSelector('.da-modal .cs-map tbody tr')
+      await cs.locator('.cs-acts button').first().click(); await cs.waitForSelector('.da-modal li.fs-col')
       await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath)
       await cs.waitForFunction(() => document.querySelector('.da-modal .cs-drop b')?.textContent?.includes('Transfer - 02 2'), null, { timeout: 8000 }).catch(() => {})
-      check(await cs.locator('.da-modal .cs-map tbody tr').count() === 17 && await cs.locator('.da-modal .cs-map tr.cs-unsure, .da-modal .cs-map tr.cs-new').count() === 0
+      check(await cs.locator('.da-modal li.fs-col').count() === 17 && await cs.locator('.da-modal li.fs-col.unsure, .da-modal li.fs-col.new').count() === 0
         && await cs.locator('.da-modal input[placeholder^="যেমন: Admin"]').inputValue() === 'Admin & Rider ID Create Information'
-        && await cs.locator('.da-modal .cs-map tbody tr').nth(13).locator('input').first().inputValue() === 'New Salary System',
+        && await cs.locator('.da-modal li.fs-col').nth(13).locator('input').first().inputValue() === 'New Salary System',
         `${size}: reading the company's file again finds the same 17 columns, title and groups, and keeps where each one comes from`)
       await csFits('company sheet editor')
       if (process.env.SHOTS) await cs.screenshot({ path: `${process.env.SHOTS}/${size}-company-sheet-editor.png` })
       await cs.locator('.da-modal-acts button', { hasText: 'বাতিল' }).click()
-      // a brand new layout for another kind of request: what the form lacks becomes a new box on the form
-      await cs.locator('button', { hasText: 'নতুন ফরম্যাট' }).click(); await cs.waitForSelector('.da-modal .cs-drop')
-      await cs.locator('.da-modal select').nth(1).selectOption('id_active')
-      await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath); await cs.waitForSelector('.da-modal .cs-map tbody tr')
-      check(await cs.locator('.da-modal .cs-map tbody tr').count() === 17 && await cs.locator('.da-modal .cs-map tr.cs-unsure').count() === 4
-        && await cs.locator('.da-modal .cs-map tbody tr').nth(1).locator('select').first().inputValue() === 'emp:full_name', `${size}: a new file is read and its headings matched; the four the system has nowhere to take from are pointed out`)
-      await cs.locator('.da-modal .cs-map tbody tr').nth(13).locator('select').first().selectOption('__new:number')
+      // a brand new format for another action: every heading is matched with the profile; what it has nowhere to take from is pointed out
+      await cs.locator('button', { hasText: 'নতুন ফরমেট' }).click(); await cs.waitForSelector('.da-modal .cs-drop')
+      await cs.locator('.da-modal select').nth(0).selectOption('active')
+      await cs.locator('.da-modal input[type=file]').setInputFiles(xlsxPath); await cs.waitForSelector('.da-modal li.fs-col')
+      check(await cs.locator('.da-modal li.fs-col').count() === 17 && await cs.locator('.da-modal li.fs-col.unsure').count() >= 1
+        && await cs.locator('.da-modal li.fs-col').nth(1).locator('select').first().inputValue() === 'emp:full_name', `${size}: a new file is read and its headings matched; the ones the profile has nowhere to give are pointed out`)
       await cs.locator('.da-modal input[placeholder="ID Transfer Information"]').fill('Active with salary')
       const before = flowCalls.length
       await cs.locator('.da-modal-acts button', { hasText: 'সেভ' }).click(); await cs.waitForFunction(() => !document.querySelector('.da-modal'), null, { timeout: 8000 }).catch(() => {})
-      { const calls = flowCalls.slice(before), f = calls.find(c => c.fn === 'hr_request_formats'), n = calls.find(c => c.fn === 'company_sheets')
-        const box = f?.fields?.at(-1)
-        check(!!f && f.url.includes('id=eq.f-active') && f.fields.length === 4 && box.label === 'New Salary System — Basic' && box.type === 'number', `${size}: the missing column becomes a new number box on that request form`)
-        check(!!n && n.method === 'POST' && n.name === 'Active with salary' && n.source === 'requests' && n.kind === 'id_active' && n.columns.length === 17 && n.columns[13].src === `req:${box?.key}` && n.columns[13].group === 'New Salary System'
-          && n.columns[0].src === 'sl' && JSON.stringify(n.title_at) === '[4,7]' && n.columns[6].src === 'blank', `${size}: the new sheet is saved with every column pointed at its source`) }
+      { const calls = flowCalls.slice(before), n = calls.find(c => c.fn === 'company_sheets')
+        check(!!n && n.method === 'POST' && n.name === 'Active with salary' && n.source === 'staff' && n.action === 'active' && n.columns.length === 17 && n.columns[13].group === 'New Salary System'
+          && n.columns[0].src === 'sl' && JSON.stringify(n.title_at) === '[4,7]', `${size}: the new format is saved for its action with every column pointed at its source`) }
       await cs.locator('.cs-item', { hasText: 'বেতনসহ' }).click(); await cs.waitForSelector('.cs-band')
       await csFits('company sheet')
       if (process.env.SHOTS) await cs.screenshot({ path: `${process.env.SHOTS}/${size}-company-sheet.png`, fullPage: true })
@@ -2091,6 +2379,12 @@ try {
       const ap = await ctx.newPage(); ap.on('pageerror', e => errors.push(String(e))); ap.on('dialog', d => { nativeDialogs.push(d.message()); void d.dismiss() })
       await ap.goto(`${BASE}/app/staff`); await ap.waitForSelector('.sp .nv-row')
       check(await ap.evaluate(() => document.documentElement.classList.contains('native-app')), `${size}: in the app, app mode is on`)
+      const nativeHub = ap.locator('header .work-hub-select')
+      await nativeHub.selectOption('h2')
+      await ap.reload()
+      check(await nativeHub.inputValue() === 'h2' && await ap.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+        `${size}: the Android bridge fixture header fits and restores the selected hub`)
+      await nativeHub.selectOption('h1')
       await ap.evaluate(() => document.addEventListener('change', e => { if (e.target.type === 'file') window.__picked = e.target.files.length }, true))
       await ap.locator('.sp-hero .my-av-cam').click(); await ap.waitForSelector('.da-modal .ask-choices')
       check(await ap.locator('.da-modal .nv-row').count() === 2, `${size}: in the app, a photo box asks camera or gallery`)

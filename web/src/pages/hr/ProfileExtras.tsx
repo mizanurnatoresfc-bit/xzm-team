@@ -10,22 +10,25 @@ import { Icon } from '../../components/Icon'
 import { Combo } from '../../components/inputs'
 import { refs, type HubPerson } from '../../lib/refs'
 import { useOrg } from './common'
-import { extraFriendly, fields, PROSPECT_STATUS, referrals, showValue, type CField, type Option, type PCol, type Prospect } from '../../lib/extra'
+import { appliesTo, extraFriendly, fields, PROSPECT_STATUS, referrals, showValue, UPLOAD_TYPES, type CField, type Option, type PCol, type Prospect } from '../../lib/extra'
+import { supabase } from '../../lib/supabase'
 
 /** Custom profile fields of one employee, grouped by section (company fields + this zone's fields). */
 export function ExtraFields({ employee, zoneId, self = false, onSaved }: { employee: string; zoneId: string | null; self?: boolean; onSaved?: (m: string) => void }) {
   const { can } = useAuth()
   const { L, lang } = usePrefs()
   const data = useLoad(async () => {
-    const [s, f, v] = await Promise.all([fields.sections(), fields.all(), fields.values(employee)])
-    return { s, f, v }
+    const [s, f, v, emp] = await Promise.all([fields.sections(), fields.all(), fields.values(employee), supabase.from('employees').select('positions(employee_category)').eq('id', employee).maybeSingle()])
+    const cat = (emp.data as { positions?: { employee_category?: string } | null } | null)?.positions?.employee_category ?? null
+    return { s, f: f.filter(b => appliesTo(b, cat)), v }   // a Staff box is never shown on an Official profile and the other way round
   }, [employee])
   const [edit, setEdit] = useState(false)
   if (!data.data) return null
   const vals = new Map(data.data.v.map(x => [x.field_id, x.value]))
   const visible = data.data.f.filter(f => f.is_visible && (!f.zone_id || f.zone_id === zoneId) && (self || !f.view_permission || can(f.view_permission)))
   if (!visible.length) return null
-  const editable = visible.filter(f => can(f.edit_permission ?? 'hr.employee.edit') && ['text', 'textarea', 'number', 'date', 'dropdown', 'multi_select', 'checkbox'].includes(f.field_type))
+  // own profile: every ordinary box can be filled (the server refuses boxes kept for administrators); someone else's: by permission
+  const editable = visible.filter(f => !UPLOAD_TYPES.includes(f.field_type) && (self ? !f.edit_permission && !f.view_permission : can(f.edit_permission ?? 'hr.employee.edit')) && ['text', 'textarea', 'number', 'date', 'dropdown', 'multi_select', 'checkbox'].includes(f.field_type))
   const sections = data.data.s.filter(s => visible.some(f => f.section_id === s.id))
   return <section className="panel">
     <div className="da-bar"><h2 style={{ margin: 0 }}>{L('আরও তথ্য', 'More information')}</h2>
@@ -48,14 +51,18 @@ function EditValues({ employee, list, values, onClose, onDone }: { employee: str
   async function save() {
     setErr(''); setBusy(true)
     try {
+      // one save through the profile function: it checks who may write which box and turns text into the right value
+      const p: Record<string, string> = {}
+      const lab = (x: CField, v: unknown) => x.options.find(o => o.value === v)?.label ?? String(v)
       for (const x of list) {
         let v = f[x.id]
         if (x.field_type === 'number') v = v === '' ? '' : Number(v)
         const before = values.get(x.id)
         if (JSON.stringify(v) === JSON.stringify(before) || v === '' || (Array.isArray(v) && !v.length && before === undefined)) continue
         if (x.field_type === 'number' && Number.isNaN(v)) throw new Error(L(`"${x.label_bn || x.label}" ঘরে সংখ্যা দিন`, `Enter a number for "${x.label}"`))
-        await fields.saveValue(employee, x.id, v, values.has(x.id))
+        p[x.code] = x.field_type === 'dropdown' ? lab(x, v) : x.field_type === 'multi_select' ? (v as string[]).map(o => lab(x, o)).join(', ') : x.field_type === 'checkbox' ? String(v === true) : String(v)
       }
+      if (Object.keys(p).length) { const { error } = await supabase.rpc('hr_hub_profile_save', { p_employee: employee, p }); if (error) throw error }
       onDone()
     } catch (e) { setErr(extraFriendly(e)) } finally { setBusy(false) }
   }
@@ -95,17 +102,17 @@ export function ReferralPanel({ employee, zoneId, self = false, onSaved }: { emp
   const pending = useLoad(() => referrals.pendingReference(employee).catch(() => null), [employee])
   const [editP, setEditP] = useState<Partial<Prospect> | null>(null)
   const canSetRef = can('hr.referral.edit') || can('hr.employee.edit')
-  // Everyone else (the staff member on their own profile, a manager on their staff) asks; HR approves.
+  // Everyone else (the staff member on their own profile, a manager on their staff) asks; the reviewer approves.
   const canAsk = !canSetRef && (self || can('hr.employee.view'))
   const canEditP = self || can('hr.referral.edit')
-  // "যাঁদের এনেছেন": add many, change, remove many — HR at once, others wait for HR.
+  // "যাঁদের এনেছেন": add many, change, remove many — HR at once, others wait for the reviewer.
   const canBrought = canSetRef || self || can('hr.employee.view')
   async function removeMany(ids: string[]) {
     const why = (await askReason(L(`${n(ids.length)} জনের রেফারেন্স সরাবেন?`, `Remove the reference of ${ids.length}?`), { ok: L('সরান', 'Remove') })) ?? ''; if (!why) return
     try {
       const r = await referrals.referenceMany(ids, 'remove', employee, why)
       setPick([]); void brought.reload(); void bPend.reload()
-      onSaved?.(r.waiting ? L(`${n(r.waiting)} জন সরানোর অনুরোধ এইচআর-এ গেছে`, `${r.waiting} sent to HR`) : L(`${n(r.applied)} জন সরানো হয়েছে`, `${r.applied} removed`))
+      onSaved?.(r.waiting ? L(`${n(r.waiting)} জন সরানোর অনুরোধ কর্মী ব্যবস্থাপনা-এ গেছে`, `${r.waiting} sent for review`) : L(`${n(r.applied)} জন সরানো হয়েছে`, `${r.applied} removed`))
     } catch (e) { onSaved?.(e instanceof Error && /[ঀ-৿]/.test(e.message) ? e.message : extraFriendly(e)) }
   }
   const posName = (id: string | null) => pros.data?.pos.find(p => p.id === id)?.name ?? '—'
@@ -121,14 +128,14 @@ export function ReferralPanel({ employee, zoneId, self = false, onSaved }: { emp
     <div className="ref-who">{ref.data ? <>
       <span className={`pp-av${ref.data.kind === 'manual' ? ' m' : ''}`}>{ref.data.name.slice(0, 1).toUpperCase()}</span>
       <div style={{ minWidth: 0, flex: 1 }}><small className="muted">{L('যিনি এনেছেন', 'Referred by')}</small>
-        <b>{ref.data.kind === 'employee' && !self ? <Link to={`/app/hr/employees/${ref.data.id}`}>{ref.data.name}</Link> : ref.data.name}</b>
+        <b>{ref.data.kind === 'employee' && !self ? <Link to={`/app/employee/profile/${ref.data.id}`}>{ref.data.name}</Link> : ref.data.name}</b>
         <small>{[ref.data.code && `আইডি ${ref.data.code}`, ref.data.position, ref.data.hub && (ref.data.hub_code && /^\d+$/.test(ref.data.hub_code) ? `${ref.data.hub} #${ref.data.hub_code}` : ref.data.hub), ref.data.mobile].filter(Boolean).join(' · ')}</small>
         {ref.data.kind === 'manual' && <span className="pp-tag">{L('নিজে লেখা', 'Written by hand')}</span>}</div>
       {ref.data.mobile && <a className="ec-call static" href={`tel:${ref.data.mobile}`} aria-label="call"><Icon name="phone" size={16} /></a>}</>
       : <span className="muted">{L('যিনি এনেছেন: দেওয়া নেই', 'Referred by: not set')}</span>}</div>
     {pending.data && <div className="ref-wait"><Badge tone={pending.data.action === 'remove' ? 'bad' : 'warn'}>{pending.data.action === 'remove' ? L('সরানো — অপেক্ষায়', 'Removal waiting') : L('অপেক্ষায়', 'Waiting')}</Badge>
       <span><b>{pending.data.person.name}</b> {[pending.data.person.position, pending.data.person.hub].filter(Boolean).join(' · ')}
-        <small className="muted"> — {L('এইচআর অনুমোদন দিলে বসবে', 'shows once HR approves')}{pending.data.by ? ` · ${pending.data.by}` : ''}</small></span>
+        <small className="muted"> — {L('কর্মী ব্যবস্থাপনা অনুমোদন দিলে বসবে', 'shows once the reviewer approves')}{pending.data.by ? ` · ${pending.data.by}` : ''}</small></span>
       {pending.data.can_decide && <Link className="soft sm btn-link" to="/app/references?tab=staff">{L('দেখুন', 'Review')}</Link>}</div>}
 
     <div className="da-bar" style={{ marginTop: 6 }}><h3 style={{ margin: 0 }}>{self ? L('আমি যাঁদের এনেছি', 'People I brought') : L('যাঁদের এনেছেন', 'People they brought')} <span className="muted small">({n(brought.data?.length ?? 0)})</span></h3>
@@ -145,7 +152,7 @@ export function ReferralPanel({ employee, zoneId, self = false, onSaved }: { emp
           onChange={e => setPick(e.target.checked ? brought.data!.map(r => r.id) : [])} /><span className="small">{L('সব বাছুন', 'Select all')}</span></label>}
         {brought.data.map(r => <div key={r.id} className={`br-row${pick.includes(r.id) ? ' sel' : ''}`}>
           {canBrought && <input type="checkbox" aria-label={L('বাছুন', 'Select')} checked={pick.includes(r.id)} onChange={e => setPick(p => e.target.checked ? [...p, r.id] : p.filter(x => x !== r.id))} />}
-          <span className="br-who"><b>{self ? r.full_name : <Link to={`/app/hr/employees/${r.id}`}>{r.full_name}</Link>}</b>{r.employee_code ? <small className="muted"> #{r.employee_code}</small> : null}
+          <span className="br-who"><b>{self ? r.full_name : <Link to={`/app/employee/profile/${r.id}`}>{r.full_name}</Link>}</b>{r.employee_code ? <small className="muted"> #{r.employee_code}</small> : null}
             <small className="muted">{[r.position_name, r.hub_name, r.zone_name].filter(Boolean).join(' · ')}</small></span>
           <Badge tone={r.status === 'active' ? 'ok' : r.status === 'applicant' ? 'info' : 'neutral'}>{r.status === 'active' ? L('সক্রিয়', 'Active') : r.status === 'applicant' ? L('আবেদন', 'Applicant') : r.status}</Badge>
           {canBrought && <span className="br-acts"><button className="icon-btn" aria-label={L('বদলান', 'Change')} title={L('রেফারেন্স বদলান', 'Change referrer')} onClick={() => setChangeOf(r.id)}><Icon name="edit" size={16} /></button>
@@ -165,11 +172,11 @@ export function ReferralPanel({ employee, zoneId, self = false, onSaved }: { emp
     {setting && <SetReferrer employee={employee} ask={canAsk} current={ref.data ? (ref.data.kind === 'employee' ? { kind: 'employee', id: ref.data.id!, code: ref.data.code ?? null, name: ref.data.name, hub: ref.data.hub ?? '', position: ref.data.position ?? '', mobile: ref.data.mobile }
         : { kind: 'manual', name: ref.data.name, code: ref.data.code ?? '', hub: ref.data.hub ?? '', position: ref.data.position ?? '', mobile: ref.data.mobile ?? '' }) : null} onClose={() => setSetting(false)}
       onDone={() => { setSetting(false); void ref.reload(); void pending.reload()
-        onSaved?.(canAsk ? L('পাঠানো হয়েছে — এইচআর অনুমোদন দিলে দেখাবে', 'Sent — shows once HR approves') : L('রেফারেন্স সেভ হয়েছে', 'Referrer saved')) }} />}
+        onSaved?.(canAsk ? L('পাঠানো হয়েছে — কর্মী ব্যবস্থাপনা অনুমোদন দিলে দেখাবে', 'Sent — shows once the reviewer approves') : L('রেফারেন্স সেভ হয়েছে', 'Referrer saved')) }} />}
     {adding && <AddBrought referrer={employee} onClose={() => setAdding(false)} onDone={m => { setAdding(false); void brought.reload(); void bPend.reload(); onSaved?.(m) }} />}
     {changeOf && <SetReferrer employee={changeOf} ask={!canSetRef} current={{ kind: 'employee', id: employee, code: null, name: L('এই প্রোফাইল', 'This profile'), hub: '', position: '' }}
       onClose={() => setChangeOf(null)} onDone={() => { setChangeOf(null); void brought.reload(); void bPend.reload()
-        onSaved?.(canSetRef ? L('রেফারেন্স বদলানো হয়েছে', 'Referrer changed') : L('পাঠানো হয়েছে — এইচআর অনুমোদন দিলে বদলাবে', 'Sent — changes once HR approves')) }} />}
+        onSaved?.(canSetRef ? L('রেফারেন্স বদলানো হয়েছে', 'Referrer changed') : L('পাঠানো হয়েছে — কর্মী ব্যবস্থাপনা অনুমোদন দিলে বদলাবে', 'Sent — changes once the reviewer approves')) }} />}
     {editP && pros.data && <ProspectForm p={editP} cols={pros.data.cols} positions={pros.data.pos} onClose={() => setEditP(null)}
       onDone={m => { setEditP(null); void pros.reload(); onSaved?.(m) }} />}
   </section>
@@ -193,13 +200,13 @@ function SetReferrer({ employee, current, ask = false, onClose, onDone }: { empl
   return <Modal title={L('কে এনেছেন (রেফারেন্স)', 'Who referred (reference)')} onClose={onClose}
     actions={<>{current && !ask && <button className="danger" disabled={busy} onClick={() => void go(true)}>{L('রেফারেন্স মুছুন', 'Remove')}</button>}
       <button className="secondary" onClick={onClose}>{L('বাতিল', 'Cancel')}</button>
-      <button disabled={busy || !v} onClick={() => void go()}>{ask ? L('এইচআর-এ পাঠান', 'Send to HR') : L('সেভ করুন', 'Save')}</button></>}>
-    {ask ? <p className="muted small">{L('যিনি আপনাকে এনেছেন তাঁকে বাছুন: সিস্টেমের লোক হলে হাব → পদ → নাম বা আইডি দিয়ে; বাইরের লোক হলে নাম, পদবি, নম্বর, হাবের নাম নিজে লিখুন। এইচআর অনুমোদন দিলে প্রোফাইলে দেখাবে, তার আগে "অপেক্ষায়"।',
-      'Pick who referred: a person in the system, or write an outside person by hand. It shows once HR approves; until then it is waiting.')}</p> :
+      <button disabled={busy || !v} onClick={() => void go()}>{ask ? L('পর্যালোচনার জন্য পাঠান', 'Send for review') : L('সেভ করুন', 'Save')}</button></>}>
+    {ask ? <p className="muted small">{L('যিনি আপনাকে এনেছেন তাঁকে বাছুন: সিস্টেমের লোক হলে হাব → পদ → নাম বা আইডি দিয়ে; বাইরের লোক হলে নাম, পদবি, নম্বর, হাবের নাম নিজে লিখুন। কর্মী ব্যবস্থাপনা অনুমোদন দিলে প্রোফাইলে দেখাবে, তার আগে "অপেক্ষায়"।',
+      'Pick who referred: a person in the system, or write an outside person by hand. It shows once the reviewer approves; until then it is waiting.')}</p> :
     <p className="muted small">{L('ভুল রেফারেন্স থাকলে এখান থেকে ঠিক করুন। সিস্টেমের লোক হলে হাব → পদ → নাম বা আইডি দিয়ে বাছুন; বাইরের লোক হলে নিজে লিখুন।',
       'Fix a wrong reference here. Pick a person in the system, or write an outside person by hand.')}</p>}
     <PersonPicker value={v} onChange={setV} exclude={employee} />
-    {ask && <label className="ref-note"><span className="muted small">{L('এইচআর-এর জন্য নোট (ইচ্ছা হলে)', 'Note for HR (optional)')}</span>
+    {ask && <label className="ref-note"><span className="muted small">{L('কর্মী ব্যবস্থাপনা-এর জন্য নোট (ইচ্ছা হলে)', 'Note for the reviewer (optional)')}</span>
       <input value={note} onChange={e => setNote(e.target.value)} placeholder={L('যেমন: কীভাবে চেনেন', 'e.g. how you know them')} /></label>}
     {err && <p className="da-error">{err}</p>}
   </Modal>
@@ -207,6 +214,11 @@ function SetReferrer({ employee, current, ask = false, onClose, onDone }: { empl
 
 export function ProspectForm({ p, cols, positions, onClose, onDone }: { p: Partial<Prospect>; cols: PCol[]; positions: Position[]; onClose: () => void; onDone: (m: string) => void }) {
   const { L, lang } = usePrefs()
+  const hubs = useLoad(async () => {
+    const [zone, visible] = await Promise.all([refs.zoneHubs(), org.hubs()])
+    const inactive = new Set(visible.filter(h => h.status !== 'active').map(h => h.id))
+    return zone.filter(h => !inactive.has(h.id))
+  }, [])
   const [f, setF] = useState<Partial<Prospect>>({ ...p, extra: { ...(p.extra ?? {}) } })
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const set = (k: keyof Prospect, v: unknown) => setF({ ...f, [k]: v })
@@ -214,13 +226,14 @@ export function ProspectForm({ p, cols, positions, onClose, onDone }: { p: Parti
   async function go(archive = false) {
     setErr('')
     if (!archive && (f.full_name ?? '').trim().length < 2) return setErr(L('নাম দিন', 'Enter the name'))
+    if (!archive && !p.id && !f.target_hub_id) return setErr(L('গন্তব্য হাব বেছে নিন', 'Choose the destination hub'))
     setBusy(true)
     try {
       if (archive && p.id) { await referrals.archiveProspect(p.id); onDone(L('তালিকা থেকে সরানো হয়েছে', 'Removed')); return }
       const extra: Record<string, unknown> = {}
       for (const c of cols) { const v = f.extra?.[c.code]; if (v !== undefined && v !== '') extra[c.code] = c.field_type === 'number' ? Number(v) : v }
       await referrals.saveProspect({ id: p.id, referrer_id: p.referrer_id!, full_name: (f.full_name ?? '').trim(), mobile: (f.mobile ?? '').trim() || null,
-        position_id: f.position_id || null, area: (f.area ?? '').trim() || null, note: (f.note ?? '').trim() || null, status: f.status ?? 'available', extra })
+        target_hub_id: f.target_hub_id || null, position_id: f.position_id || null, area: (f.area ?? '').trim() || null, note: (f.note ?? '').trim() || null, status: f.status ?? 'available', extra })
       onDone(L('সেভ হয়েছে', 'Saved'))
     } catch (e) { setErr(extraFriendly(e)) } finally { setBusy(false) }
   }
@@ -232,6 +245,8 @@ export function ProspectForm({ p, cols, positions, onClose, onDone }: { p: Parti
       <Field label={L('মোবাইল', 'Mobile')}><input inputMode="tel" value={f.mobile ?? ''} onChange={e => set('mobile', e.target.value)} placeholder="01711000000" /></Field>
       <Field label={L('কোন পদের জন্য', 'For which position')}><select value={f.position_id ?? ''} onChange={e => set('position_id', e.target.value)}>
         <option value="">—</option>{positions.map(x => <option key={x.id} value={x.id}>{lang === 'bn' && x.name_bn ? x.name_bn : x.name}</option>)}</select></Field>
+      <Field label={L('গন্তব্য হাব', 'Destination hub')} required={!p.id}><Combo value={f.target_hub_id ?? ''} onChange={value => set('target_hub_id', value)} options={(hubs.data ?? []).map(h => ({ value: h.id, label: h.name }))} /></Field>
+      {!!hubs.error && <p role="alert">হাবের তালিকা আনা যায়নি। <button onClick={() => void hubs.reload()}>আবার চেষ্টা করুন</button></p>}
       <Field label={L('এলাকা', 'Area')}><input value={f.area ?? ''} onChange={e => set('area', e.target.value)} /></Field>
       {cols.map(c => <Field key={c.id} label={lang === 'bn' && c.label_bn ? c.label_bn : c.label}>
         {c.field_type === 'dropdown' ? <select value={String(f.extra?.[c.code] ?? '')} onChange={e => setX(c.code, e.target.value)}><option value="">—</option>
@@ -275,7 +290,7 @@ function AddBrought({ referrer, onClose, onDone }: { referrer: string; onClose: 
     setErr(''); setBusy(true)
     try {
       const r = await referrals.referenceMany(ids, 'set', referrer, note)
-      onDone([r.applied && L(`${n(r.applied)} জন যোগ হয়েছে`, `${r.applied} added`), r.waiting && L(`${n(r.waiting)} জন এইচআর অনুমোদনের অপেক্ষায়`, `${r.waiting} waiting for HR`)].filter(Boolean).join(' · '))
+      onDone([r.applied && L(`${n(r.applied)} জন যোগ হয়েছে`, `${r.applied} added`), r.waiting && L(`${n(r.waiting)} জন কর্মী ব্যবস্থাপনা অনুমোদনের অপেক্ষায়`, `${r.waiting} waiting for the reviewer`)].filter(Boolean).join(' · '))
     } catch (e) { setErr(e instanceof Error && /[ঀ-৿]/.test(e.message) ? e.message : extraFriendly(e)) } finally { setBusy(false) }
   }
   const count = Object.keys(sel).length
@@ -301,9 +316,9 @@ function AddBrought({ referrer, onClose, onDone }: { referrer: string; onClose: 
       <button type="button" className="soft sm" style={{ marginTop: 6 }} disabled={!codes.trim()} onClick={() => void addCodes()}>{L('খুঁজে যোগ করুন', 'Find and add')}</button></Field>}
     {count > 0 && <div className="br-chips">{Object.entries(sel).map(([id, label]) => <span key={id} className="br-chip">{label}
       <button type="button" aria-label={L('সরান', 'Remove')} onClick={() => setSel(s => { const x = { ...s }; delete x[id]; return x })}><Icon name="x" size={12} /></button></span>)}</div>}
-    <label className="ref-note"><span className="muted small">{L('এইচআর-এর জন্য নোট (ইচ্ছা হলে)', 'Note for HR (optional)')}</span>
+    <label className="ref-note"><span className="muted small">{L('কর্মী ব্যবস্থাপনা-এর জন্য নোট (ইচ্ছা হলে)', 'Note for the reviewer (optional)')}</span>
       <input value={note} onChange={e => setNote(e.target.value)} /></label>
-    <p className="muted small"><Icon name="clock" size={12} /> {L('এইচআর ছাড়া অন্যরা দিলে এইচআর অনুমোদন দিলে তালিকায় বসবে; ততক্ষণ "অপেক্ষায়"।', 'Unless you are HR, it waits for HR approval.')}</p>
+    <p className="muted small"><Icon name="clock" size={12} /> {L('কর্মী ব্যবস্থাপনা ছাড়া অন্যরা দিলে কর্মী ব্যবস্থাপনা অনুমোদন দিলে তালিকায় বসবে; ততক্ষণ "অপেক্ষায়"।', 'Unless you are HR, it waits for Employee approval.')}</p>
     {err && <p className="da-error">{err}</p>}
   </Modal>
 }

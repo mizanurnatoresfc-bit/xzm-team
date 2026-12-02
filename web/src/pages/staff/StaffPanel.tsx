@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { browserStore, readMine } from '../../lib/routeOffline'
 import { pageAllowed } from '../../lib/menu'
 import { AppShell } from '../../components/AppShell'
+import { MyDataEntryShift } from '../data-entry/DataEntryShift'
 import { Icon } from '../../components/Icon'
 import { OperationsQuestions } from '../zonal/OperationsCollection'
 import { NodiGaps } from '../../components/NodiGaps'
@@ -13,6 +14,7 @@ import { DailyOpsCard } from '../../components/DailyOpsCard'
 import { PersonalMenu, useWfCounts } from '../../components/PersonalMenu'
 import { WorkforceAlerts } from '../../components/WorkforceAlerts'
 import { RiderSendCard } from '../../components/RiderQuick'
+import { RiderToday } from './RiderToday'
 import { MyAvatarUpload } from '../../components/MyAvatar'
 import { MyRouteCard } from '../../components/MyRoute'
 import { MyParcelsCard } from '../zonal/RoutePlan'
@@ -289,6 +291,7 @@ export function StaffPanel() {
   }
   return <AppShell title={L('স্টাফ প্যানেল', 'Staff panel')} subtitle={who || L('আমার আজকের সব কাজ এক জায়গায়', 'My whole day in one place')}>
     <div className="sd sp">
+      <MyDataEntryShift>
       <OperationsQuestions />
       {node}
       <div className="sp-hero">
@@ -300,6 +303,8 @@ export function StaffPanel() {
             : <a href="#sp-att" className={`sp-att go t-${attTone}`} onClick={toAtt}><Icon name="clock" size={15} />{returned ? L('হাজিরা আবার দিন', 'Give it again') : L('হাজিরা দিন', 'Mark attendance')}<Icon name="chev" size={14} /></a>
           : <span className={`sp-att t-${attTone}`}><Icon name={a ? 'check' : 'clock'} size={15} />{a ? L(a[0], a[1]) : waiting ? L('অনুমোদন বাকি', 'Waiting') : L('হাজিরা বাকি', 'Not marked')}</span>}
       </div>
+      {v?.me && <RiderToday hubId={v.me.hub_id} attDone={!attPending} attTitle={attTitle} attTone={attTone} routes={routes} duties={duties.length}
+        waitingBills={waitingBills.length} openIssues={myIssues.length} ok={ok} />}
       <div className="wf-under"><PersonalMenu variant="card" /><WorkforceAlerts /></div>
       {!!deskAssets.data?.length && <section className="panel">
         <h2>{L('আমার কাছে থাকা সম্পদ', 'Assets assigned to me')}</h2>
@@ -325,6 +330,7 @@ export function StaffPanel() {
         <p className="muted small">{L('হাব ম্যানেজার অনুমোদন দিলে আজ "অনুপস্থিত" হিসেবে খাতায় উঠবে।', 'Once your hub manager approves, today goes on the register as absent.')}</p>
         {attErr && <p className="da-error">{attErr}</p>}
       </Modal>}
+      </MyDataEntryShift>
     </div>
     <AppDownloadCard />
   </AppShell>

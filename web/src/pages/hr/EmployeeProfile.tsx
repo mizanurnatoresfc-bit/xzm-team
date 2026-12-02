@@ -72,16 +72,16 @@ export function EmployeeProfile() {
     {left && <LeftJob person={{ id: e.id, full_name: e.full_name, employee_code: e.employee_code, hub_id: e.hub_id, hub: e.hub_id ? o.names.hub[e.hub_id] ?? '' : '', position: e.position_id ? o.names.posEn[e.position_id] ?? '' : '' }}
       onClose={() => setLeft(false)} onDone={m => { setLeft(false); toast(m) }} />}
     <nav className="emp-tabs" role="tablist">
-      {([['overview', 'সারসংক্ষেপ', 'dash'], ['personal', 'ব্যক্তিগত', 'user'], ['docs', 'ডকুমেন্ট', 'file'], ['history', 'এইচআর ইতিহাস', 'log']] as const).map(([k, t, ic]) =>
+      {([['overview', 'সারসংক্ষেপ', 'dash'], ['personal', 'ব্যক্তিগত', 'user'], ['docs', 'ডকুমেন্ট', 'file'], ['history', 'কর্মী ব্যবস্থাপনা ইতিহাস', 'log']] as const).map(([k, t, ic]) =>
         <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Icon name={ic} size={16} />{t}</button>)}
     </nav>
     {tab === 'overview' && <>
       {e.status === 'applicant' && app.data && <section className="panel">
         <div className="da-bar"><h2 style={{ margin: 0 }}>আইডি আবেদন</h2><Badge tone={APP_STATUS[app.data.status][1]}>{APP_STATUS[app.data.status][0]}</Badge></div>
-        {app.data.review_note && <p className="notice">HR-এর নোট: {app.data.review_note}</p>}
+        {app.data.review_note && <p className="notice">পর্যালোচকের নোট: {app.data.review_note}</p>}
         <MissingList id={id} key={`${e.id}-${emp.data?.updated_at ?? ''}`} />
         {app.data.status === 'submitted' && can('hr.application.approve') && <ReviewActions id={id} onDone={async m => { toast(m); await reload() }} />}
-        {app.data.status === 'submitted' && !can('hr.application.approve') && <p className="muted">এইচআর যাচাই করছে।</p>}
+        {app.data.status === 'submitted' && !can('hr.application.approve') && <p className="muted">কর্মী ব্যবস্থাপনা যাচাই করছে।</p>}
       </section>}
       <WorkPanel e={e} canEdit={can('hr.employee.edit') || can('hr.duty.edit')} onChanged={async m => { toast(m); await reload() }} />
       {isDraftOwner ? <DraftForm e={e} onSaved={async m => { toast(m); await reload() }} /> : <Details e={e} askEdit={askEdit} onChanged={async m => { toast(m); await reload() }} />}
@@ -107,7 +107,7 @@ function WorkPanel({ e, canEdit, onChanged }: { e: Employee; canEdit: boolean; o
   }
   return <section className="panel">
     <div className="da-bar"><h2 style={{ margin: 0 }}>কাজ ও দায়িত্ব</h2>
-      {canEdit && <Link to="/app/hr/duties" className="btn-ghost">দায়িত্ব লিখুন</Link>}</div>
+      {canEdit && <Link to="/app/employee/duties" className="btn-ghost">দায়িত্ব লিখুন</Link>}</div>
     {options.length > 0 && <div className="focus-pick" style={{ margin: '8px 0 12px' }}>
       <span className="muted">মূল কাজ:</span>
       {canEdit ? <>
@@ -202,7 +202,7 @@ function DraftForm({ e, onSaved }: { e: Employee; onSaved: (m: string) => Promis
         await pay.propose(e.id, f.joining_date || todayDhaka(), b, Number(f.transport) || 0, Number(f.commission) || 0, 'Initial salary')
       }
       await Promise.all([sens.reload(), comp.reload()])
-      if (submit) { await hr.submitApplication(e.id); await onSaved('আবেদন এইচআর-এর কাছে পাঠানো হয়েছে') }
+      if (submit) { await hr.submitApplication(e.id); await onSaved('আবেদন পর্যালোচনার জন্য পাঠানো হয়েছে') }
       else await onSaved('সেভ হয়েছে')
     } catch (x) { setErr(hrFriendly(x)) } finally { setBusy(false) }
   }
@@ -248,7 +248,7 @@ function DraftForm({ e, onSaved }: { e: Employee; onSaved: (m: string) => Promis
       </div>}
     {err && <p className="da-error">{err}</p>}
     <div className="row" style={{ marginTop: 14 }}><button className="secondary" disabled={busy} onClick={() => void save(false)}>সেভ করুন</button>
-      <button disabled={busy} onClick={() => void save(true)}>সেভ করে এইচআর-এ পাঠান</button>
+      <button disabled={busy} onClick={() => void save(true)}>সেভ করে পর্যালোচনার জন্য পাঠান</button>
       <span className="muted small">পাঠানোর আগে এনআইডি (সামনে, পেছনে) ও ছবি আপলোড করুন।</span></div>
   </section>
 }

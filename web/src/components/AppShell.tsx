@@ -15,28 +15,35 @@ import { advancedAccessHere, isNativeApp, setupPush } from '../lib/native'
 import { hasIcon, Icon } from './Icon'
 import { BrandName, useBrandText } from './Brand'
 import { hrReq } from '../lib/hrreq'
+import { WorkHubSelector } from './WorkHubSelector'
 import { useWorkHub } from '../lib/workHub'
+import { notifyEmployeeCounts } from '../lib/shellCounts'
 import { getView, type DashView } from '../lib/dashboard'
 import { ViewAsBar, ViewAsPicker } from './ViewAs'
 import { PersonalMenu, WfCountsHost } from './PersonalMenu'
+import { employeePage, useEmployeeManagement } from '../lib/employeeManagement'
 import { OFFICE_GROUPS, RESIDENTIAL_BASE, RESIDENTIAL_GROUP } from '../lib/office'
 import { myPhoto, onMyPhotoChange } from '../lib/myPhoto'
 import { MyFace } from './MyAvatar'
 import { menuKeys, useDialog, usePageFocus } from '../lib/a11y'
 import { secKey, useMenuLayout, type MenuLayout } from '../lib/menuLayout'
 import { ROUTE_ANY, ROUTE_PAGE } from '../lib/routeAccess'
+import { BOOKS, REGISTER_ANY, REGISTER_PAGE, bookPath } from '../lib/registerBooks'
 
 type Item = { to: string; icon: string; bn: string; en: string; perms: string[] | null; count?: CountKey
   /** The longer description, shown when the mouse rests on the menu row (the row itself keeps a short name). */ hint?: { bn: string; en: string }
   /** 'web' = the website only, 'app' = the Android app only (see advancedAccessHere). */ only?: 'web' | 'app' }
 type Sec = { bn: string; en: string; items: Item[] }
 type Group = { key: string; icon: string; bn: string; en: string; secs: Sec[]; items: Item[] }
-type CountKey = 'sheets' | 'team' | 'hrreq'
+type CountKey = 'sheets' | 'team' | 'hrreq' | 'active' | 'staff' | 'official'
+/** Head counts of active employees (Employee Management only) — everything else in CountKey is "waiting on you". */
+const HEAD_COUNTS: CountKey[] = ['team', 'active', 'staff', 'official']
+const isHeadCount = (k: CountKey | undefined) => !!k && HEAD_COUNTS.includes(k)
 /** Pages added lately: the menu shows "নতুন" beside them until this date (Asia/Dhaka, inclusive). */
 export const NEW_UNTIL: Record<string, string> = {
   '/app/manpower': '2026-11-30', '/app/attendance': '2026-11-30',
-  '/app/staff/list': '2026-12-15', '/app/zonal/requests': '2026-12-15', '/app/zonal/hr-records': '2026-12-15',
-  '/app/zonal/hub-ops': '2026-11-30', '/app/menu': '2026-12-15', '/app/menu-roles': '2026-12-15', '/app/office/overview': '2026-11-30', '/app/office/residential/overview': '2026-12-15',
+  '/app/staff/list': '2026-12-15', '/app/zonal/requests': '2026-12-15', '/app/employee/records': '2026-12-15',
+  '/app/registers': '2026-12-15', '/app/zonal/hub-ops': '2026-11-30', '/app/menu': '2026-12-15', '/app/menu-roles': '2026-12-15', '/app/office/overview': '2026-11-30', '/app/office/residential/overview': '2026-12-15',
 }
 const panel = (key: string, icon: string, bn: string, en: string, secs: Sec[]): Group => ({ key, icon, bn, en, secs, items: secs.flatMap(s => s.items) })
 export type { Group as MenuGroup, Item as MenuItem }
@@ -93,7 +100,7 @@ export const PANEL_PAGES: Group = panel('pages', 'grid', 'মেনুর বা
   { bn: '', en: '', items: [
     { to: '/app/staff', icon: 'grid', bn: 'আমার প্যানেল', en: 'My panel', perms: null },
     { to: '/app/accounts/mine', icon: 'wallet', bn: 'আমার হিসাব', en: 'My accounts', perms: null },
-    { to: '/app/hr/requests', icon: 'form', bn: 'রিকুয়েস্ট ও আবেদন', en: 'Requests', perms: null, count: 'hrreq' },
+    { to: '/app/employee/requests', icon: 'form', bn: 'রিকুয়েস্ট ও আবেদন', en: 'Requests', perms: null, count: 'hrreq' },
     { to: '/app/issues', icon: 'tasks', bn: 'ইস্যু, হাব গ্রুপ ও অর্ডার', en: 'Issues, hub group & orders', perms: null },
     { to: '/app/fleet/mine', icon: 'truck', bn: 'আমার গাড়ি (ড্রাইভার / হেল্পার)', en: 'My vehicle (crew)', perms: null },
     { to: '/app/attendance', icon: 'table', bn: 'হাজিরা খাতা', en: 'Attendance register', perms: ['hr.attendance.view', 'hr.attendance.create', 'ops.staff_daily.view', 'zonal.dashboard.view'] },
@@ -101,6 +108,8 @@ export const PANEL_PAGES: Group = panel('pages', 'grid', 'মেনুর বা
     { to: '/app/hub/tasks', icon: 'tasks', bn: 'আজকের কাজ', en: "Today's tasks", perms: [...HUB_SECTION_PERMS.tasks] },
     { to: '/app/hub/ops', icon: 'truck', bn: 'আজকের হাব অপারেশন', en: "Today's hub operation", perms: [...HUB_SECTION_PERMS.ops] },
     { to: '/app/hub/logins', icon: 'key', bn: 'লগইন সেটআপ', en: 'Logins', perms: [...HUB_SECTION_PERMS.logins] },
+    // HK-01: the five saved main registers. Their sidebar rows are built from the book list (registerBooks.ts); a role with a page list ticks this one page to get all five.
+    { to: REGISTER_PAGE, icon: 'table', bn: 'মূল খাতা (আর্কাইভ)', en: 'Main registers (archive)', perms: [...REGISTER_ANY] },
   ] },
 ])
 /** Site and role configuration is kept separate from day-to-day zonal operations. */
@@ -123,6 +132,15 @@ export const ADMIN: Group = panel('admin', 'gear', 'সেটিং ও অন�
 ])
 
 /** Sorting work is its own department and should not sit under the zonal manager heading. */
+export const DATA_ENTRY: Group = panel('data-entry', 'ledger', 'ডাটা এন্ট্রি', 'Data Entry', [
+  { bn: '', en: '', items: [
+    { to: '/app/data-entry/live', icon: 'activity', bn: 'লাইভ কন্ট্রোল', en: 'Live control', perms: ['data_entry.team.edit'] },
+    { to: '/app/data-entry/team', icon: 'users', bn: 'টিম ও সেটিংস', en: 'Team and settings', perms: ['data_entry.team.edit'] },
+    { to: '/app/data-entry/work', icon: 'tasks', bn: 'কাজ ও যাচাই', en: 'Work and verification', perms: ['data_entry.team.edit'] },
+    { to: '/app/data-entry/performance', icon: 'chart', bn: 'পারফরম্যান্স ও ইতিহাস', en: 'Performance and history', perms: ['data_entry.team.edit'] },
+  ] },
+])
+
 export const SORTING: Group = panel('sorting', 'box', 'সর্টিং সেন্টার', 'Sorting centre', [
   { bn: 'সর্টিং কাজ', en: 'Sorting work', items: [
     { to: '/app/sorting/dashboard', icon: 'dash', bn: 'সর্টিং সেন্টার', en: 'Sorting dashboard', perms: ['sorting.center.view', 'sorting.report.view'] },
@@ -145,44 +163,66 @@ export const SORTING: Group = panel('sorting', 'box', 'সর্টিং সে
  * The first row opens the module; the others jump to one of its parts. Rows come from the module's part list (lib/routeModule.ts), so a new part
  * with `menu: true` shows up here by itself, and each row shows only to a role that may use that part.
  */
-export const ROUTES: Group = panel('routes', 'map', 'অপারেশন সেন্ট্রাল', 'Operations Central', [
-  { bn: '', en: '', items: [
-    { to: ROUTE_PAGE, icon: 'map', bn: 'রুট কেন্দ্র', en: 'Route centre', hint: { bn: 'রুটের সব কাজ এক জায়গায় — ম্যাপ, লোকেশন, পরিকল্পনা, চেক-ইন, সর্টিং রুট', en: 'All route work in one place — map, locations, planning, check-ins, sorting routes' }, perms: [...ROUTE_ANY] },
-    { to: '/app/zonal/hub-ops', icon: 'chart', bn: 'জোন অপারেশন', en: 'Zone Operations', perms: ['zonal.hub_ops.view', 'zonal.hub_ops.create'] },
-    { to: '/app/zonal/hub-ops?tab=collection', icon: 'doc', bn: 'তথ্য সংগ্রহ কেন্দ্র', en: 'Operations Data Collection', perms: ['zonal.hub_ops.view'] },
+export const ROUTES: Group = panel('routes', 'map', 'অপারেশন সেন্টার', 'Operations Center', [
+  // XZM-018 Phase 1 (Operation Center — separate Task ID from XZM-014 Fair Workload): কেন্দ্রীয় অপারেশন ড্যাশবোর্ড —
+  // একই HubOps পাতার ট্যাব হিসেবে সব কাজ, নতুন DB টেবিল ছাড়া।
+  // Rows that overlap with other panels (HR / hub section) use `?from=opsctr` to stay unique in the sidebar
+  // (menu-hygiene rule: no href listed twice), while still landing on the same page.
+  { bn: 'অপারেশন কেন্দ্র', en: 'Operation centre', items: [
+    { to: '/app/zonal/hub-ops', icon: 'dash', bn: 'আজকের অপারেশন', en: "Today's operations", hint: { bn: 'জোনের কেন্দ্রীয় অপারেশন ড্যাশবোর্ড — সব হাব, কর্মী, পার্সেল, কাজ ও অনুমোদন এক পাতায়', en: 'Central operations dashboard — all hubs, staff, parcels, tasks and approvals in one place' }, perms: ['zonal.hub_ops.view', 'zonal.hub_ops.create'] },
+    { to: '/app/zonal/hub-ops?tab=hubs', icon: 'hub', bn: 'হাব মনিটরিং', en: 'Hub monitoring', perms: ['zonal.hub_ops.view'] },
+    { to: '/app/employee/duties?from=opsctr', icon: 'tasks', bn: 'কর্মী ও দায়িত্ব', en: 'Staff & duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
+  ] },
+  { bn: 'রুট ও পরিকল্পনা', en: 'Routes & planning', items: [
+    { to: ROUTE_PAGE, icon: 'map', bn: 'রুট কেন্দ্র', en: 'Route centre', hint: { bn: 'রুট ও জনবল পরিকল্পনা — ম্যাপ, লোকেশন, পরিকল্পনা, চেক-ইন, সর্টিং রুট', en: 'Routes & manpower planning — map, locations, planning, check-ins, sorting routes' }, perms: [...ROUTE_ANY] },
+  ] },
+  { bn: 'দায়িত্ব ও কাজ', en: 'Duties & tasks', items: [
+    { to: '/app/hub/tasks?from=opsctr', icon: 'checkall', bn: 'দায়িত্ব যাচাই', en: 'Duty verification', perms: [...HUB_SECTION_PERMS.tasks] },
+    { to: '/app/zonal?tab=tasks', icon: 'clock', bn: 'অসম্পূর্ণ কাজ', en: 'Pending tasks', perms: ['zonal.dashboard.view'] },
+  ] },
+  { bn: 'পার্সেল ও তথ্য', en: 'Parcels & data', items: [
+    { to: '/app/hub/ops?from=opsctr', icon: 'box', bn: 'পার্সেল কার্যক্রম', en: 'Parcel operations', perms: [...HUB_SECTION_PERMS.ops] },
+    { to: '/app/zonal/hub-ops?tab=collection', icon: 'doc', bn: 'তথ্য সংগ্রহ কেন্দ্র', en: 'Operations data collection', perms: ['zonal.hub_ops.view'] },
+  ] },
+  { bn: 'অনুমোদন ও রিপোর্ট', en: 'Approvals & reports', items: [
+    { to: '/app/zonal/requests?from=opsctr', icon: 'check', bn: 'অনুমোদন কেন্দ্র', en: 'Approval centre', perms: ['hr.request.approve'] },
+    { to: '/app/zonal/hub-ops?tab=boss', icon: 'chart', bn: 'অপারেশন রিপোর্ট', en: 'Operations report', perms: ['zonal.hub_ops.view'] },
+    { to: '/app/zonal/hub-ops?tab=settings', icon: 'gear', bn: 'অপারেশন সেটিংস', en: 'Operations settings', perms: ['zonal.hub_ops.view'] },
   ] },
 ])
 
 /**
- * এইচআর বিভাগ — a menu of its own (owner, 23 Nov 2026): every HR page in one place, in categories, instead of spread over
+ * কর্মী ব্যবস্থাপনা বিভাগ — a menu of its own (owner, 23 Nov 2026): every HR page in one place, in categories, instead of spread over
  * the manager, zonal and settings panels. Like হিসাব it is not a level panel: each row shows only to a role that may use it.
  * The staff member's own requests and leave stay in the staff panel.
  */
-export const HR: Group = panel('hr', 'users', 'এইচআর বিভাগ', 'HR department', [
+export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস্থাপনা', 'Employee Management', [
   { bn: 'কর্মী তালিকা ও প্রোফাইল', en: 'Staff & profiles', items: [
-      { to: '/app/staff/list', icon: 'users', bn: 'কর্মী তালিকা', en: 'Staff list', hint: { bn: 'পুরো কর্মী তালিকা — পদ, এরিয়া, হাব; হাব ম্যানেজারের জন্য নিজ হাবের সক্রিয় স্টাফ', en: 'Full staff list — roles see their scope' }, perms: ['hr.employee.view', 'hr.application.create', 'hr.request.create'], count: 'team' },
-      { to: '/app/hr/profile-gaps', icon: 'form', bn: 'প্রোফাইল পূর্ণতা (আইডির তথ্য)', en: 'Profile completeness', perms: ['hr.employee.view'] },
+      { to: '/app/staff/list/staff', icon: 'users', bn: 'স্টাফ কর্মী', en: 'Staff Employee', perms: null, count: 'staff' },
+      { to: '/app/staff/list/official', icon: 'users', bn: 'অফিসিয়াল কর্মী', en: 'Official Employee', perms: null, count: 'official' },
+      { to: '/app/employee/profile-gaps', icon: 'form', bn: 'প্রোফাইল পূর্ণতা (আইডির তথ্য)', en: 'Profile completeness', perms: ['hr.employee.view'] },
   ] },
-  { bn: 'এইচআর অনুরোধ', en: 'HR requests', items: [
-      { to: '/app/zonal/requests', icon: 'form', bn: 'এইচআর অনুরোধ', en: 'HR requests', perms: ['hr.request.approve'], count: 'hrreq' },
+  { bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', items: [
+      { to: '/app/zonal/requests', icon: 'form', bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', perms: ['hr.request.approve'], count: 'hrreq' },
   ] },
   { bn: 'হাজিরা ও দায়িত্ব', en: 'Attendance & duties', items: [
       { to: '/app/zonal/assistant', icon: 'cal', bn: 'হাজিরার ফাঁকা দিন', en: 'Attendance gaps', hint: { bn: 'জোনাল অ্যাসিস্ট্যান্ট — যেদিনের হাজিরা ওঠেনি', en: 'Zonal assistant — days with no attendance' }, perms: ['hr.attendance_gap.view'] },
-      { to: '/app/hr/duties', icon: 'tasks', bn: 'কাজের দায়িত্ব', en: 'Duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
+      { to: '/app/employee/duties', icon: 'tasks', bn: 'কাজের দায়িত্ব', en: 'Duties', perms: ['hr.duty.view', 'hr.duty.edit'] },
   ] },
   { bn: 'নিয়োগ ও রেফারেন্স', en: 'Hiring & referrals', items: [
       { to: '/app/manpower', icon: 'users', bn: 'লোক লাগবে', en: 'Manpower needed', perms: ['hr.employee.view', 'hr.request.create', 'hr.request.approve'] },
       { to: '/app/references', icon: 'users', bn: 'রেফারেন্স তালিকা', en: 'Reference list', perms: null },
-      { to: '/app/hr/referrals', icon: 'users', bn: 'রেফারেন্স', en: 'Referrals', perms: ['hr.referral.view'] },
+      { to: '/app/employee/referrals', icon: 'users', bn: 'রেফারেন্স', en: 'Referrals', perms: ['hr.referral.view'] },
   ] },
-  { bn: 'এইচআর রেকর্ড ও ফাইল', en: 'HR records & files', items: [
-      { to: '/app/zonal/hr-records', icon: 'xls', bn: 'এইচআর রেকর্ড', en: 'HR records', hint: { bn: 'এইচআর রেকর্ড (জয়েনিং / এক্সিট / ট্রান্সফার ফাইল)', en: 'HR records (joining / exit / transfer files)' }, perms: ['hr.request.approve'] },
+  { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড ও ফাইল', en: 'Employee records & files', items: [
+      { to: '/app/employee/records', icon: 'xls', bn: 'কর্মী ব্যবস্থাপনা রেকর্ড', en: 'Employee records', hint: { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড (জয়েনিং / এক্সিট / ট্রান্সফার ফাইল)', en: 'Employee records (joining / exit / transfer files)' }, perms: ['hr.request.approve'] },
       { to: '/app/zonal/files', icon: 'xls', bn: 'জোনাল ফাইল', en: 'Zonal files', hint: { bn: 'জোনাল ফাইল (বদলি / চালু / বন্ধ)', en: 'Zonal files (transfer / on / off)' }, perms: ['hr.request.create', 'hr.request.approve'] },
       { to: '/app/rollout', icon: 'key', bn: 'চালু করার অগ্রগতি (লগইন)', en: 'Launch progress (logins)', perms: ['hr.employee.view'] },
   ] },
-  { bn: 'এইচআর সেটআপ', en: 'HR setup', items: [
-      { to: '/app/hr/fields', icon: 'form', bn: 'প্রোফাইলের ঘর ও কলাম', en: 'Profile fields', perms: ['hr.profile_field.configure', 'hr.referral.configure'] },
-      { to: '/app/hr/import', icon: 'upload', bn: 'কর্মী ইমপোর্ট (এক্সেল)', en: 'Import employees', perms: ['hr.import.create'] },
+  { bn: 'কর্মী ব্যবস্থাপনা সেটআপ', en: 'Employee setup', items: [
+      { to: '/app/employee/formats', icon: 'xls', bn: 'কোম্পানি ফরমেট', en: 'Company formats', perms: ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'] },
+      { to: '/app/employee/fields', icon: 'form', bn: 'প্রোফাইলের ঘর ও কলাম', en: 'Profile fields', perms: ['hr.profile_field.configure', 'hr.referral.configure'] },
+      { to: '/app/employee/import', icon: 'upload', bn: 'কর্মী ইমপোর্ট (এক্সেল)', en: 'Import employees', perms: ['hr.import.create'] },
   ] },
 ])
 
@@ -190,12 +230,12 @@ export const HR: Group = panel('hr', 'users', 'এইচআর বিভাগ',
  * হিসাব — a menu of its own (owner, 17 Nov 2026): every SteadFast accounts part one tap away, in the order of the day's work.
  * It is not one of the three level panels: anyone whose role may do accounts work sees it, at the top.
  */
-const DA = ['da.sheet.view', 'da.sheet.create']
+const DA = ['da.sheet.create'] // da.sheet.view alone opens only the register archive, not this menu
 export const ACCOUNTS: Group = panel('accounts', 'ledger', 'হিসাব ও শেখা', 'Accounts & learning', [
   { bn: 'প্রতিদিনের হিসাব', en: 'Every day', items: [
     { to: '/app/accounts/khata', icon: 'form', bn: 'আজকের হিসাব খাতা (আমার)', en: 'My sheet today', perms: ['da.sheet.create'] },
     { to: '/app/accounts/daily', icon: 'ledger', bn: 'হাবের দৈনিক হিসাব খাতা', en: 'Hub daily sheets', perms: DA, count: 'sheets' },
-    { to: '/app/accounts/report-import', icon: 'upload', bn: 'ডেইলি রিপোর্ট ইম্পোর্ট', en: 'Daily report import', perms: ['da.import.create', 'da.sheet.view'] },
+    { to: '/app/accounts/report-import', icon: 'upload', bn: 'ডেইলি রিপোর্ট ইম্পোর্ট', en: 'Daily report import', perms: ['da.import.create'] },
     { to: '/app/accounts/center', icon: 'chart', bn: 'হিসাব কেন্দ্র (সব হাবের চিত্র)', en: 'Accounts centre', perms: DA },
   ] },
   { bn: 'হিসাবের অংশ', en: 'Accounts parts', items: [
@@ -270,18 +310,40 @@ async function teamCount(hub: string): Promise<number> {
   const res = await supabase.from('employees').select('id', { count: 'exact', head: true }).eq('hub_id', hub).eq('status', 'active').is('archived_at', null)
   return res.error ? 0 : res.count ?? 0
 }
-function counts(user: string, can: (p: string) => boolean, workHub: string): Promise<Record<CountKey, number>> {
+/** Active employees (Employee Management menu): all, or one category, optionally one hub. The database already limits what a login may count. */
+async function activeCount(hub: string, category?: 'staff' | 'official'): Promise<number> {
+  let q = supabase.from('employees').select(category ? 'id, positions!inner(employee_category)' : 'id', { count: 'exact', head: true }).eq('status', 'active').is('archived_at', null)
+  if (hub) q = q.eq('hub_id', hub)
+  if (category) q = q.eq('positions.employee_category', category)
+  const res = await q
+  return res.error ? -1 : res.count ?? 0
+}
+/** The hub the employee counts follow: a Manager → the own hub; a Zonal Manager → the hub chosen in the header, else the whole permitted zone. null = no employee counts. */
+export function countHub(access: { view: string; scope: { hubs: Array<{ id: string }> } } | null | undefined, workHub: string): string | null {
+  if (!access || access.view === 'staff') return null
+  const hubs = access.scope.hubs
+  if (access.view === 'manager') return (hubs.find(h => h.id === workHub) ?? hubs[0])?.id ?? null
+  return hubs.some(h => h.id === workHub) ? workHub : ''
+}
+type Counts = Record<CountKey, number>
+const NO_COUNTS: Counts = { sheets: 0, team: 0, hrreq: 0, active: -1, staff: -1, official: -1 }
+function counts(user: string, can: (p: string) => boolean, workHub: string, empHub: string | null): Promise<Counts> {
   const hub = can('hr.employee.view') ? workHub : ''
-  const key = [user, can('da.sheet.approve'), can('hr.request.approve'), hub].join('|')
+  const key = [user, can('da.sheet.approve'), can('hr.request.approve'), hub, empHub ?? '-'].join('|')
   if (countCache && countCache.key === key && Date.now() - countCache.at < 60_000) return countCache.p
+  const none = Promise.resolve(-1)
   const p = Promise.all([
     can('da.sheet.approve') ? countOf('da_sessions', 'status', 'submitted') : 0,
     teamCount(hub),
     can('hr.request.approve') ? hrReq.openCount() : 0,
-  ]).then(([sheets, team, hrreq]) => ({ sheets, team, hrreq })).catch(() => ({ sheets: 0, team: 0, hrreq: 0 }))
+    empHub === null ? none : activeCount(empHub),
+    empHub === null ? none : activeCount(empHub, 'staff'),
+    empHub === null ? none : activeCount(empHub, 'official'),
+  ]).then(([sheets, team, hrreq, active, staff, official]) => ({ sheets, team, hrreq, active, staff, official })).catch(() => NO_COUNTS)
   countCache = { key, at: Date.now(), p }; return p
 }
-export function refreshShellCounts() { countCache = null }
+/** Call after anything that changes who is active (add, inactive, transfer, approval): the menu numbers are read again at once. */
+export function refreshShellCounts() { countCache = null; notifyEmployeeCounts() }
 
 export { refreshMyPhoto, useMyPhoto } from '../lib/myPhoto'
 
@@ -295,6 +357,7 @@ function roleClass(code: string) {
 
 /** Page frame for every signed-in screen: grouped icon menu, top bar (search, alerts, language, theme, profile), title row. */
 export function AppShell({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  const employeeAccess = useEmployeeManagement().data
   const { can, signOut, session, isSuperAdmin, menu, menuUnavailable } = useAuth()
   const layout = useMenuLayout()
   const nodiOn = useNodiFeatures()
@@ -346,7 +409,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const [mSearch, setMSearch] = useState(false)
   const [roles, setRoles] = useState<MyRole[]>([])
   const [photo, setPhoto] = useState<string | null>(null)
-  const [cnt, setCnt] = useState<Record<CountKey, number>>({ sheets: 0, team: 0, hrreq: 0 })
+  const empHub = countHub(employeeAccess, workHub)
+  const [countTick, setCountTick] = useState(0)
+  const countScope = JSON.stringify([user, workHub, empHub])
+  const [loadedCounts, setLoadedCounts] = useState<{ scope: string; values: Record<CountKey, number> }>()
+  const cnt = loadedCounts?.scope === countScope ? loadedCounts.values : NO_COUNTS
   const nt = useNotices()
   const notes = nt.list
   const [dview, setDview] = useState<DashView | null>(getView())
@@ -360,9 +427,18 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   useEffect(() => {
     if (!user) return
     let current = true
-    void counts(user, can, workHub).then(result => { if (current) setCnt(result) })
+    void counts(user, can, workHub, empHub).then(result => { if (current) setLoadedCounts({ scope: countScope, values: result }) })
     return () => { current = false }
-  }, [user, can, workHub])
+  }, [user, can, workHub, empHub, countScope, countTick])
+  // The employee numbers follow the data: a change made here (refreshShellCounts), a return to the tab, or a minute passing reads them again.
+  useEffect(() => {
+    if (!user) return
+    const again = () => { countCache = null; setCountTick(t => t + 1) }
+    const visible = () => { if (document.visibilityState === 'visible') { countCache = null; again() } }
+    const timer = window.setInterval(() => { countCache = null; again() }, 60_000)
+    window.addEventListener('xzm-counts', again); document.addEventListener('visibilitychange', visible)
+    return () => { window.clearInterval(timer); window.removeEventListener('xzm-counts', again); document.removeEventListener('visibilitychange', visible) }
+  }, [user])
   const [photoTick, setPhotoTick] = useState(0)
   useEffect(() => onMyPhotoChange(() => setPhotoTick(t => t + 1)), [])
   useEffect(() => { if (user) void myPhoto(user).then(setPhoto) }, [user, photoTick])
@@ -389,9 +465,12 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   // One rule for every link (sidebar row, phone tab, quick action, alert, shortcut) — the same one the page routes use (lib/navAccess.ts).
   const release = useRelease()
   const access = { can, menu, menuUnavailable, releaseAllowed: release.addressAllowed }
-  const dailyRegister: Item = { to: '/app/hub-registers', icon: 'table', bn: 'হাবের খাতা', en: 'Hub registers', perms: null }
+  // The writing page (today's entries) and the five saved main registers are two different places (HK-01).
+  const dailyRegister: Item = { to: '/app/hub-registers', icon: 'form', bn: 'খাতা লেখা', en: 'Write registers', perms: null }
+  const bookRows: Item[] = BOOKS.map(b => ({ to: bookPath(b.kind), icon: b.icon, bn: b.bn, en: b.en, perms: [...b.perms] }))
   const canOpen = (to: string) => linkAllowed(to, access)
-  const forMe = (i: Item) => (!nativeApp || i.to !== '/app/attendance') && linkAllowed(i.to, access, i.perms) && (!i.only || (i.only === 'web') === advancedAccessHere())
+  const forMe = (i: Item) => (i.to === '/app/staff/list/staff' ? employeePage(employeeAccess, 'staff')
+    : i.to === '/app/staff/list/official' ? employeePage(employeeAccess, 'official') : true) && (!nativeApp || i.to !== '/app/attendance') && linkAllowed(i.to, access, i.perms) && (!i.only || (i.only === 'web') === advancedAccessHere())
   const here = typeof location !== 'undefined' ? location.pathname : ''
   const mq = menuQ.trim().toLowerCase()
   const hit = (i: Item) => !mq || `${i.bn} ${i.en}`.toLowerCase().includes(mq)
@@ -399,7 +478,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const scopeText = roles.length ? roles.map(r => `${r.name}${r.hub ? ` · ${r.hub}` : r.zone ? ` · ${r.zone}` : ''}`).join(' · ') : L('কোনো রোল নেই', 'No role')
   const alerts: Array<[string, number, string, string]> = ([
     ['/app/accounts/daily', cnt.sheets, L('হিসাব খাতা যাচাইয়ের অপেক্ষায়', 'Daily sheets waiting for verification'), 'ledger'],
-    ['/app/hr/requests?tab=list', cnt.hrreq, L('এইচআর রিকুয়েস্ট অপেক্ষমাণ', 'HR requests waiting'), 'form'],
+    ['/app/employee/requests?tab=list', cnt.hrreq, L('কর্মী ব্যবস্থাপনা রিকুয়েস্ট অপেক্ষমাণ', 'Employee requests waiting'), 'form'],
   ] as Array<[string, number, string, string]>).filter(([to, count]) => count > 0 && canOpen(to))
   const unreadN = nt.unread
   const totalAlerts = alerts.reduce((a, x) => a + x[1], 0) + unreadN
@@ -431,10 +510,12 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const zoneRows = level < 2 ? shown.flatMap(x => x.secs.flatMap(sc => sc.items)) : []
   if (level < 2) shown.forEach(x => { x.secs = [] })
   const own = (g: Group) => g.secs.map(x => ({ ...x, items: orderMenuItems(x.items.filter(i => forMe(i) && (hit(i) || `${g.bn} ${g.en} ${x.bn} ${x.en}`.toLowerCase().includes(mq)))) })).filter(x => x.items.length)
-  const [accG, hrG, officeG, routesG, sortingG, adminG] = [ACCOUNTS, HR, OFFICE, ROUTES, SORTING, ADMIN].map(g => layoutGroup(g, layout))
-  // A staff member (level 0) gets no HR department heading for the one or two HR pages they may open: those are plain main rows.
-  const hrAll = own(hrG)
-  const hrSecs = level === 0 ? [] : hrAll
+  const [accG, hrG, officeG, routesG, sortingG, dataEntryG, adminG] = [ACCOUNTS, HR, OFFICE, ROUTES, SORTING, DATA_ENTRY, ADMIN].map(g => layoutGroup(g, layout))
+  // A staff member (level 0) gets no Employee department heading for the one or two HR pages they may open: those are plain main rows.
+  const hrAll = own(hrG).map(section => ({ ...section, items: section.items.map(item => employeeAccess?.view === 'zonal' && item.to.startsWith('/app/staff/list/') ? { ...item, bn: item.bn + ' ব্যবস্থাপনা', en: item.en + ' Management' } : item) }))
+  const hrSecs = level === 0 ? [] : employeeAccess?.view === 'manager'
+    ? hrAll.map(section => ({ ...section, items: section.items.filter(item => item.to.startsWith('/app/staff/list/')) })).filter(section => section.items.length)
+    : hrAll
   if (level === 0) zoneRows.push(...hrAll.flatMap(sc => sc.items))
   const routesSecs = own(routesG)
   const accSecs = own(accG), officeSecs = own(officeG), sortingSecs = own(sortingG), adminSecs = own(adminG)
@@ -447,6 +528,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   // (hub team), or নতুন for a page added lately (it goes away by itself after the date in NEW_UNTIL).
   const tagOf = (i: Item) => {
     const c = i.count ? cnt[i.count] : 0
+    if (isHeadCount(i.count)) return c >= 0 && i.count !== 'team' ? <span className="count emp-count" title={L('সক্রিয় কর্মী', 'Active employees')}>{n(c)}</span> : null
     if (c && i.count !== 'team') return <span className="nb urgent" aria-label={L(`জরুরি, ${n(c)}টি অপেক্ষায়`, `Urgent, ${c} waiting`)}><b>{L('জরুরি', 'Urgent')}</b>{n(c)}</span>
     if (c) return <span className="count">{n(c)}</span>
     const until = newUntil(i.to, layout)
@@ -482,10 +564,13 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
           {roles.slice(0, 2).map((r, i) => <span key={i} className={`rb ${roleClass(r.code)}`}><Icon name="shield" size={12} />{r.name}</span>)}</div></div></div>
       <PersonalMenu variant="side" hideAttendance={nativeApp} onNavigate={() => setOpen(false)} />
       {canOpen(dailyRegister.to) && hit(dailyRegister) && link(dailyRegister)}
+      {(() => { const rows = bookRows.filter(i => forMe(i) && hit(i))
+        return rows.length ? <div className="ndiv ndiv-books" role="group" aria-label={L('মূল খাতা', 'Main registers')} data-page={REGISTER_PAGE}>
+          <div className="ndiv-h t" aria-hidden="true">{L('মূল খাতা', 'Main registers')}</div>{rows.map(link)}</div> : null })()}
       {layoutItems(HOME, layout).filter(i => forMe(i) && hit(i)).map(link)}
       {zoneRows.map(link)}
       {/* Divisions (owner, 23 Nov 2026): departments, my own panels, then system — each with a heading, so the menu reads like an org chart. */}
-      {[{ key: 'dept', bn: 'বিভাগ', en: 'Departments', list: [{ g: accG, secs: accSecs }, { g: hrG, secs: hrSecs }, { g: officeG, secs: officeSecs }, { g: routesG, secs: routesSecs }, { g: sortingG, secs: sortingSecs }] },
+      {[{ key: 'dept', bn: 'বিভাগ', en: 'Departments', list: [{ g: accG, secs: accSecs }, { g: hrG, secs: hrSecs }, { g: officeG, secs: officeSecs }, { g: routesG, secs: routesSecs }, { g: sortingG, secs: sortingSecs }, { g: dataEntryG, secs: own(dataEntryG) }] },
         { key: 'work', bn: 'আমার কাজের প্যানেল', en: 'My work panels', list: shown },
         { key: 'sys', bn: 'সিস্টেম', en: 'System', list: [{ g: adminG, secs: adminSecs }] }].map(d => {
         const groups = d.list.filter(x => x.secs.some(sc => sc.items.length))
@@ -504,11 +589,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
           }
           const has = vis.some(i => i.to.split('?')[0] === here)
           const isOpen = groupOpen[g.key] ?? (g.key === defaultOpenGroup || has)
-          const badge = vis.reduce((a, i) => a + (i.count && i.count !== 'team' ? cnt[i.count] : 0), 0)
+          const badge = vis.reduce((a, i) => a + (i.count && !isHeadCount(i.count) ? cnt[i.count] : 0), 0)
           return <div key={g.key} className={`ngrp${isOpen ? ' open' : ''}${has ? ' has-on' : ''}`} data-panel={g.key}>
             <button type="button" className="ngh" aria-expanded={isOpen} title={L(g.bn, g.en)} onClick={() => toggleGroup(g.key, !isOpen)}>
               <span className="gi"><Icon name={g.icon} size={16} />{badge > 0 && !isOpen ? <span className="gdot">{n(badge)}</span> : null}</span>
-              <span className="t">{L(g.bn, g.en)}</span><span className="ncount" aria-hidden="true">{n(vis.length)}</span><span className="chev"><Icon name="chev" size={14} /></span></button>
+              <span className="t">{L(g.bn, g.en)}</span>{g.key === hrG.key && cnt.active >= 0 ? <span className="ncount emp-count" title={L('মোট সক্রিয় কর্মী', 'Total active employees')} aria-label={L(`মোট সক্রিয় কর্মী ${n(cnt.active)} জন`, `${cnt.active} active employees`)}>{n(cnt.active)}</span> : null}<span className="chev"><Icon name="chev" size={14} /></span></button>
             <div className="ngi" onClick={() => setOpen(false)}>{secs.map((x, i) => <Fragment key={i}>
               {x.bn && <div className="nsec t">{L(x.bn, x.en)}</div>}{x.items.map(link)}</Fragment>)}</div>
           </div>
@@ -529,6 +614,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
           <Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={L('কর্মীর নাম, আইডি বা মোবাইল খুঁজুন…', 'Search employee name, ID or mobile…')} aria-label={L('খুঁজুন', 'Search')} />
         </form>}
         <span className="spacer" />
+        <WorkHubSelector />
         {quickItems.length > 0 && <button className="quick-btn" aria-label={L('দ্রুত যোগ করুন', 'Quick add')} onClick={() => setQuick(true)}><Icon name="plus" size={22} /></button>}
         {canSearch && <button className="icon search-btn" aria-label={L('খুঁজুন', 'Search')} onClick={() => setMSearch(v => !v)}><Icon name="search" /></button>}
         <div className="rel" ref={pop === 'bell' ? popRef : undefined}>

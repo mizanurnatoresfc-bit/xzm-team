@@ -1,0 +1,42 @@
+appId: com.xzmteam.erp.staging
+name: "Hub Manager (3@xzm.com) — Approve, attendance Save/Submit above the bottom menu"
+tags: [hub_mgr, auth, approve, hk04, hk02]
+env:
+  ROLE: hub_mgr
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "3@xzm.com" }
+- runFlow:
+    file: subflows/open_register.yaml
+    env: { ROLE: "${ROLE}", BOOK: "(পিকআপ ও মার্চেন্ট ফেরত খাতা|Pickup and merchant return register)", STEP: "02-pickup" }
+# The manager's own entry comes first and fills the phone screen; the review cards (DEMO Rider …) are below it.
+- scrollUntilVisible:
+    element: ".*DEMO Rider.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertNotVisible: ".*(DEMO Same Zone Hub|DEMO Other Zone Hub).*"
+# Approve the rider's entry when it is waiting (written by 03_rider)
+- runFlow:
+    when:
+      visible:
+        text: "(অনুমোদন|Approve)"
+        below: ".*DEMO Rider.*"
+    commands:
+      - tapOn:
+          text: "(অনুমোদন|Approve)"
+          below: ".*DEMO Rider.*"
+      - waitForAnimationToEnd
+- takeScreenshot: hub_mgr-03-approved
+- pressKey: back
+- runFlow:
+    file: subflows/open_register.yaml
+    env: { ROLE: "${ROLE}", BOOK: "(হাজিরা খাতা|Attendance register)", STEP: "04-attendance" }
+- assertVisible: "(হাজিরা খাতা লেখা|Write attendance register)"
+- scrollUntilVisible:
+    element: ".*(খসড়া সংরক্ষণ|Save draft).*"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- takeScreenshot: hub_mgr-05-attendance-save-bar

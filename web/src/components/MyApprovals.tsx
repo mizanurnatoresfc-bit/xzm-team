@@ -1,7 +1,7 @@
 // আমার অনুমোদন — the manager's one card on the dashboard: everything waiting for their decision.
 //  * what riders/staff sent (pickup, delivery, money) into my khata — accept, send back, or accept all
 //  * staff expense bills of my hubs — take into today's khata (opened automatically if needed), or turn down
-//  * the other approvals (ID applications, leave, sheets to check, HR requests) as counts with a link
+//  * the other approvals (ID applications, leave, sheets to check, Employee requests) as counts with a link
 // Every rule stays in the database; this only reads what the person may see and calls the same functions.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -62,7 +62,7 @@ export function MyApprovalCard() {
   const { riders, bills, other } = v
   const others: Array<[string, number, string, string, string]> = ([
     ['/app/accounts/daily', other.sheets, L('হিসাব খাতা যাচাই', 'Daily sheets to check'), 'ledger', 'g'],
-    ['/app/hr/requests?tab=list', other.hrreq, L('এইচআর রিকুয়েস্ট', 'HR requests'), 'users', 'o'],
+    ['/app/employee/requests?tab=list', other.hrreq, L('কর্মী ব্যবস্থাপনা রিকুয়েস্ট', 'Employee requests'), 'users', 'o'],
   ] as Array<[string, number, string, string, string]>).filter(r => r[1] >= 0)
   const otherTotal = others.reduce((a, r) => a + r[1], 0)
   // nothing to approve and no right to approve anything: no card

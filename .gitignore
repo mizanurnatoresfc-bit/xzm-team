@@ -18,4 +18,13 @@ pgdata/
 # Android app build output
 XZM-TEAM.apk
 web/dist-demo/
+web/dist-staging/
 web/role-demo-out/
+
+# role e2e build + report
+web/dist-e2e/
+web/e2e-roles-report.json
+
+# release test system (scripts/release-tests) evidence
+web/release-test-out/
+android-evidence/

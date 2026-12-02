@@ -1,4 +1,4 @@
-// HR records: every joining / exit / transfer file written on approval, with filters and the Excel download.
+// Employee records: every joining / exit / transfer file written on approval, with filters and the Excel download.
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../../components/AppShell'
@@ -22,10 +22,10 @@ export function HrRecords() {
   const where = (r: RecordFile) => (r.kind === 'transfer' ? `${hubName(r.hub_id)} → ${hubName(r.to_hub_id)}` : hubName(r.hub_id))
   const count = (k: RecordKind) => rows.filter(r => r.kind === k).length
 
-  return <AppShell title={L('HR রেকর্ড', 'HR records')}
+  return <AppShell title={L('কর্মী রেকর্ড', 'Employee records')}
     subtitle={L('অনুমোদনের সময় তৈরি হওয়া সব ফাইল — যোগদান, বিদায় (চূড়ান্ত হিসাবসহ) ও বদলি — কোম্পানির ফরম্যাটে।', 'Every file written on approval — joining, exit (with final accounts) and transfer — in the company format.')}
     actions={<><Link to="/app/zonal/requests" className="btn-ghost">{L('অনুরোধ ইনবক্স', 'Request inbox')}</Link>
-      <button className="secondary" disabled={!rows.length} onClick={() => downloadRecords(rows, `HR-Records-${f.from || 'all'}${f.to ? `-${f.to}` : ''}.xlsx`)}>
+      <button className="secondary" disabled={!rows.length} onClick={() => downloadRecords(rows, `Employee-Records-${f.from || 'all'}${f.to ? `-${f.to}` : ''}.xlsx`)}>
         <Icon name="xls" size={16} />{L('সবগুলো এক ফাইলে নামান', 'Download all in one file')}</button></>}>
     <div className="da-stats">
       <Stat icon="file" label={L('মোট ফাইল', 'Files')} value={n(rows.length)} />
@@ -46,7 +46,7 @@ export function HrRecords() {
     </section>
     {list.error ? <p className="da-error">{lifeFriendly(list.error)}</p> : null}
     <section className="panel">
-      <DataTable<RecordFile> title={L('HR রেকর্ড', 'HR records')} file="hr-records" rows={list.data} rowKey={r => r.id}
+      <DataTable<RecordFile> title={L('কর্মী রেকর্ড', 'Employee records')} file="hr-records" rows={list.data} rowKey={r => r.id}
         empty={<p className="muted">{list.loading ? L('লোড হচ্ছে…', 'Loading…') : L('এই বাছাইয়ে কোনো ফাইল নেই।', 'No files match this selection.')}</p>}
         cols={[
           { key: 'no', label: L('নং', 'No'), value: r => r.record_no },

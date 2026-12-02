@@ -1,7 +1,8 @@
-// Organisation + HR data access. Reads go through RLS-protected tables (each user only
+// Organisation + Employee data access. Reads go through RLS-protected tables (each user only
 // sees their own zone/hub); every change of state goes through a database function that
 // checks permission, keeps history and writes the audit log.
 import { supabase } from './supabase'
+import { recountAfter } from './shellCounts'
 
 export class HrError extends Error {
   code?: string
@@ -30,7 +31,16 @@ export function hubLabel(h: { name: string; code?: string | null }): string {
   return h.code && /^\d+$/.test(String(h.code).trim()) ? `${h.name} #${String(h.code).trim()}` : h.name
 }
 export type Department = { id: string; organization_id: string; code: string; name: string; name_bn: string | null; status: string; archived_at: string | null }
-export type Position = { id: string; department_id: string; code: string; name: string; name_bn: string | null; status: string; archived_at: string | null; level?: 'hub' | 'zone' | 'head_office'; focus_options?: WorkFocus[]
+export type EmployeeCategory = 'staff' | 'official'
+export type EmployeeManagementAccess = {
+  employee_id: string | null
+  view: 'staff' | 'manager' | 'zonal'
+  pages: Record<'staff_self' | 'manager_staff' | 'manager_official' | 'zonal_staff' | 'zonal_official', boolean>
+  scope: { global?: boolean; zone_ids?: string[]; hubs: { id: string; zone_id: string; code: string; name: string }[] }
+  can: Record<'view_list' | 'see_sensitive' | 'edit_profile' | 'request_new' | 'request_exit' | 'decide_requests' | 'add_new_direct' | 'issue_id' | 'change_status' | 'transfer' | 'delete_wrong_entry' | 'bring_people' | 'company_format' | 'export_list', boolean>
+    & Partial<Record<'manage_formats' | 'manage_fields' | 'collect_data', boolean>>
+}
+export type Position = { id: string; employee_category?: EmployeeCategory; department_id: string; code: string; name: string; name_bn: string | null; status: string; archived_at: string | null; level?: 'hub' | 'zone' | 'head_office'; focus_options?: WorkFocus[]
   /** The role a login made for this post gets. */ default_role_id?: string | null }
 export type WorkFocus = { code: string; label: string; label_bn: string; color: string }
 export type EmployeeStatus = 'applicant' | 'active' | 'inactive' | 'resigned' | 'terminated' | 'rejected'
@@ -128,18 +138,20 @@ export const org = {
 
 // ---------- employees ----------
 export const hr = {
+  employeeManagementAccess: () => rpc<EmployeeManagementAccess>('employee_mgmt_access'),
   setWorkFocus: (employee: string, focus: string | null) => rpc<void>('hr_set_work_focus', { p_employee: employee, p_focus: focus ?? '' }),
   dashboard: (from: string, to: string, zone?: string | null, hub?: string | null) =>
     rpc<HrDashboard>('hr_dashboard', { p_from: from, p_to: to, p_zone: zone ?? null, p_hub: hub ?? null }),
-  employees: async (opts: { q?: string; hub?: string; status?: string; limit?: number } = {}) => {
-    let q = supabase.from('employees').select('*').is('archived_at', null).order('created_at', { ascending: false }).limit(opts.limit ?? 500)
+  employees: async (opts: { q?: string; hub?: string; status?: string; category?: EmployeeCategory; limit?: number } = {}) => {
+    let q = supabase.from('employees').select(opts.category ? '*,positions!inner(employee_category)' : '*').is('archived_at', null).order('created_at', { ascending: false }).limit(opts.limit ?? 500)
+    if (opts.category) q = q.eq('positions.employee_category', opts.category)
     if (opts.hub) q = q.eq('hub_id', opts.hub)
     if (opts.status) q = q.eq('status', opts.status)
     if (opts.q) {
       const s = opts.q.replace(/[%,()]/g, ' ').trim()
       if (s) q = q.or(`full_name.ilike.%${s}%,employee_code.ilike.%${s}%,mobile.ilike.%${s}%`)
     }
-    const { data, error } = await q; fail(error); return (data ?? []) as Employee[]
+    const { data, error } = await q; fail(error); return (data ?? []) as unknown as Employee[]
   },
   employee: async (id: string) => {
     const { data, error } = await supabase.from('employees').select('*').eq('id', id).maybeSingle(); fail(error); return data as Employee | null
@@ -291,3 +303,5 @@ export const bn = (v: number | string | null | undefined) => v === null || v ===
 export function nameMap<T extends { id: string; name: string }>(rows: T[] | null | undefined): Record<string, string> {
   return Object.fromEntries((rows ?? []).map(r => [r.id, r.name]))
 }
+
+recountAfter(hr, ['changeStatus', 'transfer', 'archive', 'removeWrongEntry', 'startApplication', 'approveApplication', 'rejectApplication', 'updateEmployee'] as const)

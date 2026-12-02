@@ -36,7 +36,7 @@ select tests.throws(format('select public.hr_submit_application(%L)', tests.id('
 select tests.login(tests.id('hr'));
 insert into public.employee_field_sections (code, name) values ('extra', 'Extra information');
 insert into public.employee_custom_fields (section_id, code, label, field_type, is_required, options)
-  select id, 'blood_test', 'Blood group', 'dropdown', true,
+  select id, 'blood_test', 'Test blood box', 'dropdown', true,
          '[{"value":"a_pos","label":"A+"},{"value":"o_pos","label":"O+"}]' from public.employee_field_sections where code = 'extra';
 insert into public.employee_custom_fields (section_id, code, label, field_type, validation)
   select id, 'bike_cc', 'Motorbike engine (cc)', 'number', '{"min":50,"max":500}' from public.employee_field_sections where code = 'extra';

@@ -23,11 +23,14 @@ select tests.ok((select count(*) = 1 from public.hr_request_formats f, jsonb_arr
 
 -- ---------- who may change a layout ----------
 select tests.login(tests.id('hub_mgr'));
-select tests.ok((select count(*) = 3 from public.company_sheets), 'a hub manager sees the sheets');
+select tests.ok((select count(*) = 0 from public.company_sheets), 'a hub manager sees no company sheets (EM-02)');
 select tests.throws($$insert into public.company_sheets (name, source, kind, columns) values ('Mine', 'requests', 'id_active', '[{"head":"SL","src":"sl"}]')$$,
-  'but cannot add one', '42501');
+  'and cannot add one', '42501');
 update public.company_sheets set title = 'changed' where name = 'Admin & Rider ID Transfer Information';
+select tests.logout();
 select tests.ok((select title = 'Admin & Rider ID Transfer Format' from public.company_sheets where name = 'Admin & Rider ID Transfer Information'), 'nor change one');
+select tests.login(tests.id('zonal_a'));
+select tests.ok((select count(*) = 3 from public.company_sheets), 'a zonal manager sees the sheets');
 select tests.logout();
 
 select tests.login(tests.id('hr'));
@@ -95,17 +98,21 @@ select tests.ok((select count(*) = 1 from public.company_sheets s, jsonb_array_e
                   where s.name = 'New Admin & Rider ID Creat Information' and c ->> 'src' = 'doc:birth_certificate'
                     and (s.columns -> 14) ->> 'src' = 'doc:nid_back' and (s.columns -> 15) ->> 'src' = 'doc:birth_certificate'),
   'the ID Create sheet has a birth certificate column right after NID back');
-select tests.login(tests.id('hub_mgr'));
+select tests.login(tests.id('zonal_a'));
 select tests.ok((public.hr_sheet_people(array[tests.id('a1')], array['full_name', 'doc:birth_certificate']) -> tests.id('a1')::text) = '{"full_name":"Hub A1 Rider"}'::jsonb,
-  'a hub manager does not see the birth certificate flag (identity paper)');
+  'a zonal manager without the NID right does not see the birth certificate flag (identity paper)');
+select tests.logout();
+
+select tests.login(tests.id('zonal_a'));
+select tests.ok((public.hr_sheet_people(array[tests.id('a1'), tests.id('b1')], array['full_name', 'nid_number', 'doc:nid_front']) ? tests.id('b1')::text) is false,
+  'a zonal manager gets nobody from another zone');
+select tests.ok((public.hr_sheet_people(array[tests.id('a1')], array['full_name', 'nid_number', 'doc:nid_front']) -> tests.id('a1')::text) = '{"full_name":"Hub A1 Rider"}'::jsonb,
+  'and no NID or NID picture flag without the NID right');
+select tests.throws($$select public.hr_sheet_people((select array_agg(gen_random_uuid()) from generate_series(1, 5001)), array['full_name'])$$, 'more than 5000 people is refused', '22023');
 select tests.logout();
 
 select tests.login(tests.id('hub_mgr'));
-select tests.ok((public.hr_sheet_people(array[tests.id('a1'), tests.id('b1')], array['full_name', 'nid_number', 'doc:nid_front']) ? tests.id('b1')::text) is false,
-  'a hub manager gets nobody from another hub');
-select tests.ok((public.hr_sheet_people(array[tests.id('a1')], array['full_name', 'nid_number', 'doc:nid_front']) -> tests.id('a1')::text) = '{"full_name":"Hub A1 Rider"}'::jsonb,
-  'and no NID or NID picture flag for own staff');
-select tests.throws($$select public.hr_sheet_people((select array_agg(gen_random_uuid()) from generate_series(1, 5001)), array['full_name'])$$, 'more than 5000 people is refused', '22023');
+select tests.throws($$select public.hr_sheet_people(array[tests.id('a1')], array['full_name'])$$, 'a hub manager cannot build a company-format sheet (EM-02)', '42501');
 select tests.logout();
 
 select tests.login_anon();

@@ -47,7 +47,7 @@ export function UserDetail() {
         <dt>{L('অবস্থা', 'Status')}</dt><dd><AccountBadge u={u} />{u.locked && u.locked_until ? <span className="muted small"> {L('খুলবে', 'until')} {fmt(u.locked_until)}</span> : null}</dd>
         <dt>{L('ইমেইল', 'Email')}</dt><dd>{u.email ?? '—'}</dd>
         <dt>{L('মোবাইল', 'Mobile')}</dt><dd>{u.phone ?? '—'}</dd>
-        <dt>{L('কর্মী', 'Employee')}</dt><dd>{u.employee_id ? <Link to={`/app/hr/employees/${u.employee_id}`}>{u.employee_code ?? L('প্রোফাইল দেখুন', 'Open profile')}</Link> : L('যুক্ত নয়', 'Not linked')}</dd>
+        <dt>{L('কর্মী', 'Employee')}</dt><dd>{u.employee_id ? <Link to={`/app/employee/profile/${u.employee_id}`}>{u.employee_code ?? L('প্রোফাইল দেখুন', 'Open profile')}</Link> : L('যুক্ত নয়', 'Not linked')}</dd>
         <dt>{L('শেষ লগইন', 'Last sign-in')}</dt><dd>{fmt(u.last_login_at)}</dd>
         <dt>{L('ভুল পাসওয়ার্ড (পরপর)', 'Failed attempts')}</dt><dd>{n(u.failed_login_count)}</dd>
         <dt>{L('তৈরি', 'Created')}</dt><dd>{fmt(u.created_at)}</dd>

@@ -1,0 +1,303 @@
+# Release tests — STAGING ONLY (Supabase mbpjvqeizwjjsvnbjerb). Nothing here deploys, merges or touches production.
+#
+#   Plan      which modules this run needs (scripts/release-tests/plan.mjs)
+#   Web E2E   Playwright, the five existing DEMO roles signed in through the real login page:
+#               roles    View + Permission page matrix (web/tests/e2e, PR #304)
+#               security Cross Hub + Cross Zone rules over the real API (scripts/release-tests/security.mjs)
+#               hk04     Input · Submit · Approve · Correction · Permission (scripts/role-demo/hka02_staging_web.mjs)
+#   Android   the staging APK (built by android-staging-apk.yml, reused) installed on an emulator, Maestro flows for the five roles.
+#             The APK carries THIS run's pages (bundle mode): the emulator tests the Release Candidate's UI, not main's.
+#             The build id inside the APK is checked against the commit, and on screen (Setting → পাতার ভার্সন).
+#   Gate      "Release Gate" fails when any planned part failed, was cancelled, or (Release Candidate) Android did not pass.
+#
+# When it runs (to keep Actions minutes low):
+#   • every pull request: only the web modules its changed files touch (docs-only PRs: plan + gate only, ~20 s)
+#   • a Module Release Candidate — PR label "release-candidate" or a branch rc/... — every module AND the Android emulator
+#   • by hand: Actions → "Release tests" → Run workflow (works from the GitHub mobile app; see docs/RELEASE_TESTING.md)
+# One secret: STAGING_DEMO_PASSWORD (the existing staging DEMO accounts' password). No user is created, no migration is run.
+name: Release tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      modules:
+        description: "Modules: all, or a comma list of roles, security, hk04, android"
+        default: all
+      android:
+        description: "Android emulator test (auto = only when modules is all or names android)"
+        type: choice
+        options: [auto, "yes", "no"]
+        default: auto
+      roles:
+        description: "Roles for the View/Permission matrix (staff, hub_mgr, zonal, super_admin, rider)"
+        default: staff,hub_mgr,zonal,super_admin,rider
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read        # wait-staging.sh: is another PR's release run using staging right now?
+
+concurrency:
+  group: release-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      modules: ${{ steps.plan.outputs.modules }}
+      web: ${{ steps.plan.outputs.web }}
+      android: ${{ steps.plan.outputs.android }}
+      rc: ${{ steps.plan.outputs.rc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Choose modules
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          MODULES: ${{ inputs.modules }}
+          ANDROID: ${{ inputs.android }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          HEAD_REF: ${{ github.head_ref }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            files=""
+            for page in 1 2 3 4 5 6 7 8 9 10; do
+              batch="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100&page=$page" --jq '.[].filename')"
+              [ -z "$batch" ] && break
+              files="$files$batch"$'\n'
+            done
+          fi
+          printf '%s' "${files:-}" | node scripts/release-tests/plan.mjs
+      - name: The DEMO password secret is set
+        if: steps.plan.outputs.web == 'true' || steps.plan.outputs.android == 'true'
+        env:
+          PW: ${{ secrets.STAGING_DEMO_PASSWORD }}
+        run: |
+          if [ -z "$PW" ]; then
+            echo "::error::Add the repository secret STAGING_DEMO_PASSWORD (Settings → Secrets and variables → Actions). A pull request from a fork gets no secrets: run the tests by hand on a branch of this repository."
+            exit 1
+          fi
+
+  web-e2e:
+    name: Web E2E (Playwright, staging)
+    needs: plan
+    if: needs.plan.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60   # includes up to 20 min waiting for staging + a health check (wait-staging.sh); fails if staging stays busy or unhealthy
+    # One run at a time on staging: the HK-04 test writes the DEMO Hub's day and flips the global register switch.
+    concurrency:
+      group: staging-e2e-web
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install packages
+        run: npm ci --no-audit --no-fund
+      - name: Playwright version
+        id: pw
+        run: echo "v=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: pwcache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.v }}
+      - name: Install Chromium
+        if: steps.pwcache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+      - name: Chromium system packages
+        run: npx playwright install-deps chromium
+      - name: Wait until no other release run is using staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1200"
+        run: bash ../scripts/release-tests/wait-staging.sh   # this job runs in web/
+      - name: Release tests on staging
+        env:
+          MODULES: ${{ needs.plan.outputs.modules }}
+          E2E_ROLES: ${{ inputs.roles || 'staff,hub_mgr,zonal,super_admin,rider' }}
+          E2E_DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
+          OUT: ${{ github.workspace }}/web/release-test-out
+        run: node ../scripts/release-tests/run.mjs
+      - name: Test report and failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-test-report
+          path: web/release-test-out
+          retention-days: 30
+          if-no-files-found: warn
+
+  android-apk:
+    name: Android staging APK
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
+    uses: ./.github/workflows/android-staging-apk.yml
+    with:
+      site: https://staging.xzmteam.com
+      bundle: true          # the Release Candidate's own pages inside the APK
+
+  android-e2e:
+    name: Android E2E (emulator + Maestro)
+    needs: [plan, android-apk]
+    if: needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 95   # includes up to 30 min waiting for staging and this run's web tests (wait-staging.sh)
+    concurrency:
+      group: staging-e2e-android
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: XZM-STAGING-apk
+          path: apk
+      - name: Find the APK
+        id: apk
+        run: echo "path=$(ls "$GITHUB_WORKSPACE"/apk/XZM-STAGING-*.apk | head -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Enable KVM (hardware speed for the emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/cache@v4
+        id: avd
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-google_apis-x86_64-pixel_6
+      - name: Create the emulator snapshot (first run only)
+        if: steps.avd.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: echo "snapshot ready"
+      - name: Wait until no other release run is using staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1800"
+          WAIT_OWN_WEB: "1"     # never sign the DEMO accounts in while this run's own web tests do
+        run: bash scripts/release-tests/wait-staging.sh
+      - name: Install the staging APK and run the Maestro flows
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK: ${{ steps.apk.outputs.path }}
+          RC_BUILD: ${{ needs.android-apk.outputs.build }}
+          DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
+          OUT: ${{ github.workspace }}/android-evidence
+          MAESTRO_VERSION: 2.0.10
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/release-tests/android-e2e.sh
+      - name: Mobile screenshots and failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-e2e-evidence
+          path: android-evidence
+          retention-days: 30
+          if-no-files-found: warn
+
+  gate:
+    name: Release Gate
+    needs: [plan, web-e2e, android-apk, android-e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collect the evidence of this run
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: evidence
+          pattern: "{release-test-report,android-e2e-evidence}"
+      - name: Release test report
+        if: always()
+        env:
+          EVIDENCE: evidence
+          OUT: release-report
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RC: ${{ needs.plan.outputs.rc }}
+          MODULES: ${{ needs.plan.outputs.modules }}
+          WEB_PLANNED: ${{ needs.plan.outputs.web }}
+          ANDROID_PLANNED: ${{ needs.plan.outputs.android }}
+          RC_BUILD: ${{ needs.android-apk.outputs.build }}
+          PLAN: ${{ needs.plan.result }}
+          WEB: ${{ needs.web-e2e.result }}
+          APK: ${{ needs.android-apk.result }}
+          DROID: ${{ needs.android-e2e.result }}
+        run: node scripts/release-tests/report.mjs
+      - name: Upload the release test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-report
+          path: release-report
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Decide
+        env:
+          PLAN: ${{ needs.plan.result }}
+          WEB_PLANNED: ${{ needs.plan.outputs.web }}
+          ANDROID_PLANNED: ${{ needs.plan.outputs.android }}
+          RC: ${{ needs.plan.outputs.rc }}
+          MODULES: ${{ needs.plan.outputs.modules }}
+          WEB: ${{ needs.web-e2e.result }}
+          APK: ${{ needs.android-apk.result }}
+          DROID: ${{ needs.android-e2e.result }}
+        run: |
+          bad=()
+          [ "$PLAN" = success ] || bad+=("plan: $PLAN")
+          if [ "$WEB_PLANNED" = true ]; then [ "$WEB" = success ] || bad+=("web E2E ($MODULES): $WEB"); fi
+          if [ "$ANDROID_PLANNED" = true ]; then
+            [ "$APK" = success ] || bad+=("Android staging APK: $APK")
+            [ "$DROID" = success ] || bad+=("Android E2E: $DROID")
+          elif [ "$RC" = true ]; then bad+=("Release Candidate without the Android test"); fi
+          {
+            if [ ${#bad[@]} -eq 0 ]; then echo "## ✅ Release Gate OPEN"; else echo "## ❌ Release Gate CLOSED"; fi
+            echo
+            echo "| Part | Planned | Result |"; echo "|---|---|---|"
+            echo "| Web E2E (${MODULES:-none}) | $WEB_PLANNED | ${WEB:-skipped} |"
+            echo "| Android APK + emulator | $ANDROID_PLANNED | ${APK:-skipped} / ${DROID:-skipped} |"
+            echo "| Module Release Candidate | $RC | |"
+            for b in "${bad[@]}"; do echo "- ❌ $b"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ ${#bad[@]} -gt 0 ]; then printf '::error::%s\n' "${bad[@]}"; exit 1; fi
+          echo "Release Gate open"
