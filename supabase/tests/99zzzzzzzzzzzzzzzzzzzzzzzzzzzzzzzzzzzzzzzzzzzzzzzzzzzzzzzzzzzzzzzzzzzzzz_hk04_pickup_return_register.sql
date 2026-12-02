@@ -205,7 +205,9 @@ select tests.ok((select (c ->> 'approved')::int = 2 from (select public.hk4_day(
                 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_parcels')::int = 14 + 7 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_merchants')::int = 5 + 2,
   'the register now holds 21 parcels / 7 merchants of pickup (rider two still waits)');
 -- approve rider two; then the day is "approved" (nobody left, not closed)
-select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k2')), 3, true) ->> 'status') = 'approved', 'the manager approves rider two');
+-- PR-UI-01: approve BOTH twins so the day's combined status rolls to approved.
+select public.hk4_decide(tests.hk4_eid(tests.id('k2')), 3, true);
+select tests.ok((public.hk4_decide(tests.hk4_eid_return(tests.id('k2')), 3, true) ->> 'status') = 'approved', 'the manager approves rider two (both twins)');
 select tests.ok(public.hk4_day(tests.id('hub_a1')) ->> 'state' = 'approved', 'every person is in and approved: the day says "approved" (open until the report time)');
 
 -- ============ 7. a manager''s own entry needs somebody else''s approval ============
