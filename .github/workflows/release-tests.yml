@@ -5,6 +5,7 @@
 #               roles    View + Permission page matrix (web/tests/e2e, PR #304)
 #               security Cross Hub + Cross Zone rules over the real API (scripts/release-tests/security.mjs)
 #               hk04     Input · Submit · Approve · Correction · Permission (scripts/role-demo/hka02_staging_web.mjs)
+#               hkfinal  Pending & return register, duty month report, Accounts books, 320/360/390 px (scripts/role-demo/hk_final02_staging_web.mjs)
 #   Android   the staging APK (built by android-staging-apk.yml, reused) installed on an emulator, Maestro flows for the five roles.
 #             The APK carries THIS run's pages (bundle mode): the emulator tests the Release Candidate's UI, not main's.
 #             The build id inside the APK is checked against the commit, and on screen (Setting → পাতার ভার্সন).
@@ -21,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       modules:
-        description: "Modules: all, or a comma list of roles, security, hk04, android"
+        description: "Modules: all, or a comma list of roles, security, hk04, hkfinal, android"
         default: all
       android:
         description: "Android emulator test (auto = only when modules is all or names android)"
@@ -29,14 +30,15 @@ on:
         options: [auto, "yes", "no"]
         default: auto
       roles:
-        description: "Roles for the View/Permission matrix (staff, hub_mgr; more columns as PR #304's follow-ups add them)"
-        default: staff,hub_mgr
+        description: "Roles for the View/Permission matrix (staff, hub_mgr, zonal, super_admin, rider)"
+        default: staff,hub_mgr,zonal,super_admin,rider
   pull_request:
     types: [opened, synchronize, reopened, labeled, ready_for_review]
 
 permissions:
   contents: read
   pull-requests: read
+  actions: read        # wait-staging.sh: is another PR's release run using staging right now?
 
 concurrency:
   group: release-tests-${{ github.event.pull_request.number || github.ref }}
@@ -91,7 +93,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60   # includes up to 20 min waiting for staging + a health check (wait-staging.sh); fails if staging stays busy or unhealthy
     # One run at a time on staging: the HK-04 test writes the DEMO Hub's day and flips the global register switch.
     concurrency:
       group: staging-e2e-web
@@ -123,10 +125,15 @@ jobs:
         run: npx playwright install chromium
       - name: Chromium system packages
         run: npx playwright install-deps chromium
+      - name: Wait until no other release run is using staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1200"
+        run: bash ../scripts/release-tests/wait-staging.sh   # this job runs in web/
       - name: Release tests on staging
         env:
           MODULES: ${{ needs.plan.outputs.modules }}
-          E2E_ROLES: ${{ inputs.roles || 'staff,hub_mgr' }}
+          E2E_ROLES: ${{ inputs.roles || 'staff,hub_mgr,zonal,super_admin,rider' }}
           E2E_DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
           OUT: ${{ github.workspace }}/web/release-test-out
         run: node ../scripts/release-tests/run.mjs
@@ -153,7 +160,7 @@ jobs:
     needs: [plan, android-apk]
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 95   # includes up to 30 min waiting for staging and this run's web tests (wait-staging.sh)
     concurrency:
       group: staging-e2e-android
       cancel-in-progress: false
@@ -192,6 +199,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: echo "snapshot ready"
+      - name: Wait until no other release run is using staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1800"
+          WAIT_OWN_WEB: "1"     # never sign the DEMO accounts in while this run's own web tests do
+        run: bash scripts/release-tests/wait-staging.sh
       - name: Install the staging APK and run the Maestro flows
         uses: reactivecircus/android-emulator-runner@v2
         env:

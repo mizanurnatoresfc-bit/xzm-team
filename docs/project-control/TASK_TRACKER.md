@@ -72,6 +72,25 @@
 
 ## 4. Task Records
 
+### HK-FINAL-02 — Final testing & release preparation of PR #317 (2026-12-02, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Hub registers: pending & return (duty lock, history, month), delivery & cash and hub expense (Accounts-sourced), register settings |
+| Category | Hub registers · Backend + frontend + release tests |
+| Requirement | Owner brief HK-FINAL-02: on PR #317 — fix the staging timeout, apply staging, duty-based month, five DEMO roles, Playwright + Maestro, auto close / approval / correction / archive, five-register regression, delivery-cash + hub-expense gaps, mobile UI + register settings, CI green, docs, Issue #316. |
+| Business Objective | The pending register counts only the people on duty, never calls an incomplete day complete, keeps every decision, and the two Accounts-sourced books count corrections and approvals correctly. |
+| Priority | P0 |
+| Assigned AI | Claude |
+| Dependencies | HK-FINAL-01 (#317), HK-A02 (#300), DE-FINAL-01 (#319, merged) |
+| Current Status | **REVIEW — on staging, not on production, not merged.** |
+| Acceptance Criteria | Staging applied with parity; five-role E2E green; month by roster; Accounts-book counts right; CI + Release Gate green; rollback proven. |
+| Test Evidence | TEST_REPORT "HK-FINAL-02". |
+| Owner Approval | ⏳ (a) merge of PR #317, (b) production apply of `20261201150000`, `20261202090000`, `20261202100000` (in that order; production has no #226 wrappers, so the repo files apply unchanged). |
+| Commit / PR Link | PR #317 (branch `ccr-d4b9d0d6-ew88w5`, mirrored on `claude/hk-final-02-testing-release-3w2hso`) |
+| Deployment Status | Staging: applied 2026-12-02. Production: not applied. |
+| Blockers | Owner approval; real Android phone check (emulator only). |
+| Next Action | Owner review → approve merge + production apply → Claude applies, runs parity + a read-only check, then the managers set the pending roster per hub (production has 0 roster rows: until then hubs keep working but no day can be locked). |
+
 ### HK-A02 — Hub register foundation fix (2026-12-01, Asia/Dhaka)
 | Field | Value |
 |---|---|
@@ -1015,6 +1034,42 @@
 | PR #178 | Sidebar personal-row follows role menu | MERGED | Shipped 2026-11-26 |
 | PR #208 | Rename sorting dashboard to সর্টিং সেন্টার | CLOSED | Branding consistency |
 
+### DE-SET-01 — Existing Data Entry simplification & mobile UX (2026-12-02)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing; no new module, engine, RPC or migration) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "XZM TEAM — DE-SET-01" on PR #319 base: four pages (আজকের কার্যক্রম · আমার টিম · পারফরম্যান্স · সেটিং ও মোড); employee-centric team list; compact report pop-up; dashboard without repeated numbers; inventory, screenshots, tests. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **REVIEW — draft PR, not merged, not deployed.** Production deploy only after Final Audit + Owner approval. |
+| Commit / PR Link | branch `ccr-429b2c01-yl1msg` (draft PR). |
+| What changed | (1) Routes/nav: `/settings` added; `/work`, `/reports`, `/updates` → `/live`; `/targets` → `/settings`. (2) Settings and modes: hub/zone picker on top, nine folded blocks (Smart Pickup, Smart Performance, attendance source, office start, shift + departure, report count/times/reminders with normal ↔ dynamic mode, forecast + target rules, performance rules, advanced). (3) My team: name rows; a name opens hubs, level/rank, three targets, personal duties (person fixed), Head + permissions, extra duty, history, remove/re-add. (4) One report pop-up for all worker entry points; previous totals, two current totals, worked-out new entries, folded note, one Submit kept above keyboard/nav bar, no minutes box, double-tap lock. (5) Staff dashboard: hero carries avatar/progress/target/done/left/timeline; duplicate metric rows and the second checkpoint list removed; history folded. (6) Live: Smart tiles are the one set of numbers. |
+| Acceptance Criteria | See TEST_REPORT DE-SET-01. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md) DE-SET-01; [inventory](../DE_SET_01_SETTINGS_INVENTORY.md); `docs/screenshots/de-set-01/`. |
+| Owner Approval | Development: the brief. Merge / production deploy: **pending Final Audit + Owner approval**. |
+| Rollback | Revert the merge commit (frontend only, no migration, no data change). |
+| Remaining / not claimed | Staging DEMO Hub E2E + Release Gate (web + Android) run; real Android keyboard check; update `scripts/role-demo/der01.mjs` / `des01.mjs` / `des03.mjs` / `de03.mjs` to the new page layout. |
+| Next Action | ChatGPT Final Audit → Release Gate run on the PR → Owner approval. |
+
+### DE-FINAL-01 — Smart Data Entry 2.0 final integration and production readiness (2026-12-01)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing; no new module, no new function) + release-test harness |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "XZM TEAM — DE-FINAL-01": integrate #279/#291/#292/#299, #318 + #313, keep #302/#311/#312; recover staging (timeout, 546/503) without a compute upgrade; full functional, UI, five-role web + Android, security tests; production release after the Owner's final approval; reports. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **VERIFIED — draft PR #319, Release Gate green (final run 46684555930 on `afa7627`). NOT merged, NOT deployed to production** (waits for the Owner's final approval). Staging `auth-login` v5 deployed on the Owner's approval (2026-12-01). |
+| Commit / PR Link | PR #319, branch `ccr-e7544b1a-2jlrkv`, head `e297650`. Contains #318 (= #302 + #311 + #312), #313 (Extra Work), #299 (DE-S03 docs). #279, #291, #292 already on `main`. |
+| What changed | (1) Integration; one CHANGELOG conflict. (2) `auth-login`: 25 s deadline → 503 busy; fail closed if the lock state cannot be read; Login page "server busy" message. (3) `wait-staging.sh`: fail instead of going on into a busy staging; health probe before any sign-in. (4) Android harness: per-failed-account screen dump + WebView console errors in the job log. (5) Data Entry: the self-opening due-report pop-up no longer focuses its number box (keyboard hid the bottom bar); Maestro sign-in closes due pop-ups as a worker would; post-Back checks wait for the page. (6) Auth: a failed or hung permission load is retried (root cause of the HK-04 desktop "manager pickup page shows the people" failure). |
+| Acceptance Criteria | See TEST_REPORT DE-FINAL-01. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md) DE-FINAL-01. |
+| Owner Approval | Development: the brief. Staging `auth-login` deploy: ✅ 2026-12-01 ("Staging auth-login fix deploy করার অনুমোদন দিলাম"). Merge to `main`, production deploy, production `auth-login`: **pending**. |
+| Rollback | Website: revert the merge commit. Staging `auth-login`: redeploy `docs/DE_FINAL_01_ROLLBACK_staging_auth_login_v4.ts` (staging v4 as it was). No migration in this PR. |
+| Remaining / not claimed | Real Android phone; signed-in live-site check; production `auth-login` (production keeps its own origin list — deploy production's v11 + the same two changes, not the repo file); Natore: enter the day's real total so the allocation runs; R-DE-1 advisory-lock deadlock (once, logged); override audit row has empty reason; staging push not testable (no Firebase secret). |
+| Next Action | Owner: final approval → squash-merge #319 → website deploys from `main` → Zonal Manager enters Natore's real total and watches Live Control. |
+
 ### DE-V2-R1 — Senior Rank 1–8 (Data Entry V2 · Release 1)
 | Field | Value |
 |---|---|
@@ -1162,15 +1217,15 @@
 | Requirement | Owner brief "Smart Data Entry 2.0 — Part 03/03": Smart Performance Engine (nine verified factors, rules/weights/rewards/penalties set by the Zonal Manager); next-day Dynamic Target (Basic Target permanent, Daily Weight within min/max and a daily step, reasons shown; no penalty for low hub volume, for a smaller share received because of someone else, for approved extra work or for pending verification); Fairness verification (auto flag, Zonal Manager decides, team leader never verifies own work, correction recomputes, one incident one penalty, audit history); Daily duty completion (Zonal Manager rule, vehicle load/departure verification, pending vs incomplete); one monthly duty-day number in the existing hub monthly register; four-page Zonal panel, staff performance card, team-leader/Head panel; full audit; production release. |
 | Priority | P1 |
 | Assigned AI | Claude |
-| Current Status | **REVIEW — draft PR #292, NOT released.** Stacked on Part 02 (DE-S02, PR #291, not yet merged to `main`): this PR contains #291's commits; merge #291 first, or merge this PR instead of it. Migration `20261130210000_data_entry_s03_performance.sql` (additive tables + 18 private + 7 public functions; `data_entry_target_snapshot` = Part 02's body + the weight; `att_month_sheet` + one number). Not applied to staging or production. Rollback `docs/DE_S03_ROLLBACK.sql` (tested).
+| Current Status | **DEPLOYED 2026-11-30** — PR #292 squash-merged to `main` as `04f6e5b`; migration applied to staging and production (seven parts `de_s03_part01…07`, verified by signature against the tested build). **Smart Performance is switched off for every zone** until the Zonal Manager turns it on (Team and settings → Performance rules); it then applies from that day. Rollback `docs/DE_S03_ROLLBACK.sql` (tested locally).
 | What already existed | Team, levels, Basic Target, own attendance, shift opening, reports (3 slots) and review, extra duties with approval, target engine with forecast, actual split, live rebalancing, `under_assigned` / `protected_from_negative_eval` markers, departure time, notifications helper, audit trigger, HK-02 monthly register. All reused. |
 | What changed | (0) **Switch, off by default**: `data_entry_perf_settings.enabled` / `enabled_since` per zone — nothing is calculated, no target moves and nobody is notified until the Zonal Manager switches the zone on; it applies from the switch day. (1) `private.data_entry_daily_performance` built from verified facts by `private.data_entry_perf_compute` (tick `data_entry-performance` + lazy on overview); status running / incomplete / final / excused; pending never finalises or punishes. (2) `private.data_entry_target_weights` (+ append-only log): next working day's Daily Weight = prior ± reward/penalty, capped by the zone's daily step and min/max; Basic Target untouched; the engine multiplies capacity by the weight (smart mode; equal mode intentionally ignores it). (3) `private.data_entry_fairness_flags`: flag only when someone entered far above the assignment while a colleague ended far below it; only the Zonal Manager decides; unique per (hub, day, worker, kind). (4) Duty days: `private.data_entry_duty_days` (one per worker and day), Zonal Manager rule (min verified reports, attendance, duties approved, vehicle), vehicle load/departure checks by the Zonal Manager or a Head (never own, team leader only by the Zonal Manager). (5) `att_month_sheet` returns one extra number `de_duty_days` per person; the page shows it. (6) UI: Live Control · Team and settings · Work and verification · Performance and history (old Targets/Reports/Updates links redirect); staff "আমার পারফরম্যান্স ও টার্গেট" card (medal, streak, duty days, weight and reasons, 7-day bars); Head/team-leader panel gets vehicle verification. |
 | Acceptance Criteria | See TEST_REPORT DE-S03. |
 | Test Evidence | [TEST_REPORT](TEST_REPORT.md#de-s03--smart-data-entry-20-part-03--2026-11-30-asiadhaka). |
-| Owner Approval | Development approved by the Owner's brief. **Production release: pending the independent audit, staging DEMO run and the Owner's approval — none of which have happened.** |
+| Owner Approval | ✅ 2026-11-30 — "ওয়েবসাইট আমার লাইভ করার জন্য যেটা করা লাগে সেইটা করে লাইভ করো". The independent audit was not done before the release (Owner's choice).
 | Rollback | `docs/DE_S03_ROLLBACK.sql` (restores the two function bodies byte-identically, drops every new object, unschedules `data-entry-performance`); frontend: revert the merge commit. |
-| Remaining / not claimed | Staging apply and DEMO Hub run, real Android device/WebView, live-site smoke test (`xzmteam.com` is not reachable from the AI session), `pg_cron` job `data-entry-performance` on staging/production, independent audit, Owner approval, production release. Part 02 (#291) is still an open draft PR, but its own records say its migration was applied to staging and production with the switch off for every hub; Part 03 cannot be applied without it, and the code of #291 reaches `main` only when #291 or this PR is merged. Design limits: the Daily Weight affects Smart mode only (Equal mode treats everyone as 1); "assigned work" is the Part 02 ledger's entitlement, or for a hub that is not on Part 02 the first calculation after the day's real volume was entered, so a day without volume is not judged; a Part 02 hub's extra work is decided in Part 02's queue (one mechanism: Part 03 reads the ledger, `rule_break` and the queue; its own flags only run for hubs not on Part 02); Part 02 duties count in the daily-duties factor and the duty day by status (verified / submitted / open); notifications only for target weight changes.
-| Next Action | Independent audit → Owner approval → apply the migration to staging → run `scripts/role-demo/des03.mjs`-equivalent checks on the staging DEMO Hub with real passwords and a real Android device → production migration → live smoke test. |
+| Remaining / not claimed | Independent audit; a signed-in browser check on the live site and a real Android device/WebView (`xzmteam.com` is not reachable from the AI session; the staging DEMO Hub run was at the database/API level with the real DEMO accounts); no zone has Smart Performance switched on yet. Design limits: the Daily Weight affects Smart mode only (Equal mode treats everyone as 1); "assigned work" is the Part 02 ledger's entitlement, or for a hub that is not on Part 02 the first calculation after the day's real volume was entered, so a day without volume is not judged; a Part 02 hub's extra work is decided in Part 02's queue (one mechanism: Part 03 reads the ledger, `rule_break` and the queue; its own flags only run for hubs not on Part 02); Part 02 duties count in the daily-duties factor and the duty day by status (verified / submitted / open); notifications only for target weight changes.
+| Next Action | Owner (signed in, phone and Android app): open Data Entry, check the four pages; when ready, switch Smart Performance on for the zone and watch one day. Independent audit of #292. Because the Owner switched the Natore hub to Smart Pickup at 21:06 on 2026-11-30, enter the day's real total in Live Control so the allocation is not empty.
 ### DE-S02 — Smart Data Entry 2.0 · Part 02: Smart Duty, Parcel & Report Engine (2026-11-30)
 | Field | Value |
 |---|---|

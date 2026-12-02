@@ -58,6 +58,9 @@ export function setupKeyboard(): void {
     // the keyboard takes at least ~120px; a toolbar or rotation is smaller or changes the width too
     const open = editing() && full - vv.height > 120
     const root = document.documentElement
+    // DE-SET-01: how much of the page the keyboard covers, so a bottom sheet (report pop-up) can sit above it
+    root.style.setProperty('--vvh', `${Math.round(vv.height)}px`)
+    root.style.setProperty('--kb-inset', `${open ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0}px`)
     if (open === root.classList.contains('kb-open')) return
     root.classList.toggle('kb-open', open)
     if (open) window.setTimeout(() => (document.activeElement as HTMLElement | null)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 60)

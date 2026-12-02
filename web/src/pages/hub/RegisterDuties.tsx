@@ -102,6 +102,15 @@ function DutySection({ hub, kind, title, rows, staff, staffLoading, staffError, 
         {primary.length}{backup.length > 0 ? `+${backup.length}` : ''}
       </span>
     </h3>
+    {kind === 'pending_return' && <>
+      {/* HK-FINAL-01/02: this list decides who owes a count, when the day can be locked and the month report */}
+      <p className="muted small hub-duty-rule">{L(
+        'শুধু মূল দায়িত্বের কর্মীদের গণনা দিয়ে দিন সম্পন্ন, লক ও মাসিক হিসাব হয় (অনুমোদিত ছুটি বাদ)। ব্যাকআপ শুধু মূল দায়িত্বের কারো হয়ে লিখতে পারেন। কাউকে আপনা-আপনি যোগ করা হয় না।',
+        'Only the primary duty people owe a count: they decide when the day is complete, can be locked, and the month report (approved leave excused). A backup can write only for a primary person. Nobody is added automatically.')}</p>
+      {primary.length === 0 && <p role="status" className="hub-duty-empty-warn">{L(
+        'মূল দায়িত্বে কেউ নেই — এই হাবের পেন্ডিং খাতা কখনো সম্পন্ন বা লক হবে না।',
+        'No primary duty person — this hub’s pending register can never be complete or locked.')}</p>}
+    </>}
     <div className="hub-duty-list">
       <DutyPeople title={L('মূল দায়িত্ব', 'Primary duty')} empty={L('কেউ নির্ধারিত নেই', 'No one assigned')} rows={primary} busy={busy} onRetire={retire} />
       <DutyPeople title={L('ব্যাকআপ', 'Backup')} empty={L('ব্যাকআপ কেউ নেই', 'No backup')} rows={backup} busy={busy} onRetire={retire} />
@@ -152,7 +161,7 @@ function DutyPeople({ title, empty, rows, busy, onRetire }: {
           <span>{r.name}{r.note && <> · <em>{r.note}</em></>}</span>
           <button type="button" className="secondary" disabled={busy}
             aria-label={`${L('সরান', 'Remove')} — ${r.name}`}
-            onClick={() => onRetire(r.id)}>{L('সরান', 'Remove')}</button>
+            onClick={() => { if (window.confirm(L(`${r.name} — দায়িত্ব থেকে সরাবেন?`, `Remove ${r.name} from this duty?`))) onRetire(r.id) }}>{L('সরান', 'Remove')}</button>
         </li>)}</ul>}
   </div>
 }

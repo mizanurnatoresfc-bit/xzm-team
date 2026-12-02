@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
 import { toLatinDigits } from '../../lib/validate'
-import { useLiveLoad, wf, wfFriendly, type PendingHubRow } from '../../lib/workforce'
+import { Link } from 'react-router-dom'
+import { useLiveLoad, wf, wfFriendly, type PendingHubRow, type QueueListKey, type QueuePerson, type QueueSummary } from '../../lib/workforce'
 import { Field } from '../accounts/ui'
 import { PendingMonthReport } from './PendingMonthReport'
 import { useHubList } from '../workforce/shared'
@@ -123,30 +124,19 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
   if (!data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
 
   const anyChecked = Object.values(checkedBulk).some(Boolean)
+  const roles = new Map((sumRow?.roles ?? []).map(r => [r.id, r]))
+  const rosterSet = sumRow?.roster_set !== false
+  // HK-FINAL-01: with a duty roster in place, only roster people are listed; others show only if they already wrote today
+  const rows = sumRow?.roles ? data.rows.filter(row => !rosterSet || roles.has(row.employee_id)) : data.rows
 
   return <div>
-    {sumRow && <div className="hub-pending-summary" role="status">
-      <p className="hub-progress-line">{L(`মোট ${n(sumRow.total_staff)} জন`, `${sumRow.total_staff} people in total`)}
-        {sumRow.locked && <> · <strong className="hub-locked-badge">{L('🔒 লক', '🔒 Locked')}</strong></>}</p>
-      <dl className="hub-progress-stats">
-        <div className="ok"><dd>{n(sumRow.approved)}</dd><dt>{L('অনুমোদিত', 'Approved')}</dt></div>
-        <div className="warn"><dd>{n(sumRow.review_pending)}</dd><dt>{L('যাচাই বাকি', 'Review due')}</dt></div>
-        <div className="bad"><dd>{n(sumRow.not_submitted_count)}</dd><dt>{L('জমা হয়নি', 'Not submitted')}</dt></div>
-        <div className="info"><dd>{n(sumRow.returned)}</dd><dt>{L('ফেরত', 'Returned')}</dt></div>
-      </dl>
-    </div>}
-
-    {sumRow && sumRow.not_submitted_people.length > 0 && <details className="hub-pending-missing">
-      <summary>{L(`কার তথ্য বাকি (${n(sumRow.not_submitted_people.length)} জন)`,
-                   `Missing (${sumRow.not_submitted_people.length} people)`)}</summary>
-      <ul>{sumRow.not_submitted_people.map(p => <li key={p.id}>{p.name}</li>)}</ul>
-    </details>}
+    {sumRow && <PendingSummary sum={sumRow} />}
 
     {data.can_edit && !sumRow?.locked && <div className="hub-pending-actions">
       <button type="button" disabled={busy || !anyChecked} onClick={() => void bulkOnLeave()}>
         {L('নির্বাচিতদের ছুটি/অনুপস্থিত হিসেবে ০ জমা দিন', 'Submit selected as 0 (on leave/absent)')}
       </button>
-      <button type="button" className="secondary" disabled={busy || (sumRow?.not_submitted_count ?? 1) + (sumRow?.review_pending ?? 1) + (sumRow?.returned ?? 1) > 0}
+      <button type="button" className="secondary" disabled={busy || sumRow?.roster_set === false || (sumRow?.not_submitted_count ?? 1) + (sumRow?.review_pending ?? 1) + (sumRow?.returned ?? 1) > 0}
         onClick={() => void lockDay()}>{L('খাতা সম্পূর্ণ করে লক করুন', 'Complete and lock day')}</button>
     </div>}
     {sumRow?.locked && canUnlock && <form onSubmit={event => { event.preventDefault(); void unlockDay() }} className="hub-pending-unlock">
@@ -158,11 +148,15 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
     {error && <p role="alert">{error}</p>}
 
     <ul className="hub-pending-rows">
-      {data.rows.map(row => {
+      {rows.map(row => {
         const absent = row.leave_applied_on || ABSENT_STATES.has(row.attendance)
         const state = row.count === null ? 'none' : row.approved ? 'approved' : row.return_reason ? 'returned' : 'review'
         return <li key={row.employee_id} className={`hub-pending-row st-${state}${absent ? ' absent' : ''}`}>
           <strong>{row.name}</strong>
+          {roles.get(row.employee_id)?.role === 'main' && <span className="hub-att-tag">{L('মূল দায়িত্ব', 'Main duty')}</span>}
+          {roles.get(row.employee_id)?.role === 'backup' && <span className="hub-att-tag">{L('ব্যাকআপ', 'Backup')}</span>}
+          {roles.get(row.employee_id)?.role === 'outside' && <span className="hub-att-tag">{L('দায়িত্বের বাইরে', 'Not on duty')}</span>}
+          {roles.get(row.employee_id)?.on_leave && <span className="hub-att-tag">{L('অনুমোদিত ছুটি', 'Approved leave')}</span>}
           {row.attendance !== 'unknown' && <span className="hub-att-tag">{row.attendance}</span>}
           {row.leave_applied_on && <span className="hub-att-tag">{L('ছুটি আবেদন', 'Leave applied')} · {row.leave_applied_on}</span>}
           <p>{row.count === null ? L('জমা হয়নি', 'Not submitted')
@@ -171,6 +165,9 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
           {row.proxy_reason && <p>{L('পক্ষে/ব্যাকআপ জমা', 'Proxy / backup entry')} · {row.proxy_reason}</p>}
           {row.return_reason && <p>{L('ফেরতের কারণ', 'Return reason')} · {row.return_reason}</p>}
           {data.can_edit && !sumRow?.locked && <div className="hub-pending-row-actions">
+            {row.return_reason && rosterSet && roles.get(row.employee_id)?.role !== 'outside' &&
+              <button type="button" className="secondary" disabled={busy}
+                onClick={() => { resetForm(); setProxy(row.employee_id) }}>{L('পক্ষে নতুন করে লিখুন', 'Rewrite on behalf')}</button>}
             {row.snapshot === null && <>
               <label><input type="checkbox" disabled={busy}
                 checked={!!checkedBulk[row.employee_id]}
@@ -201,7 +198,7 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
               </Field>
               <button type="submit" disabled={busy || !reason.trim()}>{L('পুনরায় খুলুন', 'Reopen')}</button>
             </form>}
-          {proxy === row.employee_id && row.snapshot === null && <form onSubmit={event => { event.preventDefault(); void save(row, 'proxy') }}>
+          {proxy === row.employee_id && (row.snapshot === null || row.return_reason) && <form onSubmit={event => { event.preventDefault(); void save(row, 'proxy') }}>
             <Field label={L('পেন্ডিং সংখ্যা', 'Pending count')}>
               <input inputMode="numeric" value={count}
                 onChange={event => setCount(toLatinDigits(event.target.value).replace(/\D/g, '').slice(0, 6))} />
@@ -216,5 +213,88 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
         </li>
       })}
     </ul>
+    <PendingHistoryPanel hub={hub} date={data.date} />
   </div>
+}
+
+const BUCKETS: { key: QueueListKey; tone: string; bn: string; en: string; value: (s: QueueSummary) => number }[] = [
+  { key: 'roster', tone: '', bn: 'দায়িত্বপ্রাপ্ত', en: 'On duty', value: s => s.total_staff },
+  { key: 'self', tone: 'info', bn: 'নিজে লিখেছে', en: 'Wrote own', value: s => s.self_written ?? 0 },
+  { key: 'manager', tone: 'info', bn: 'ম্যানেজার লিখেছে', en: 'By manager', value: s => s.manager_written ?? 0 },
+  { key: 'approved', tone: 'ok', bn: 'অনুমোদিত', en: 'Approved', value: s => s.approved },
+  { key: 'review', tone: 'warn', bn: 'যাচাই বাকি', en: 'Review due', value: s => s.review_pending },
+  { key: 'returned', tone: 'bad', bn: 'সংশোধন প্রয়োজন', en: 'Needs correction', value: s => s.returned },
+  { key: 'missing', tone: 'bad', bn: 'রিপোর্ট বাকি', en: 'Not reported', value: s => s.not_submitted_count },
+  { key: 'on_leave', tone: '', bn: 'ছুটিতে', en: 'On leave', value: s => s.on_leave ?? 0 },
+]
+
+/** Smart summary: every number opens the names behind it (HK-FINAL-01 / Phase 04). */
+function PendingSummary({ sum }: { sum: QueueSummary }) {
+  const { L, n } = usePrefs()
+  const [open, setOpen] = useState<QueueListKey | null>(null)
+  const hasLists = Boolean(sum.lists)
+  const people: QueuePerson[] = open ? (open === 'missing' ? sum.lists?.missing ?? sum.not_submitted_people : sum.lists?.[open] ?? []) : []
+  const pct = sum.completion ?? null
+  return <div className="hub-pending-summary" role="status">
+    {sum.roster_set === false && <p className="hub-returned" role="alert">
+      {L('এই হাবে আজ পেন্ডিং খাতার কোনো মূল দায়িত্বপ্রাপ্ত কর্মী নেই। খালি তালিকাকে সম্পন্ন খাতা ধরা হবে না, আর দিন লক করা যাবে না।',
+         'No main duty staff are set for the pending register today. An empty list is not a finished register and the day cannot be locked.')}
+      {' '}<Link to="/app/hub-registers/duties">{L('দায়িত্ব ঠিক করুন', 'Set duties')}</Link>
+    </p>}
+    <p className="hub-progress-line">
+      {L(`দায়িত্বপ্রাপ্ত ${n(sum.total_staff)} জন`, `${sum.total_staff} on duty`)}
+      {(sum.backup_count ?? 0) > 0 && <> · {L(`ব্যাকআপ ${n(sum.backup_count ?? 0)}`, `${sum.backup_count} backup`)}</>}
+      {sum.locked && <> · <strong className="hub-locked-badge">{L('🔒 লক', '🔒 Locked')}</strong></>}
+      {pct !== null && <> · {L(`সম্পন্ন ${n(pct)}%`, `${pct}% done`)}</>}
+    </p>
+    {pct !== null && <div className="hub-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+      aria-label={L('সম্পন্নের হার', 'Completion')}><span style={{ width: `${pct}%` }} /></div>}
+    <dl className="hub-progress-stats hub-progress-stats-8">
+      {BUCKETS.map(b => <div key={b.key} className={`${b.tone}${open === b.key ? ' active' : ''}`}>
+        <dd>{hasLists || b.key === 'missing'
+          ? <button type="button" className="hub-stat-btn" aria-expanded={open === b.key}
+              onClick={() => setOpen(cur => cur === b.key ? null : b.key)}>{n(b.value(sum))}</button>
+          : n(b.value(sum))}</dd>
+        <dt>{L(b.bn, b.en)}</dt>
+      </div>)}
+    </dl>
+    {open && <div className="hub-stat-names">
+      <strong>{L(BUCKETS.find(b => b.key === open)?.bn ?? '', BUCKETS.find(b => b.key === open)?.en ?? '')}</strong>
+      {people.length === 0 ? <p className="muted">{L('কেউ নেই', 'Nobody')}</p>
+        : <ul>{people.map(p => <li key={p.id}>{p.name}
+            {p.role === 'backup' && <span className="hub-att-tag">{L('ব্যাকআপ', 'Backup')}</span>}
+            {p.count != null && <span className="muted"> · {n(p.count)}</span>}</li>)}</ul>}
+    </div>}
+  </div>
+}
+
+const OP_WORD: Record<string, [string, string]> = {
+  approve: ['অনুমোদন', 'Approved'], return: ['ফেরত', 'Returned'], reopen: ['পুনরায় খোলা', 'Reopened'],
+  change: ['পরিবর্তন', 'Changed'], remove: ['সরানো', 'Removed'], backfill: ['পুরোনো সিদ্ধান্ত', 'Earlier decision'],
+  lock: ['খাতা লক', 'Day locked'], unlock: ['খাতা আনলক', 'Day unlocked'],
+  backfill_lock: ['খাতা লক (পুরোনো)', 'Day locked (earlier)'], backfill_unlock: ['খাতা আনলক (পুরোনো)', 'Day unlocked (earlier)'],
+}
+
+/** Append-only history of one hub-day: entries, decisions and lock/unlock (HK-BUG-02). Loads only when opened. */
+function PendingHistoryPanel({ hub, date }: { hub: string; date: string }) {
+  const { L, n } = usePrefs()
+  const [open, setOpen] = useState(false)
+  return <details className="hub-pending-missing" onToggle={event => setOpen((event.target as HTMLDetailsElement).open)}>
+    <summary>{L('আজকের ইতিহাস (জমা, অনুমোদন, সংশোধন, লক)', 'Today’s history (entries, decisions, locks)')}</summary>
+    {open && <HistoryBody hub={hub} date={date} L={L} n={n} />}
+  </details>
+}
+
+function HistoryBody({ hub, date, L, n }: { hub: string; date: string; L: (bn: string, en: string) => string; n: (v: number) => string }) {
+  const query = useLiveLoad(() => wf.pendingHistory(hub, date), [hub, date])
+  if (query.error) return <p role="alert">{wfFriendly(query.error)}</p>
+  if (!query.data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+  const time = (at: string) => new Date(at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' })
+  const items = [
+    ...query.data.entries.map(e => ({ at: e.at, text: `${e.employee} · ${n(e.count)} · ${e.self ? L('নিজে জমা', 'own entry') : `${L('লিখেছেন', 'by')} ${e.by}`}${e.note ? ` · ${e.note}` : ''}` })),
+    ...query.data.decisions.map(d => ({ at: d.at, text: `${d.employee} · ${L(...(OP_WORD[d.op] ?? [d.op, d.op]))} · ${d.actor}${d.reason ? ` · ${d.reason}` : ''}` })),
+    ...query.data.locks.map(k => ({ at: k.at, text: `${L(...(OP_WORD[k.action] ?? [k.action, k.action]))} · ${k.actor}${k.reason ? ` · ${k.reason}` : ''}` })),
+  ].sort((a, b) => a.at.localeCompare(b.at))
+  if (!items.length) return <p className="muted">{L('আজ এখনো কিছু হয়নি', 'Nothing yet today')}</p>
+  return <ol className="hub-history">{items.map((item, i) => <li key={i}><span className="muted">{time(item.at)}</span> {item.text}</li>)}</ol>
 }

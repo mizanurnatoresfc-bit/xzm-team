@@ -1,12 +1,12 @@
 // Role and permission walk against the STAGING Supabase project with the seeded DEMO accounts.
-// Run:  E2E_SUPABASE_ANON_KEY=... E2E_DEMO_PASSWORD=... npm run test:roles
+// Run:  E2E_DEMO_PASSWORD=... npm run test:roles      (all five roles; staging only)
 //       ROLES=hub_mgr to narrow; CHROME=/path/to/chromium to use an installed browser.
 // Read-only: no button that saves or submits is ever pressed.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { MATRIX } from './matrix.mjs'
 import { startSite, launch, signIn, visit, bodyText, canPress } from './lib.mjs'
 
-const ROLES = (process.env.ROLES ?? 'staff,hub_mgr').split(',')
+const ROLES = (process.env.ROLES ?? 'staff,hub_mgr,zonal,super_admin,rider').split(',')
 // Failure evidence: a full-page phone screenshot of every failed cell (release test system, scripts/release-tests/run.mjs sets E2E_OUT)
 const OUT = process.env.E2E_OUT ?? '.'
 mkdirSync(`${OUT}/screenshots`, { recursive: true })
@@ -40,6 +40,62 @@ try {
         if (can !== cell.write) { fail(role, row.path, `save button ${can ? 'shown' : 'missing'}, expected ${cell.write ? 'shown' : 'hidden'}`); await after(); continue }
       }
       pass(role, row.path, 'open')
+    }
+    if (role === 'zonal') {
+      const checks = [
+        ['/app/data-entry/settings', async () => {
+          // the setting blocks start folded (by design): open the ones checked here first
+          for (const id of ['smart-pickup', 'smart-performance', 'reports']) {
+            await page.locator(`[data-setting=${id}] > summary`).click({ timeout: 15000 })
+          }
+          await page.getByTestId('smart-pickup-mode').waitFor({ timeout: 15000 })
+          await page.getByTestId('perf-mode').waitFor({ timeout: 15000 })
+          await page.getByTestId('report-mode').waitFor({ timeout: 15000 })
+        }],
+        ['/app/data-entry/team', async () => {
+          await page.locator('.de-person-name').first().click({ timeout: 15000 })
+          const person = page.locator('.de-person-open .de-person-body')
+          for (const part of ['hubs', 'level', 'targets', 'duties', 'head', 'history']) {
+            await person.locator(`[data-part="${part}"]`).waitFor({ timeout: 15000 })
+          }
+        }],
+      ]
+      for (const [path, verify] of checks) {
+        try {
+          const got = await visit(page, path)
+          if (got.state !== 'open') throw new Error(`expected open, got ${got.state} ${got.at}`)
+          await verify()
+          pass(role, path, 'Data Entry controls visible on staging')
+        } catch (error) {
+          fail(role, path, error.message)
+          await shoot(page, role, path)
+        }
+      }
+    }
+    if (role === 'staff') {
+      const path = '/app/staff'
+      try {
+        const got = await visit(page, path)
+        if (got.state !== 'open') throw new Error(`expected open, got ${got.state} ${got.at}`)
+        // the hero lists opened rounds (.sh-tl) and the shift card the upcoming ones (.dst-timeline); before the evening shift
+        // there may be no round yet, so either list (or the hero's "nothing yet" note) proves the dashboard rendered
+        await page.locator('.sh-hero').first().waitFor({ timeout: 15000 })
+        await page.locator('.sh-hero .sh-tl, .sh-hero .sh-note, .dst-timeline').first().waitFor({ timeout: 15000 })
+        const popup = page.locator('.da-modal')
+        const openReport = page.getByRole('button', { name: /রিপোর্ট খুলুন|ভুল হলে সংশোধন করুন|Open report|Correct a mistake/ }).first()
+        if (!(await popup.isVisible()) && await openReport.isVisible()) await openReport.click()
+        if (await popup.isVisible()) {
+          await popup.locator('input[name=attempted]').waitFor()
+          await popup.locator('input[name=merchants]').waitFor()
+          await popup.locator('button[type=submit]').waitFor()
+          pass(role, path, 'Data Entry report popup opened with staging data')
+        } else {
+          pass(role, path, 'Data Entry timeline is visible; popup requires a due or correctable report')
+        }
+      } catch (error) {
+        fail(role, path, error.message)
+        await shoot(page, role, path)
+      }
     }
     await ctx.close()
   }

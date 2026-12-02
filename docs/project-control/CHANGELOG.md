@@ -4,6 +4,45 @@
 
 ---
 
+## 2026-12-02 — DE-SET-01 Data Entry simplification & mobile UX (draft PR, not released)
+
+- Data Entry pages are now **আজকের কার্যক্রম · আমার টিম · পারফরম্যান্স · সেটিং ও মোড**. Old links redirect.
+- **Settings and modes:** zone/hub picker on top; Smart Pickup, Smart Performance, attendance source, office start, shift + departure, report count/times/reminders (normal three check-ins ↔ dynamic plan shown by mode), forecast + target rules, performance rules, advanced (ranks, Heads, daily max, opening pickups) — each folded with its current value.
+- **My team:** a compact name list; a name opens hubs, level/rank, Basic/Planned/Live target, personal duties (no second person picker), Head + permissions, extra duty, performance history, remove/re-add.
+- **Report pop-up:** report number/time, previous totals, current parcels + merchants, new entries worked out, folded note, one Submit that stays above the keyboard and Android navigation; no minutes box; double tap sends once. Every worker entry point opens the same pop-up.
+- **Dashboards:** staff hero is the one place for progress, target/done/left and the report timeline; the live page shows its numbers once (Smart tiles open the names).
+- No backend, migration, RPC or permission change.
+
+## 2026-12-02 — HK-FINAL-02 Hub registers final testing (PR #317, on staging, not released)
+
+- **Pending & return monthly report counts by duty:** each day shows who was on duty, on leave, reported, approved, sent back and missing, and whether the day is complete or locked. A day without a duty list is never "complete".
+- **Delivery & cash / hub expense registers:** a sheet sent back for correction is now counted (it was always 0); a hub expense still waiting for the zonal approver no longer lets the day show as final. The two cards open their register archive.
+- **Duty page:** explains who counts for the pending register, warns when nobody is on main duty, asks before removing someone.
+- Staging migration now applies without the connector's confirmation question (no DROP in the file). Test-calendar bug fixed (attendance versions test failed on the 1st and 2nd of a month).
+- New release-test module `hkfinal` (five DEMO roles, phone 320/360/390 px, read-only).
+
+## 2026-12-01 — DE-FINAL-01 Smart Data Entry 2.0 final integration (draft PR #319, Release Gate green, not released)
+
+- One branch: #318 (rider "আজকের সারাংশ" #302, Data Entry staff hero #311, release harness #312) + #313's Extra Work card + #299's DE-S03 release docs.
+- **Data Entry:** the due-report pop-up that opens by itself no longer puts focus in its number box. On a phone that opened the keyboard at once, covered the form and hid the bottom bar (`kb-open`) — the Android staff flows never saw "আরও". Focus goes to the dialog; the worker taps the box to type. New browser check.
+- **Permissions after sign-in:** a failed or hung permission load is tried twice more instead of leaving the person with no menu and no manager pages until a reload (root cause of the last HK-04 desktop failure). Offline start unchanged. New browser test.
+- **Sign-in:** `auth-login` answers 503 "busy" after 25 s instead of hanging to the 150 s limit (546), and refuses (instead of skipping the lockout) when the lock state cannot be read. Login page: "সার্ভার এখন ব্যস্ত" message. Deployed to staging (v5); production unchanged.
+- **Release tests:** fail instead of going on when staging stays busy; staging health probe before any sign-in; on an Android failure the job log shows each failed account's own screen and the WebView console errors. Maestro sign-in closes due report pop-ups as a worker would.
+- Cause of the 2026-12-01 staging outage: about 25 overlapping release runs from three branches on the Free-plan staging project. No compute upgrade.
+
+## 2026-12-01 — Staff & Rider Smart UI/UX final release candidate (#302 + #311 + #312, draft PR, not released)
+
+- One branch carries the rider "আজকের সারাংশ" block (#302), the Data Entry staff hero (#311) and the release-test harness with Android emulator + Release Gate (#312). The only merge conflict was the `test:*` script list in `web/package.json` (all kept).
+- **Fix:** `web/src/pages/data-entry/data-entry.css` had an unclosed `@media (max-width: 480px)` block (since main), so every Data Entry rule after it (XZM-020 stepped settings and later) applied only on phones. Closed it; the build's `css-syntax-error` warning is gone.
+- **Test matrix** (`web/tests/e2e/matrix.mjs`): the 5 staff/rider cells that disagreed with the app now follow the current rules in `lib/navAccess.ts`: `/app/registers` and `/app/hub-registers/attendance` closed for staff and rider (no register-book / `hr.attendance.view` permission), `/app/hub-registers/pickup-return` open for staff (always-open page, own hub only). No permission or app behaviour was changed. Granting staff or rider these pages is still the owner's decision.
+
+## 2026-12-01 — SMART-ANDROID-RELEASE-03 Phase 3: Data Entry staff panel — Smart Native hero (draft PR, not released)
+
+- New hero on top of "আজকের ডাটা এন্ট্রি" in the staff panel, one per hub: avatar and greeting (Asia/Dhaka), shift / attendance / level chips, an **animated progress ring** of verified parcels against today's allocation, 25/50/75/100% steps, **badges earned only from real events** (first report, every report in, all verified, no correction, target done, extra work, all duties done) and a day-stage XP bar (encouragement only, never changes target, score or pay).
+- **Parcel distribution** of the hub (my done · my remaining · colleagues' share · not allocated), **duty glance** (verified / handed in / to do / returned / overdue, next duty with time), and a **dynamic report timeline** (shift opened, each report submitted / verified / returned, rounds due now or later, duties due) with a "now" marker and a whole-day toggle.
+- Reads only what the panel already loads from the Smart Engine (`data_entry_shift_mine`, `data_entry_ops_mine`, `data_entry_duty_mine`). No new RPC, no write, no migration, no backend change.
+- Tests: `npm run test:dataentry3` (9 unit tests, in CI), `tests/dataEntryPart2.browser.mjs` gains 9 hero checks at 390 px and 320 px. Screenshots: `docs/screenshots/de-staff-hero/`.
+
 ## 2026-12-01 — HK-A02 Hub register foundation fix (PR #300, website released 2026-12-01 as `e54f1eb`)
 
 - **Switch enforced by the database:** a register set to "শীঘ্রই" refuses every write (attendance, pickup, pending — 12 tables), whatever page or call tries it. Reading old registers and preparing duty / times still work.
@@ -19,7 +58,7 @@
 - **CI:** `test:nav`, `test:registers`, `test:hk02`, `test:hk04` run on every pull request.
 - Frontend and tests only. No migration, no production change.
 
-## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (draft PR, not released)
+## 2026-11-30 — DE-S03 Smart Data Entry 2.0 · Part 03: Smart Performance & Final Release (PR #292, released; switched off until the Zonal Manager turns it on)
 
 - **Off by default.** The Zonal Manager switches Smart Performance on per zone (Team and settings → Performance rules); it applies from that day.
 - Daily performance from verified facts (nine factors; weight, reward and penalty set by the Zonal Manager); a day stays "verification pending" until everything is verified — no penalty and no target change meanwhile.

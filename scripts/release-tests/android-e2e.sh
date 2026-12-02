@@ -25,15 +25,14 @@ badging="$("$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | ta
 grep -q "package: name='$APP_ID'" <<< "$badging" || { echo "::error::$APK is not the staging app ($APP_ID)"; exit 1; }
 
 adb wait-for-device
-# A slow CI emulator can still be starting its launcher; an "isn't responding" dialog then covers the app. Wait for the
-# boot to finish, give the launcher time, and close any system dialog before (and between) the flows.
-for _ in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 5; done
-sleep 20
-close_system_dialogs() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true; }
-close_system_dialogs
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+# A slow CI emulator can show "Pixel Launcher isn't responding" over the app (run 46593958882: all 7 flows stuck behind it).
+# Hide system error / ANR dialogs, and close any that is already open.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put secure anr_show_background 0 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 adb install -r -g "$APK" || { echo "::error::the staging APK did not install"; exit 1; }
 adb shell pm list packages | grep -q "$APP_ID" || { echo "::error::the staging app is not on the emulator"; exit 1; }
 echo "installed: $(grep -E '^package:' <<< "$badging")"
@@ -55,9 +54,9 @@ hierarchy_dump() {  # $1 = file name
   maestro hierarchy > "$OUT/$1.json" 2>/dev/null || return 0
   python3 - "$OUT/$1.json" <<'PY2'
 import json, sys
-raw = open(sys.argv[1], encoding='utf-8', errors='replace').read()
-try: root = json.loads(raw[raw.index('{'):])          # maestro prints a banner before the JSON
-except Exception as e: print('hierarchy unreadable:', e, raw[:400]); sys.exit(0)
+raw = open(sys.argv[1], encoding='utf-8', errors='replace').read()   # Maestro prints JVM warnings before the JSON
+try: root = json.loads(raw[raw.index('{'):] if '{' in raw else raw)
+except Exception as e: print('hierarchy unreadable:', e); sys.exit(0)
 def walk(n, depth=0):
     a = n.get('attributes', {})
     keys = ('text', 'hintText', 'accessibilityText', 'resource-id', 'class', 'clickable', 'focused', 'bounds')
@@ -67,13 +66,12 @@ def walk(n, depth=0):
 walk(root)
 PY2
 }
-close_system_dialogs
 adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 sleep 45
 echo "::group::Login screen as Maestro sees it"; hierarchy_dump login-hierarchy; echo "::endgroup::"
 adb exec-out screencap -p > "$OUT/screenshots/00-first-screen.png" 2>/dev/null || true
 adb shell am force-stop "$APP_ID"
-close_system_dialogs
 
 tags=()
 [ -n "${FLOW_TAGS:-}" ] && tags=(--include-tags "$FLOW_TAGS")
@@ -85,7 +83,33 @@ tags=()
     --test-output-dir "$OUT/maestro" \
     "$GITHUB_WORKSPACE/web/tests/maestro" )
 status=$?
-if [ $status -ne 0 ]; then echo "::group::Screen after the flows (failure)"; hierarchy_dump failure-hierarchy; echo "::endgroup::"; fi
+if [ $status -ne 0 ]; then
+  echo "::group::Screen after the flows (failure)"; hierarchy_dump failure-hierarchy; echo "::endgroup::"
+  # The dump above is the LAST flow's screen, which may be a passing one. For every account whose flow failed, sign in once more
+  # and print that account's own screen, so the cause can be read from the job log (run 46657682696: only 4@xzm.com failed,
+  # "More" never appeared, and the log held no screen of that account).
+  for who in $(python3 - "$OUT/maestro-junit.xml" <<'PY3'
+import re, sys, xml.etree.ElementTree as ET
+try: root = ET.parse(sys.argv[1]).getroot()
+except Exception: sys.exit(0)
+seen = []
+for tc in root.iter('testcase'):
+    if tc.find('failure') is None and tc.find('error') is None: continue
+    for m in re.findall(r'\d+@xzm\.com', tc.get('name') or ''):
+        if m not in seen: seen.append(m)
+print(' '.join(seen))
+PY3
+  ); do
+    ( cd "$OUT/screenshots" && maestro test -e DEMO_PASSWORD="$DEMO_PASSWORD" -e EMAIL="$who" -e ROLE="diag-${who%@*}" \
+        "$GITHUB_WORKSPACE/web/tests/maestro/subflows/login.yaml" >/dev/null 2>&1 ) || true
+    echo "::group::Screen of $who after sign-in (diagnostic re-run)"; hierarchy_dump "diag-${who%@*}-hierarchy"; echo "::endgroup::"
+  done
+  # WebView console errors (a page crash or a failed request shows here, not in the hierarchy). The password is scrubbed.
+  echo "::group::WebView console errors (logcat)"
+  grep -aE 'chromium|Console|CONSOLE' "$OUT/logcat.txt" 2>/dev/null | grep -aiE 'error|uncaught|exception|failed|warn' | tail -n 80 \
+    | python3 -c 'import os,sys; p=os.environ.get("DEMO_PASSWORD",""); [sys.stdout.write(l.replace(p,"***") if p else l) for l in sys.stdin]'
+  echo "::endgroup::"
+fi
 
 kill "$rec_pid" 2>/dev/null; adb shell pkill -INT screenrecord 2>/dev/null; sleep 3
 for f in $(adb shell ls /sdcard/ 2>/dev/null | tr -d '\r' | grep -E '^run-[0-9]+\.mp4$'); do adb pull "/sdcard/$f" "$OUT/" >/dev/null 2>&1; done

@@ -4,49 +4,52 @@
 // Extra checks per cell:
 //   hideHubs = these hub names must not appear on the page (the page is filtered to the user's own hub)
 //   write    = true: the Save button must be shown; false: it must not be (never pressed)
-// PR 1 covers staff and hub_mgr. Zonal, super_admin and rider columns come in the follow-up PRs.
+// Columns: staff 4@, hub_mgr 3@, zonal 2@, super_admin 1@, rider 5@ (lib.mjs ACCOUNTS). A missing cell = not checked.
 import { HUBS } from './lib.mjs'
 
 const otherHubs = [HUBS.sameZone, HUBS.otherZone]
 const SAVE = 'খসড়া সংরক্ষণ'   // HK-02 "Save draft" (pages/hub/HK02Attendance.tsx)
 
-export const MATRIX = [
-  { path: '/app/registers', note: 'HK-01 landing: every role, own hub only',
-    staff: { expect: 'open', hideHubs: otherHubs },
-    hub_mgr: { expect: 'open', hideHubs: otherHubs } },
+const all = (cell) => ({ staff: cell, hub_mgr: cell, zonal: cell, super_admin: cell, rider: cell })
+const zoneHide = [HUBS.otherZone]   // a zonal manager sees the hubs of the own zone only
 
-  { path: '/app/hub-registers/attendance', note: 'HK-02: manager writes, others read',
-    staff: { expect: 'open', write: false, saveLabel: SAVE },
+export const MATRIX = [
+  // Staff (4@) and rider (5@) hold no register-book permission on staging (REGISTER_ANY, lib/navAccess.ts), so the
+  // archive stays closed for them. Opening it for them is a permission change for the owner, not a test change.
+  { path: '/app/registers', note: 'HK-01 landing: roles with a register-book permission, own hub (zonal: own zone)',
+    staff: { expect: 'closed' }, rider: { expect: 'closed' },
+    hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide }, super_admin: { expect: 'open' } },
+
+  // The HK-02 writing page needs hr.attendance.view (lib/navAccess.ts pagePermissions); staff and rider read their own
+  // attendance on /app/attendance instead.
+  { path: '/app/hub-registers/attendance', note: 'HK-02: hub manager writes; staff/rider have no hr.attendance.view',
+    staff: { expect: 'closed' }, rider: { expect: 'closed' },
     hub_mgr: { expect: 'open', write: true, saveLabel: SAVE } },
 
-  { path: '/app/hub-registers/pickup-return', note: 'HK-04: rider submits, manager reviews',
-    staff: { expect: 'closed' },
-    hub_mgr: { expect: 'open', hideHubs: otherHubs } },
+  // pickup-return is on the ALWAYS-open list (lib/navAccess.ts): the page opens for everyone and shows the entry boxes
+  // only to someone on duty, so for staff the page renders (it must not show other hubs).
+  { path: '/app/hub-registers/pickup-return', note: 'HK-04: rider submits, manager + zonal review',
+    staff: { expect: 'open', hideHubs: otherHubs }, rider: { expect: 'open', hideHubs: otherHubs },
+    hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide }, super_admin: { expect: 'open' } },
 
-  // Data Entry: only data_entry_team_members. 4@ (DEMO Staff) is a member; 3@ is not.
-  ...['live', 'team', 'work', 'performance'].map(p => ({
-    path: `/app/data-entry/${p}`, note: 'Data Entry: team members only',
-    staff: { expect: 'open' },
-    hub_mgr: { expect: 'closed' } })),
+  // Data Entry pages need data_entry.team.edit (lib/navAccess.ts) — heads and zonal. A worker (4@) gets the
+  // Data Entry card on the staff panel instead, so the pages stay closed for staff.
+  ...['live', 'team', 'performance', 'settings'].map(p => ({
+    path: `/app/data-entry/${p}`, note: 'Data Entry: team heads / zonal',
+    staff: { expect: 'closed' }, hub_mgr: { expect: 'closed' }, rider: { expect: 'closed' },
+    zonal: { expect: 'open' }, super_admin: { expect: 'open' } })),
 
-  { path: '/app/staff/list', note: 'Hub manager sees own hub only',
-    hub_mgr: { expect: 'open', hideHubs: otherHubs } },
+  { path: '/app/staff/list', note: 'Hub manager: own hub; zonal: own zone',
+    hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide },
+    super_admin: { expect: 'open' }, rider: { expect: 'closed' } },
 
   ...['/app/zonal', '/app/zonal/hub-ops', '/app/zonal/requests'].map(path => ({
     path, note: 'Zonal pages: zonal + super_admin only',
-    staff: { expect: 'closed' },
-    hub_mgr: { expect: 'closed' } })),
+    ...all({ expect: 'closed' }), zonal: { expect: 'open' }, super_admin: { expect: 'open' } })),
 
-  // NOTE: no /app/module-control route exists yet (App.tsx); an unknown address redirects, so this row passes as "closed".
-  // Replace it with the real Module Control address (/app/access, /app/menu or /app/menu-roles?) once the owner confirms.
-  { path: '/app/module-control', note: 'Super Admin only',
-    staff: { expect: 'closed' },
-    hub_mgr: { expect: 'closed' } },
+  // Module & menu control (issue #159). There is no /app/module-control route; the live pages are the menu editor
+  // (system.settings.configure) and the role × menu matrix (system.role.edit).
+  ...['/app/menu', '/app/menu-roles'].map(path => ({
+    path, note: 'Module / menu control: Super Admin only',
+    ...all({ expect: 'closed' }), super_admin: { expect: 'open' } })),
 ]
-
-// Next PRs (accounts already in lib.mjs ACCOUNTS; add a column per row, then ROLES=zonal,super_admin,rider):
-//   zonal       (2@xzm.com) — /app/zonal/* open; registers/staff list show own-zone hubs only (HUBS.otherZone hidden);
-//                             HK-04 open for review; /app/module-control closed
-//   super_admin (1@xzm.com) — everything open, including /app/module-control
-//   rider       (5@xzm.com) — HK-04 open with the submit form; zonal, data entry, staff list, module control closed;
-//                             /app/staff shows the RD-UI-SMART rider block (section.rt)

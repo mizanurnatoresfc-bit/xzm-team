@@ -10,8 +10,9 @@ E2E_DEMO_PASSWORD=<demo password> npm run test:roles   # staging URL + public ke
 ROLES=hub_mgr npm run test:roles      # one role; CHROME=/path/to/chromium for an installed browser
 ```
 
-The matrix is in `matrix.mjs`. PR 1: staff (4@xzm.com), hub manager (3@xzm.com). Next: zonal, super admin, rider.
+The matrix is in `matrix.mjs`: staff 4@, hub manager 3@, zonal 2@, super admin 1@, rider 5@ (all `@xzm.com`).
+In CI this runner is the `roles` module of the release test system (PR #307, `release-tests.yml`); the password comes from the
+`STAGING_DEMO_PASSWORD` repository secret. Cross hub / cross zone API checks are #307's `security` module.
 
 The browser opens `https://staging.xzmteam.com` and every request for it is answered from the local staging build: staging's
 `auth-login` accepts only that origin, so a page served from `localhost` cannot sign in (it answers `403 origin`).
-This runner is the `roles` module of the release test system: `docs/RELEASE_TESTING.md` (`E2E_OUT` = evidence folder).

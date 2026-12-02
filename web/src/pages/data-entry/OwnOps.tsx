@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { usePrefs } from '../../lib/prefs'
 import { useLoad } from '../accounts/ui'
 import {
@@ -32,42 +32,59 @@ export function useOpsMine() {
   return { ops: ops.data, duties: duties.data, reload }
 }
 
-/** One cumulative report. Entries (and merchants in a Smart hub) are required, minutes and the note never. A returned or not yet
- *  verified report is corrected here; the same figures sent twice make one report. */
-export function ReportForm({ hub, day, slot, previous, existing, smart, onDone }: {
+/** One cumulative report. Entries (and merchants in a Smart hub) are required, the note never; minutes are not asked any more
+ *  (DE-SET-01) — a minutes figure already on the report is sent back unchanged. A returned or not yet verified report is
+ *  corrected here; the same figures sent twice make one report, and a second tap while sending does nothing.
+ *  Compact: report number and time, the previous totals, the two current totals, the new entries worked out, one Submit. */
+export function ReportForm({ hub, day, slot, previous, existing, smart, onDone, title, at, onLater }: {
   hub: string; day: string; slot: number; previous: { attempted: number | null; merchants: number | null } | null; existing?: OwnReport | null; smart: boolean; onDone: () => Promise<void>
+  title?: Pair; at?: string | null; onLater?: () => void
 }) {
   const { L, n } = usePrefs()
   const [attempted, setAttempted] = useState(String(existing?.attempted ?? ''))
+  const [merchants, setMerchants] = useState(existing?.merchants == null ? '' : String(existing.merchants))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  const lock = useRef(false)
   async function submit(form: FormData) {
-    if (busy) return
+    if (lock.current) return                       // duplicate submission: a second tap while the first is travelling does nothing
     const payload = reportPayload(slot, { attempted: text(form, 'attempted'), merchants: text(form, 'merchants'), minutes: text(form, 'minutes'), note: text(form, 'note') }, { smart, previous })
     if (!payload.ok) { setError(L(...reportErrorText[payload.error])); return }
-    setBusy(true); setError(''); setSaved(false)
+    lock.current = true; setBusy(true); setError(''); setSaved(false)
     try {
       await rpc('data_entry_shift_action', { p_hub: hub, p_day: day, p_action: 'report', p_values: payload.values })
       setSaved(true); await onDone()
-    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+    } catch (e) { setError(errorText(e)) } finally { setBusy(false); lock.current = false }
   }
-  const delta = attempted.trim() === '' ? '' : cumulativeText(previous?.attempted ?? existing?.attempted ?? null, Number(attempted), n)
-  return <form className="de2-form" onSubmit={e => { e.preventDefault(); void submit(new FormData(e.currentTarget)) }}>
+  const prevA = previous?.attempted ?? null, prevM = previous?.merchants ?? null
+  const gain = (now: string, before: number | null) => now.trim() === '' || Number.isNaN(Number(now)) ? null : Number(now) - (before ?? 0)
+  const addA = gain(attempted, prevA), addM = gain(merchants, prevM)
+  const sign = (v: number) => (v > 0 ? '+' : '') + n(v)
+  return <form className="de2-form rp-form" onSubmit={e => { e.preventDefault(); void submit(new FormData(e.currentTarget)) }}>
     <fieldset className="data-entry-action" disabled={busy}>
-      <p className="de2-note">{L('শিফটের শুরু থেকে এখন পর্যন্ত মোট সংখ্যা দিন (ক্রমযোজিত)।', 'Enter totals since the start of the shift (cumulative).')}
-        {previous?.attempted != null && <> {L('আগের রিপোর্ট', 'Previous report')}: <b>{n(previous.attempted)}</b></>}</p>
-      <Field2 label={L('এখন পর্যন্ত মোট এন্ট্রি', 'Total entries so far')}>
-        <input type="number" inputMode="numeric" name="attempted" min={previous?.attempted ?? 0} max={100000} required value={attempted} onChange={e => setAttempted(e.currentTarget.value)} /></Field2>
-      {delta && <p className="de2-delta" role="status">{delta}</p>}
-      <Field2 label={smart ? L('এখন পর্যন্ত মোট মার্চেন্ট', 'Total merchants so far') : L('এখন পর্যন্ত মার্চেন্ট (ঐচ্ছিক)', 'Merchants so far (optional)')}>
-        <input type="number" inputMode="numeric" name="merchants" min={previous?.merchants ?? 0} max={100000} required={smart} defaultValue={existing?.merchants ?? ''} /></Field2>
-      <Field2 label={L('এন্ট্রি মিনিট (ঐচ্ছিক)', 'Entry minutes (optional)')}>
-        <input type="number" inputMode="numeric" name="minutes" min={0} max={720} defaultValue={existing?.entry_minutes ?? ''} /></Field2>
-      <Field2 label={L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}><textarea name="note" rows={2} maxLength={250} defaultValue={existing?.note ?? ''} /></Field2>
-      <button type="submit" disabled={busy}>{busy ? L('পাঠানো হচ্ছে…', 'Sending…') : existing ? L('সংশোধন করে পাঠান', 'Correct and send') : L('রিপোর্ট জমা দিন', 'Submit report')}</button>
+      {(title || at) && <div className="rp-head"><b>{L('রিপোর্ট', 'Report')} #{n(slot)}{title ? ' · ' + L(...title) : ''}</b>{at && <span>{clock(at)}</span>}</div>}
+      <p className="rp-prev">{L('আগের মোট (ক্রমযোজিত)', 'Previous totals (cumulative)')}: <b>{prevA == null ? '—' : n(prevA)}</b> {L('পার্সেল', 'parcels')}
+        {' · '}<b>{prevM == null ? '—' : n(prevM)}</b> {L('মার্চেন্ট', 'merchants')}</p>
+      <div className="rp-grid">
+        <Field2 label={L('বর্তমান মোট পার্সেল', 'Total parcels now')}>
+          <input type="number" inputMode="numeric" enterKeyHint="next" name="attempted" min={prevA ?? 0} max={100000} required value={attempted} onChange={e => setAttempted(e.currentTarget.value)} /></Field2>
+        <Field2 label={smart ? L('বর্তমান মোট মার্চেন্ট', 'Total merchants now') : L('বর্তমান মোট মার্চেন্ট (ঐচ্ছিক)', 'Total merchants now (optional)')}>
+          <input type="number" inputMode="numeric" enterKeyHint="done" name="merchants" min={prevM ?? 0} max={100000} required={smart} value={merchants} onChange={e => setMerchants(e.currentTarget.value)} /></Field2>
+      </div>
+      <p className={'rp-delta' + ((addA ?? 0) < 0 || (addM ?? 0) < 0 ? ' rp-delta-bad' : '')} role="status" aria-live="polite">{L('নতুন এন্ট্রি', 'New this round')}:{' '}
+        <b>{addA == null ? '—' : sign(addA)}</b> {L('পার্সেল', 'parcels')}{' · '}<b>{addM == null ? '—' : sign(addM)}</b> {L('মার্চেন্ট', 'merchants')}</p>
+      {existing?.entry_minutes != null && <input type="hidden" name="minutes" value={existing.entry_minutes} />}
+      <details className="rp-note" open={!!existing?.note}>
+        <summary>{L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}</summary>
+        <textarea name="note" rows={2} maxLength={250} defaultValue={existing?.note ?? ''} aria-label={L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')} />
+      </details>
       {error && <p className="da-error" role="alert">{error}</p>}
       {saved && !error && <span role="status" className="de2-saved"> ✓ {L('জমা হয়েছে', 'Submitted')}</span>}
+      <div className="rp-submit">
+        <button type="submit" disabled={busy}>{busy ? L('পাঠানো হচ্ছে…', 'Sending…') : existing ? L('সংশোধন করে পাঠান', 'Correct and send') : L('রিপোর্ট জমা দিন', 'Submit report')}</button>
+        {onLater && <button type="button" className="secondary rp-later" onClick={onLater}>{L('পরে জমা দেব', 'Submit later')}</button>}
+      </div>
     </fieldset>
   </form>
 }
@@ -85,7 +102,7 @@ const stateName: Record<string, Pair> = {
 }
 
 /** My report rounds: any number, extra rounds included. Each shows what was reported and what this round added. */
-export function OwnRounds({ ops, onChanged }: { ops: OpsHub; onChanged: () => Promise<void> }) {
+export function OwnRounds({ ops, onChanged, onOpen }: { ops: OpsHub; onChanged: () => Promise<void>; onOpen?: (slot: number) => void }) {
   const { L, n } = usePrefs()
   const points = usePoints(ops.hub_id)
   const [openSlot, setOpenSlot] = useState<number | null>(null)
@@ -106,16 +123,18 @@ export function OwnRounds({ ops, onChanged }: { ops: OpsHub; onChanged: () => Pr
         {r.report.reviewed_at && <> · {L('যাচাইকৃত সঠিক', 'Verified correct')} <b>{n(r.report.correct ?? 0)}</b></>}
         {r.report.correction_count > 0 && <> · {L('সংশোধন', 'Corrected')} {n(r.report.correction_count)}×</>}</p>}
       {state === 'returned' && <p className="de2-warn" role="alert">{L('ফেরত এসেছে', 'Sent back')}: {r.report?.return_note}</p>}
-      {canEditRound(state) && (state === 'open' || state === 'returned' || editing) &&
+      {onOpen && canEditRound(state) && <div className="de2-actions"><button type="button" className={state === 'submitted' ? 'secondary' : ''} onClick={() => onOpen(r.slot)}>
+        {state === 'submitted' ? L('ভুল হলে সংশোধন করুন', 'Correct a mistake') : state === 'returned' ? L('সংশোধন করুন', 'Correct it') : L('রিপোর্ট জমা দিন', 'Submit report')}</button></div>}
+      {!onOpen && canEditRound(state) && (state === 'open' || state === 'returned' || editing) &&
         <ReportForm key={r.slot + ':' + (r.report?.attempted ?? '') + (r.report?.returned_at ?? '')} hub={ops.hub_id} day={ops.day} slot={r.slot} smart={ops.smart}
           previous={prev ? { attempted: prev.attempted, merchants: prev.merchants } : null} existing={r.report} onDone={async () => { setOpenSlot(null); await onChanged() }} />}
-      {state === 'submitted' && !editing && <div className="de2-actions"><button type="button" className="secondary" onClick={() => setOpenSlot(r.slot)}>{L('ভুল হলে সংশোধন করুন', 'Correct a mistake')}</button></div>}
+      {!onOpen && state === 'submitted' && !editing && <div className="de2-actions"><button type="button" className="secondary" onClick={() => setOpenSlot(r.slot)}>{L('ভুল হলে সংশোধন করুন', 'Correct a mistake')}</button></div>}
     </li>
   })}</ul>
 }
 
 /** The three targets apart, and the entitlement with what is done and left. Nothing here is a score. */
-export function OwnAllocation({ ops }: { ops: OpsHub }) {
+export function OwnAllocation({ ops, compact = false }: { ops: OpsHub; compact?: boolean }) {
   const { L, n } = usePrefs()
   const m = ops.mine
   const f = forecastView({ parcels: ops.forecast.parcels, source: ops.forecast.source })
@@ -131,7 +150,8 @@ export function OwnAllocation({ ops }: { ops: OpsHub }) {
       <div className="de2-box de2-box-live"><span className="t">{L('লাইভ বরাদ্দ', 'Live allocation')}</span><span className="v">{ops.actual == null ? '—' : n(m.entitled)}</span>
         <span className="s">{ops.actual == null ? L('বাস্তব মোট এখনো আসেনি', 'real total not in yet') : L('বাস্তব পিকআপ থেকে', 'from the real pickup')}</span></div>
     </div>
-    {ops.actual != null && <>
+    {/* compact (staff dashboard): done / left and the bar are already in the hero on top — not shown twice */}
+    {ops.actual != null && !compact && <>
       <p>{L('সম্পন্ন (যাচাইকৃত)', 'Completed (verified)')} <b>{n(m.completed)}</b> · {L('বাকি', 'Left')} <b>{n(m.remaining)}</b>
         {m.reported > m.completed && <> · {L('জমা, যাচাই বাকি', 'Reported, to verify')} {n(m.reported)}</>}</p>
       <div className="de2-bar" aria-hidden="true"><span style={{ width: pct + '%' }} /></div></>}
@@ -202,9 +222,9 @@ export function OwnTransfer({ ops, colleagues, onChanged }: { ops: OpsHub; colle
 }
 
 /** All of the worker's Part 02 cards for one hub. */
-export function OwnOps({ ops, duties, colleagues, reload }: { ops: OpsHub; duties: DutyMine[]; colleagues: Choice[]; reload: () => Promise<void> }) {
+export function OwnOps({ ops, duties, colleagues, reload, compact = false }: { ops: OpsHub; duties: DutyMine[]; colleagues: Choice[]; reload: () => Promise<void>; compact?: boolean }) {
   return <div className="de2">
-    <OwnAllocation ops={ops} />
+    <OwnAllocation ops={ops} compact={compact} />
     <OwnDuties hubId={ops.hub_id} items={duties} onChanged={reload} />
     <OwnTransfer ops={ops} colleagues={colleagues} onChanged={reload} />
   </div>
