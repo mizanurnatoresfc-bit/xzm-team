@@ -96,43 +96,23 @@
 .hub-register-link.hub-reg-secondary { font-size: .88rem; }
 
 @media (min-width: 360px) and (max-width: 600px) {
-  .hub-register-grid {
+  .hub-reg-links {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .6rem;
-    align-items: start;
   }
-  .hub-register-card {
+  .hub-reg-links > .hub-register-link:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .hub-reg-links > .hub-register-link:not(:only-child) {
     min-width: 0;
-    padding: .65rem;
+    gap: .4rem;
   }
-  .hub-register-card:has(> .hub-reg-expand[aria-expanded="true"]) {
-    grid-column: 1 / -1;
-  }
-  .hub-reg-head {
-    grid-template-columns: 1fr auto;
-    gap: .35rem;
-  }
-  .hub-reg-head h2 {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    overflow-wrap: anywhere;
-  }
-  .hub-register-card .hub-coming-note {
-    font-size: .8rem;
-    overflow-wrap: anywhere;
-  }
-  .hub-register-card .hub-register-link,
-  .hub-register-card .hub-reg-expand {
-    gap: .35rem;
-    padding-inline: .4rem;
-    font-size: .82rem;
-  }
-  .hub-register-link > span,
-  .hub-reg-expand > span {
+  .hub-reg-links > .hub-register-link:not(:only-child) > span {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .hub-register-card .hub-reg-arrow { display: none; }
+  .hub-reg-links > .hub-register-link:not(:only-child) > .hub-reg-arrow {
+    display: none;
+  }
 }
 
 .hub-register-month {
