@@ -103,9 +103,11 @@ create trigger employee_invites_no_delete before delete on public.employee_invit
   for each row execute function private.prevent_delete();
 
 -- the referrer sees their own, the employee sees their own, zonal/HR permission sees all
+-- (auth.uid() wrapped in a subquery so Postgres evaluates it once per query, not per row —
+-- enforced by 99n_performance_cleanup.sql)
 create policy employee_invites_read on public.employee_invites for select to authenticated
   using (
-    created_by = auth.uid()
+    created_by = (select auth.uid())
     or private.is_self_employee(employee_id)
     or private.employee_has_permission('hr.employee.view', employee_id)
   );
@@ -199,11 +201,13 @@ begin
     raise exception 'এই কর্মীর জন্য invite তৈরি করার অনুমতি নেই।' using errcode = '42501';
   end if;
 
-  -- cancel any older open invite for the same employee (one open invite at a time per unique index)
+  -- cancel any older open invite for the same employee (one open invite at a time per unique index).
+  -- qualify the column (employee_invites.employee_id) — otherwise it collides with the OUT parameter
+  -- of the same name on this function.
   update public.employee_invites
      set revoked_at = now(), revoked_by = v_me,
          revoke_reason = 'নতুন invite তৈরি হওয়ায় পুরোনোটি বাতিল।'
-   where employee_id = v_emp.id
+   where employee_invites.employee_id = v_emp.id
      and claimed_at is null and revoked_at is null;
 
   -- write the phone to the employee record if it is not already there (does not touch other fields)
