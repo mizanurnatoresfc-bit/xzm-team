@@ -8,20 +8,20 @@
 # run's Android job, so the two cannot wait for each other.
 # Gives up after WAIT_MAX seconds (default 2400) and FAILS: going on into a busy staging is what overloaded it on 2026-12-01
 # (about 25 overlapping runs from 04:19 to 07:29 UTC → statement timeouts, pg_cron "job startup timeout", auth-login 546/503).
-# Then checks staging is healthy (a cheap public RPC must answer within 5 s, 3 tries) and fails fast if it is not, instead of
+# Then checks staging is healthy (a cheap public RPC must answer within 15 s, 3 tries) and fails fast if it is not, instead of
 # adding five sign-ins and an emulator to a database that is already struggling.
 set -u
 probe() {
   local url="${E2E_SUPABASE_URL:-https://mbpjvqeizwjjsvnbjerb.supabase.co}" key="${E2E_SUPABASE_ANON_KEY:-sb_publishable_77AVbOVWM6_9sxwUcNjSOQ_zwAWXxq3}"
   case "$url" in *ndgnhvbpmtxrpplgsslz*) echo "::error::refusing to probe production"; return 1;; esac
   for i in 1 2 3; do
-    code="$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 5 -X POST "$url/rest/v1/rpc/branding" \
+    code="$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 15 -X POST "$url/rest/v1/rpc/branding" \
       -H "apikey: $key" -H "authorization: Bearer $key" -H 'content-type: application/json' -d '{}')"
     echo "staging health try $i: $code"
     case "$code" in 200\ *) return 0;; esac
-    sleep 20
+    if [ "$i" -lt 3 ]; then sleep 20; fi
   done
-  echo "::error::staging is not healthy (rpc/branding did not answer 200 within 5 s, 3 tries). Not starting the tests."; return 1
+  echo "::error::staging is not healthy (rpc/branding did not answer 200 within 15 s, 3 tries). Not starting the tests."; return 1
 }
 max="${WAIT_MAX:-2400}"; waited=0
 while :; do
