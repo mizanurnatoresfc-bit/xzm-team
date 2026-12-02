@@ -95,7 +95,7 @@ export function HubRegisters() {
           </header>
           {'pending' in book && book.pending && <>
             <button type="button" className="secondary hub-reg-expand" aria-expanded={showPending} onClick={() => setShowPending(value => !value)}>
-              <Icon name="back" size={16} />{L('আমার পেন্ডিং জমা', 'Submit my pending count')}
+              <Icon name="edit" size={16} />{L('আমার পেন্ডিং জমা', 'Submit my pending count')}
             </button>
             {showPending && <StaffPendingCard />}
             {access.can('ops.staff_daily.view') && <>

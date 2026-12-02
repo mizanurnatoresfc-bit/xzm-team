@@ -84,10 +84,19 @@
 }
 .hub-register-link.hub-reg-primary:hover { filter: brightness(.96); }
 .hub-register-link.hub-reg-secondary {
-  color: var(--muted);
-  font-size: .88rem;
+  color: var(--text);
+  font-size: .9rem;
+  padding-left: .55rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
-.hub-register-link.hub-reg-secondary:hover { color: var(--text); }
+.hub-register-link.hub-reg-secondary::before {
+  content: "›";
+  margin-right: .35rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+.hub-register-link.hub-reg-secondary:hover { background: var(--canvas); border-color: var(--text); }
 
 .hub-register-month {
   display: grid;
