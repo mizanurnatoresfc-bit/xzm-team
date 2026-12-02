@@ -173,7 +173,7 @@ begin
   if exists (
     select 1 from public.employees x
     where x.id <> v_emp.id
-      and regexp_replace(coalesce(x.contact_phone, ''), '\s+', '', 'g') = v_phone
+      and regexp_replace(coalesce(x.mobile, ''), '\s+', '', 'g') = v_phone
       and x.archived_at is null
   ) then
     raise exception 'এই মোবাইল নম্বর ইতিমধ্যে অন্য কর্মীর সাথে যুক্ত।' using errcode = '23505';
@@ -209,9 +209,9 @@ begin
   -- write the phone to the employee record if it is not already there (does not touch other fields)
   perform set_config('app.change_reason', 'REF-01a invite: phone recorded', true);
   update public.employees
-     set contact_phone = v_phone
+     set mobile = v_phone
    where id = v_emp.id
-     and coalesce(regexp_replace(contact_phone, '\s+', '', 'g'), '') <> v_phone;
+     and coalesce(regexp_replace(mobile, '\s+', '', 'g'), '') <> v_phone;
 
   -- mint the token: 48 hex chars, cryptographically random
   v_token := encode(extensions.gen_random_bytes(24), 'hex');

@@ -10,16 +10,20 @@ select tests.hr_fixture();
 create temp table t (k text primary key, v text);
 grant all on t to authenticated;
 
--- two riders in DEMO hub_a1
-insert into tests.ids values
-  ('ro1', tests.active_employee('Invite Target', '901', tests.id('hub_a1'), '01711000901', '9010101010', 15000, null)),
-  ('ro2', tests.active_employee('Other Employee', '902', tests.id('hub_a1'), '01711000902', '9020101010', 15000, tests.id('rider_login')));
--- note: 'ro1' has NO profile_id (null fifth arg of active_employee → no auth user yet)
---       'ro2' is linked to tests.id('rider_login') (already a user)
+-- referrer is the hub manager — hr_fixture creates the user and grant, but no employee row yet.
+-- Split into a single-row insert (per helpers memo: tests.id() in a multi-row insert can see stale rows).
+insert into tests.ids values ('mgr_emp',
+  tests.active_employee('Hub Mgr Emp', 'XZM-00099', tests.id('hub_a1'), '01711000099', '0990101010', 20000, tests.id('hub_mgr')));
 
--- referrer is the hub manager
-insert into tests.ids values ('mgr_emp', (select id from public.employees where profile_id = tests.id('hub_mgr') limit 1));
--- the lookup target's referrer is the hub manager
+-- the referral target (no profile yet — invite path will give them one)
+insert into tests.ids values ('ro1',
+  tests.active_employee('Invite Target', '901', tests.id('hub_a1'), '01711000901', '9010101010', 15000, null));
+
+-- an employee that already has a user account (hijack guard #1 target)
+insert into tests.ids values ('ro2',
+  tests.active_employee('Other Employee', '902', tests.id('hub_a1'), '01711000902', '9020101010', 15000, tests.id('rider_login')));
+
+-- the lookup target's referrer is the hub manager (now in a separate statement, so tests.id resolves)
 update public.employees set referred_by_employee_id = tests.id('mgr_emp') where id = tests.id('ro1');
 
 -- ---------- happy path ----------
@@ -31,7 +35,7 @@ select tests.ok(exists(
   where employee_id = tests.id('ro1') and phone = '01999000111'
     and claimed_at is null and revoked_at is null
 ), 'one open invite exists for the employee');
-select tests.ok((select contact_phone = '01999000111' from public.employees where id = tests.id('ro1')),
+select tests.ok((select mobile = '01999000111' from public.employees where id = tests.id('ro1')),
                 'phone is recorded on the employee row');
 
 -- status is open and reveals employee code
@@ -100,7 +104,7 @@ select tests.throws(
 
 -- ---------- the employee row history field is not polluted ----------
 -- the phone recorded is the latest prepare's phone
-select tests.ok((select contact_phone = '01999000112' from public.employees where id = tests.id('ro1')),
+select tests.ok((select mobile = '01999000112' from public.employees where id = tests.id('ro1')),
                 'the employee row carries the latest invite phone');
 
 rollback;
