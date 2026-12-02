@@ -7,7 +7,9 @@
 -- 2. Adds private.release_guard_wrap(): moves a public RPC to the private schema and puts a release-checking wrapper
 --    with the identical signature, grants and volatility in its place. It is idempotent (an already guarded function is
 --    left alone) and refuses anything it cannot wrap faithfully.
--- 3. Restores the guard on att_month_sheet, wf_pending_month and wf_pending_hub_today. Later main migrations
+-- 3. Restores the guard on att_month_sheet, wf_pending_month and wf_pending_hub_today.
+--    wf_pending_month is re-issued with the HK-FINAL-02 duty-roster body (20261202090000_hk_final02_pending_month_duty);
+--    this file runs after it, so the guard wraps the newest implementation and never reverts it. Later main migrations
 --    (hub_registers_fixes, hk02_hub_times_month, data_entry_s03_performance) ran "create or replace" on the public
 --    names and replaced the wrappers with unguarded bodies; on staging private.wf_pending_month also kept an older body.
 --    Re-issuing main's latest body and wrapping again gives the same result in every environment and migration order.
@@ -109,6 +111,7 @@ declare
   today date := private.wf_today();
   current_month date := date_trunc('month', today::timestamp)::date;
   first_day date := date_trunc('month', p_month::timestamp)::date;
+  last_day date;
 begin
   select h.zone_id into zone from public.hubs h where h.id = p_hub;
   if not found or auth.uid() is null
@@ -122,29 +125,96 @@ begin
     raise exception 'This month is outside your archive access' using errcode = '22023';
   end if;
 
+  last_day := least(today, (first_day + interval '1 month' - interval '1 day')::date);
+
   return (
-    select coalesce(jsonb_agg(to_jsonb(report) order by report.date), '[]'::jsonb)
-    from (
-      select s.work_date as date,
-        count(*) as submissions,
-        sum(s.pending_count) filter (where a.return_reason is null) as submitted_count,
-        count(*) filter (where a.snapshot_id is not null and a.return_reason is null) as approvals,
-        sum(s.pending_count) filter (where a.snapshot_id is not null and a.return_reason is null) as approved_count,
-        count(*) filter (where a.return_reason is not null) as returned
-      from public.wf_pending_snapshots s
-      left join public.wf_pending_approvals a on a.snapshot_id = s.id
-      where s.hub_id = p_hub and s.work_date >= first_day
-        and s.work_date < first_day + interval '1 month' and s.work_date <= today
-        and not exists (
-          -- HUB-SCOPED latest: only ignore a snapshot if a NEWER snapshot exists
-          -- for the SAME employee+day AT THE SAME HUB. A transfer-created
-          -- newer snapshot at another hub no longer silently deletes this hub's record.
-          select 1 from public.wf_pending_snapshots newer
-          where newer.employee_id = s.employee_id and newer.work_date = s.work_date
-            and newer.hub_id = s.hub_id and newer.id > s.id
-        )
-      group by s.work_date
-    ) report
+    with days as (
+      select g::date as d from pg_catalog.generate_series(first_day::timestamp, last_day::timestamp, interval '1 day') g
+    ),
+    -- latest entry of each person per day AT THIS HUB (same rule as before: a newer entry at another hub does not hide it)
+    latest as (
+      select s.work_date as d, s.employee_id, s.pending_count,
+             a.snapshot_id is not null as decided, a.return_reason
+        from public.wf_pending_snapshots s
+        left join public.wf_pending_approvals a on a.snapshot_id = s.id
+       where s.hub_id = p_hub and s.work_date between first_day and last_day
+         and not exists (
+           select 1 from public.wf_pending_snapshots newer
+            where newer.employee_id = s.employee_id and newer.work_date = s.work_date
+              and newer.hub_id = s.hub_id and newer.id > s.id)
+    ),
+    sub as (
+      select l.d,
+             count(*) as submissions,
+             sum(l.pending_count) filter (where l.return_reason is null) as submitted_count,
+             count(*) filter (where l.decided and l.return_reason is null) as approvals,
+             sum(l.pending_count) filter (where l.decided and l.return_reason is null) as approved_count,
+             count(*) filter (where l.return_reason is not null) as returned
+        from latest l group by l.d
+    ),
+    ros as (
+      select days.d, r.employee_id, r.on_leave
+        from days cross join lateral private.wf_pending_roster(p_hub, days.d) r
+       where not r.is_backup
+    ),
+    duty as (
+      select ros.d,
+             count(*) as roster,
+             count(*) filter (where ros.on_leave) as on_leave,
+             count(*) filter (where not ros.on_leave) as due,
+             count(*) filter (where not ros.on_leave and l.employee_id is not null and l.return_reason is null) as reported,
+             count(*) filter (where not ros.on_leave and l.decided and l.return_reason is null) as approved_duty,
+             count(*) filter (where not ros.on_leave and l.employee_id is not null and not l.decided) as waiting_duty,
+             count(*) filter (where not ros.on_leave and l.return_reason is not null) as returned_duty
+        from ros
+        left join latest l on l.d = ros.d and l.employee_id = ros.employee_id
+       group by ros.d
+    ),
+    off as (
+      select l.d, count(*) as off_roster
+        from latest l
+       where not exists (select 1 from ros where ros.d = l.d and ros.employee_id = l.employee_id)
+       group by l.d
+    ),
+    waiting_any as (
+      select l.d, count(*) as waiting from latest l where not l.decided group by l.d
+    ),
+    lk as (
+      select k.work_date as d
+        from public.wf_register_day_lock k
+       where k.hub_id = p_hub and k.register_kind = 'pending_return' and k.unlocked_at is null
+         and k.work_date between first_day and last_day
+    ),
+    report as (
+      select days.d as date,
+             coalesce(sub.submissions, 0) as submissions,
+             sub.submitted_count,
+             coalesce(sub.approvals, 0) as approvals,
+             sub.approved_count,
+             coalesce(sub.returned, 0) as returned,
+             coalesce(duty.roster, 0) as roster,
+             coalesce(duty.on_leave, 0) as on_leave,
+             coalesce(duty.due, 0) as due,
+             coalesce(duty.reported, 0) as reported,
+             coalesce(duty.approved_duty, 0) as approved_duty,
+             coalesce(duty.waiting_duty, 0) as waiting_duty,
+             coalesce(duty.returned_duty, 0) as returned_duty,
+             coalesce(duty.due, 0) - coalesce(duty.reported, 0) as missing,
+             coalesce(off.off_roster, 0) as off_roster,
+             lk.d is not null as locked,
+             case when coalesce(duty.roster, 0) = 0 then 'no_roster'
+                  when lk.d is not null then 'locked'
+                  when duty.approved_duty = duty.due and coalesce(waiting_any.waiting, 0) = 0 then 'complete'
+                  else 'open' end as state
+        from days
+        left join sub on sub.d = days.d
+        left join duty on duty.d = days.d
+        left join off on off.d = days.d
+        left join waiting_any on waiting_any.d = days.d
+        left join lk on lk.d = days.d
+       where sub.d is not null or duty.d is not null or lk.d is not null
+    )
+    select coalesce(jsonb_agg(to_jsonb(report) order by report.date), '[]'::jsonb) from report
   );
 end $$;
 

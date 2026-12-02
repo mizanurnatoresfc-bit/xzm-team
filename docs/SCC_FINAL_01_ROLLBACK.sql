@@ -1,4 +1,4 @@
--- SCC-FINAL-01 rollback: undoes supabase/migrations/20261202090000_module_release_scc_final.sql.
+-- SCC-FINAL-01 rollback: undoes supabase/migrations/20261202120000_module_release_scc_final.sql.
 -- Run as the database owner (SQL editor / psql), on staging first. One transaction; nothing is half-undone.
 --
 -- What it does

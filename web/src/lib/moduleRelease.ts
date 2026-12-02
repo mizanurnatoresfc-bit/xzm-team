@@ -178,6 +178,7 @@ export const routeModules: Readonly<Record<string, string>> = Object.freeze({
   '/app/data-entry/team': 'data-entry.team',
   '/app/data-entry/work': 'data-entry.work',
   '/app/data-entry/performance': 'data-entry.performance',
+  '/app/data-entry/settings': 'data-entry.team',   // DE-SET-01 (#322): standing team settings and targets
   '/app/data-entry/targets': 'data-entry.team',
   '/app/data-entry/reports': 'data-entry.work',
   '/app/data-entry/updates': 'data-entry.work',

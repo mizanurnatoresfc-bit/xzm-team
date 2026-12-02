@@ -10,7 +10,7 @@ Starting point: PR #226 (`chatgpt/module-release-control`, 27 commits) was open 
 
 | ID | Severity | Bug | Fix |
 |---|---|---|---|
-| B-SCC-01 | critical | Later main migrations (`hub_registers_fixes`, `hk02_hub_times_month`, `data_entry_s03_performance`) ran `create or replace` on `att_month_sheet`, `wf_pending_month`, `wf_pending_hub_today` and replaced the release wrappers with unguarded bodies. **Confirmed on staging:** `public.att_month_sheet` had no guard; `private.wf_pending_month` held an older body than main. | `20261202090000_module_release_scc_final.sql` re-issues main's latest bodies and re-wraps them; new generic invariant test (public RPC with a private twin must call `module_release_require`); System Health shows any gap live. |
+| B-SCC-01 | critical | Later main migrations (`hub_registers_fixes`, `hk02_hub_times_month`, `data_entry_s03_performance`) ran `create or replace` on `att_month_sheet`, `wf_pending_month`, `wf_pending_hub_today` and replaced the release wrappers with unguarded bodies. **Confirmed on staging:** `public.att_month_sheet` had no guard; `private.wf_pending_month` held an older body than main. | `20261202120000_module_release_scc_final.sql` re-issues main's latest bodies and re-wraps them; new generic invariant test (public RPC with a private twin must call `module_release_require`); System Health shows any gap live. |
 | B-SCC-02 | critical | 23 routes main added (Data Entry ×7, Hub Registers ×3, Register archive, Employee ×9, Staff list ×2, Route PDFs) resolved to no module → `release-unavailable` for **everyone** once SCC merged. Route Centre `pdfs` pane filtered out for everyone. | Registered in `web/src/lib/moduleRelease.ts` (renamed pages keep their old module) and in the DB registry (`legacy_live`, published). Coverage test now checks every route, pane and in-app link. |
 | B-SCC-03 | high | 87 hub-scoped RPCs of Data Entry, HK-02/HK-04, register archive and register duties had no backend release check: turning a module OFF only hid the UI; direct API calls still worked. | `private.release_guard_wrap()` (catalog-driven, idempotent, keeps signature/defaults/TABLE results/volatility/grants) wraps all 87. |
 | B-SCC-04 | medium | One failed snapshot call (busy server) showed "configuration could not be loaded" on every page for 60 s. | Retry after 2/5/10 s, stay loading meanwhile; new browser check (fails without the fix). |
@@ -33,7 +33,7 @@ System Health card (modules, published, off, limited, RPC guard integrity, DEMO 
 | Browser: `smoke.mjs` (1,036 checks), `riderToday` (6), `authGrants` (2), `offline` | pass (rider/grants fixtures needed the release stub) |
 
 ### Not done here (needs owner action)
-- **Staging migration:** the apply via Supabase MCP asked for confirmation and timed out unanswered; staging is unchanged (151 modules, 53 guards, `att_month_sheet` still unguarded). Apply `20261202090000_module_release_scc_final.sql` to staging after approval.
+- **Staging migration:** the apply via Supabase MCP asked for confirmation and timed out unanswered; staging is unchanged (151 modules, 53 guards, `att_month_sheet` still unguarded). Apply `20261202120000_module_release_scc_final.sql` to staging after approval.
 - **Playwright 5-role and Maestro runs** happen in `release-tests.yml` on this PR against staging (needs the staging migration first for the System Health step; Android/Maestro runs with the `release-candidate` label).
 - **Production:** nothing applied. Rollback: `docs/SCC_FINAL_01_ROLLBACK.sql`.
 
@@ -718,3 +718,9 @@ Staging prerequisite reconciliation: applied existing repository migration 20261
 - **Not run / not claimed:** staging migration (connector confirmation timed out — nothing applied); DEMO role sessions on staging; Playwright web E2E; Maestro Android; 320 / 360 / 390 px screenshots; true parallel-session concurrency (advisory lock checked by design and name only); production (needs ChatGPT independent audit + Owner approval).
 - **Outcome:** PASS for database logic and web build in CI/local; **NOT released, not on staging.**
 
+
+## SCC-FINAL-01 × HK-FINAL-02 × DE-SET-01 integration — first batch release (2026-12-02, Asia/Dhaka)
+
+- **Migration order fix:** `20261202090000_module_release_scc_final.sql` collided with `20261202090000_hk_final02_pending_month_duty.sql` (same version) and, run after it, would have re-issued the *older* `wf_pending_month` body and reverted HK-FINAL-02. Renamed to `20261202120000_module_release_scc_final.sql` (runs after all #317 migrations) and the re-issued body is now HK-FINAL-02's duty-roster body; the release guard then wraps the newest implementation. `wf_pending_queue_summary` is wrapped over the #317 body.
+- **Client registry:** DE-SET-01 (#322) adds `/app/data-entry/settings`; registered as `data-entry.team` (otherwise the page resolves to no module and is closed for everyone).
+- **Local check (main + #317 + #322 + #323, fresh PostgreSQL 16):** all migrations + SQL suite — 4,099 + 68 assertions, 0 failing files (`99_release_control_scc_final` 29/29, HK-FINAL suites green); `test:module-release` 10/10; `tsc` clean.
