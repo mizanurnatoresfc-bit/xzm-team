@@ -48,7 +48,7 @@ Staging has `20261202120000_module_release_scc_final.sql` (162 modules, 138 guar
 The earlier attempts were not clean, and both causes are recorded here. One attempt crashed at sign-in on the staging login page (roles once, the HK-04 desktop step once), before any SCC code ran. The other failure was the Zonal "Back" step. That one was fixed in `f4cbb57`: release decisions are now remembered per key, and a browser check covers it.
 
 ### Not done here (needs owner action)
-- **Staging migration:** the apply via Supabase MCP asked for confirmation and timed out unanswered; staging is unchanged (151 modules, 53 guards, `att_month_sheet` still unguarded). Apply `20261202120000_module_release_scc_final.sql` to staging after approval.
+- **Staging migration:** done. `20261202120000_module_release_scc_final.sql` is on staging; it was applied outside this session after the MCP confirmation timed out (see "Staging release tests" above).
 - **Playwright 5-role and Maestro runs** happen in `release-tests.yml` on this PR against staging (needs the staging migration first for the System Health step; Android/Maestro runs with the `release-candidate` label).
 - **Production:** nothing applied. Rollback: `docs/SCC_FINAL_01_ROLLBACK.sql`.
 
