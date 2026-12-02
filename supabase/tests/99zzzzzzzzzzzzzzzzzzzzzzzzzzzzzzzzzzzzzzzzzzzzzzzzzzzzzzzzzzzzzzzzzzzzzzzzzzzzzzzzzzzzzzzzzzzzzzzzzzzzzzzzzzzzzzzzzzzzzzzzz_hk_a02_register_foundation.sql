@@ -23,8 +23,8 @@ create function tests.a2_decide_day(p_emp uuid, p_date date, p_rev integer, p_ap
   begin
     select * into xp from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'pickup';
     select * into xr from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'return';
-    if xp.id is not null then perform public.hk4_decide(xp.id, xp.revision, p_approve, p_reason); end if;
-    if xr.id is not null then perform public.hk4_decide(xr.id, xr.revision, p_approve, p_reason); end if;
+    if xp.id is not null then perform public.hk4_decide_kind(xp.id, xp.revision, p_approve, p_reason); end if;
+    if xr.id is not null then perform public.hk4_decide_kind(xr.id, xr.revision, p_approve, p_reason); end if;
   end $$;
 grant execute on function tests.a2_eid_return(uuid, date), tests.a2_decide_day(uuid, date, integer, boolean, text) to authenticated;
 create function tests.a2_snap(p_emp uuid, p_date date) returns bigint language sql security definer as

@@ -158,16 +158,20 @@ select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_day(%L)$$, tests.i
 select tests.login(tests.id('hub_mgr'));
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 99, true)$$, tests.hk4_eid(tests.id('k1')))) = '40001', 'approving a stale revision is refused');
 -- PR-UI-01: approve BOTH twins so the day's four totals land on the main register.
-select public.hk4_decide(tests.hk4_eid(tests.id('k1')), 2, true);
-select tests.ok((public.hk4_decide(tests.hk4_eid_return(tests.id('k1')), 2, true) ->> 'status') = 'approved', 'the manager approves rider one''s entry (both twins)');
+select public.hk4_decide_kind(tests.hk4_eid(tests.id('k1')), 2, true);
+select tests.ok((public.hk4_day(tests.id('hub_a1')) -> 'people') @> jsonb_build_array(
+  jsonb_build_object('employee_id', tests.id('k1'), 'entry', jsonb_build_object('status', 'submitted'))),
+  'pickup can be approved independently while return still waits');
+select tests.ok((public.hk4_decide_kind(tests.hk4_eid_return(tests.id('k1')), 2, true) ->> 'status') = 'approved', 'the manager separately approves rider one''s return entry');
 select tests.ok((public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_parcels')::int = 12 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_merchants')::int = 5
                 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'return_parcels')::int = 3 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'return_merchants')::int = 2,
   'approval puts 12/5/3/2 on the main register — the four totals are apart');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 3, true)$$, tests.hk4_eid(tests.id('k1')))) = '22023', 'an approved entry cannot be approved twice');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 1, false, '')$$, tests.hk4_eid(tests.id('k2')))) = '22023', 'sending back needs a reason');
 -- PR-UI-01: send BOTH twins back so the combined status is 'returned' and the rider can re-submit via the shim.
-select public.hk4_decide(tests.hk4_eid(tests.id('k2')), 1, false, 'মার্চেন্ট সংখ্যা যাচাই করুন');
-select tests.ok((public.hk4_decide(tests.hk4_eid_return(tests.id('k2')), 1, false, 'মার্চেন্ট সংখ্যা যাচাই করুন') ->> 'status') = 'returned', 'the manager sends rider two''s entry back with a reason (both twins)');
+select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k2')), 1, false, 'মার্চেন্ট সংখ্যা যাচাই করুন') ->> 'status') = 'returned', 'the legacy one-card decision sends back both sides in one request');
+select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide_kind(%L, 2, true)$$, tests.hk4_eid_return(tests.id('k2')))) = '22023',
+  'return side was sent back and must be resubmitted before approval');
 select tests.ok((select (c ->> 'returned')::int = 1 and (c ->> 'approved')::int = 1 from (select public.hk4_day(tests.id('hub_a1')) -> 'counts' c) x), 'dashboard: 1 approved, 1 sent back');
 select tests.login(tests.id('k_u2'));
 select tests.ok((public.hk4_my(tests.id('hub_a1')) -> 'entry' ->> 'return_reason') = 'মার্চেন্ট সংখ্যা যাচাই করুন' and (public.hk4_my(tests.id('hub_a1')) ->> 'can_write')::boolean, 'rider two sees the reason and may write again');
@@ -206,8 +210,9 @@ select tests.ok((select (c ->> 'approved')::int = 2 from (select public.hk4_day(
   'the register now holds 21 parcels / 7 merchants of pickup (rider two still waits)');
 -- approve rider two; then the day is "approved" (nobody left, not closed)
 -- PR-UI-01: approve BOTH twins so the day's combined status rolls to approved.
-select public.hk4_decide(tests.hk4_eid(tests.id('k2')), 3, true);
-select tests.ok((public.hk4_decide(tests.hk4_eid_return(tests.id('k2')), 3, true) ->> 'status') = 'approved', 'the manager approves rider two (both twins)');
+select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k2')), 3, true) ->> 'status') = 'approved', 'the legacy one-card decision approves both sides in one request');
+select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide_kind(%L, 4, true)$$, tests.hk4_eid_return(tests.id('k2')))) = '22023',
+  'return side was approved by the combined decision');
 select tests.ok(public.hk4_day(tests.id('hub_a1')) ->> 'state' = 'approved', 'every person is in and approved: the day says "approved" (open until the report time)');
 
 -- ============ 7. a manager''s own entry needs somebody else''s approval ============
