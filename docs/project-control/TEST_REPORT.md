@@ -32,6 +32,21 @@ System Health card (modules, published, off, limited, RPC guard integrity, DEMO 
 | Browser: `moduleRelease.browser.mjs` (Web 1280 + Android bridge 390) | pass, incl. no horizontal scroll and snapshot retry |
 | Browser: `smoke.mjs` (1,036 checks), `riderToday` (6), `authGrants` (2), `offline` | pass (rider/grants fixtures needed the release stub) |
 
+### Staging release tests — Release Gate green (2026-12-02, run 46840820923 on `f4cbb57`)
+
+Staging has `20261202120000_module_release_scc_final.sql` (162 modules, 138 guarded RPCs, System Health RPC present).
+
+| Suite | Result |
+|---|---|
+| Web E2E roles (5 DEMO roles, page matrix incl. `/app/module-control`) | 70/70 |
+| Web E2E security | 43/43 |
+| Web E2E HK-04 input / submit / approve / correction | 43/43 |
+| Web E2E HK-FINAL pending & accounts books | 43/43 |
+| Android E2E (emulator + Maestro), 7 flows incl. Super Admin System Control Center and Zonal Back | 7/7 |
+| database, website, Workers, apk | pass |
+
+The earlier attempts were not clean, and both causes are recorded here. One attempt crashed at sign-in on the staging login page (roles once, the HK-04 desktop step once), before any SCC code ran. The other failure was the Zonal "Back" step. That one was fixed in `f4cbb57`: release decisions are now remembered per key, and a browser check covers it.
+
 ### Not done here (needs owner action)
 - **Staging migration:** the apply via Supabase MCP asked for confirmation and timed out unanswered; staging is unchanged (151 modules, 53 guards, `att_month_sheet` still unguarded). Apply `20261202120000_module_release_scc_final.sql` to staging after approval.
 - **Playwright 5-role and Maestro runs** happen in `release-tests.yml` on this PR against staging (needs the staging migration first for the System Health step; Android/Maestro runs with the `release-candidate` label).
