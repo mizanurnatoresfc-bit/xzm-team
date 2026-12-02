@@ -19,6 +19,7 @@ export function AccountClaim() {
   const navigate = useNavigate()
   const linkedToken = new URLSearchParams(hash.slice(1)).get('t') ?? new URLSearchParams(search).get('t')
   const [link, setLink] = useState(linkedToken ?? '')
+  const [openedWithLink] = useState(!!linkedToken)
 
   useEffect(() => {
     if (!linkedToken) return
@@ -122,7 +123,7 @@ export function AccountClaim() {
   return shell(<form className="lg-card" onSubmit={sendCode}>
     {brand}
     <p className="lg-lead">{L('নিজের অ্যাকাউন্ট তৈরি করুন', 'Create your own account')}</p>
-    {!params.get('t') && <label className="lg-field"><span className="lg-ic"><Icon name="key" size={20} /></span>
+    {!openedWithLink && <label className="lg-field"><span className="lg-ic"><Icon name="key" size={20} /></span>
       <input className="lg-in" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={link} onChange={e => setLink(e.target.value)}
         placeholder={L('পাওয়া লিংক বা কোড পেস্ট করুন', 'Paste the link or token you received')} aria-label={L('invite লিংক', 'Invite link')} /></label>}
     <label className="lg-field"><span className="lg-ic"><Icon name="phone" size={20} /></span>
