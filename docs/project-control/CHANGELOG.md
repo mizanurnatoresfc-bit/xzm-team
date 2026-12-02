@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-12-02 — DE-SET-01 Data Entry simplification & mobile UX (draft PR, not released)
+
+- Data Entry pages are now **আজকের কার্যক্রম · আমার টিম · পারফরম্যান্স · সেটিং ও মোড**. Old links redirect.
+- **Settings and modes:** zone/hub picker on top; Smart Pickup, Smart Performance, attendance source, office start, shift + departure, report count/times/reminders (normal three check-ins ↔ dynamic plan shown by mode), forecast + target rules, performance rules, advanced (ranks, Heads, daily max, opening pickups) — each folded with its current value.
+- **My team:** a compact name list; a name opens hubs, level/rank, Basic/Planned/Live target, personal duties (no second person picker), Head + permissions, extra duty, performance history, remove/re-add.
+- **Report pop-up:** report number/time, previous totals, current parcels + merchants, new entries worked out, folded note, one Submit that stays above the keyboard and Android navigation; no minutes box; double tap sends once. Every worker entry point opens the same pop-up.
+- **Dashboards:** staff hero is the one place for progress, target/done/left and the report timeline; the live page shows its numbers once (Smart tiles open the names).
+- No backend, migration, RPC or permission change.
+
 ## 2026-12-02 — HK-FINAL-02 Hub registers final testing (PR #317, on staging, not released)
 
 - **Pending & return monthly report counts by duty:** each day shows who was on duty, on leave, reported, approved, sent back and missing, and whether the day is complete or locked. A day without a duty list is never "complete".

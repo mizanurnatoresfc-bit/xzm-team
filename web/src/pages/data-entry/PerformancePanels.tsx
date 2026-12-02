@@ -76,18 +76,13 @@ export function PerformanceSettings({ zone }: { zone: string }) {
   const num = (name: string, label: string, value: number, step = '0.25', max = 300) =>
     <label className="data-entry-field">{label}<input name={name} type="number" step={step} min={0} max={max} defaultValue={value} required /></label>
   return <section className="panel data-entry-panel de-perf-settings" aria-label={L('পারফরম্যান্স নিয়ম', 'Performance rules')}>
-    <details>
-      <summary><strong>🏆 {L('পারফরম্যান্স নিয়ম ও টার্গেট সীমা', 'Performance rules and target range')}</strong></summary>
+    <div>
       <p>{L('এখানে ওজন, পুরস্কার ও শাস্তি (টার্গেট ওয়েটের পয়েন্ট) বদলান। বেসিক টার্গেট স্থায়ী থাকে; শুধু পরের কার্যদিবসের ডেইলি ওয়েট এই সীমার ভেতরে বদলায়।',
         'Change weights, rewards and penalties (in target-weight points). The Basic Target stays permanent; only the next working day’s Daily Weight moves, inside these limits.')}</p>
       <form onSubmit={submit}>
         <fieldset disabled={busy} className="data-entry-action">
-          <label className="data-entry-check de-perf-switch"><input type="checkbox" name="enabled" defaultChecked={settings.enabled === true} />
-            <b> {L('স্মার্ট পারফরম্যান্স চালু', 'Smart Performance on')}</b></label>
-          <p role="status">{settings.enabled
-            ? L(`চালু আছে — ${settings.enabled_since ?? ''} থেকে হিসাব হচ্ছে।`, `On — calculating from ${settings.enabled_since ?? ''}.`)
-            : L('বন্ধ আছে — চালু না করা পর্যন্ত কোনো হিসাব, টার্গেট পরিবর্তন বা নোটিফিকেশন হবে না। চালু করলে সেই দিন থেকে প্রযোজ্য; আগের দিন ধরা হয় না।',
-                'Off — nothing is calculated, no target moves and nobody is notified until you switch it on. It applies from the switch day; earlier days are not judged.')}</p>
+          {/* DE-SET-01: the on/off switch is its own block ("Zone Smart Performance Mode"); saving the rules keeps the mode as it is */}
+          {settings.enabled === true && <input type="hidden" name="enabled" value="on" />}
           <div className="data-entry-target-fields">
             {num('min_weight', L('সর্বনিম্ন টার্গেট ওয়েট %', 'Minimum target weight %'), settings.min_weight, '1', 100)}
             {num('max_weight', L('সর্বোচ্চ টার্গেট ওয়েট %', 'Maximum target weight %'), settings.max_weight, '1', 300)}
@@ -113,8 +108,41 @@ export function PerformanceSettings({ zone }: { zone: string }) {
           {saved && <span role="status"> {L('সংরক্ষিত — আগের দিনগুলো "পুনঃহিসাব" দিলে নতুন নিয়মে হবে।', 'Saved — recompute a day to apply it to earlier days.')}</span>}
         </fieldset>
       </form>
-    </details>
+    </div>
   </section>
+}
+
+/** DE-SET-01 Settings: Zone Smart Performance Mode. The same save as the rules form (data_entry_perf_settings_save) with
+ *  every rule sent back unchanged — only `enabled` flips. */
+export function PerformanceModeSetting({ zone }: { zone: string }) {
+  const { L } = usePrefs()
+  const data = useLoad(() => rpc<{ settings: Settings; rules: Rule[] }>('data_entry_perf_settings_get', { p_zone: zone }), [zone])
+  const { busy, error, send } = useSend()
+  if (data.error) return <p className="da-error" role="alert">{errorText(data.error)}</p>
+  if (!data.data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+  const { settings, rules } = data.data
+  const on = settings.enabled === true
+  function flip() {
+    const str = (v: unknown) => String(v ?? '')
+    const payload = perfSettingsPayload({
+      settings: { enabled: !on, min_weight: str(settings.min_weight), max_weight: str(settings.max_weight), max_daily_step: str(settings.max_daily_step), met_pct: str(settings.met_pct),
+        miss_pct: str(settings.miss_pct), min_reports: str(settings.min_reports), need_attendance: settings.need_attendance,
+        need_duties_approved: settings.need_duties_approved, need_vehicle: settings.need_vehicle },
+      rules: Object.fromEntries(factorKeys.map(k => { const r = rules.find(x => x.factor === k)
+        return [k, { enabled: r?.enabled ?? false, weight: str(r?.weight ?? 0), reward: str(r?.reward ?? 0), penalty: str(r?.penalty ?? 0) }] })),
+    })
+    if (!payload) return
+    void send(() => rpc('data_entry_perf_settings_save', { p_zone: zone, p_values: payload }), async () => { await data.reload() })
+  }
+  return <div className="de-perf-mode">
+    <p role="status" data-testid="perf-mode"><Chip tone={on ? 'ok' : 'muted'}>{on ? L('স্মার্ট পারফরম্যান্স চালু', 'Smart Performance on') : L('সাধারণ মোড (স্মার্ট পারফরম্যান্স বন্ধ)', 'Normal mode (Smart Performance off)')}</Chip>{' '}
+      {on ? L(`${settings.enabled_since ?? ''} থেকে হিসাব হচ্ছে।`, `Calculating from ${settings.enabled_since ?? ''}.`)
+        : L('চালু না করা পর্যন্ত কোনো হিসাব, টার্গেট পরিবর্তন বা নোটিফিকেশন হবে না। চালু করলে সেই দিন থেকে প্রযোজ্য; আগের দিন ধরা হয় না।',
+            'Nothing is calculated, no target moves and nobody is notified until it is on. It applies from the switch day; earlier days are not judged.')}</p>
+    <button type="button" className={on ? 'secondary' : ''} disabled={busy} onClick={flip}>
+      {busy ? L('সংরক্ষণ হচ্ছে…', 'Saving…') : on ? L('স্মার্ট পারফরম্যান্স বন্ধ করুন', 'Switch Smart Performance off') : L('স্মার্ট পারফরম্যান্স চালু করুন', 'Switch Smart Performance on')}</button>
+    {error && <p className="da-error" role="alert">{error}</p>}
+  </div>
 }
 
 /* ---------------------------------------------------------------------------------------------------------
@@ -126,19 +154,20 @@ function ReasonList({ reasons }: { reasons: WeightReason[] }) {
     {r.delta !== 0 && <b>{r.delta > 0 ? '+' : ''}{r.delta} </b>}{L(r.bn, r.en)}</li>)}</ul>
 }
 
-export function PerformanceHistory({ hub }: { hub: string }) {
+export function PerformanceHistory({ hub, member }: { hub: string; member?: string }) {
   const { L, n } = usePrefs()
   const data = useLoad(() => overview(hub, 14), [hub])
   const { busy, error, send } = useSend()
   if (data.error) return <p className="da-error" role="alert">{errorText(data.error)}</p>
   if (!data.data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
-  const o = data.data
+  // DE-SET-01 My team: the same history narrowed to one person (no recompute button there; that stays on the Performance page)
+  const o = member ? { ...data.data, members: data.data.members.filter(m => m.member_id === member), rows: data.data.rows.filter(r => r.member_id === member), is_owner: false } : data.data
   const byMember = (id: string) => o.rows.filter(r => r.member_id === id)
   const days = [...new Set(o.rows.map(r => r.work_date))].sort().reverse()
   return <section className="panel data-entry-panel de-perf" aria-label={L('পারফরম্যান্স ও ইতিহাস', 'Performance and history')}>
     <h2>{L('📈 দৈনিক পারফরম্যান্স ও ইতিহাস', '📈 Daily performance and history')}</h2>
-    {o.settings.enabled !== true && <p className="data-entry-setup-banner" role="status">{L('স্মার্ট পারফরম্যান্স এই জোনে বন্ধ আছে। "টিম ও সেটিংস" → "পারফরম্যান্স নিয়ম" থেকে জোনাল ম্যানেজার চালু করবেন।',
-      'Smart Performance is off for this zone. The Zonal Manager switches it on under "Team and settings" → "Performance rules".')}</p>}
+    {o.settings.enabled !== true && <p className="data-entry-setup-banner" role="status">{L('স্মার্ট পারফরম্যান্স এই জোনে বন্ধ আছে। "সেটিং ও মোড" → "জোন স্মার্ট পারফরম্যান্স মোড" থেকে জোনাল ম্যানেজার চালু করবেন।',
+      'Smart Performance is off for this zone. The Zonal Manager switches it on under "Settings and modes" → "Zone Smart Performance mode".')}</p>}
     <p>{L('চূড়ান্ত স্কোর শুধু যাচাইকৃত তথ্য থেকে। যাচাই বাকি থাকলে দিনটি "যাচাই বাকি" থাকে — তাতে কোনো শাস্তি বা টার্গেট পরিবর্তন হয় না।',
       'A final score uses verified facts only. While anything awaits verification the day stays "Verification pending" — no penalty and no target change.')}</p>
     <ul className="data-entry-rows de-perf-members">

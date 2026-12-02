@@ -87,8 +87,8 @@ export const MODULES: ModuleDef[] = [
   { key: 'data-entry', icon: 'ledger', bn: 'ডাটা এন্ট্রি', en: 'Data Entry', db: ['data_entry'], subs: [
     { to: '/app/data-entry/live', codes: ['data_entry.team.edit'] },
     { to: '/app/data-entry/team', res: ['data_entry.team'] },
-    { to: '/app/data-entry/work', codes: ['data_entry.team.edit'] },
     { to: '/app/data-entry/performance', codes: ['data_entry.team.edit'] },
+    { to: '/app/data-entry/settings', codes: ['data_entry.team.edit'] },
   ] },
   { key: 'office', icon: 'home', bn: 'আমার অফিস', en: 'My office', db: ['office'], subs: [
     { to: '/app/office/overview', codes: ['office.property.view'] },

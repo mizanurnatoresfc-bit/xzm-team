@@ -96,6 +96,14 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 
 ## 7. In-flight Tasks (see TASK_TRACKER.md for full detail)
 
+### DE-SET-01 (2026-12-02) — read first
+- Draft PR on branch `ccr-429b2c01-yl1msg` (base: `main` with #319). Frontend only — **no RPC, migration, engine or permission change**. Not merged, not deployed.
+- Data Entry now has four pages: `/live` আজকের কার্যক্রম (daily work; the day's reports/checks/updates are a folded "by date" part), `/team` আমার টিম (one row per person), `/performance`, `/settings` সেটিং ও মোড. Old `/work` `/reports` `/updates` → `/live`, `/targets` → `/settings`.
+- **Rule:** standing settings go on `/settings` (`HubSettings` in `DataEntryShift.tsx`, blocks via `SettingBlock` in `part2Shared.tsx`); daily actions stay on `/live`; anything for one person goes in `MemberDetail` (`DataEntryTeam.tsx`) with the person fixed — never a hub/zone setting there.
+- Report times: no `data_entry_report_plans` row → the three check-in minutes are used; a row → its offsets (the three are kept). Settings shows whichever is in force. `Schedule` always re-sends all its fields (hidden half) — keep it that way.
+- Worker reports: one `ReportForm` in one `ReportPopup` for every entry point (`OwnRounds onOpen`). No minutes box (existing minutes re-sent). Keyboard: `lib/nativeFeel.tsx` now sets `--vvh` / `--kb-inset`; `.rp-submit` is sticky.
+- Map: [`docs/DE_SET_01_SETTINGS_INVENTORY.md`](../DE_SET_01_SETTINGS_INVENTORY.md). Tests: `web/tests/dataEntryPart2.browser.mjs` (320–430 px). `scripts/role-demo/*` still target the old Team page — update before running them.
+
 ### HK-FINAL-02 (2026-12-02) — read first for the hub registers
 - PR #317 (HK-FINAL-01 + HK-FINAL-02, Issue #316) now sits on latest `main` and is **on staging** (three migrations: `20261201150000`, `20261202090000`, `20261202100000`; parity 15/15). **Not on production, not merged** — Owner approval needed for both.
 - **Staging apply "timeout" = the Supabase connector's destructive-statement confirmation**, not the network. Avoid `drop …` in migrations meant for the connector (use `create or replace trigger`); a file with DROP / UPDATE / ALTER … RENAME waits for a human answer.

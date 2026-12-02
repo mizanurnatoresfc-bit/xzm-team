@@ -58,8 +58,51 @@ export function DutyManager({ zone, hubs, members }: { zone: string; hubs: Choic
   </section>
 }
 
-function DutyEditor({ zone, hubs, members, def, onClose, onSaved }: { zone: string; hubs: Choice[]; members: Member[]; def: Def | null; onClose: () => void; onSaved: () => Promise<void> }) {
+/** A duty given to this one person only (no whole team, hub or level). */
+const personalOnly = (d: Def, member: string) => !d.all_team && !d.hub_ids.length && !d.levels.length && d.member_ids.length === 1 && d.member_ids[0] === member
+
+/** DE-SET-01 My team: the duties given to one person by name — add, edit, remove — with the person already chosen.
+ *  Same list and save as the duty manager (data_entry_duty_list / data_entry_duty_save). Removing takes the person off a shared
+ *  duty; a duty that was only theirs is paused (kept, can be resumed), never deleted. */
+export function PersonalDuties({ zone, hubs, members, member }: { zone: string; hubs: Choice[]; members: Member[]; member: Member }) {
+  const { L, n } = usePrefs()
+  const list = useLoad(() => rpc<{ duties: Def[] }>('data_entry_duty_list', { p_zone: zone }), [zone])
+  const [editing, setEditing] = useState<Def | 'new' | null>(null)
+  const mine = (list.data?.duties ?? []).filter(d => d.member_ids.includes(member.id))
+  const shared = (list.data?.duties ?? []).filter(d => d.active && !d.member_ids.includes(member.id) && (d.all_team || d.levels.includes(member.level ?? 'junior')
+    || (member.primary_hub_id != null && d.hub_ids.includes(member.primary_hub_id))))
+  async function remove(d: Def) {
+    const p = personalOnly(d, member.id) ? { active: false, revision: d.revision } : { member_ids: d.member_ids.filter(id => id !== member.id), revision: d.revision }
+    await rpc('data_entry_duty_save', { p_zone: zone, p_id: d.id, p })
+    await list.reload()
+  }
+  return <section className="de2 de-member-sub" aria-label={L('ব্যক্তিগত দায়িত্ব', 'Personal duties')}>
+    <h4>📋 {L('ব্যক্তিগত দায়িত্ব', 'Personal duties')}</h4>
+    {list.error ? <p className="da-error" role="alert">{String((list.error as Error).message)}</p> : null}
+    {list.loading && !list.data && <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>}
+    {list.data && !mine.length && <p className="de2-note">{L('নাম ধরে কোনো দায়িত্ব দেওয়া নেই।', 'No duty given by name.')}</p>}
+    <ul className="de2-list">{mine.map(d => <li key={d.id}>
+      <div className="de2-row"><b>{d.title}</b>
+        <span><Chip tone={importanceTone(d.importance)}>{L(...importanceNames[d.importance])}</Chip> {!d.active && <Chip tone="neutral">{L('বন্ধ', 'Paused')}</Chip>}
+          {!personalOnly(d, member.id) && <Chip tone="info">{L('অন্যদের সাথে', 'Shared')}</Chip>}</span></div>
+      <p className="de2-note">{L(...recurrenceNames[d.recurrence])}{d.due_time ? ' · ' + L('সময়', 'by') + ' ' + d.due_time : ''} · {n(d.minutes)} {L('মিনিট', 'min')}</p>
+      <div className="de2-actions">
+        <button type="button" className="secondary" onClick={() => setEditing(d)}>{L('সম্পাদনা', 'Edit')}</button>
+        {d.active ? <ActButton tone="secondary" onClick={() => remove(d)}>{L('সরিয়ে দিন', 'Remove')}</ActButton>
+          : <ActButton tone="secondary" onClick={async () => { await rpc('data_entry_duty_save', { p_zone: zone, p_id: d.id, p: { active: true, revision: d.revision } }); await list.reload() }}>{L('আবার চালু', 'Resume')}</ActButton>}
+      </div>
+    </li>)}</ul>
+    <div className="de2-actions"><button type="button" onClick={() => setEditing('new')}>＋ {L('এই কর্মীকে দায়িত্ব দিন', 'Give this person a duty')}</button></div>
+    {shared.length > 0 && <p className="de2-note">{L('দল/হাব/ধরন অনুযায়ী আরও প্রযোজ্য', 'Also applies through team, hub or level')}: {shared.map(d => d.title).join(', ')}</p>}
+    {editing && <DutyEditor zone={zone} hubs={hubs} members={members} def={editing === 'new' ? null : editing} fixedMember={member}
+      onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await list.reload() }} />}
+  </section>
+}
+
+function DutyEditor({ zone, hubs, members, def, onClose, onSaved, fixedMember }: { zone: string; hubs: Choice[]; members: Member[]; def: Def | null; onClose: () => void; onSaved: () => Promise<void>; fixedMember?: Member }) {
   const { L } = usePrefs()
+  // Opened from a person (My team): a new or personal duty is theirs, the "who" part is not asked again.
+  const fixed = fixedMember && (!def || personalOnly(def, fixedMember.id)) ? fixedMember : null
   const [recurrence, setRecurrence] = useState(def?.recurrence ?? 'daily')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -99,12 +142,14 @@ function DutyEditor({ zone, hubs, members, def, onClose, onSaved }: { zone: stri
         <label className="data-entry-check"><input type="checkbox" name="proof" defaultChecked={def?.require_proof} />{L('জমা দিতে প্রমাণ লাগবে', 'Proof is required to submit')}</label>
         <Field2 label={L('শুরুর তারিখ (ঐচ্ছিক)', 'Start date (optional)')}><input type="date" name="starts_on" defaultValue={def?.starts_on ?? ''} /></Field2>
         <Field2 label={L('শেষ তারিখ (ঐচ্ছিক)', 'End date (optional)')}><input type="date" name="ends_on" defaultValue={def?.ends_on ?? ''} /></Field2>
+        {fixed ? <p className="de2-note" role="status">{L('কাকে', 'For')}: <b>{fixed.name}</b><input type="hidden" name="member" value={fixed.id} /></p> : <>
         <h4>{L('কাকে দেওয়া হবে', 'Who gets it')}</h4>
         <label className="data-entry-check"><input type="checkbox" name="all_team" defaultChecked={def?.all_team} />{L('পুরো টিম', 'Whole team')}</label>
         <p className="de2-note">{L('হাব ও ধরন দুটোই দিলে উভয় মিললে তবেই দায়িত্ব যাবে। ব্যক্তি আলাদাভাবে যোগ হয়।', 'Hub and level together mean both must match. Persons are added on their own.')}</p>
         <div className="de2-checks" role="group" aria-label={L('হাব', 'Hubs')}>{hubs.map(h => <label key={h.id}><input type="checkbox" name="hub" value={h.id} defaultChecked={def?.hub_ids.includes(h.id)} />{h.name}</label>)}</div>
         <div className="de2-checks" role="group" aria-label={L('কর্মীর ধরন', 'Employee type')}>{entryLevels.map(l => <label key={l}><input type="checkbox" name="level" value={l} defaultChecked={def?.levels.includes(l)} />{L(...levelNames[l])}</label>)}</div>
         <div className="de2-checks" role="group" aria-label={L('ব্যক্তি', 'Persons')}>{members.filter(m => m.is_active).map(m => <label key={m.id}><input type="checkbox" name="member" value={m.id} defaultChecked={def?.member_ids.includes(m.id)} />{m.name}</label>)}</div>
+        </>}
         <button type="submit" disabled={busy}>{busy ? L('পাঠানো হচ্ছে…', 'Sending…') : L('সংরক্ষণ করুন', 'Save')}</button>
         {error && <p className="da-error" role="alert">{error}</p>}
       </fieldset>
