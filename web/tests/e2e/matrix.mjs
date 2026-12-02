@@ -34,7 +34,7 @@ export const MATRIX = [
 
   // Data Entry pages need data_entry.team.edit (lib/navAccess.ts) — heads and zonal. A worker (4@) gets the
   // Data Entry card on the staff panel instead, so the pages stay closed for staff.
-  ...['live', 'team', 'work', 'performance'].map(p => ({
+  ...['live', 'team', 'performance', 'settings'].map(p => ({
     path: `/app/data-entry/${p}`, note: 'Data Entry: team heads / zonal',
     staff: { expect: 'closed' }, hub_mgr: { expect: 'closed' }, rider: { expect: 'closed' },
     zonal: { expect: 'open' }, super_admin: { expect: 'open' } })),

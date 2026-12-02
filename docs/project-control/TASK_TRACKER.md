@@ -1034,6 +1034,24 @@
 | PR #178 | Sidebar personal-row follows role menu | MERGED | Shipped 2026-11-26 |
 | PR #208 | Rename sorting dashboard to সর্টিং সেন্টার | CLOSED | Branding consistency |
 
+### DE-SET-01 — Existing Data Entry simplification & mobile UX (2026-12-02)
+| Field | Value |
+|---|---|
+| Module | Data Entry (existing; no new module, engine, RPC or migration) |
+| Category | EDM — Employee Duty Management |
+| Requirement | Owner brief "XZM TEAM — DE-SET-01" on PR #319 base: four pages (আজকের কার্যক্রম · আমার টিম · পারফরম্যান্স · সেটিং ও মোড); employee-centric team list; compact report pop-up; dashboard without repeated numbers; inventory, screenshots, tests. |
+| Priority | P1 |
+| Assigned AI | Claude |
+| Current Status | **REVIEW — draft PR, not merged, not deployed.** Production deploy only after Final Audit + Owner approval. |
+| Commit / PR Link | branch `ccr-429b2c01-yl1msg` (draft PR). |
+| What changed | (1) Routes/nav: `/settings` added; `/work`, `/reports`, `/updates` → `/live`; `/targets` → `/settings`. (2) Settings and modes: hub/zone picker on top, nine folded blocks (Smart Pickup, Smart Performance, attendance source, office start, shift + departure, report count/times/reminders with normal ↔ dynamic mode, forecast + target rules, performance rules, advanced). (3) My team: name rows; a name opens hubs, level/rank, three targets, personal duties (person fixed), Head + permissions, extra duty, history, remove/re-add. (4) One report pop-up for all worker entry points; previous totals, two current totals, worked-out new entries, folded note, one Submit kept above keyboard/nav bar, no minutes box, double-tap lock. (5) Staff dashboard: hero carries avatar/progress/target/done/left/timeline; duplicate metric rows and the second checkpoint list removed; history folded. (6) Live: Smart tiles are the one set of numbers. |
+| Acceptance Criteria | See TEST_REPORT DE-SET-01. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md) DE-SET-01; [inventory](../DE_SET_01_SETTINGS_INVENTORY.md); `docs/screenshots/de-set-01/`. |
+| Owner Approval | Development: the brief. Merge / production deploy: **pending Final Audit + Owner approval**. |
+| Rollback | Revert the merge commit (frontend only, no migration, no data change). |
+| Remaining / not claimed | Staging DEMO Hub E2E + Release Gate (web + Android) run; real Android keyboard check; update `scripts/role-demo/der01.mjs` / `des01.mjs` / `des03.mjs` / `de03.mjs` to the new page layout. |
+| Next Action | ChatGPT Final Audit → Release Gate run on the PR → Owner approval. |
+
 ### DE-FINAL-01 — Smart Data Entry 2.0 final integration and production readiness (2026-12-01)
 | Field | Value |
 |---|---|

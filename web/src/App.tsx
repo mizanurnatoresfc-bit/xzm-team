@@ -283,12 +283,14 @@ export default function App() {
       <Route path="/app/fleet" element={<Fleet />} />
       <Route path="/app/data-entry/live" element={<DataEntryTeam page="live" />} />
       <Route path="/app/data-entry/team" element={<DataEntryTeam page="team" />} />
-      <Route path="/app/data-entry/work" element={<DataEntryTeam page="work" />} />
       <Route path="/app/data-entry/performance" element={<DataEntryTeam page="performance" />} />
-      {/* DE-S03: six pages became four; the old links keep working */}
-      <Route path="/app/data-entry/targets" element={<RedirectKeep to="/app/data-entry/team" />} />
-      <Route path="/app/data-entry/reports" element={<RedirectKeep to="/app/data-entry/work" />} />
-      <Route path="/app/data-entry/updates" element={<RedirectKeep to="/app/data-entry/work" />} />
+      <Route path="/app/data-entry/settings" element={<DataEntryTeam page="settings" />} />
+      {/* DE-S03: six pages became four; DE-SET-01: daily work joined Today's activity and standing settings got their own page.
+          The old links keep working. */}
+      <Route path="/app/data-entry/work" element={<RedirectKeep to="/app/data-entry/live" />} />
+      <Route path="/app/data-entry/targets" element={<RedirectKeep to="/app/data-entry/settings" />} />
+      <Route path="/app/data-entry/reports" element={<RedirectKeep to="/app/data-entry/live" />} />
+      <Route path="/app/data-entry/updates" element={<RedirectKeep to="/app/data-entry/live" />} />
       <Route path="/app/fleet/mine" element={<FleetMine />} />
       {/* the old vehicle pages were replaced by /app/fleet (owner, 16 Nov) */}
       <Route path="/app/vehicles/mine" element={<Navigate to="/app/fleet/mine" replace />} />

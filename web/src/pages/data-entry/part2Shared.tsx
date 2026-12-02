@@ -81,3 +81,11 @@ export function Num({ name, label, value, min = 0, max = 1000000, optional = fal
 export function Chip({ tone = 'neutral', children }: { tone?: 'ok' | 'warn' | 'bad' | 'neutral' | 'info'; children: ReactNode }) {
   return <span className={`de2-chip de2-chip-${tone}`}>{children}</span>
 }
+
+/** DE-SET-01 "Settings and modes": one standing setting — a title, what is in force now, and the controls folded under it. */
+export function SettingBlock({ id, title, now, children, open = false }: { id: string; title: string; now?: ReactNode; children: ReactNode; open?: boolean }) {
+  return <details className="de-set" data-setting={id} open={open}>
+    <summary><span className="de-set-title">{title}</span>{now != null && <span className="de-set-now">{now}</span>}</summary>
+    <div className="de-set-body">{children}</div>
+  </details>
+}
