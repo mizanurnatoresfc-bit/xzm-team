@@ -60,9 +60,11 @@ export function ReleaseProvider({ children }: PropsWithChildren) {
   const [snapshot, setSnapshot] = useState<{ key: string; data: ReleaseDecisions | null }>()
   const [refreshCount, setRefreshCount] = useState(0)
   const refresh = useCallback(() => setRefreshCount(n => n + 1), [])
-  const snapshotKey = useRef<string | undefined>(undefined)
+  // Decisions already loaded in this tab, per key, so going Back to a page (another hub in the address) is instant
+  // instead of waiting on a new snapshot. The load below still refreshes that key at once.
+  const decided = useRef(new Map<string, ReleaseDecisions>())
   useEffect(() => {
-    if (!user) return
+    if (!user) { decided.current.clear(); return }
     let current = true
     let request = 0
     let failures = 0
@@ -75,7 +77,7 @@ export function ReleaseProvider({ children }: PropsWithChildren) {
         data => {
           if (!current || call !== request) return
           failures = 0
-          snapshotKey.current = key
+          decided.current.set(key, data)
           setSnapshot({ key, data })
           if (!preview) try { localStorage.setItem(cache, JSON.stringify(data)) } catch { /* storage unavailable */ }
         },
@@ -85,7 +87,7 @@ export function ReleaseProvider({ children }: PropsWithChildren) {
           // minute: retry soon a few times and stay "loading" meanwhile, unless decisions for this key are already shown.
           if (failures < RETRY_MS.length) {
             retry = window.setTimeout(load, RETRY_MS[failures++])
-            if (snapshotKey.current === key) return
+            if (decided.current.has(key)) return
             if (navigator.onLine && classifyError(error) !== 'network') return
           }
           let data: ReleaseDecisions | null = null
@@ -94,7 +96,8 @@ export function ReleaseProvider({ children }: PropsWithChildren) {
           } else {
             try { localStorage.removeItem(cache) } catch { /* storage unavailable */ }
           }
-          snapshotKey.current = data ? key : undefined
+          if (data) decided.current.set(key, data)
+          else decided.current.delete(key)
           setSnapshot({ key, data })
         },
       )
@@ -106,7 +109,7 @@ export function ReleaseProvider({ children }: PropsWithChildren) {
     return () => { current = false; clearInterval(timer); clearTimeout(retry); window.removeEventListener('focus', load); window.removeEventListener('online', load) }
   }, [hub, key, platform, preview, refreshCount, user])
 
-  const data = snapshot?.key === key ? snapshot.data : undefined
+  const data = snapshot?.key === key ? snapshot.data : decided.current.get(key)
   const allows = (id: string) => id === 'core' || data?.[id]?.allowed === true
   const addressAllowed = (address: string) => {
     const id = moduleForAddress(address)

@@ -27,6 +27,7 @@ try {
     let blocked = 'accounts.daily'
     let saved
     let requestPlatform
+    let snapshotDelay = 0          // ms; set below to show Back does not wait for a new snapshot
     let failFirstSnapshot = true   // a busy server answers the first snapshot with 500; the provider must retry, not close pages
     const catalog = {
       modules: [{ id: 'accounts.daily', parent: 'accounts', revision: 0, config: releaseDefaults, evidence: null, verified: false }],
@@ -44,6 +45,7 @@ try {
       if (url.includes('/rpc/my_menu')) return json(null)
       if (url.includes('/rpc/module_release_snapshot')) {
         if (failFirstSnapshot) { failFirstSnapshot = false; return route.fulfill({ status: 500, json: { message: 'busy' }, headers: cors }) }
+        if (snapshotDelay) await new Promise(resolve => setTimeout(resolve, snapshotDelay))
         const { p_platform, p_hub, p_preview } = route.request().postDataJSON()
         requestPlatform = p_platform
         return json(Object.fromEntries(Object.keys(moduleRegistry).map(id => [id, {
@@ -71,6 +73,15 @@ try {
     assert.equal(failFirstSnapshot, false, 'the first snapshot failed and was retried')
     assert.equal(await page.getByRole('heading', { name: 'মডিউলের কনফিগারেশন লোড করা যায়নি' }).count(), 0)
     assert.equal(requestPlatform, platform)
+    // Android Back to a page with another hub in the address: the decisions already loaded for it show at once.
+    const blockedHeading = page.getByRole('heading', { name: 'এই মডিউলটি এখন চালু নেই' })
+    await page.evaluate(hub => { history.pushState({}, '', '/app/accounts/daily?hub=' + hub); dispatchEvent(new PopStateEvent('popstate')) }, demoHub)
+    await blockedHeading.waitFor()
+    snapshotDelay = 6000
+    await page.goBack()
+    await page.waitForURL(base + '/app/accounts/daily')
+    await blockedHeading.waitFor({ timeout: 1500 })
+    snapshotDelay = 0
     await page.goto(base + '/app/module-control')
     await page.getByRole('button', { name: 'Unpublish', exact: true }).waitFor()
     // System Health and the module switch list render; no horizontal scroll on a phone.
