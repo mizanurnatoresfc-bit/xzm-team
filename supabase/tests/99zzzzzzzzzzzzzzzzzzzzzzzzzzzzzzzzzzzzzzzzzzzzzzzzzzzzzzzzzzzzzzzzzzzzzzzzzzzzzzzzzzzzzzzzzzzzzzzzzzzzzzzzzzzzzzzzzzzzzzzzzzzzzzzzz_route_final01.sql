@@ -104,12 +104,12 @@ select public.route_save(jsonb_build_object('hub_id', tests.id('hub_a2'), 'name'
 select tests.logout();
 create function tests.at(p time) returns timestamptz language sql stable as $$ select (current_date + p) at time zone 'Asia/Dhaka' $$;
 select tests.ok(private.route_plan_tick(tests.at('09:00')) = 0, 'before the due time nothing happens');
-select tests.ok(private.route_plan_tick(tests.at('09:31')) >= 1
-            and exists (select 1 from private.route_plan_alerts where hub_id = tests.id('hub_a2') and plan_date = current_date and kind = 'due'), 'after it, the missing plan is reminded');
+select tests.ok(private.route_plan_tick(tests.at('09:31')) >= 1, 'after it, the job acts');
+select tests.ok(exists (select 1 from private.route_plan_alerts where hub_id = tests.id('hub_a2') and plan_date = current_date and kind = 'due'), 'the missing plan is reminded');
 select tests.ok(not exists (select 1 from private.route_plan_alerts where hub_id = tests.id('hub_a2') and kind = 'due_zone'), 'the zonal manager is not told yet');
 select tests.ok(private.route_plan_tick(tests.at('09:40')) = 0, 'a reminder goes once');
-select tests.ok(private.route_plan_tick(tests.at('09:51')) = 1
-            and (select count(*) = 1 from public.notifications where profile_id = tests.id('zonal_a') and title = 'রুট প্ল্যান এখনো আসেনি'), 'after the approval wait the zonal manager hears it');
+select tests.ok(private.route_plan_tick(tests.at('09:51')) = 1, 'after the approval wait the job acts again');
+select tests.ok((select count(*) = 1 from public.notifications where profile_id = tests.id('zonal_a') and title = 'রুট প্ল্যান এখনো আসেনি'), 'and the zonal manager hears the plan is missing');
 select tests.ok(not exists (select 1 from private.route_plan_alerts where hub_id = tests.id('hub_a1') and plan_date = current_date and kind in ('due', 'due_zone')),
   'hub A1 had sent its plan: no reminder');
 -- auto-send: a finished draft goes by itself when the zone wants it
@@ -118,12 +118,12 @@ select public.route_plan_rules_save(tests.id('zone_a'), '{"auto_send":true}');
 insert into tests.ids select 'plan2', public.route_plan_save(tests.id('hub_a2'), current_date, jsonb_build_object('arrived', 20, 'people', jsonb_build_array(
   jsonb_build_object('employee_id', tests.id('a2r'), 'parcels', 20))));
 select tests.logout();
-select tests.ok(private.route_plan_tick(tests.at('10:00')) = 1 and (select status = 'sent' and sent_by is null from public.route_day_plans where id = tests.id('plan2')),
-  'the draft is sent by the server');
+select tests.ok(private.route_plan_tick(tests.at('10:00')) = 1, 'at the next tick the job sends one draft');
+select tests.ok((select status = 'sent' and sent_by is null from public.route_day_plans where id = tests.id('plan2')), 'the draft is sent by the server');
 select tests.ok((select count(*) = 1 from public.route_plan_events where plan_id = tests.id('plan2') and kind = 'auto_submitted' and actor is null), 'written as an automatic send');
 select tests.ok(private.route_plan_tick(tests.at('10:10')) = 0, 'no approval alert before the wait');
-select tests.ok(private.route_plan_tick(tests.at('10:21')) = 1
-            and (select count(*) = 1 from public.notifications where profile_id = tests.id('zonal_a') and title = 'রুট প্ল্যান অনুমোদন বাকি'), 'then the approver is told once');
+select tests.ok(private.route_plan_tick(tests.at('10:21')) = 1, 'after the approval wait the job acts');
+select tests.ok((select count(*) = 1 from public.notifications where profile_id = tests.id('zonal_a') and title = 'রুট প্ল্যান অনুমোদন বাকি'), 'then the approver is told once');
 select tests.ok(private.route_plan_tick(tests.at('11:00')) = 0, 'and only once');
 -- reopen tells the hub manager
 select tests.login(tests.id('zonal_a'));

@@ -170,8 +170,9 @@ begin
   v_name := case when auth.uid() is null then 'স্বয়ংক্রিয় (সার্ভার)' else coalesce((select pr.full_name from public.profiles pr where pr.id = auth.uid()), 'user') end;
   v_note := case v_kind when 'recalled' then nullif(current_setting('route_plan.recall_note', true), '')
                         when 'sent_back' then new.decide_note when 'reopened' then new.decide_note else null end;
-  insert into public.route_plan_events (plan_id, hub_id, plan_date, version_no, kind, note, actor, actor_name)
-  values (new.id, new.hub_id, new.plan_date, nullif(new.published_version, 0), v_kind, v_note, auth.uid(), v_name);
+  -- clock_timestamp: two steps in one transaction (a test, a job) still come out in their real order
+  insert into public.route_plan_events (plan_id, hub_id, plan_date, version_no, kind, note, actor, actor_name, created_at)
+  values (new.id, new.hub_id, new.plan_date, nullif(new.published_version, 0), v_kind, v_note, auth.uid(), v_name, clock_timestamp());
 
   select h.name into v_hub from public.hubs h where h.id = new.hub_id;
   v_link := '/app/routes?tab=plan&zone=' || new.zone_id::text || '&hub=' || new.hub_id::text;
