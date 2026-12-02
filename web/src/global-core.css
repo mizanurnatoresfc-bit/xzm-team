@@ -1,0 +1,67 @@
+/* GLOBAL UI/UX CORE — one small layer over the shell, loaded last (main.tsx, after App and its stylesheets). It keeps the
+   existing design and only tightens the shared parts: sidebar rail, dashboard spacing, cards, buttons, focus, phone layout.
+   No module styles, no logic. Remove this file (and its import in main.tsx) to return to the earlier look. */
+
+:root{
+  --gc-gap:12px;                 /* one spacing step for the shell */
+  --gc-radius:16px;              /* cards */
+  --gc-radius-sm:12px;           /* tiles, inputs, buttons */
+  --gc-tap:44px;                 /* smallest tap target */
+}
+
+/* Font: one family and comfortable line height everywhere (Bangla first) */
+body{font-family:"Hind Siliguri","Noto Sans Bengali","Inter",system-ui,sans-serif;line-height:1.45;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+h1,h2,h3{line-height:1.25}
+
+/* Buttons and inputs: a common minimum height and the same corner */
+button,.btn{min-height:40px;border-radius:var(--gc-radius-sm)}
+button.sm,.sm button,button.icon,.icon-btn{min-height:32px}
+input,select,textarea{border-radius:var(--gc-radius-sm)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 70%,transparent);outline-offset:2px}
+
+/* Cards: one radius; a hairline border in dark mode instead of heavy shadows */
+.panel{border-radius:var(--gc-radius)!important}
+:root[data-theme="dark"] .panel{border-color:var(--border)!important}
+
+/* ---------- Sidebar (desktop, collapsed rail) ---------- */
+/* the "নতুন" / urgent tag spilled outside the 72px rail: in the rail it becomes a small dot on the icon */
+.side-mini .side:not(:hover):not(:has(:focus-visible)) a.nl{position:relative}
+.side-mini .side:not(:hover):not(:has(:focus-visible)) a.nl .nb{position:absolute;top:6px;right:16px;width:8px;height:8px;min-width:0;padding:0;border-radius:50%;
+  font-size:0;line-height:0;overflow:hidden;border:2px solid var(--surface)}
+.side-mini .side:not(:hover):not(:has(:focus-visible)) a.nl .nb b{display:none}
+/* the profile chip was a tall pill in the rail: a plain 40px avatar */
+.side-mini .side:not(:hover):not(:has(:focus-visible)) .side-user{background:none!important;border:0!important;box-shadow:none!important}
+.side-mini .side:not(:hover):not(:has(:focus-visible)) .side-user .avatar{width:40px;height:40px;font-size:14px}
+
+/* ---------- Dashboard layout (desktop) ---------- */
+/* the page title sat at the far left while the dashboard is centred: align it with the content */
+@media (min-width:900px){
+  .da-main:has(> .home-dash) > .da-head{max-width:760px;margin-inline:auto;width:100%}
+}
+
+/* an empty "my approvals" card is one line, not a big box (every screen size) */
+.home-dash .myapp:has(.ap-clear){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.home-dash .myapp .ap-clear{padding:4px 0!important;margin:0!important;min-height:0!important;background:none!important}
+
+/* ---------- Phone ---------- */
+@media (max-width:899px){
+  /* less empty space under the header */
+  .app-main .da-main{padding-top:8px}
+  .da-main > .da-head:empty,.da-main > .da-head:not(:has(*:not(h1):not(p))){margin:0}
+  .home-dash{display:grid;gap:var(--gc-gap)}
+  .home-dash > *{margin-top:0!important;margin-bottom:0!important}
+  /* the greeting card: same content, less height */
+  .home-dash .greet{padding:14px 16px!important;border-radius:var(--gc-radius)!important}
+  .home-dash .greet h1,.home-dash .greet h2{font-size:22px;margin:2px 0}
+  .home-dash .myapp{padding:12px 14px!important}
+  /* the app download card: compact */
+  .apk-card{padding:10px 12px;margin-top:0}
+  /* bottom navigation: above the safe area; the keyboard hides it already (lib/nativeFeel adds kb-open, app-feel.css) */
+  .bottom-nav{padding-bottom:env(safe-area-inset-bottom)}
+  .bottom-nav a,.bottom-nav button{min-height:var(--gc-tap)}
+}
+
+/* Performance: off-screen dashboard blocks render only when reached */
+.home-dash > .panel,.apk-card{content-visibility:auto;contain-intrinsic-size:auto 160px}
+
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}

@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import './global-core.css'   // global UI core layer: after every other stylesheet (App.tsx imports them)
 import { setupNativeApp } from './lib/native'
 import { setupKeyboard } from './lib/nativeFeel'
 import { startBanglaText } from './lib/bnText'
