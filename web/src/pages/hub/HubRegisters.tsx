@@ -11,12 +11,15 @@ import { MyHubRegisterMonth } from './MyHubRegisterMonth'
 import { ComingSoonNote, RegisterSwitchPanel } from './RegisterSwitch'
 import { useRegisterSwitches, type SwitchKind } from '../../lib/registerSwitches'
 import { RegisterProgressStrip } from './RegisterProgressStrip'
+import { bookPath } from '../../lib/registerBooks'
 import './hub-registers.css'
 
 type BookLink = readonly [string, string, 'primary' | 'secondary']
 type Book = {
   key: string; kind: SwitchKind; icon: string; title: string; status: 'live' | 'legacy' | 'coming'
   links: ReadonlyArray<BookLink>; pending?: boolean
+  /** filled from the hub daily accounts sheet; no writing page of its own */
+  source?: boolean
 }
 
 export function HubRegisters() {
@@ -34,7 +37,10 @@ export function HubRegisters() {
   const baseBooks: ReadonlyArray<Book> = [
     {
       key: 'delivery', kind: 'delivery_cash', icon: 'truck', title: L('ডেলিভারি ও টাকা খাতা', 'Delivery and cash register'), status: 'live',
-      links: [],
+      // HK-FINAL-02: no writing page here — the numbers come from the hub's daily accounts sheet. Switched on, the card opens the
+      // register itself (archive + dashboard, read-only) instead of "writing page not added yet".
+      links: [[bookPath('delivery_cash'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), 'primary']],
+      source: true,
     },
     {
       key: 'pickup', kind: 'pickup_return', icon: 'box', title: L('পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup and merchant return register'), status: 'live',
@@ -60,7 +66,8 @@ export function HubRegisters() {
     },
     {
       key: 'expense', kind: 'hub_expense', icon: 'receipt', title: L('হাবের খরচের খাতা', 'Hub expense register'), status: 'live',
-      links: [],
+      links: [[bookPath('hub_expense'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), 'primary']],
+      source: true,
     },
   ]
 
@@ -99,6 +106,9 @@ export function HubRegisters() {
             </>}
           </>}
           {book.status === 'coming' && <ComingSoonNote />}
+          {book.status !== 'coming' && 'source' in book && book.source &&
+            <p className="muted hub-coming-note">{L('এই খাতার সংখ্যা হাবের দৈনিক হিসাব শীট থেকে আসে — এখানে আলাদা করে লিখতে হয় না।',
+              'This register is filled from the hub daily accounts sheet — nothing is written here.')}</p>}
           {book.status !== 'coming' && book.links.length === 0 && switchOn(book) &&
             <p className="muted hub-coming-note">{L('খাতা চালু আছে — লেখার পাতা এখনো যুক্ত হয়নি।', 'The register is on — its writing page is not added yet.')}</p>}
           <div className="hub-reg-links">
