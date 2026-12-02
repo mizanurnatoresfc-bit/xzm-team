@@ -1,0 +1,45 @@
+/* RD-UI-SMART-01 — rider "today" block (pages/staff/RiderToday.tsx). Mobile first; theme tone variables, so dark mode follows. */
+.rt{display:grid;gap:10px;margin:10px 0 14px}
+.rt-sum{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:12px;display:grid;gap:8px;animation:rt-in .25s ease-out}
+.rt-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rt-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--t-b);color:var(--t-b-fg)}
+.rt-pill.t-g{background:var(--t-g);color:var(--t-g-fg)}.rt-pill.t-o,.rt-pill.t-w{background:var(--t-o);color:var(--t-o-fg)}
+.rt-pill.t-r{background:var(--t-r);color:var(--t-r-fg)}.rt-pill.t-p{background:var(--t-p);color:var(--t-p-fg)}
+.rt-pill.t-n{background:transparent;color:var(--muted);border:1px solid var(--border)}
+.rt-meta{gap:12px;font-size:13px;color:var(--muted)}
+.rt-meta span{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.rt-prog-h{display:flex;justify-content:space-between;align-items:baseline;font-size:14px}
+.rt-prog-h small{color:var(--muted)}
+.rt-bar{height:8px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px}
+.rt-bar span{display:block;height:100%;border-radius:inherit;background:var(--primary);transition:width .4s ease}
+
+.rt-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rt-card{display:flex;align-items:center;gap:8px;min-height:56px;padding:10px;border-radius:16px;text-decoration:none;color:var(--text);
+  background:var(--t-b);border:0;font:inherit;text-align:left;cursor:pointer;touch-action:manipulation;animation:rt-in .25s ease-out both;transition:transform .12s}
+.rt-card:active{transform:scale(.97)}
+.rt-card:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.rt-card.t-g{background:var(--t-g)}.rt-card.t-o{background:var(--t-o)}.rt-card.t-r{background:var(--t-r)}.rt-card.t-p{background:var(--t-p)}
+.rt-ic{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--surface);color:var(--t-b-fg)}
+.rt-card.t-g .rt-ic{color:var(--t-g-fg)}.rt-card.t-o .rt-ic{color:var(--t-o-fg)}.rt-card.t-r .rt-ic{color:var(--t-r-fg)}.rt-card.t-p .rt-ic{color:var(--t-p-fg)}
+.rt-tx{flex:1;min-width:0;display:grid;line-height:1.25}
+.rt-tx b{font-size:14px;overflow:hidden;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.rt-tx small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt-cnt{flex:none;min-width:24px;height:24px;padding:0 6px;border-radius:99px;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--surface)}
+.rt-empty{display:flex;align-items:center;gap:6px;margin:0;color:var(--muted);font-size:14px}
+
+.rt-err{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:var(--t-r);color:var(--t-r-fg)}
+.rt-err span{flex:1}
+.rt-retry{min-height:44px}
+
+.rt-sk{border-radius:16px;background:linear-gradient(90deg,var(--border) 25%,var(--surface) 50%,var(--border) 75%);background-size:200% 100%;animation:rt-sh 1.2s linear infinite}
+.rt-sk-sum{height:92px}.rt-sk-card{height:56px}
+
+@keyframes rt-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes rt-sh{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (max-width:340px){.rt-grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.rt-sum,.rt-card,.rt-sk,.rt-bar span{animation:none;transition:none}}
+
+/* The staff panel's general card rules (theme.css) also match these; pin the compact row layout here. */
+.sp .rt .rt-card{flex-direction:row;justify-content:flex-start;align-items:center;text-align:left;height:auto;min-height:56px;padding:10px}
+.sp .rt .rt-prog{display:grid;gap:4px;height:auto;background:none;padding:0;border:0;box-shadow:none}
+.sp .rt .rt-bar{display:block;height:8px}

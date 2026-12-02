@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { usePrefs } from '../../lib/prefs'
 import { Modal, useLoad } from '../accounts/ui'
 import {
@@ -38,7 +38,7 @@ type TransferRow = {
   id: string; kind: string; parcels: number; from_id: string | null; from: string | null; to_id: string; to: string | null; reason: string; status: string
   requested_at: string; decision_note: string; mine: boolean; can_decide: boolean
 }
-type Plan = {
+export type ReportPlan = {
   is_default: boolean; day: string; open_minutes: number; offsets: number[]; report_count: number; plan_count: number; load_time: string | null
   final_lead_minutes: number; extra_enabled: boolean; extra_max: number; extra_min_interval: number
   trigger_parcels_abs: number | null; trigger_parcels_pct: number | null; trigger_remaining: number | null
@@ -79,13 +79,13 @@ export function SmartLive({ hub, owner: ownerHint }: { hub: string; owner: boole
       actions={<button type="button" className="secondary" onClick={() => setOpen(null)}>{L('বন্ধ করুন', 'Close')}</button>}>
       <ListBody k={open} o={o} hub={hub} />
     </Modal>}
-    {owner && !o.smart && <SmartSwitch hub={hub} on={false} onChanged={reload} />}
+    {/* DE-SET-01: the Smart Pickup switch, the first estimate, the average rule and the hub report plan are standing settings:
+        they live on "Settings and modes". This page keeps the day's work. */}
     <PickupPanel hub={hub} owner={owner} smart={o.smart} onChanged={reload} />
-    {o.smart && <LedgerPanel hub={hub} o={o} owner={owner} onChanged={reload} />}
+    {o.smart ? <LedgerPanel hub={hub} o={o} owner={owner} onChanged={reload} /> : <ThreeTargets hub={hub} />}
     {o.smart && <TransferPanel hub={hub} workers={o.lists.workers} onChanged={reload} />}
     {owner && <QueuePanel hub={hub} onChanged={reload} />}
     <ReportPlanPanel hub={hub} owner={owner} onChanged={reload} />
-    {owner && o.smart && <SmartSwitch hub={hub} on onChanged={reload} />}
   </section>
 }
 
@@ -144,6 +144,20 @@ function ForecastDetail({ hub }: { hub: string }) {
 }
 
 // ---------------------------------------------------------------------------------------------- switch
+/** DE-SET-01 Settings: Hub Smart Pickup Mode with its current state (the switch itself is unchanged). */
+export function SmartPickupSetting({ hub, owner }: { hub: string; owner: boolean }) {
+  const { L } = usePrefs()
+  const f = useLoad(() => rpc<ForecastGet>('data_entry_forecast_get', { p_hub: hub, p_day: null }), [hub])
+  if (f.error && !f.data) return <p className="da-error" role="alert">{String((f.error as Error).message ?? f.error)}</p>
+  if (!f.data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+  const on = f.data.smart
+  return <div className="de2">
+    <p role="status" data-testid="smart-pickup-mode"><Chip tone={on ? 'ok' : 'neutral'}>{on ? L('স্মার্ট পিকআপ চালু', 'Smart Pickup on') : L('সাধারণ মোড (স্মার্ট পিকআপ বন্ধ)', 'Normal mode (Smart Pickup off)')}</Chip>
+      {on && f.data.smart_since && <> · {L('চালু হয়েছে', 'on since')} {f.data.smart_since}</>}</p>
+    {owner ? <SmartSwitch hub={hub} on={on} onChanged={async () => { await f.reload() }} />
+      : <p className="de2-note">{L('শুধু জোনাল ম্যানেজার বদলাতে পারেন।', 'Only the Zonal Manager can change this.')}</p>}
+  </div>
+}
 function SmartSwitch({ hub, on, onChanged }: { hub: string; on: boolean; onChanged: () => Promise<void> }) {
   const { L } = usePrefs()
   return <details className="de2-card"><summary>⚙ {on ? L('স্মার্ট পিকআপ বন্ধ করুন', 'Switch Smart Pickup off') : L('এই হাবে স্মার্ট পিকআপ চালু করুন', 'Switch Smart Pickup on for this hub')}</summary>
@@ -189,13 +203,7 @@ function PickupPanel({ hub, owner, smart, onChanged }: { hub: string; owner: boo
       {smart && !r.verified && r.date !== d.day && <ActButton tone="secondary" onClick={async () => { await rpc('data_entry_pickup_verify', { p_hub: hub, p_day: r.date }); await after() }}>{L('যাচাই', 'Verify')}</ActButton>}</li>)}</ul></details>}
     {d.log.length > 0 && <details><summary>{L('পরিবর্তনের ইতিহাস', 'Change history')}</summary><ul className="de2-list">{d.log.map((l, i) => <li key={i}>{clock(l.at)} · {l.before == null ? '' : n(l.before) + ' → '}{n(l.after)} · {l.event}{l.reason ? ' · ' + l.reason : ''}</li>)}</ul></details>}
     {owner && <>
-      <h4>{L('সম্ভাব্য পিকআপ ঠিক করুন (জোনাল ম্যানেজার)', 'Set the forecast (Zonal Manager)')}</h4>
-      <Form2 label={L('প্রথম অনুমান সংরক্ষণ', 'Save the first estimate')} key={'first' + (d.first_estimate?.parcels ?? '')}
-        onSave={async form => { await rpc('data_entry_forecast_set', { p_hub: hub, p_kind: 'first', p_day: null, p_parcels: numberOrNull(form, 'parcels'), p_merchants: numberOrNull(form, 'merchants'), p_reason: '' }); await after() }}>
-        <p className="de2-note">{L('যাচাইকৃত দিন যথেষ্ট না হওয়া পর্যন্ত এটি ব্যবহার হয়; তারপর গত ৭ দিনের গড় নিজে থেকে আসে।', 'Used until enough verified days exist; then the 7-day average takes over by itself.')}</p>
-        <Num name="parcels" label={L('প্রথম সম্ভাব্য মোট পার্সেল', 'First expected total parcels')} value={d.first_estimate?.parcels ?? null} />
-        <Num name="merchants" label={L('সম্ভাব্য মার্চেন্ট (ঐচ্ছিক)', 'Expected merchants (optional)')} value={d.first_estimate?.merchants ?? null} optional />
-      </Form2>
+      <h4>{L('এই দিনের পূর্বাভাস (জোনাল ম্যানেজার)', 'This day’s forecast (Zonal Manager)')}</h4>
       <details><summary>{L('এই দিনের পূর্বাভাস বদলান (কারণসহ)', 'Change this day’s forecast (with a reason)')}</summary>
         <Form2 label={L('পূর্বাভাস বদলান', 'Change the forecast')}
           onSave={async form => { await rpc('data_entry_forecast_set', { p_hub: hub, p_kind: 'override', p_day: d.day, p_parcels: numberOrNull(form, 'parcels'), p_merchants: numberOrNull(form, 'merchants'), p_reason: text(form, 'reason') }); await after() }}>
@@ -206,13 +214,37 @@ function PickupPanel({ hub, owner, smart, onChanged }: { hub: string; owner: boo
         {d.override && <ActButton tone="secondary" onClick={async () => { await rpc('data_entry_forecast_set', { p_hub: hub, p_kind: 'clear_override', p_day: d.day, p_parcels: null, p_merchants: null, p_reason: '' }); await after() }}>
           {L('পরিবর্তন তুলে নিন (গড়ে ফিরুন)', 'Remove the change (back to the average)')}</ActButton>}
       </details>
-      <details><summary>{L('গড়ের জন্য কত যাচাইকৃত দিন লাগবে', 'How many verified days the average needs')}</summary>
+    </>}
+  </details>
+}
+
+/** DE-SET-01 Settings: the standing forecast rules of a hub — the first estimate (used until enough verified days exist)
+ *  and how many verified days the 7-day average needs. Same calls as before (data_entry_forecast_set 'first' / 'min_days'). */
+export function ForecastRuleSetting({ hub, owner }: { hub: string; owner: boolean }) {
+  const { L, n } = usePrefs()
+  const f = useLoad(() => rpc<ForecastGet>('data_entry_forecast_get', { p_hub: hub, p_day: null }), [hub])
+  const d = f.data
+  if (f.error && !d) return <p className="da-error" role="alert">{String((f.error as Error).message ?? f.error)}</p>
+  if (!d) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+  const v = forecastView(d.forecast)
+  const after = async () => { await f.reload() }
+  return <div className="de2">
+    <p>{L('এখন সম্ভাব্য মোট পিকআপ', 'Expected total pickup now')}: <b>{v.known ? n(v.value as number) : '—'}</b> · <Chip tone={v.known ? 'info' : 'warn'}>{L(...v.source)}</Chip>
+      {' · '}{L('গড়ের জন্য যাচাইকৃত দিন', 'Verified days for the average')} <b>{n(d.forecast.samples ?? 0)}/{n(d.forecast.min_days ?? 3)}</b></p>
+    {owner ? <>
+      <h4>{L('প্রথম সম্ভাব্য পিকআপ', 'First expected pickup')}</h4>
+      <Form2 label={L('প্রথম অনুমান সংরক্ষণ', 'Save the first estimate')} key={'first' + (d.first_estimate?.parcels ?? '')}
+        onSave={async form => { await rpc('data_entry_forecast_set', { p_hub: hub, p_kind: 'first', p_day: null, p_parcels: numberOrNull(form, 'parcels'), p_merchants: numberOrNull(form, 'merchants'), p_reason: '' }); await after() }}>
+        <p className="de2-note">{L('যাচাইকৃত দিন যথেষ্ট না হওয়া পর্যন্ত এটি ব্যবহার হয়; তারপর গত ৭ দিনের গড় নিজে থেকে আসে।', 'Used until enough verified days exist; then the 7-day average takes over by itself.')}</p>
+        <Num name="parcels" label={L('প্রথম সম্ভাব্য মোট পার্সেল', 'First expected total parcels')} value={d.first_estimate?.parcels ?? null} />
+        <Num name="merchants" label={L('সম্ভাব্য মার্চেন্ট (ঐচ্ছিক)', 'Expected merchants (optional)')} value={d.first_estimate?.merchants ?? null} optional />
+      </Form2>
+      <h4>{L('গড়ের জন্য কত যাচাইকৃত দিন লাগবে', 'How many verified days the average needs')}</h4>
         <Form2 label={L('সংরক্ষণ', 'Save')} onSave={async form => { await rpc('data_entry_forecast_set', { p_hub: hub, p_kind: 'min_days', p_day: null, p_parcels: numberOrNull(form, 'days'), p_merchants: null, p_reason: '' }); await after() }}>
           <Num name="days" label={L('দিন (১–৭)', 'Days (1–7)')} value={d.forecast.min_days ?? 3} min={1} max={7} />
         </Form2>
-      </details>
-    </>}
-  </details>
+    </> : <p className="de2-note">{L('শুধু জোনাল ম্যানেজার বদলাতে পারেন।', 'Only the Zonal Manager can change this.')}</p>}
+  </div>
 }
 
 // ---------------------------------------------------------------------------------------------- ledger
@@ -285,6 +317,21 @@ export function ThreeTargets({ hub }: { hub: string }) {
     {v.data.workers.map(w => <article key={w.member_id} className="de2-card"><div className="de2-row"><b>{w.name}</b>
       {w.level && w.level !== 'junior' && <Chip tone="info">{L(...levelNames[w.level as EntryLevel])}</Chip>}</div><TargetBoxes w={w} /></article>)}
   </section>
+}
+
+/** DE-SET-01 My team: one person's Basic, Daily planned and Live targets on a hub, with that person's allocation history. */
+export function MemberTargets({ hub, member }: { hub: string; member: string }) {
+  const { L } = usePrefs()
+  const v = useLoad(() => rpc<{ workers: LedgerWorker[]; actual: number | null; smart: boolean }>('data_entry_alloc_view', { p_hub: hub, p_day: null }), [hub])
+  const [history, setHistory] = useState(false)
+  if (v.error && !v.data) return null
+  if (!v.data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+  const w = v.data.workers.find(x => x.member_id === member)
+  return <div className="de2">
+    {w ? <TargetBoxes w={w} /> : <p className="de2-note">{L('এই হাবে আজ এই কর্মীর কোনো বরাদ্দ নেই।', 'No allocation for this person in this hub today.')}</p>}
+    <div className="de2-actions"><button type="button" className="secondary" onClick={() => setHistory(true)}>{L('বণ্টন ইতিহাস', 'Allocation history')}</button></div>
+    {history && <HistoryModal hub={hub} member={member} onClose={() => setHistory(false)} />}
+  </div>
 }
 
 function HistoryModal({ hub, member, onClose }: { hub: string; member: string | null; onClose: () => void }) {
@@ -365,7 +412,7 @@ function QueueDecide({ id, kind, onDone }: { id: string; kind: string; onDone: (
 // ---------------------------------------------------------------------------------------------- dynamic reports
 function ReportPlanPanel({ hub, owner, onChanged }: { hub: string; owner: boolean; onChanged: () => Promise<void> }) {
   const { L, n } = usePrefs()
-  const p = useLoad(() => rpc<Plan>('data_entry_report_plan_get', { p_hub: hub }), [hub])
+  const p = useLoad(() => rpc<ReportPlan>('data_entry_report_plan_get', { p_hub: hub }), [hub])
   const plan = p.data
   if (!plan) return null
   const after = async () => { await Promise.all([p.reload(), onChanged()]) }
@@ -385,11 +432,38 @@ function ReportPlanPanel({ hub, owner, onChanged }: { hub: string; owner: boolea
           <Field2 label={L('কারণ', 'Reason')}><input name="reason" maxLength={250} /></Field2>
         </Form2>
       </details>
-      <details><summary>{L('হাবের রিপোর্ট প্ল্যান ও সতর্কতা', 'Hub report plan and reminders')}</summary>
-        <PlanForm hub={hub} plan={plan} onDone={after} />
-      </details>
+      <p className="de2-note">{L('স্থায়ী রিপোর্ট প্ল্যান ও Reminder: "সেটিং ও মোড" পাতায়।', 'The standing report plan and reminders are on “Settings and modes”.')}</p>
     </>}
   </details>
+}
+/** DE-SET-01 Settings: report count, times and reminders. Two working systems, shown by mode:
+ *  - no hub plan (is_default): the shift's three standard check-in minutes are the report times (`checkins` edits them);
+ *  - a hub plan: its own times, extra rounds and reminders; the three check-in minutes are then not used (kept, not deleted). */
+export function useReportPlan(hub: string) {
+  return useLoad(() => rpc<ReportPlan>('data_entry_report_plan_get', { p_hub: hub }), [hub])
+}
+export function ReportPlanSetting({ hub, owner, plan, checkins, onDone }: { hub: string; owner: boolean; plan: ReportPlan; checkins: ReactNode; onDone: () => Promise<void> }) {
+  const { L, n } = usePrefs()
+  const [dynamic, setDynamic] = useState(false)
+  return <div className="de2">
+    <p role="status" data-testid="report-mode">{plan.is_default
+      ? <><Chip tone="neutral">{L('স্ট্যান্ডার্ড ৩টি চেক-ইন', 'Standard three check-ins')}</Chip> · {L('শিফট শুরুর পর', 'after the shift start')} <b>{plan.offsets.map(o => n(o)).join(' · ')}</b> {L('মিনিট', 'min')}</>
+      : <><Chip tone="ok">{L('ডায়নামিক রিপোর্ট প্ল্যান চালু', 'Dynamic report plan on')}</Chip> · {n(plan.report_count)} {L('টি রিপোর্ট', 'reports')} · <b>{plan.offsets.map(o => n(o)).join(' · ')}</b> {L('মিনিট', 'min')}</>}</p>
+    {!owner ? <p className="de2-note">{L('শুধু জোনাল ম্যানেজার বদলাতে পারেন।', 'Only the Zonal Manager can change this.')}</p>
+      : plan.is_default && !dynamic ? <>
+        <p className="de2-note">{L('এখন শিফটের তিনটি স্ট্যান্ডার্ড চেক-ইন সময়েই রিপোর্ট চাওয়া হয়। এখানে সেগুলো বদলান। বেশি রিপোর্ট, গাড়ি লোডের সময় বা Reminder লাগলে ডায়নামিক প্ল্যান চালু করুন।',
+          'Reports are asked at the shift’s three standard check-in times. Change them here. For more reports, a loading time or reminders, switch on the dynamic plan.')}</p>
+        {checkins}
+        <div className="de2-actions"><button type="button" className="secondary" onClick={() => setDynamic(true)}>{L('ডায়নামিক রিপোর্ট প্ল্যান চালু করুন', 'Switch on the dynamic report plan')}</button></div>
+      </> : <>
+        {plan.is_default
+          ? <p className="de2-note">{L('সংরক্ষণ করলে এই প্ল্যান চালু হবে এবং তিনটি স্ট্যান্ডার্ড চেক-ইন আর ব্যবহার হবে না (মুছে যাবে না)।', 'Saving switches this plan on; the three standard check-ins stop being used (they are kept).')}</p>
+          : <p className="de2-note">{L('ডায়নামিক প্ল্যান চালু থাকায় শিফটের তিনটি স্ট্যান্ডার্ড চেক-ইন সময় এখন ব্যবহার হচ্ছে না। "আগের তিনটি সময়ে ফিরুন" দিলে আবার সেগুলো চলবে।',
+            'With the dynamic plan on, the shift’s three standard check-in times are not used. “Back to the three standard times” brings them back.')}</p>}
+        <PlanForm hub={hub} plan={plan} onDone={async () => { setDynamic(false); await onDone() }} />
+        {plan.is_default && <div className="de2-actions"><button type="button" className="secondary" onClick={() => setDynamic(false)}>{L('বাতিল', 'Cancel')}</button></div>}
+      </>}
+  </div>
 }
 function ExtraRequest({ hub, onDone }: { hub: string; onDone: () => Promise<void> }) {
   const { L } = usePrefs()
@@ -400,7 +474,7 @@ function ExtraRequest({ hub, onDone }: { hub: string; onDone: () => Promise<void
     </Form2>
   </details>
 }
-function PlanForm({ hub, plan, onDone }: { hub: string; plan: Plan; onDone: () => Promise<void> }) {
+function PlanForm({ hub, plan, onDone }: { hub: string; plan: ReportPlan; onDone: () => Promise<void> }) {
   const { L } = usePrefs()
   return <>
     <Form2 label={L('প্ল্যান সংরক্ষণ', 'Save the plan')} onSave={async form => {
@@ -427,7 +501,7 @@ function PlanForm({ hub, plan, onDone }: { hub: string; plan: Plan; onDone: () =
       <Num name="rem_max" label={L('সর্বোচ্চ রিমাইন্ডার', 'Most reminders')} value={plan.reminder_max} min={0} max={3} />
       <Num name="gap" label={L('একজনকে দুই নোটিফিকেশনের মধ্যে ন্যূনতম বিরতি (মিনিট)', 'Quiet minutes between two notices to one person')} value={plan.notify_gap} min={1} max={240} />
     </Form2>
-    <ActButton tone="secondary" onClick={async () => { await rpc('data_entry_report_plan_save', { p_hub: hub, p: { reset: true } }); await onDone() }}>{L('আগের তিনটি সময়ে ফিরুন', 'Back to the three standard times')}</ActButton>
+    {!plan.is_default && <ActButton tone="secondary" onClick={async () => { await rpc('data_entry_report_plan_save', { p_hub: hub, p: { reset: true } }); await onDone() }}>{L('আগের তিনটি সময়ে ফিরুন', 'Back to the three standard times')}</ActButton>}
     <p className="de2-note">{plan.rounds.map(r => `#${r.slot} ${clock(r.opens_at)}${r.kind === 'extra' ? ' (' + (triggerNames[r.reason.split(' ')[0]] ? L(...triggerNames[r.reason.split(' ')[0]]) : L('অতিরিক্ত', 'extra')) + ')' : ''}`).join(' · ')}</p>
   </>
 }

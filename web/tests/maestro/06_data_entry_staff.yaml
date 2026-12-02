@@ -1,0 +1,32 @@
+appId: com.xzmteam.erp.staging
+name: "Data Entry Staff (4@xzm.com) — data entry panel on the Release Candidate UI"
+tags: [data_entry, staff, view]
+env:
+  ROLE: data_entry
+---
+# The data entry panel shows only when the DEMO staff account is a Data Entry worker of a hub today (Smart Engine answer).
+# When the RC carries the Smart staff hero (PR #311) its report timeline is checked for the "now" marker and photographed.
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "4@xzm.com" }
+- runFlow:
+    when:
+      visible: "(পরে জমা দেব|Later)"
+    commands:
+      - tapOn: "(পরে জমা দেব|Later)"
+- runFlow:
+    when:
+      visible: ".*(আজকের ডাটা এন্ট্রি|Today’s data entry).*"
+    commands:
+      - takeScreenshot: data_entry-02-panel
+      - scrollUntilVisible:
+          element: "(রিপোর্ট টাইমলাইন|Report timeline)"
+          direction: DOWN
+          timeout: 15000
+          optional: true
+      - runFlow:
+          when:
+            visible: "(রিপোর্ট টাইমলাইন|Report timeline)"
+          commands:
+            - takeScreenshot: data_entry-03-timeline
+- assertNotVisible: ".*(DEMO Same Zone Hub|DEMO Other Zone Hub).*"

@@ -1,0 +1,39 @@
+appId: com.xzmteam.erp.staging
+name: "Rider (5@xzm.com) — Input + Submit on the pickup register"
+tags: [rider, auth, input, submit, hk04]
+env:
+  ROLE: rider
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "5@xzm.com" }
+- runFlow:
+    file: subflows/open_register.yaml
+    env: { ROLE: "${ROLE}", BOOK: "(পিকআপ ও মার্চেন্ট ফেরত খাতা|Pickup and merchant return register)", STEP: "02-pickup" }
+- assertNotVisible: ".*(DEMO Same Zone Hub|DEMO Other Zone Hub).*"
+# Input + Submit, only when today's entry is still open (the web hk04 test or an earlier run may have approved it already)
+- runFlow:
+    when:
+      visible: "(জমা দিন|আবার জমা দিন|Send|Send again)"
+    commands:
+      - tapOn: "(পিকআপ পার্সেল সংখ্যা|Pickup parcels)"
+      - inputText: "6"
+      - tapOn: "(পিকআপ মার্চেন্ট সংখ্যা|Pickup merchants)"
+      - inputText: "2"
+      - tapOn: "(রিটার্ন পার্সেল সংখ্যা|Return parcels)"
+      - inputText: "1"
+      - tapOn: "(রিটার্ন মার্চেন্ট সংখ্যা|Return merchants)"
+      - inputText: "1"
+      - hideKeyboard
+      - takeScreenshot: rider-03-filled
+      - scrollUntilVisible:
+          element: "(জমা দিন|আবার জমা দিন|Send|Send again)"
+          direction: DOWN
+      - tapOn: "(জমা দিন|আবার জমা দিন|Send|Send again)"
+      - extendedWaitUntil:
+          visible: ".*(অপেক্ষায়|Waiting).*"
+          timeout: 30000
+- assertVisible: ".*(অপেক্ষায়|অনুমোদিত|Waiting|Approved).*"
+- takeScreenshot: rider-04-sent
+# Permission: a rider sees only the own entry, never the other people of the hub (that is the manager's review list)
+- assertNotVisible: ".*(DEMO Staff|DEMO Hub Manager).*"

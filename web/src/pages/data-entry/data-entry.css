@@ -493,6 +493,8 @@
   .data-entry-panel .data-entry-metrics dd { font-size: 1rem; }
   .dst-time-value { font-size: .95rem; }
   .dst-title h3 { font-size: .85rem; }
+}
+
 /* XZM-020 UI clarity: stepped settings layout */
 .data-entry-step {
   margin: 1.1rem 0;
@@ -688,3 +690,66 @@ button.de-danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 .dst-step-extra .dst-step-name::after { content: ' ＋'; color: #b45309; }
 .dst-step-extra .dst-step-marker { border-style: dashed; }
 .de2 input[type=number], .de2 input[type=text], .de2 input[type=time], .de2 input[type=date], .de2 select, .de2 textarea { max-width: 100%; box-sizing: border-box; }
+.rp-focus:focus{outline:none}
+
+/* ---------------------------------------------------------------- DE-SET-01: Settings and modes */
+.de-set-scope { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .5rem .75rem; align-items: end; }
+.de-set-scope select { width: 100%; }
+.de-set-scope small { grid-column: 1 / -1; }
+.de-set-list { display: grid; gap: .5rem; margin-top: .5rem; min-width: 0; }
+.de-set { border: 1px solid var(--border, #dde5e0); border-radius: var(--r, 12px); background: var(--surface, #fff); min-width: 0; }
+.de-set > summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 48px; padding: .4rem .85rem; cursor: pointer; list-style: none; }
+.de-set > summary::-webkit-details-marker { display: none; }
+.de-set > summary::after { content: '▾'; color: var(--muted, #475569); flex: none; }
+.de-set[open] > summary::after { content: '▴'; }
+.de-set-title { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.de-set-now { margin-left: auto; font-size: .8rem; color: var(--muted, #475569); background: var(--canvas, #f4f7f5); border-radius: 999px; padding: .15rem .55rem; white-space: nowrap; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+.de-set-body { padding: 0 .85rem .85rem; min-width: 0; }
+.de-set-body > .panel { box-shadow: none; border: 0; padding: 0; margin: .25rem 0; background: transparent !important; }
+.de-set-body h4 { margin: .75rem 0 .35rem; font-size: .95rem; }
+.de-day-work { margin-top: 1rem; border-top: 1px solid var(--border, #dde5e0); padding-top: .5rem; }
+.de-day-work > summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+
+/* ---------------------------------------------------------------- DE-SET-01: My team, one row per person */
+.de-person { display: block; padding: 0; }
+.de-person-name { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: .65rem; width: 100%; min-height: 56px; padding: .45rem .25rem; cursor: pointer; border-radius: .6rem; }
+.de-person-name:hover { background: var(--row-hover, #f0f7f3); }
+.de-person-name:focus-visible { outline: 3px solid var(--primary, #16a34a); outline-offset: 2px; }
+.de-person-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--primary-50, #dcfce7); color: var(--primary-dark, #15803d); }
+.de-person-text { display: grid; min-width: 0; flex: 1; }
+.de-person-text strong { overflow-wrap: anywhere; color: var(--text, #0f172a); }
+.de-person-text small { color: var(--muted, #475569); font-size: .8rem; overflow-wrap: anywhere; }
+.de-person-caret { flex: none; color: var(--muted, #475569); }
+.de-person-open > .de-person-name { background: var(--row-hover, #f0f7f3); }
+.de-person-body { padding: .25rem 0 .75rem .25rem; display: grid; gap: .4rem; min-width: 0; }
+.de-person-part { border: 1px solid var(--border, #dde5e0); border-radius: .6rem; background: var(--surface, #fff); min-width: 0; }
+.de-person-part > summary { min-height: 44px; display: flex; align-items: center; padding: .25rem .7rem; font-weight: 600; cursor: pointer; }
+.de-person-part > div { padding: 0 .7rem .7rem; min-width: 0; }
+.de-member-sub h4 { margin: .5rem 0 .3rem; font-size: .92rem; }
+.de-person-remove { justify-content: flex-start; }
+.de-zone-duties > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.de-zone-duties > .panel { box-shadow: none; border: 0; padding: 0; background: transparent !important; }
+
+/* ---------------------------------------------------------------- DE-SET-01: compact report pop-up */
+.rp-form .data-entry-action { display: grid; gap: .5rem; }
+.rp-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+.rp-head span { color: var(--muted, #475569); font-variant-numeric: tabular-nums; }
+.rp-prev { margin: 0; color: var(--muted, #475569); font-size: .9rem; }
+.rp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+@media (max-width: 359px) { .rp-grid { grid-template-columns: 1fr; } }
+.rp-grid input { width: 100%; box-sizing: border-box; min-height: 48px; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.rp-delta { margin: 0; font-variant-numeric: tabular-nums; color: var(--info-fg, #1d4ed8); }
+.rp-delta-bad { color: var(--bad-fg, #b91c1c); }
+.rp-note > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted, #475569); }
+.rp-note textarea { width: 100%; box-sizing: border-box; }
+/* the one Submit stays visible: sticky at the bottom of the sheet, above the Android navigation bar (safe area) */
+.rp-submit { position: sticky; bottom: 0; z-index: 1; display: flex; gap: .5rem; background: var(--surface, #fff); padding: .6rem 0 .2rem; border-top: 1px solid var(--border, #dde5e0); }
+@media (max-width: 960px) {
+  .rp-submit { bottom: calc(-16px - env(safe-area-inset-bottom)); padding-bottom: calc(.6rem + env(safe-area-inset-bottom)); margin-bottom: calc(-16px - env(safe-area-inset-bottom)); }
+}
+.rp-submit > button[type=submit] { flex: 2; min-height: 48px; font-weight: 700; }
+.rp-submit > .rp-later { flex: 1; min-height: 48px; }
+.da-modal-acts:empty { display: none; }
+/* phone keyboard: the sheet sits above it (the browser keeps the layout height; lib/nativeFeel.tsx gives --kb-inset / --vvh) */
+.kb-open .da-modal-bg { padding-bottom: var(--kb-inset, 0px); }
+.kb-open .da-modal { max-height: calc(var(--vvh, 100vh) - 12px); }

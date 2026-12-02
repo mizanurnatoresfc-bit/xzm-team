@@ -1,0 +1,19 @@
+appId: com.xzmteam.erp.staging
+name: "Release Candidate build — the emulator shows this run's pages, not main's"
+tags: [rc, build, view]
+env:
+  ROLE: rc
+---
+# RC_BUILD = the page build id the APK job packed (first 10 characters of the commit). Setting → "পাতার ভার্সন" shows it.
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "4@xzm.com" }
+- tapOn: "(প্রোফাইল মেনু|Profile menu)"
+- tapOn: "(সেটিং|Setting)"
+- scrollUntilVisible:
+    element: "(পাতার ভার্সন|Page version)"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- assertVisible: ".*${RC_BUILD}.*"
+- takeScreenshot: rc-01-build-${RC_BUILD}

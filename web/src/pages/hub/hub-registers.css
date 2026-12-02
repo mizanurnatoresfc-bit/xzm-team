@@ -463,3 +463,36 @@
 .hub-switch-list label { display: flex; align-items: center; gap: .6rem; min-height: 48px; padding: .3rem .6rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; }
 .hub-switch-list input[type="checkbox"] { width: 1.4rem; height: 1.4rem; flex: 0 0 auto; }
 .hub-switch-name { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+
+/* --- HK-FINAL-01: duty-based pending summary — 8 small clickable counters, progress bar, names, history --- */
+.hub-progress-stats.hub-progress-stats-8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 24rem) { .hub-progress-stats.hub-progress-stats-8 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hub-progress-stats > div.active { outline: 2px solid var(--brand, #16A34A); outline-offset: 1px; }
+.hub-stat-btn { all: unset; cursor: pointer; display: block; min-height: 44px; line-height: 44px; width: 100%; font: inherit; font-weight: 800; color: inherit; }
+.hub-stat-btn:focus-visible { outline: 2px solid var(--brand, #16A34A); border-radius: 6px; }
+.hub-progress-bar { height: 6px; border-radius: 999px; background: var(--border, #E5E7EB); overflow: hidden; margin: 0 0 .5rem; }
+.hub-progress-bar > span { display: block; height: 100%; background: var(--ok-fg, #16A34A); }
+.hub-stat-names { margin: .5rem 0 0; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.hub-stat-names ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.hub-stat-names li { padding: .15rem 0; overflow-wrap: anywhere; }
+.hub-history { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
+.hub-history li { padding: .15rem 0; overflow-wrap: anywhere; }
+
+/* HK-FINAL-02 — monthly pending report: day state + month totals (mobile first) */
+.hk-mstate { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .8rem; white-space: nowrap; background: var(--chip-bg, #eef1f5); }
+.hk-mstate-complete, .hk-mstate-locked { background: #e3f6e8; color: #1b6b34; }
+.hk-mstate-open { background: #fff3d6; color: #7a5200; }
+.hk-mstate-no_roster { background: #fde5e5; color: #9b1c1c; }
+.hk-mtotals { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.hk-mtotals > span { flex: 1 1 140px; min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: var(--card-bg, #f6f7f9); }
+.hk-mtotals-warn { background: #fde5e5 !important; color: #9b1c1c; }
+@media (prefers-color-scheme: dark) {
+  .hk-mstate-complete, .hk-mstate-locked { background: #163d22; color: #9be3b0; }
+  .hk-mstate-open { background: #3d2f0a; color: #ffd98a; }
+  .hk-mstate-no_roster, .hk-mtotals-warn { background: #3d1515 !important; color: #ffb4b4; }
+}
+
+/* HK-FINAL-02 — duty page: the roster rule and the empty-roster warning */
+.hub-duty-rule { margin: 4px 0 8px; line-height: 1.5; }
+.hub-duty-empty-warn { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: #fde5e5; color: #9b1c1c; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .hub-duty-empty-warn { background: #3d1515; color: #ffb4b4; } }
