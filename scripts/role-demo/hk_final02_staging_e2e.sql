@@ -9,6 +9,7 @@ declare
   u_super uuid; u_zonal uuid; u_mgr uuid; u_staff uuid; u_rider uuid;
   e_staff uuid; e_rider uuid; e_mgr uuid;
   v_res jsonb := '[]'::jsonb; v_j jsonb; v_st text; v_msg text; v_snap bigint; v_kind text; v_ok boolean;
+  v_acc date; v_sess uuid; v_zone uuid;
   pre_snaps bigint; pre_log bigint; pre_events bigint;
 begin
   if current_database() <> 'postgres' or (select count(*) from public.hubs where code = 'DEMO-HUB') <> 1
@@ -152,6 +153,34 @@ begin
     exception when others then v_ok := sqlstate = '42501'; end;
     v_res := v_res || jsonb_build_object('step', '26 rider: ' || v_kind || ' dashboard closed', 'ok', v_ok);
   end loop;
+
+  -- ===== 9. Accounts-sourced books (HK-FINAL-02 fix): a sheet in correction, an expense waiting for the zonal approver
+  perform set_config('role', 'postgres', true);
+  v_acc := v_today - 40;
+  select zone_id into v_zone from public.hubs where id = v_hub;
+  if not exists (select 1 from public.da_sessions where hub_id = v_hub and account_date = v_acc) then
+    insert into public.da_sessions (hub_id, zone_id, account_date, status, started_by, submitted_at)
+      values (v_hub, v_zone, v_acc, 'correction', u_mgr, now()) returning id into v_sess;
+    insert into public.da_rider_lines (session_id, hub_id, zone_id, employee_id, rider_name, delivery_qty, pickup_qty, amount, paid_amount, due)
+      values (v_sess, v_hub, v_zone, e_rider, 'DEMO Rider', 10, 2, 500, 500, 0);
+    insert into public.da_expenses (session_id, hub_id, zone_id, kind, expense_name, category, amount, bill_date, created_by)
+      values (v_sess, v_hub, v_zone, 'transport', 'E2E van fare', 'transport', 300, v_acc, u_mgr);
+    perform set_config('request.jwt.claims', json_build_object('sub', u_mgr, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    v_j := public.hk_register_day(v_hub, 'delivery_cash', v_acc);
+    v_res := v_res || jsonb_build_object('step', '27 delivery: sheet in correction is review (not an empty draft)', 'ok', v_j ->> 'state' = 'review');
+    v_j := (select b -> 'counts' from jsonb_array_elements(public.hk_register_dashboard(v_hub, v_acc, 'delivery_cash') -> 'books') b where b ->> 'kind' = 'delivery_cash');
+    v_res := v_res || jsonb_build_object('step', '28 delivery dashboard: correction counted as sent back (was always 0)', 'ok', (v_j ->> 'returned')::int = 1);
+    perform set_config('role', 'postgres', true);
+    update public.da_sessions set status = 'approved', verified_at = now() where id = v_sess;
+    update public.da_expenses set approval_status = 'pending' where session_id = v_sess;
+    perform set_config('role', 'authenticated', true);
+    v_j := public.hk_register_day(v_hub, 'hub_expense', v_acc);
+    v_res := v_res || jsonb_build_object('step', '29 expense: approved sheet with an expense awaiting the zonal approver is NOT final', 'ok',
+      v_j ->> 'state' = 'review' and (v_j -> 'figures' ->> 'approvals_waiting')::int = 1);
+  else
+    v_res := v_res || jsonb_build_object('step', '27-29 skipped: DEMO Hub already has an Accounts sheet on that date', 'ok', true);
+  end if;
 
   perform set_config('role', 'postgres', true);
   raise exception 'HK_FINAL02_E2E %', jsonb_build_object(

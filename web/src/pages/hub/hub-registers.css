@@ -491,3 +491,8 @@
   .hk-mstate-open { background: #3d2f0a; color: #ffd98a; }
   .hk-mstate-no_roster, .hk-mtotals-warn { background: #3d1515 !important; color: #ffb4b4; }
 }
+
+/* HK-FINAL-02 — duty page: the roster rule and the empty-roster warning */
+.hub-duty-rule { margin: 4px 0 8px; line-height: 1.5; }
+.hub-duty-empty-warn { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: #fde5e5; color: #9b1c1c; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .hub-duty-empty-warn { background: #3d1515; color: #ffb4b4; } }
