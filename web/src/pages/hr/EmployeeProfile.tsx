@@ -11,7 +11,7 @@ import {
 } from '../../lib/hr'
 import { BD_MOBILE, EmpBadge, FocusPill, focusOf, useOrg } from './common'
 import { dutiesApi, FREQ } from '../../lib/hub'
-import { ExtraFields, ReferralPanel } from './ProfileExtras'
+import { ExtraFields, ProfileFieldProgress, ReferralPanel, useProfileFields } from './ProfileExtras'
 
 const REQUIRED_DOCS = ['nid_front', 'nid_back', 'photo']
 
@@ -22,6 +22,7 @@ export function EmployeeProfile() {
   const { toast, node } = useToast()
   const emp = useLoad(() => hr.employee(id), [id])
   const e = emp.data
+  const profile = useProfileFields(e?.id === id ? e : null)
   const app = useLoad(() => e?.status === 'applicant' ? hr.applicationOf(id) : Promise.resolve(null), [id, e?.status])
   const isDraftOwner = !!e && e.status === 'applicant' && !!app.data && ['draft', 'returned'].includes(app.data.status) && app.data.created_by === session?.user.id
   const [tab, setTab] = useState<'overview' | 'personal' | 'docs' | 'history'>('overview')
@@ -68,7 +69,7 @@ export function EmployeeProfile() {
         <button type="button" className="nv-qa" onClick={() => setTab('docs')}><i><Icon name="file" size={22} /></i>ডকুমেন্ট</button>
       </div>
     </section>
-    {fill && <ProfileFill employee={e.id} onClose={() => setFill(false)} onDone={async m => { setFill(false); toast(m); await reload() }} />}
+    {fill && <ProfileFill employee={e.id} onClose={() => setFill(false)} onDone={async m => { setFill(false); toast(m); await Promise.all([reload(), profile.reload()]) }} />}
     {left && <LeftJob person={{ id: e.id, full_name: e.full_name, employee_code: e.employee_code, hub_id: e.hub_id, hub: e.hub_id ? o.names.hub[e.hub_id] ?? '' : '', position: e.position_id ? o.names.posEn[e.position_id] ?? '' : '' }}
       onClose={() => setLeft(false)} onDone={m => { setLeft(false); toast(m) }} />}
     <nav className="emp-tabs" role="tablist">
@@ -76,6 +77,7 @@ export function EmployeeProfile() {
         <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Icon name={ic} size={16} />{t}</button>)}
     </nav>
     {tab === 'overview' && <>
+      <ProfileFieldProgress profile={profile} />
       {e.status === 'applicant' && app.data && <section className="panel">
         <div className="da-bar"><h2 style={{ margin: 0 }}>আইডি আবেদন</h2><Badge tone={APP_STATUS[app.data.status][1]}>{APP_STATUS[app.data.status][0]}</Badge></div>
         {app.data.review_note && <p className="notice">পর্যালোচকের নোট: {app.data.review_note}</p>}
@@ -87,7 +89,7 @@ export function EmployeeProfile() {
       {isDraftOwner ? <DraftForm e={e} onSaved={async m => { toast(m); await reload() }} /> : <Details e={e} askEdit={askEdit} onChanged={async m => { toast(m); await reload() }} />}
     </>}
     {tab === 'personal' && <>
-      <ExtraFields employee={e.id} zoneId={e.zone_id} onSaved={m => toast(m)} />
+      <ExtraFields key={e.id} employee={e.id} profile={profile} onSaved={m => toast(m)} />
       <ReferralPanel employee={e.id} zoneId={e.zone_id} onSaved={m => toast(m)} />
     </>}
     {tab === 'docs' && <Documents e={e} canUpload={isDraftOwner || can('hr.document.create')} onDone={m => { toast(m); void photo.reload() }} />}
