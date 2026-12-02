@@ -235,7 +235,9 @@ type SlotProgress = { done: number; total: number }
 /** Time reached and report submitted are two different facts. `submittedSlots` (staff view) or `progress`
  *  (manager view: reports received vs. workers expected to report) say what was really submitted.
  *  With neither, no ✓ is ever shown: the card only says the checkpoint time has been reached. */
-function ShiftTimingCard({ timing, now, submittedSlots, progress, compact = false }: { timing: Timing; now: number; submittedSlots?: Set<number>; progress?: Map<number, SlotProgress>; compact?: boolean }) {
+/** `shownElsewhere`: report slots another card already lists (the staff hero's timeline shows every opened round); those are left
+ *  out here so the worker still sees the upcoming report times, and no round is listed twice. */
+function ShiftTimingCard({ timing, now, submittedSlots, progress, shownElsewhere }: { timing: Timing; now: number; submittedSlots?: Set<number>; progress?: Map<number, SlotProgress>; shownElsewhere?: Set<number> }) {
   const { L, n } = usePrefs()
   const clock = (iso: string) => n(new Date(iso).toLocaleTimeString('en-US', { timeZone: 'Asia/Dhaka', hour: 'numeric', minute: '2-digit' }))
   const span = (minutes: number) => {
@@ -293,7 +295,8 @@ function ShiftTimingCard({ timing, now, submittedSlots, progress, compact = fals
       </span>
     </div>
 
-    {!compact && <ol className="dst-timeline">{timing.checkpoints.map((point, idx) => {
+    {timing.checkpoints.some(p => !shownElsewhere?.has(p.slot)) && <ol className="dst-timeline">{timing.checkpoints.map((point, idx) => {
+      if (shownElsewhere?.has(point.slot)) return null
       const at = Date.parse(point.at)
       const timePassed = now >= at
       const next = !timePassed && timing.checkpoints.slice(0, idx).every(p => Date.parse(p.at) <= now)
@@ -362,7 +365,7 @@ function LiveTiming({ hub, progress }: { hub: string; progress?: Map<number, Slo
   // DE-SET-01: the departure time and the office start are set on "Settings and modes"; this card only shows them.
   return <ShiftTimingCard timing={timing.data} now={timing.now} progress={progress} />
 }
-function OwnShiftTiming({ hub, dueSlots, compact = false }: { hub: string; dueSlots: number[]; compact?: boolean }) {
+function OwnShiftTiming({ hub, dueSlots, opened }: { hub: string; dueSlots: number[]; opened?: Set<number> }) {
   const timing = useShiftTiming(hub)
   if (!timing.data) return null
   // Compute submittedSlots: a slot is "submitted" when its checkpoint time has
@@ -374,7 +377,7 @@ function OwnShiftTiming({ hub, dueSlots, compact = false }: { hub: string; dueSl
     const at = Date.parse(point.at)
     if (nowMs >= at && !dueSlots.includes(point.slot)) submitted.add(point.slot)
   }
-  return <ShiftTimingCard timing={timing.data} now={timing.now} submittedSlots={submitted} compact={compact} />
+  return <ShiftTimingCard timing={timing.data} now={timing.now} submittedSlots={submitted} shownElsewhere={opened} />
 }
 
 /** Real submission progress per report slot for the manager's Live Control: reports received vs. workers
@@ -933,7 +936,7 @@ function OwnShift({ children }: { children: ReactNode }) {
           {L(...(slot <= 3 ? stages[slot - 1] : slotName(slot)))} · {L('জমা দিন', 'Submit')}
         </button>)}
       </div>}
-      <OwnShiftTiming hub={hub.id} dueSlots={hub.due_slots} compact={!!ops} />
+      <OwnShiftTiming hub={hub.id} dueSlots={hub.due_slots} opened={ops ? new Set(ops.rounds.map(r => r.slot)) : undefined} />
       <OwnAttendance hub={hub} onAttend={async () => { await save(hub)('attend', {}) }} />
       {ops && <OwnOps ops={ops} duties={part2.duties?.items ?? []} colleagues={hub.colleagues} reload={refreshAll} compact />}
       {hub.duties.length > 0 && <section className="data-entry-chart" aria-label={L('অতিরিক্ত দায়িত্ব', 'Extra duties')}>

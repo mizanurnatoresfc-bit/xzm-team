@@ -346,7 +346,9 @@ try {
     check(sent.length - before === 1, `${size}: a double tap sends the report once (${sent.length - before})`)
     const rv = sent.at(-1)?.body?.p_values
     check(rv?.slot === 2 && rv?.attempted === 180 && rv?.merchants === 14 && rv?.entry_minutes === null, `${size}: the correction is sent as cumulative totals for report 2`)
-    check(await page.locator('.dst-timeline').count() === 0 && await page.locator('.sh-tl').count() === 1, `${size}: the staff dashboard shows one report timeline (the hero's)`)
+    const heroSlots = 3, planSlots = 5   // faked: rounds 1–3 opened (hero), checkpoints 1–5 planned
+    check(await page.locator('.sh-tl').count() === 1 && await page.locator('.de-staff .dst-step').count() === planSlots - heroSlots,
+      `${size}: opened rounds are listed once (hero); the shift card lists only the upcoming report times (${await page.locator('.de-staff .dst-step').count()})`)
     check(await page.locator('.de-staff .data-entry-metrics').count() === 0, `${size}: target, done and left are not repeated under the hero`)
     if (process.env.SHOTS) {
       const later = page.getByRole('button', { name: 'পরে জমা দেব' })

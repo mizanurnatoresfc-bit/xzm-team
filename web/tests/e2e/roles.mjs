@@ -44,9 +44,13 @@ try {
     if (role === 'zonal') {
       const checks = [
         ['/app/data-entry/settings', async () => {
+          // the setting blocks start folded (by design): open the ones checked here first
+          for (const id of ['smart-pickup', 'smart-performance', 'reports']) {
+            await page.locator(`[data-setting=${id}] > summary`).click({ timeout: 15000 })
+          }
           await page.getByTestId('smart-pickup-mode').waitFor({ timeout: 15000 })
           await page.getByTestId('perf-mode').waitFor({ timeout: 15000 })
-          await page.locator('[data-setting=reports]').waitFor({ timeout: 15000 })
+          await page.getByTestId('report-mode').waitFor({ timeout: 15000 })
         }],
         ['/app/data-entry/team', async () => {
           await page.locator('.de-person-name').first().click({ timeout: 15000 })
@@ -73,7 +77,10 @@ try {
       try {
         const got = await visit(page, path)
         if (got.state !== 'open') throw new Error(`expected open, got ${got.state} ${got.at}`)
-        await page.locator('.sh-tl').waitFor({ timeout: 15000 })
+        // the hero lists opened rounds (.sh-tl) and the shift card the upcoming ones (.dst-timeline); before the evening shift
+        // there may be no round yet, so either list (or the hero's "nothing yet" note) proves the dashboard rendered
+        await page.locator('.sh-hero').first().waitFor({ timeout: 15000 })
+        await page.locator('.sh-hero .sh-tl, .sh-hero .sh-note, .dst-timeline').first().waitFor({ timeout: 15000 })
         const popup = page.locator('.da-modal')
         const openReport = page.getByRole('button', { name: /রিপোর্ট খুলুন|ভুল হলে সংশোধন করুন|Open report|Correct a mistake/ }).first()
         if (!(await popup.isVisible()) && await openReport.isVisible()) await openReport.click()
