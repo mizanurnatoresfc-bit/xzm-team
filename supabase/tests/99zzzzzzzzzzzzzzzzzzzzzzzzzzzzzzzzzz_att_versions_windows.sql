@@ -4,6 +4,8 @@ select tests.fixture();
 select tests.hr_fixture();
 update public.system_settings set value = to_jsonb(((now() at time zone 'Asia/Dhaka')::date - 10)::text) where key = 'workforce.auto_submit_from';   -- this test is about the jobs themselves: start well before
 select (now() at time zone 'Asia/Dhaka')::date as t, (now() at time zone 'Asia/Dhaka')::date - 1 as y, (now() at time zone 'Asia/Dhaka')::date - 2 as y2,
+       -- the month of y2, the day the month test corrects: on the 2nd of a month y and y2 fall in different months, and taking
+       -- y's month made "the month says it must be submitted again" fail every 2nd (main, 2026-12-02). Same month on every other day.
        date_trunc('month', (now() at time zone 'Asia/Dhaka')::date - 2)::date as m \gset
 insert into public.positions (department_id, code, name, name_bn) values (tests.id('dept_ops'), 'MANAGER', 'Manager', 'ম্যানেজার');
 insert into tests.ids values
