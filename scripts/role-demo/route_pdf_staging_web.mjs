@@ -116,14 +116,18 @@ async function openPdfs(page, hubId) {
   await page.goto(`${BASE}/app/routes/parcel-pdfs${hubId ? `?hub=${hubId}` : ''}`); await settle(page)
   await until(async () => await page.locator('section.rm-pdf').count() > 0)
 }
+// a Delivery List is a rider's list: it goes in through a rider's picker (the hub's "incoming" picker takes Dispatch sheets only)
+const riderInput = panel => panel.locator('label', { hasText: /রাইডারের PDF যোগ করুন|Add rider PDFs/ }).first().locator('input[type=file]')
 async function upload(panel, name, buffer) {
-  const input = panel.locator('input[type=file]').first()
+  if (!await riderInput(panel).count()) throw new Error('the DEMO Hub has no rider card to take a delivery list')
+  const input = riderInput(panel)
   await until(() => input.isEnabled())
   await input.setInputFiles({ name, mimeType: 'application/pdf', buffer })
   await until(async () => !(await panel.innerText()).normalize('NFC').includes('PDF পড়া হচ্ছে'.normalize('NFC')))
   await panel.page().waitForTimeout(400)
 }
 const numbersOf = async line => {
+  if (!await line.count()) return { missing: true }
   const t = ascii(await line.innerText())
   const num = re => Number(t.match(re)?.[1] ?? NaN)
   return { read: num(/পড়া (\d+)|Read (\d+)/), declared: num(/ঘোষিত (\d+)|Declared (\d+)/), new: num(/নতুন (\d+)|New (\d+)/), old: num(/পুরোনো (\d+)|Old (\d+)/),
@@ -213,8 +217,7 @@ try {
     const panel = panelOf(page, own.name)
     check(await until(async () => await historyLine(panel, 'demo-delivery-list.pdf').count() > 0), '2 zonal phone: the history of this browser is there')
     check(await noSideScroll(page), '2 zonal phone: the PDF page does not scroll sideways at 390 px')
-    const input = panel.locator('input[type=file]').first()
-    check(await input.isEnabled(), '2 zonal phone: the upload picker can be used')
+    check(await riderInput(panel).isEnabled(), '2 zonal phone: the rider PDF picker can be used')
     await historyLine(panel, 'demo-delivery-list.pdf').getByRole('button', { name: /এলাকা যাচাই|Review areas/ }).click()
     const save = panel.getByRole('button', { name: /এলাকা সেভ করুন|Save area/ })
     const box = await save.boundingBox()
@@ -233,7 +236,7 @@ try {
     const url = m.page.url()
     const names = await hubNamesShown(m.page); facts.managerHubs = names
     if (!names.length) {
-      check(false, '3 hub manager: the Hub & rider PDF page opens', `no PDF panel (url ${url.replace(BASE, '')}): ${(await m.page.locator('main').innerText().catch(() => '')).slice(0, 160)}`)
+      check(false, '3 hub manager: the Hub & rider PDF page opens (needs ops.route_setting.view on the Hub Manager role)', `no PDF panel (url ${url.replace(BASE, '')}): ${(await m.page.locator('main').innerText().catch(() => '')).slice(0, 160)}`)
       await shot(m.page, '3-manager-phone-no-access'); return
     }
     check(names.length === 1 && names[0] === own.name, '3 hub manager: only the own DEMO Hub is shown', names.join(' | '))
