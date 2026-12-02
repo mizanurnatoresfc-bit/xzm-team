@@ -119,3 +119,24 @@ npm run build && CHROME=<chromium> npm run test:smoke   # the route scenario of 
 * Short Google links cannot be opened from a browser app (the redirect is blocked); an Edge Function could resolve them.
 * The hub part still saves area names only (no GPS): giving a hub manager the zone-level `ops.route_setting.*` permissions gives them the full map editor for their hub.
 * Sorting-centre → hub routes are still drawn as a diagram, not on the real map (their stops are hubs, so they could be drawn from the hubs' GPS).
+
+## ROUTE-FINAL-01 — Smart Route Planning final completion (2 Dec 2026)
+Audit of the whole Route Centre against the owner's workflow (attendance → plan → zonal approval → publish → rider → GPS). Already there and verified:
+attendance-based presence (`route_presence`, morning input first), parcel distribution and backup cover (`suggestPlan`: same route → riders without a route → near routes → helpers → overload),
+zonal approve / send back / reopen, publication as numbered versions with rider notifications (`route_plan_decide` → `route_plan_notify`), resend (`route_plan_resend`), offline GPS check-in.
+Gaps found and closed (migration `20261202130000_route_final01_lock_automation.sql`, rollback `docs/ROUTE_FINAL_01_ROLLBACK.sql`):
+
+| Gap | Fix |
+|---|---|
+| **Manager submit lock** missing: after "send for approval" the hub manager could still change the plan (UI and `route_plan_save`) | A sent plan is locked for everyone without `ops.route_plan.approve` — trigger on `route_day_plans` and `route_day_riders` (SQLSTATE `55000`), so every writer (save, PDF numbers) obeys it. The UI disables the form and shows a lock banner. |
+| No way back for the manager | `route_plan_recall(plan, note)` — "ফেরত নিন" while nobody has decided (needs `ops.route_plan.edit`). |
+| Sending / sending back / reopening were silent | Every status change writes `route_plan_events` (`submitted`, `auto_submitted`, `recalled`, `sent_back`, `reopened`) and notifies the next person (zonal managers on submit/recall, hub managers on send-back/reopen). `route_plan_timeline(hub, date)` gives the page the history and the clock. |
+| No time-based automation for the plan | Zone rules `due` (HH:MM), `auto_send` (off by default), `approve_min` (5–240). Job `route-plan-tick` (pg_cron, every 5 min, `private.route_plan_tick`): reminder to hub managers after the due time, auto-send of a finished draft when the zone wants it, alert to zonal managers when a plan is missing or waits for approval longer than `approve_min`. Each alert once per hub and day (`private.route_plan_alerts`). |
+| **Backup rider could not GPS check in** on the route they cover (check-in only knew `rider_routes`) and did not see that route on the staff panel | `private.route_rider_routes`: own routes + routes today's *published* plan gives the person. `route_checkin` and `my_route_today` use it (`regular`, `today_parcels`); the staff panel shows the card and marks "আজ ব্যাকআপ". |
+| **Crash**: plan page threw when a person's presence came from the morning input (source `morning` unknown to the label map) — i.e. for every hub after its morning input | label added and guarded. |
+
+UI (mobile first): steps strip (খসড়া → জমা → অনুমোদন ও প্রকাশ) with the due-time chip (red when overdue), lock banner, collapsible history, the action bar sticks to the bottom of a phone screen (44 px buttons), the zone figures are hidden on the day panes and become one sideways strip on phones.
+
+**Owner decisions (not changed here):** rider GPS check-in still needs `ops.route_visit.create`, which no role holds (Super Admin grants it per role or person; the zone switch `checkin_open` stays). `auto_send` is off by default. On staging the push sender (`push-send` cron) is off, so notifications are stored but not pushed to phones.
+
+Tests: `supabase/tests/…_route_final01.sql`, `npm run test:routeplan` (real browser, faked answers, 320/390/430 px), release-test module `route` (`MODULES=route`, real DEMO logins on staging).
