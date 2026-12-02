@@ -115,6 +115,7 @@ select tests.login(tests.id('super'));
 select tests.ok(jsonb_array_length(h->'guard_gaps') = 0 and (h->>'modules')::int >= 160 and jsonb_array_length(h->'recent') >= 1
   and h->'off' ? 'hub-registers.pickup-return' and h->'limited' @> '[{"id":"hub-registers.duties","web_only":true}]',
   'System Health: no guard gaps, module count, recent audit, off and web-only modules') from public.module_release_health() h;
+select tests.ok((h->>'demo_hub')::boolean, 'System Health sees the DEMO hub') from public.module_release_health() h;
 
 select tests.login(tests.id('hub_mgr'));
 -- Non-admins cannot change or read release configuration.

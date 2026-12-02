@@ -1259,3 +1259,13 @@
 IN_PROGRESS on draft PR #226. Staging has the session-to-hub helper, two Accounts guards and the Operations registry with six guarded RPCs. Remaining backend families and native acceptance are open. Production release is held.
 
 Accounts follow-up: report-ID and deposit save guards implemented and verified on staging. Remaining Accounts RPCs and other release gates stay open.
+
+### SCC-FINAL-01 — System Control Center final release (2026-12-02)
+
+| Field | Value |
+|---|---|
+| Status | REVIEW — draft PR from `claude/scc-final-release-dwzglc` (supersedes #226 for merge). No production change. |
+| Requirement | Owner brief SCC-FINAL-01: audit #226 + latest main + Supabase + Web + Android; finish module ON/OFF, Web/Android-only, role/hub/zone security, direct URL/API/RPC/RLS enforcement, session-to-hub validation, backend enforcement for existing modules, mobile-first Super Admin UI, audit history + health, 5 DEMO-role Playwright + Maestro, staging migration, regression, CI green, TEST_REPORT + AI_HANDOVER. No new modules; production only with owner approval. |
+| Done | Merge with main; B-SCC-01..06 fixed (TEST_REPORT); 87 more RPCs guarded; 11 registry rows for live modules; System Health RPC + mobile-first UI; snapshot retry; SCC in 5-role matrix + Maestro; rollback script `docs/SCC_FINAL_01_ROLLBACK.sql`. |
+| Open | Staging migration (MCP confirmation timed out — needs owner OK); release-tests.yml run on staging (add `release-candidate` label for Android/Maestro); production after owner approval. Remaining unguarded families from the #226 inventory (session-id-first `da_*`, other modules' RPCs) are listed in `audits/PRIORITY_01_COVERAGE_AUDIT.md`. |
+| Test Evidence | [TEST_REPORT](TEST_REPORT.md) SCC-FINAL-01. |

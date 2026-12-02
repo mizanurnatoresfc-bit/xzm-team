@@ -206,6 +206,15 @@ Before starting a task:
 - No business-rule change without approved task।
 - No "RESOLVED" label on a risk until merge + both-AI read verification (R-008 lesson, XZM-004R Review-Response)।
 
+## SCC-FINAL-01 — System Control Center final release, 2026-12-02 (read first)
+
+- Branch `claude/scc-final-release-dwzglc` = PR #226 + latest `main` + fixes. Supersedes #226 for merge. Draft; **no production change**.
+- Read TEST_REPORT "SCC-FINAL-01" for the six bugs and evidence.
+- **Rule for every future migration:** never `create or replace` a public RPC that is release-guarded (its comment starts `Release guard (` or its body calls `module_release_require`). Change `private.<name>` instead, or re-run `select private.release_guard_wrap('public.<fn>(<args>)'::regprocedure, array['<module>'])` at the end of the migration. `supabase/tests/99_release_control_scc_final.sql` fails CI if a guard is lost; System Health shows it live.
+- New module ids: `data-entry` (+ `.live/.team/.work/.performance`), `hub-registers.duties/.attendance/.pickup-return`, `registers`, `routes.tab-pdfs`, `hr.formats`. A new page needs a row in `web/src/lib/moduleRelease.ts` **and** the DB registry, or it shows "module not available" to everyone (the unit test catches it).
+- Web-only / Android-only: pages gate per platform; direct API refuses on both platforms (no verified platform identity) — documented in `audits/PRIORITY_01_PLATFORM_COUPLING_CONTRACT.md`.
+- Pending owner actions: approve the staging migration (MCP confirmation timed out), then let `release-tests.yml` run (add `release-candidate` label for Android/Maestro). Production release only with owner approval.
+
 ## Priority 01 — System Control Center (formerly "Master Module Control Center"), 2026-11-28
 
 > **Rename, 2026-11-28 (owner-directed):** user-facing label is now **"সিস্টেম নিয়ন্ত্রণ কেন্দ্র" / "System Control Center"**. Structural identifiers (URL `/app/module-control`, React component `ModuleControl`, module id `core`, DB tables `private.release_*`, RPC names `public.module_release_*`) are unchanged, keeping ChatGPT Backend Team's audit surface and Codex's test suite stable. Rename touched two UI strings only: Dashboard shortcut (`web/src/pages/Dashboard.tsx:81`) and the page's AppShell title (`web/src/pages/users/ModuleControl.tsx:48`).

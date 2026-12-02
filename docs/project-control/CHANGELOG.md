@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-12-02 — SCC-FINAL-01 System Control Center final release (draft PR, not released)
+
+- PR #226 brought up to date with `main` (170 commits) and finished.
+- **Security:** restored three release guards that later main migrations had overwritten (live on staging); 87 Data Entry / HK-02 / HK-04 / register RPCs now refuse at the API when their module is OFF, limited to other hubs, or single-platform.
+- **Pages:** 23 pages main added were unknown to the control center and would have been closed for everyone; registered. Route Centre PDF tab back.
+- **Super Admin:** mobile-first System Control Center with System Health, recent changes, one-tap ON/OFF, Web-only/Android-only choice, correct stage help.
+- **Reliability:** a failed release check is retried in seconds instead of closing pages for a minute.
+- **Tests:** new SQL suite (29), coverage/unit/browser checks, SCC in the 5-role Playwright matrix and the Super Admin Maestro flow; fixed a main test that failed on every 2nd of the month.
+
+---
+
 ## 2026-12-01 — DE-FINAL-01 Smart Data Entry 2.0 final integration (draft PR #319, Release Gate green, not released)
 
 - One branch: #318 (rider "আজকের সারাংশ" #302, Data Entry staff hero #311, release harness #312) + #313's Extra Work card + #299's DE-S03 release docs.

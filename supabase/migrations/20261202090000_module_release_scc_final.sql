@@ -395,7 +395,8 @@ begin
       from private.release_audit a left join public.profiles p on p.id = a.actor
       order by a.id desc limit 30) r),
     'guard_gaps', to_jsonb(private.release_guard_gaps()),
-    'demo_hub', exists (select 1 from public.hubs where lower(code::text) = 'demo' and status = 'active' and archived_at is null),
+    'demo_hub', exists (select 1 from public.hubs where (lower(code::text) = 'demo' or lower(code::text) like 'demo-%')
+      and status = 'active' and archived_at is null),
     'checked_at', now()));
 end $$;
 revoke all on function public.module_release_health() from public, anon, authenticated;

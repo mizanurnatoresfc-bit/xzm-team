@@ -85,3 +85,21 @@ _No further bugs registered in this initialization pass. New bugs to be appended
 - Owner: Claude (identified while running T5 on staging on 2026-11-28)
 - Status: FIXED
 - Fix PR: #226 commit implementing `supabase/migrations/20261128073000_module_release_demo_hub_fix.sql` — DEMO match widened to `lower(code) = 'demo' OR lower(code) LIKE 'demo-%'` in `private.release_context` and in `public.module_release_save`'s DEMO-hub prerequisite. Applied against staging via Supabase MCP `apply_migration`; verified by test T5.4 ("DEMO opt-in lets DEMO hub mgr see fleet_board") which went from FAIL to PASS once the fix landed. Staging-only; production untouched (same migration will apply on next full database CI run against production).
+
+### B-SCC-01: Release guards overwritten by later migrations (att_month_sheet, wf_pending_month, wf_pending_hub_today)
+- Reported: 2026-12-02 · Severity: critical · Area: db
+- Repro: staging `public.att_month_sheet` body has no `module_release_require`; attendance OFF still serves the month sheet.
+- Status: FIXED on branch `claude/scc-final-release-dwzglc` (migration 20261202090000), staging pending owner approval.
+
+### B-SCC-02: Pages added after SCC resolve to no module (closed for everyone)
+- Reported: 2026-12-02 · Severity: critical · Area: web
+- Repro: merge #226 into main → /app/data-entry/live, /app/registers, /app/hub-registers/* show "এই মডিউলটি এখন চালু নেই".
+- Status: FIXED on the same branch.
+
+### B-SCC-03: Data Entry / HK registers RPCs ignore module OFF
+- Reported: 2026-12-02 · Severity: high · Area: db
+- Status: FIXED on the same branch (87 RPCs guarded).
+
+### B-SCC-06: att_versions_windows SQL test fails on the 2nd of each month
+- Reported: 2026-12-02 · Severity: medium · Area: tests (main Tests run 46798749423)
+- Status: FIXED on the same branch.

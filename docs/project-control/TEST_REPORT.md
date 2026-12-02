@@ -2,6 +2,41 @@
 
 > Per-task test evidence। প্রতিটি approved task-এর test result এখানে append হবে।
 
+## SCC-FINAL-01 — System Control Center final release — 2026-12-02 (Claude, branch `claude/scc-final-release-dwzglc`)
+
+Starting point: PR #226 (`chatgpt/module-release-control`, 27 commits) was open and 170 commits behind `main`. It was merged with latest `main` (7 conflicts resolved) and audited against the merged code, staging and the fresh-migration database.
+
+### Bugs found and fixed
+
+| ID | Severity | Bug | Fix |
+|---|---|---|---|
+| B-SCC-01 | critical | Later main migrations (`hub_registers_fixes`, `hk02_hub_times_month`, `data_entry_s03_performance`) ran `create or replace` on `att_month_sheet`, `wf_pending_month`, `wf_pending_hub_today` and replaced the release wrappers with unguarded bodies. **Confirmed on staging:** `public.att_month_sheet` had no guard; `private.wf_pending_month` held an older body than main. | `20261202090000_module_release_scc_final.sql` re-issues main's latest bodies and re-wraps them; new generic invariant test (public RPC with a private twin must call `module_release_require`); System Health shows any gap live. |
+| B-SCC-02 | critical | 23 routes main added (Data Entry ×7, Hub Registers ×3, Register archive, Employee ×9, Staff list ×2, Route PDFs) resolved to no module → `release-unavailable` for **everyone** once SCC merged. Route Centre `pdfs` pane filtered out for everyone. | Registered in `web/src/lib/moduleRelease.ts` (renamed pages keep their old module) and in the DB registry (`legacy_live`, published). Coverage test now checks every route, pane and in-app link. |
+| B-SCC-03 | high | 87 hub-scoped RPCs of Data Entry, HK-02/HK-04, register archive and register duties had no backend release check: turning a module OFF only hid the UI; direct API calls still worked. | `private.release_guard_wrap()` (catalog-driven, idempotent, keeps signature/defaults/TABLE results/volatility/grants) wraps all 87. |
+| B-SCC-04 | medium | One failed snapshot call (busy server) showed "configuration could not be loaded" on every page for 60 s. | Retry after 2/5/10 s, stay loading meanwhile; new browser check (fails without the fix). |
+| B-SCC-05 | medium | Super Admin help text was wrong: "Maintenance: shown but non-interactive" (server blocks it); "Development: Super Admin only" (no bypass exists). History showed raw UUIDs; no System Health. | Mobile-first page rewrite (below). |
+| B-SCC-06 | medium (main, pre-existing) | `99zzz…_att_versions_windows.sql` failed on every 2nd of a month (`m` = month(today-1), corrected day = today-2); main's Tests run failed 2026-12-02. | `m` = month(today-2); identical on all other days. |
+
+### New: Super Admin UI (mobile first)
+System Health card (modules, published, off, limited, RPC guard integrity, DEMO hub), recent changes across all modules with names, searchable/filterable module cards with one-tap ON/OFF (OFF asks for confirmation), Web+Android / Web only / Android only quick choice, accurate Bangla+English stage help. New RPC `module_release_health()` (Super Admin only).
+
+### Results (this branch, local)
+
+| Check | Result |
+|---|---|
+| Fresh PostgreSQL 16, all migrations in order + every SQL test | **4,034 assertions passed**, 0 failing files after B-SCC-06 fix (before: 1 file failing, identical on plain `main`) |
+| `99_release_control_scc_final.sql` (new) | 29/29 — invariant, 87 guards, grants/no anon, defaults, SETOF, idempotency, module OFF/maintenance/hub-limited/web-only refuse with the release error, anon refused, server-side caller trusted, rollback + audit, unassigned hub cannot carry a hub role, Super Admin-only config + health |
+| Migration re-run on an already migrated DB | idempotent (84 "already guarded", 3 re-wrapped) |
+| TypeScript, production build | pass |
+| Node unit suites (module-release 10, nav 18, parser 11, routes 24, plan 16, switch 6, registers 14, dataentry 15+13+11, workscope 6, hk02 20, hk04 13, checkin 19) | all pass |
+| Browser: `moduleRelease.browser.mjs` (Web 1280 + Android bridge 390) | pass, incl. no horizontal scroll and snapshot retry |
+| Browser: `smoke.mjs` (1,036 checks), `riderToday` (6), `authGrants` (2), `offline` | pass (rider/grants fixtures needed the release stub) |
+
+### Not done here (needs owner action)
+- **Staging migration:** the apply via Supabase MCP asked for confirmation and timed out unanswered; staging is unchanged (151 modules, 53 guards, `att_month_sheet` still unguarded). Apply `20261202090000_module_release_scc_final.sql` to staging after approval.
+- **Playwright 5-role and Maestro runs** happen in `release-tests.yml` on this PR against staging (needs the staging migration first for the System Health step; Android/Maestro runs with the `release-candidate` label).
+- **Production:** nothing applied. Rollback: `docs/SCC_FINAL_01_ROLLBACK.sql`.
+
 ## Priority 01 — System Control Center (formerly "Master Module Control Center") Final Completion run — 2026-11-28 (Claude on staging)
 
 > Owner renamed the UI label from "Module Control Center" / "মডিউল নিয়ন্ত্রণ কেন্দ্র" to **"System Control Center" / "সিস্টেম নিয়ন্ত্রণ কেন্দ্র"** in commit after `d7f2808`. The dashboard shortcut link (`web/src/pages/Dashboard.tsx:81`) and the page's own AppShell title (`web/src/pages/users/ModuleControl.tsx:48`) both use the new label. The URL (`/app/module-control`), the React component name (`ModuleControl`), the file path (`web/src/pages/users/ModuleControl.tsx`), the module id (`core`), the DB tables (`private.release_*`) and the RPC names (`public.module_release_*`) all stay as-is because they are internal identifiers whose rename would break shortcuts, bookmarks and existing migrations — same pattern the owner used for keeping `com.xzmteam.erp` (Android), `xzm-team-erp` (Netlify) and `xzm-team-erp-dev` (Supabase) as internal ids while rebranding the user-facing name to "XZM TEAM".
