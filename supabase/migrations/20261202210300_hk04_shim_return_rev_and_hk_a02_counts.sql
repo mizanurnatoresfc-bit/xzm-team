@@ -9,13 +9,15 @@
 --    still receives the caller's revision verbatim so stale-revision detection for the one-card
 --    legacy UI still fires on the pickup half.
 --
--- B. HK-A02 private.hk_day_rows' pickup_return branch computed approved/waiting/returned via
---    count(*) on hk4_entries rows. With PR-UI-01 every (employee, work_date) now has two rows (one
---    pickup twin, one return twin), so those counters double. Fix: drop the ok/back/wait columns
---    from the hk CTE and read them from private.hk4_summary's combined per-person counts, which
---    already treats the two twins as one person-row. The approved sums over the four columns stay
---    correct: a pickup row's return_* is always 0 and vice versa, so summing approved rows of
---    either kind yields the right four numbers.
+-- B. private.hk_day_rows pickup_return branch computed approved/waiting/returned via count(*) on
+--    hk4_entries rows. With PR-UI-01 every (employee, work_date) now has two rows (one pickup
+--    twin, one return twin), so those counters double. Fix: source the combined per-person counts
+--    from private.hk4_summary (which already treats the two twins as one person-row). The approved
+--    sums over the four columns stay correct because a pickup row's return_* is always 0 and vice
+--    versa. This replay of hk_day_rows is based on the hk_final02 (2026-12-02) version so that
+--    every change from hk_final01 (correction / review for delivery_cash, roster-aware
+--    pending_return state, HK-FINAL-02 approvals_waiting & rejected on hub_expense) is preserved
+--    verbatim — the ONLY change is in the pickup_return branch's hk CTE and figures block.
 -- =====================================================================
 
 -- A. shim return-revision live read
@@ -32,8 +34,7 @@ begin
   return private.hk4_entry_combined_json(v_target, v_date, p_hub);
 end $$;
 
--- B. private.hk_day_rows pickup_return branch: use hk4_summary's combined per-person counts.
--- (Other branches of this function are untouched; the signature stays identical.)
+-- B. private.hk_day_rows rebuilt from hk_final02's version with the pickup_return branch patched.
 create or replace function private.hk_day_rows(p_kind text, p_hub uuid, p_from date, p_to date)
 returns table (day date, state text, entries integer, figures jsonb, locked_at timestamptz)
 language plpgsql stable security definer set search_path = '' as $$
@@ -60,10 +61,11 @@ begin
   elsif p_kind = 'delivery_cash' then
     return query
       select s.account_date,
-             case s.status when 'approved' then 'final' when 'submitted' then 'review' else 'draft' end,
+             case s.status when 'approved' then 'final' when 'submitted' then 'review' when 'correction' then 'review' else 'draft' end,
              count(r.id)::integer,
              jsonb_build_object(
                'sheet_status', s.status,
+               'correction', s.status = 'correction',
                'delivery_qty', coalesce(sum(r.delivery_qty), 0),
                'pickup_qty',   coalesce(sum(r.pickup_qty), 0),
                'amount',       coalesce(sum(r.amount), 0),
@@ -80,7 +82,11 @@ begin
     return query
       with sheet as (
         select s.id, s.account_date as d, s.status, s.verified_at,
-               count(x.id)::integer as n, coalesce(sum(x.amount), 0) as total
+               count(x.id)::integer as n, coalesce(sum(x.amount), 0) as total,
+               count(x.id) filter (where x.approval_status = 'pending')::integer as appr_wait,
+               coalesce(sum(x.amount) filter (where x.approval_status = 'pending'), 0) as appr_wait_amount,
+               count(x.id) filter (where x.approval_status = 'rejected')::integer as rejected,
+               coalesce(sum(x.amount) filter (where x.approval_status = 'rejected'), 0) as rejected_amount
           from public.da_sessions s
           left join public.da_expenses x on x.session_id = s.id and x.removed_at is null
          where s.hub_id = p_hub and s.account_date between p_from and p_to
@@ -92,22 +98,27 @@ begin
          group by c.bill_date)
       select coalesce(sh.d, cl.d),
              case when sh.id is null then 'draft'
-                  when sh.status = 'approved' and coalesce(cl.waiting, 0) = 0 then 'final'
-                  when sh.status in ('approved', 'submitted') then 'review'
+                  when sh.status = 'approved' and coalesce(cl.waiting, 0) = 0 and coalesce(sh.appr_wait, 0) = 0 then 'final'
+                  when sh.status in ('approved', 'submitted', 'correction') then 'review'
                   else 'draft' end,
              coalesce(sh.n, 0),
              jsonb_build_object(
                'sheet_status', sh.status,
                'total', coalesce(sh.total, 0),
                'claims_waiting', coalesce(cl.waiting, 0),
-               'claims_waiting_amount', coalesce(cl.waiting_amount, 0)),
+               'claims_waiting_amount', coalesce(cl.waiting_amount, 0),
+               'approvals_waiting', coalesce(sh.appr_wait, 0),
+               'approvals_waiting_amount', coalesce(sh.appr_wait_amount, 0),
+               'rejected', coalesce(sh.rejected, 0),
+               'rejected_amount', coalesce(sh.rejected_amount, 0),
+               'correction', sh.status = 'correction'),
              sh.verified_at
         from sheet sh full join claims cl on cl.d = sh.d;
 
   elsif p_kind = 'pickup_return' then
     -- PR-UI-01: counts come from private.hk4_summary (combined per-person), not count(*) on
-    -- hk4_entries rows (which doubles after the pickup/return kind split). The approved sums are
-    -- safe because a pickup row's return_* is always 0 and vice versa.
+    -- hk4_entries rows (which doubles after the pickup/return kind split). Approved sums over the
+    -- four columns stay correct: a pickup row's return_* is always 0 and vice versa.
     return query
       with hk as (
         select x.work_date as d,
@@ -201,15 +212,24 @@ begin
                coalesce(p.total, 0) as total, coalesce(p.waiting_total, 0) as waiting_total,
                coalesce(o.n, 0) as onn, coalesce(o.ok, 0) as ook, coalesce(o.delivery, 0) as delivery, coalesce(o.delivery_return, 0) as delivery_return
           from pend p full join ops o on o.d = p.d),
+      ros as (
+        select dd.d, r.employee_id, r.on_leave
+          from dd cross join lateral private.wf_pending_roster(p_hub, dd.d) r
+         where not r.is_backup),
       miss as (
-        select dd.d, count(e.id)::integer as n
-          from dd
-          join public.employees e on e.hub_id = p_hub and e.archived_at is null and e.status = 'active'
-                                 and coalesce(e.joining_date, (e.created_at at time zone 'Asia/Dhaka')::date) <= dd.d
-         where not exists (select 1 from latest l where l.d = dd.d and l.employee_id = e.id and l.ok)
+        select dd.d,
+               count(r.employee_id)::integer as roster,
+               count(r.employee_id) filter (where not r.on_leave
+                 and not exists (select 1 from latest l where l.d = dd.d and l.employee_id = r.employee_id and l.ok))::integer as n,
+               count(r.employee_id) filter (where exists (select 1 from latest l
+                 where l.d = dd.d and l.employee_id = r.employee_id and l.back))::integer as rback
+          from dd left join ros r on r.d = dd.d
          group by dd.d)
       select dd.d,
-             case when dd.pn - dd.pok > 0 or dd.onn - dd.ook > 0 then 'review'
+             case when dd.pn - dd.pok - dd.pback > 0 or dd.onn - dd.ook > 0 then 'review'
+                  when coalesce(m.roster, 0) = 0 then case when dd.pback > 0 then 'review' else 'draft' end
+                  when coalesce(m.rback, 0) > 0 then 'review'
+                  when coalesce(m.n, 0) > 0 then 'draft'
                   when lk.at is not null then 'final'
                   when coalesce(m.n, 0) = 0 and dd.d < private.wf_today() - private.wf_backdate() then 'final'
                   when coalesce(m.n, 0) = 0 then 'approved'
@@ -219,6 +239,8 @@ begin
                                 'approved', dd.pok, 'returned', dd.pback,
                                 'waiting', dd.pn - dd.pok - dd.pback,
                                 'missing', coalesce(m.n, 0),
+                                'roster', coalesce(m.roster, 0),
+                                'no_roster', coalesce(m.roster, 0) = 0,
                                 'delivery', dd.delivery, 'delivery_return', dd.delivery_return,
                                 'return_entries', dd.onn,
                                 'return_entries_waiting', dd.onn - dd.ook,

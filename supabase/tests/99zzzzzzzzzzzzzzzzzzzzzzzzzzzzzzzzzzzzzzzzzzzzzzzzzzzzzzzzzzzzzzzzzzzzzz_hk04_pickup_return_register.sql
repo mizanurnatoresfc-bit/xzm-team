@@ -13,12 +13,26 @@ begin execute statement; return null; exception when others then return sqlerrm;
 -- PR-UI-01: hk4_entries now has one row per (employee, work_date, kind). The helpers below prefer
 -- the pickup twin so the pre-split tests that count "the entry of the day" keep making sense;
 -- hk4_cnt counts distinct work_dates so "ONE row per day" assertions remain valid for the pair.
+-- hk4_decide_day approves (or sends back) BOTH twins at once, preserving the pre-split "the
+-- manager decides the day" semantic that the tests below assume.
 create function tests.hk4_eid(p_emp uuid, p_date date default null) returns uuid language sql security definer as
   $$ select id from public.hk4_entries where employee_id = p_emp and work_date = coalesce(p_date, private.wf_today()) and kind = 'pickup' $$;
+create function tests.hk4_eid_return(p_emp uuid, p_date date default null) returns uuid language sql security definer as
+  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = coalesce(p_date, private.wf_today()) and kind = 'return' $$;
 create function tests.hk4_cnt(p_emp uuid, p_date date) returns bigint language sql security definer as
   $$ select count(distinct work_date) from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
 create function tests.hk4_val(p_emp uuid, p_date date, p_col text) returns text language plpgsql security definer as
   $$ declare v text; begin execute format('select %I::text from public.hk4_entries where employee_id = $1 and work_date = $2 and kind = ''pickup''', p_col) into v using p_emp, p_date; return v; end $$;
+create function tests.hk4_decide_day(p_emp uuid, p_date date, p_rev integer, p_approve boolean, p_reason text default null) returns void
+  language plpgsql security definer as $$
+  declare xp public.hk4_entries; xr public.hk4_entries;
+  begin
+    select * into xp from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'pickup';
+    select * into xr from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'return';
+    if xp.id is not null then perform public.hk4_decide(xp.id, coalesce(xp.revision, p_rev), p_approve, p_reason); end if;
+    if xr.id is not null then perform public.hk4_decide(xr.id, coalesce(xr.revision, p_rev), p_approve, p_reason); end if;
+  end $$;
+grant execute on function tests.hk4_eid_return(uuid, date), tests.hk4_decide_day(uuid, date, integer, boolean, text) to authenticated;
 create function tests.hk4_note(p_profile uuid, p_like text) returns bigint language sql security definer as
   $$ select count(*) from public.notifications where profile_id = p_profile and title like p_like $$;
 create function tests.hk4_duty_id(p_emp uuid) returns bigint language sql security definer as
@@ -143,13 +157,17 @@ select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_day(%L)$$, tests.i
 -- ============ 6. approve / return / correct / write for a rider ============
 select tests.login(tests.id('hub_mgr'));
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 99, true)$$, tests.hk4_eid(tests.id('k1')))) = '40001', 'approving a stale revision is refused');
-select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k1')), 2, true) ->> 'status') = 'approved', 'the manager approves rider one''s entry');
+-- PR-UI-01: approve BOTH twins so the day's four totals land on the main register.
+select public.hk4_decide(tests.hk4_eid(tests.id('k1')), 2, true);
+select tests.ok((public.hk4_decide(tests.hk4_eid_return(tests.id('k1')), 2, true) ->> 'status') = 'approved', 'the manager approves rider one''s entry (both twins)');
 select tests.ok((public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_parcels')::int = 12 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_merchants')::int = 5
                 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'return_parcels')::int = 3 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'return_merchants')::int = 2,
   'approval puts 12/5/3/2 on the main register — the four totals are apart');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 3, true)$$, tests.hk4_eid(tests.id('k1')))) = '22023', 'an approved entry cannot be approved twice');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 1, false, '')$$, tests.hk4_eid(tests.id('k2')))) = '22023', 'sending back needs a reason');
-select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k2')), 1, false, 'মার্চেন্ট সংখ্যা যাচাই করুন') ->> 'status') = 'returned', 'the manager sends rider two''s entry back with a reason');
+-- PR-UI-01: send BOTH twins back so the combined status is 'returned' and the rider can re-submit via the shim.
+select public.hk4_decide(tests.hk4_eid(tests.id('k2')), 1, false, 'মার্চেন্ট সংখ্যা যাচাই করুন');
+select tests.ok((public.hk4_decide(tests.hk4_eid_return(tests.id('k2')), 1, false, 'মার্চেন্ট সংখ্যা যাচাই করুন') ->> 'status') = 'returned', 'the manager sends rider two''s entry back with a reason (both twins)');
 select tests.ok((select (c ->> 'returned')::int = 1 and (c ->> 'approved')::int = 1 from (select public.hk4_day(tests.id('hub_a1')) -> 'counts' c) x), 'dashboard: 1 approved, 1 sent back');
 select tests.login(tests.id('k_u2'));
 select tests.ok((public.hk4_my(tests.id('hub_a1')) -> 'entry' ->> 'return_reason') = 'মার্চেন্ট সংখ্যা যাচাই করুন' and (public.hk4_my(tests.id('hub_a1')) ->> 'can_write')::boolean, 'rider two sees the reason and may write again');

@@ -176,9 +176,12 @@ select tests.ok(not has_function_privilege('anon', 'private.wf_day_locked(uuid, 
 
 -- ================= 3 + 4. an old day closes by itself; incomplete is never final =================
 -- day A (today - 5): only rider one wrote and was approved; rider two never wrote
-insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants,
+-- PR-UI-01: hk4_entries now has one row per (employee, work_date, kind). Insert both twins so the
+-- combined view matches the legacy four-number entry the test is constructing.
+insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants,
                                 status, written_by, decided_at)
-values (tests.id('hub_a1'), private.hub_zone(tests.id('hub_a1')), tests.id('a2_r1'), (select today from t2) - 5, 4, 2, 0, 0, 'approved', 'rider', now());
+values (tests.id('hub_a1'), private.hub_zone(tests.id('hub_a1')), tests.id('a2_r1'), (select today from t2) - 5, 'pickup', 4, 2, 0, 0, 'approved', 'rider', now()),
+       (tests.id('hub_a1'), private.hub_zone(tests.id('hub_a1')), tests.id('a2_r1'), (select today from t2) - 5, 'return', 0, 0, 0, 0, 'approved', 'rider', now());
 select tests.ok((private.hk4_day_info(tests.id('hub_a1'), (select today from t2) - 5) ->> 'closed')::boolean
             and private.hk4_day_info(tests.id('hub_a1'), (select today from t2) - 5) ->> 'closed_by' = 'window',
   'with no report time an old day is closed by its writing window (it used to stay open for ever)');
@@ -194,8 +197,12 @@ select tests.ok(tests.a2_state(format($$select public.hk4_save(%L, %L, 1, 1, 0, 
   'a closed day cannot be written');
 select tests.logout();
 -- day B (today - 6): both wrote and were approved
-insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_at)
-select tests.id('hub_a1'), private.hub_zone(tests.id('hub_a1')), e, (select today from t2) - 6, 2, 1, 1, 1, 'approved', 'rider', now()
+-- PR-UI-01: both pickup and return twins per rider per day.
+insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_at)
+select tests.id('hub_a1'), private.hub_zone(tests.id('hub_a1')), e, (select today from t2) - 6, 'pickup', 2, 1, 0, 0, 'approved', 'rider', now()
+  from unnest(array[tests.id('a2_r1'), tests.id('a2_r2')]) e
+union all
+select tests.id('hub_a1'), private.hub_zone(tests.id('hub_a1')), e, (select today from t2) - 6, 'return', 0, 0, 1, 1, 'approved', 'rider', now()
   from unnest(array[tests.id('a2_r1'), tests.id('a2_r2')]) e;
 select tests.login(tests.id('hub_mgr'));
 select tests.ok(public.hk_register_day(tests.id('hub_a1'), 'pickup_return', (select today from t2) - 6) ->> 'state' = 'final'
