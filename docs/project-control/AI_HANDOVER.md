@@ -101,7 +101,7 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 - **Staging apply "timeout" = the Supabase connector's destructive-statement confirmation**, not the network. Avoid `drop …` in migrations meant for the connector (use `create or replace trigger`); a file with DROP / UPDATE / ALTER … RENAME waits for a human answer.
 - Staging keeps the #226 wrappers: `public.wf_pending_month` / `wf_pending_hub_today` call `private.<same name>` — apply new bodies of those two as `private.*` there (`docs/hk-final-02-staging/`).
 - Rules: the pending register's due people are the MAIN `pending_return` roster (`private.wf_pending_roster`) everywhere — lock, archive, summary, month; empty roster is never complete; never delete from `wf_pending_approvals`. Accounts says `correction`, never `returned`; an expense with `approval_status = 'pending'` keeps the hub-expense day out of `final`.
-- Proof: `scripts/role-demo/hk_final02_staging_e2e.sql` (DB, five roles, rolled back, 38/38) and Release-test module `hkfinal` (browser, read-only). Production rollout steps: TEST_REPORT "HK-FINAL-02".
+- Proof: `scripts/role-demo/hk_final02_staging_e2e.sql` (DB, five roles, rolled back, 38/38) and Release-test module `hkfinal` (browser, read-only). **Release Gate green** on `2cd32e1` (run 46814338684: web 62/43/43/43, Android 7/7). Production rollout steps: TEST_REPORT "HK-FINAL-02".
 
 ### DE-FINAL-01 (2026-12-01) — read first
 - PR #319 (draft) = final Smart Data Entry 2.0 integration. **Release Gate green** on `afa7627` (final run 46684555930: web 62/62 + 43/43 + 43/43, Android 7/7). Not merged, not on production — waiting for the Owner's final approval.
