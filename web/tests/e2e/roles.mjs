@@ -41,6 +41,33 @@ try {
       }
       pass(role, row.path, 'open')
     }
+    if (role === 'zonal') {
+      const checks = [
+        ['/app/data-entry/settings', async () => {
+          await page.getByTestId('smart-pickup-mode').waitFor({ timeout: 15000 })
+          await page.getByTestId('perf-mode').waitFor({ timeout: 15000 })
+          await page.locator('[data-setting=reports]').waitFor({ timeout: 15000 })
+        }],
+        ['/app/data-entry/team', async () => {
+          await page.locator('.de-person-name').first().click({ timeout: 15000 })
+          const person = page.locator('.de-person-open .de-person-body')
+          for (const part of ['hubs', 'level', 'targets', 'duties', 'head', 'history']) {
+            await person.locator(`[data-part="${part}"]`).waitFor({ timeout: 15000 })
+          }
+        }],
+      ]
+      for (const [path, verify] of checks) {
+        try {
+          const got = await visit(page, path)
+          if (got.state !== 'open') throw new Error(`expected open, got ${got.state} ${got.at}`)
+          await verify()
+          pass(role, path, 'Data Entry controls visible on staging')
+        } catch (error) {
+          fail(role, path, error.message)
+          await shoot(page, role, path)
+        }
+      }
+    }
     await ctx.close()
   }
 } finally {
