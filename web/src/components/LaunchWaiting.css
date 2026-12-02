@@ -59,3 +59,42 @@
   font-size: clamp(1.4rem, 6vw, 2.1rem);
   font-variant-numeric: tabular-nums;
 }
+
+.launch-waiting__actions {
+  display: grid;
+  gap: .65rem;
+  margin-top: 1.5rem;
+  text-align: left;
+}
+
+.launch-waiting__actions h2 {
+  margin: 0;
+  color: inherit;
+  font-size: 1.15rem;
+}
+
+.launch-waiting__actions a {
+  display: grid;
+  gap: .2rem;
+  padding: .8rem 1rem;
+  border: 1px solid #466278;
+  border-radius: .65rem;
+  background: #20384e;
+  color: #fff;
+  text-decoration: none;
+}
+
+.launch-waiting__actions a span {
+  color: #d2e0ed;
+}
+
+.launch-waiting__actions a:focus-visible {
+  outline: 2px solid #ffd586;
+  outline-offset: 2px;
+}
+
+.launch-task {
+  width: min(100%, 75rem);
+  margin-inline: auto;
+  padding: 1rem;
+}

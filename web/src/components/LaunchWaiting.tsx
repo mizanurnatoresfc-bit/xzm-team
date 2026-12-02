@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import './LaunchWaiting.css'
@@ -20,7 +21,16 @@ export function useLaunchCountdown() {
   return seconds
 }
 
-export function LaunchWaiting({ user, seconds }: { user: User; seconds: number }) {
+type LaunchAction = { to: string; title: string; detail: string }
+
+export const launchActions: LaunchAction[] = [
+  { to: '/app/me/complete', title: 'নিজের প্রোফাইল ১০০% করুন', detail: 'বাকি তথ্য ও প্রয়োজনীয় নথি জমা দিন।' },
+  { to: '/app/workforce/given', title: 'আমার লোক', detail: 'যাঁকে রেফারেন্সে এনেছেন, তাঁর তথ্য দিন।' },
+  { to: '/app/workforce/hand', title: 'আমার হাতে লোক আছে', detail: 'নতুন প্রার্থীর নাম, ফোন নম্বর ও পদবি দিন।' },
+  { to: '/app/users?bulk=1', title: 'সহকর্মীর লগইন খুলতে সাহায্য করুন', detail: 'যাঁদের লগইন বাকি, তাঁদের আইডি সেটআপ করুন।' },
+]
+
+export function LaunchWaiting({ user, seconds, actions }: { user: User; seconds: number; actions: LaunchAction[] }) {
   const userId = user.id
   const [identity, setIdentity] = useState<{ name?: string; position?: string }>({})
 
@@ -66,6 +76,12 @@ export function LaunchWaiting({ user, seconds }: { user: User; seconds: number }
           <strong>{digits.format(value)}</strong><span>{label}</span>
         </div>)}
       </div>
+      <nav className="launch-waiting__actions" aria-label="উদ্বোধনের প্রস্তুতি">
+        <h2>সাইটের কাজ চলছে</h2>
+        {actions.map(({ to, title, detail }) => <Link key={to} to={to}>
+          <strong>{title}</strong><span>{detail}</span>
+        </Link>)}
+      </nav>
     </section>
   </main>
 }

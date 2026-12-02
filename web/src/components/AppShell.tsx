@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate, useNavigationType, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { HUB_SECTION_PERMS, linkAllowed, panelLevel, tabActive } from '../lib/menu'
 import { QUICK, tabsFor } from '../lib/navTabs'
@@ -355,7 +355,20 @@ function roleClass(code: string) {
 }
 
 /** Page frame for every signed-in screen: grouped icon menu, top bar (search, alerts, language, theme, profile), title row. */
-export function AppShell({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+type AppShellProps = { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }
+
+export function AppShell(props: AppShellProps) {
+  const context = useOutletContext<{ launchWaiting: boolean } | null>()
+  if (!context?.launchWaiting) return <FullAppShell {...props} />
+  return <main className="launch-task">
+    <Link to="/app">← প্রস্তুতি হোম</Link>
+    <h1>{props.title}</h1>
+    {props.subtitle && <div>{props.subtitle}</div>}
+    {props.children}
+  </main>
+}
+
+function FullAppShell({ title, subtitle, actions, children }: AppShellProps) {
   const employeeAccess = useEmployeeManagement().data
   const { can, signOut, session, isSuperAdmin, menu, menuUnavailable } = useAuth()
   const layout = useMenuLayout()
