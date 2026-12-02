@@ -1,10 +1,15 @@
 import { useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
+import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
+import { org, hrFriendly } from '../../lib/hr'
+import { hubApi } from '../../lib/hub'
+import { scopeHubs } from '../../lib/lifecycle'
 import { routePdfAreaMatcher } from '../../lib/routePdfAreas'
 import { applyAlias, classifyRows, learnAlias, pdfFingerprint, reconcile, withAliases, type AliasBook, type Reconcile } from '../../lib/routeAddress'
 import { hasGps, placeName, type RouteHub } from '../../lib/routes'
 import { placeToStop, usePlaces } from '../zonal/RoutePlaces'
+import { useLoad } from '../accounts/ui'
 import type { PaneCtx } from './panes'
 
 // hint: privacy-safe words of an address still waiting for review (no name, phone or long numbers); dropped once matched
@@ -29,15 +34,45 @@ export function RouteParcelPdfs({ c }: { c: PaneCtx }) {
   const { session } = useAuth()
   const { L } = usePrefs()
   const catalog = usePlaces()
-  const hubs = c.o?.hubs ?? []
-  if (!hubs.length || !session) return <p>{L('এই জোনে কোনো হাব পাওয়া যায়নি।', 'No hubs are available in this zone.')}</p>
+  if (!session) return null
+  if (!c.o) return <OwnHubPdf c={c} account={session.user.id} catalog={catalog} />
+  const hubs = c.o.hubs
+  if (!hubs.length) return <p>{L('এই জোনে কোনো হাব পাওয়া যায়নি।', 'No hubs are available in this zone.')}</p>
   return <div>
     {hubs.filter(hub => !c.hub || c.hub === hub.id).map(hub =>
-      <HubPdfPanel key={session.user.id + ':' + hub.id} c={c} hub={hub} account={session.user.id} catalog={catalog} />)}
+      <HubPdfPanel key={session.user.id + ':' + hub.id} c={c} hub={hub} account={session.user.id} catalog={catalog} editable={c.canEdit(hub.id)} />)}
   </div>
 }
 
-function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; account: string; catalog: ReturnType<typeof usePlaces> }) {
+function OwnHubPdf({ c, account, catalog }: { c: PaneCtx; account: string; catalog: ReturnType<typeof usePlaces> }) {
+  const { grants } = useAuth()
+  const { L } = usePrefs()
+  const preferred = useWorkHub(account)
+  const locations = useLoad(() => org.hubs(), [account])
+  const active = (locations.data ?? []).filter(hub => !hub.archived_at && hub.status === 'active')
+  const writable = scopeHubs(grants, active, 'ops.route.edit')
+  const readable = scopeHubs(grants, active, 'ops.route.view')
+  const available = active.filter(hub => readable.includes(hub) || writable.includes(hub))
+  const selected = available.length === 1 ? available[0] : resolveWorkHub(available, preferred)
+  const team = useLoad(async () => {
+    if (!selected) return null
+    const [people, positions] = await Promise.all([hubApi.team(selected.id, 'active'), org.positions()])
+    const riders = new Set(positions.filter(position => /rider|রাইডার|delivery/i.test(
+      [position.code, position.name, position.name_bn].join(' '),
+    )).map(position => position.id))
+    return { hub: selected.id, staff: people.map(person => ({
+      id: person.id, name: person.full_name, code: person.employee_code, rider: !!person.position_id && riders.has(person.position_id), routes: 0,
+    })) }
+  }, [selected?.id])
+  if (locations.error || team.error) return <p className="da-error">{hrFriendly(locations.error ?? team.error)}</p>
+  if (!locations.data || (selected && team.data?.hub !== selected.id)) return <p className="muted">{L('লোড হচ্ছে…', 'Loading…')}</p>
+  if (!available.length) return <p className="notice">{L('এই কাজের জন্য কোনো হাবে অনুমতি নেই।', 'No hub is available for this task.')}</p>
+  if (!selected || !team.data) return <p className="notice">{L('হেডার থেকে কাজের হাব বেছে নিন।', 'Choose your working hub in the header.')}</p>
+  return <HubPdfPanel key={account + ':' + selected.id} c={c} account={account} catalog={catalog} editable={writable.includes(selected)}
+    hub={{ id: selected.id, code: selected.code, name: selected.name, lat: null, lng: null, staff: team.data.staff }} />
+}
+
+function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: RouteHub; account: string; catalog: ReturnType<typeof usePlaces>; editable: boolean }) {
   const { L, n, lang } = usePrefs()
   const places = useMemo(() => catalog.places.filter(place => !place.hidden && hasGps(place)), [catalog.places])
   const byId = useMemo(() => new Map(places.map(place => [place.id, place])), [places])
@@ -63,7 +98,6 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
   const [search, setSearch] = useState('')
   // the words to learn from this correction (the row's hint by default; a manager can shorten it to the village name)
   const [phrase, setPhrase] = useState('')
-  const editable = c.canEdit(hub.id)
   const filtered = files.filter(file => (!from || file.day >= from) && (!to || file.day <= to))
   const inbound = filtered.filter(file => !file.rider)
   const assigned = uniqueParcels(filtered.filter(file => file.rider))
@@ -187,9 +221,9 @@ function HubPdfPanel({ c, hub, account, catalog }: { c: PaneCtx; hub: RouteHub; 
         <p>{L('অ্যাসাইন', 'Assigned')} {n(rows.size)} · {L('দিন', 'Days')} {n(days)} · {L('দৈনিক গড় লোড', 'Average daily load')} {days ? n(Math.round(rows.size / days)) : '—'}
           {' · '}{L('সর্বোচ্চ দৈনিক লোড', 'Peak daily load')} {days ? n(peak) : '—'}
           {' · '}{L('PDF-এ দেখা হাবের ইনকামিং এলাকার অংশ', 'Share of observed incoming areas')} {areas.size ? n(Math.round(100 * [...riderAreas].filter(id => areas.has(id)).length / areas.size)) + '%' : '—'}</p>
-        <button type="button" className="secondary sm" disabled={!editable || !stops.length}
-          onClick={() => c.edit({ hub_id: hub.id, name: rider.name, stops: stops.slice(0, limit) })}>{L('রুটের খসড়া খুলুন', 'Open route draft')}</button>
-        {stops.length > limit && <p>{L('খসড়ায় প্রথম', 'Draft includes the first')} {n(limit)} {L('স্টপ থাকবে।', 'stops.')}</p>}
+        {c.o && <button type="button" className="secondary sm" disabled={!editable || !stops.length}
+          onClick={() => c.edit({ hub_id: hub.id, name: rider.name, stops: stops.slice(0, limit) })}>{L('রুটের খসড়া খুলুন', 'Open route draft')}</button>}
+        {c.o && stops.length > limit && <p>{L('খসড়ায় প্রথম', 'Draft includes the first')} {n(limit)} {L('স্টপ থাকবে।', 'stops.')}</p>}
       </div>
     })}
     <h3>{L('আপলোড ইতিহাস', 'Upload history')}</h3>

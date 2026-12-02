@@ -12,7 +12,7 @@ import { RiderPicker } from '../zonal/RouteSettings'
 import { RouteEditor, type NewDraft } from './RouteEditor'
 import { PANE_VIEWS, type PaneCtx } from './panes'
 import { usePrefs } from '../../lib/prefs'
-import { ROUTE_PAGE, ROUTE_PDFS_PAGE } from '../../lib/routeAccess'
+import { ROUTE_PAGE, ROUTE_PDFS_PAGE, ROUTE_PERMS } from '../../lib/routeAccess'
 import { runChecks } from '../../lib/routeChecks'
 import { PANE_GROUPS, panesFor, pickPane, type PaneGroup } from '../../lib/routeModule'
 import { fmtKm, hasGps, routeApi, routeFriendly, type RouteHub, type ZoneRoute } from '../../lib/routes'
@@ -47,7 +47,7 @@ export function RouteModule({ standalonePdfs = false }: { standalonePdfs?: boole
   const hasZone = (zones.data?.length ?? 0) > 0
   const panes = useMemo(() => panesFor({ can, menu, hasZone, visits: base ? base.can.visits : undefined }), [can, menu, hasZone, base])
   const cur = zonesReady ? (standalonePdfs ? panes.find(p => p.id === 'pdfs') : pickPane(panes, want)) : undefined
-  const zonePane = cur?.needs === 'zone'
+  const zonePane = cur?.needs === 'zone' || (cur?.id === 'pdfs' && hasZone && ROUTE_PERMS.zone.some(can))
   // The road lines (thousands of points a route) are not in the zone data: they are fetched only while something draws or keeps them (the map, the route editor).
   const needRoads = !!base && (cur?.id === 'map' || !!edit)
   const roads = useLoad(async () => needRoads && zone ? { src: ov.data, paths: await routeApi.roadPaths(zone) } : null, [zone, needRoads, ov.data])
