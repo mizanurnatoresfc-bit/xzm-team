@@ -65,6 +65,12 @@ select tests.logout();
 select tests.ok(tests.wr_approved(tests.id('w3')), 'the approved count is still the latest and still approved');
 
 -- ============ 2. day lock on every write path (admin / hub manager write, only the zonal reviewer opens) ============
+-- HK-FINAL-01 (#316): a hub without a main pending/return roster can never be locked as complete
+select tests.login(tests.id('admin'));
+select tests.ok(position('no duty roster' in tests.wr_msg(format($$select public.wf_register_day_lock_set(%L, %L, 'pending_return')$$,
+  tests.id('hub_a1'), (select today from wt)))) > 0, 'an empty duty roster is refused, never locked as a finished register');
+select tests.login(tests.id('hub_mgr'));
+select public.wf_register_duty_assign(tests.id('hub_a1'), 'pending_return', tests.id('w1'), false, 'main');
 select tests.login(tests.id('admin'));
 select tests.ok(tests.wr_state(format($$select public.wf_register_day_lock_set(%L, %L, 'pending_return')$$, tests.id('hub_a1'), (select today from wt))) = '22023',
   'the day cannot be locked while somebody has no approved entry');
