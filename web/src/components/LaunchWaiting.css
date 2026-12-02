@@ -98,3 +98,95 @@
   margin-inline: auto;
   padding: 1rem;
 }
+
+.launch-waiting {
+  position: relative;
+  isolation: isolate;
+}
+
+.launch-waiting__card {
+  position: relative;
+  background: #102235ed;
+}
+
+.launch-fireworks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.launch-fireworks i {
+  position: absolute;
+  top: 9%;
+  left: 14%;
+  color: #ffd586;
+  animation-delay: -1s;
+}
+
+.launch-fireworks i:nth-child(2) {
+  top: 16%;
+  left: 84%;
+  color: #69e1ce;
+  animation-delay: -3s;
+}
+
+.launch-fireworks i:nth-child(3) {
+  top: 57%;
+  left: 8%;
+  color: #ff93bc;
+  animation-delay: -2.3s;
+}
+
+.launch-fireworks i:nth-child(4) {
+  top: 74%;
+  left: 93%;
+  color: #8ec5ff;
+  animation-delay: -4.1s;
+}
+
+.launch-fireworks i::before,
+.launch-fireworks i::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  animation-delay: inherit;
+}
+
+.launch-fireworks i::before {
+  width: 4px;
+  height: 14px;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+  animation-name: launch-rocket;
+  animation-duration: 4.6s;
+  animation-iteration-count: infinite;
+}
+
+.launch-fireworks i::after {
+  width: 5px;
+  height: 5px;
+  box-shadow: 0 -52px currentColor, 32px -38px currentColor, 53px 0 currentColor,
+    32px 38px currentColor, 0 52px currentColor, -32px 38px currentColor,
+    -53px 0 currentColor, -32px -38px currentColor, 13px -25px currentColor,
+    25px 13px currentColor, -13px 25px currentColor, -25px -13px currentColor;
+  animation-name: launch-burst;
+  animation-duration: 4.6s;
+  animation-iteration-count: infinite;
+}
+
+@keyframes launch-rocket {
+  0% { opacity: 0; transform: translate(-28px, 115px) rotate(16deg); }
+  9% { opacity: .85; }
+  23%, 100% { opacity: 0; transform: translate(0, 0) rotate(16deg); }
+}
+
+@keyframes launch-burst {
+  0%, 20% { opacity: 0; transform: scale(.12); }
+  26% { opacity: .88; }
+  63%, 100% { opacity: 0; transform: translateY(15px) scale(1.65); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launch-fireworks { display: none; }
+}

@@ -4,7 +4,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import './LaunchWaiting.css'
 
-const launchTime = Date.parse('2026-12-03T17:15:00+06:00')
+const launchTime = Date.parse('2026-12-03T19:00:00+06:00')
 const launchSite = ['xzmteam.com', 'www.xzmteam.com'].includes(window.location.hostname)
 const remainingSeconds = () => Math.max(0, Math.ceil((launchTime - Date.now()) / 1000))
 const digits = new Intl.NumberFormat('bn-BD', { minimumIntegerDigits: 2, useGrouping: false })
@@ -63,10 +63,13 @@ export function LaunchWaiting({ user, seconds, actions }: { user: User; seconds:
   ]
 
   return <main className="launch-waiting" lang="bn">
+    <div className="launch-fireworks" aria-hidden="true">
+      <i /><i /><i /><i />
+    </div>
     <section className="launch-waiting__card" aria-labelledby="launch-title">
       <img src="/logo-192.png" width="56" height="56" alt="XZM TEAM" />
-      <h1 id="launch-title">চমকটা কী? দেখা হবে আগামীকাল!</h1>
-      <p>সবার জন্য প্রস্তুত XZM TEAM। নতুন প্যানেল খুলবে ৩ ডিসেম্বর বিকেল ৫:১৫-তে, বাংলাদেশ সময়।</p>
+      <h1 id="launch-title">আগামীকাল সন্ধ্যা ৭টায় দেখা হবে!</h1>
+      <p>সবার জন্য প্রস্তুত XZM TEAM। নতুন প্যানেল খুলবে ৩ ডিসেম্বর সন্ধ্যা ৭টায়, বাংলাদেশ সময়।</p>
       {(name || identity.position) && <div className="launch-waiting__identity">
         {name && <strong>{name}</strong>}
         {identity.position && <span>{identity.position}</span>}
