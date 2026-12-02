@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type PropsWithChildren } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { moduleForAddress, type ReleasePlatform } from './moduleRelease'
@@ -8,6 +8,8 @@ import { supabase } from './supabase'
 import { useWorkHub } from './workHub'
 
 export type ReleaseDecisions = Record<string, { allowed: boolean; order: number | null }>
+
+const RETRY_MS = [2000, 5000, 10000]
 
 export async function releaseSnapshot(platform: ReleasePlatform, hub: string | null, preview: string | null) {
   const { data, error } = await withTimeout(Promise.resolve(supabase.rpc('module_release_snapshot', {
@@ -58,27 +60,41 @@ export function ReleaseProvider({ children }: PropsWithChildren) {
   const [snapshot, setSnapshot] = useState<{ key: string; data: ReleaseDecisions | null }>()
   const [refreshCount, setRefreshCount] = useState(0)
   const refresh = useCallback(() => setRefreshCount(n => n + 1), [])
+  const snapshotKey = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!user) return
     let current = true
     let request = 0
+    let failures = 0
+    let retry: number | undefined
     const load = () => {
       const call = ++request
       const cache = 'xzm_release_' + key
+      clearTimeout(retry)
       void releaseSnapshot(platform, hub, preview).then(
         data => {
           if (!current || call !== request) return
+          failures = 0
+          snapshotKey.current = key
           setSnapshot({ key, data })
           if (!preview) try { localStorage.setItem(cache, JSON.stringify(data)) } catch { /* storage unavailable */ }
         },
         error => {
           if (!current || call !== request) return
+          // A single failed or timed-out load (a busy server, a flaky phone network) must not close every page for a
+          // minute: retry soon a few times and stay "loading" meanwhile, unless decisions for this key are already shown.
+          if (failures < RETRY_MS.length) {
+            retry = window.setTimeout(load, RETRY_MS[failures++])
+            if (snapshotKey.current === key) return
+            if (navigator.onLine && classifyError(error) !== 'network') return
+          }
           let data: ReleaseDecisions | null = null
           if (!preview && (!navigator.onLine || classifyError(error) === 'network')) {
             try { data = JSON.parse(localStorage.getItem(cache) ?? 'null') as ReleaseDecisions | null } catch { /* unreadable cache */ }
           } else {
             try { localStorage.removeItem(cache) } catch { /* storage unavailable */ }
           }
+          snapshotKey.current = data ? key : undefined
           setSnapshot({ key, data })
         },
       )
@@ -87,7 +103,7 @@ export function ReleaseProvider({ children }: PropsWithChildren) {
     const timer = window.setInterval(load, 60_000)
     window.addEventListener('focus', load)
     window.addEventListener('online', load)
-    return () => { current = false; clearInterval(timer); window.removeEventListener('focus', load); window.removeEventListener('online', load) }
+    return () => { current = false; clearInterval(timer); clearTimeout(retry); window.removeEventListener('focus', load); window.removeEventListener('online', load) }
   }, [hub, key, platform, preview, refreshCount, user])
 
   const data = snapshot?.key === key ? snapshot.data : undefined

@@ -27,6 +27,7 @@ try {
     let blocked = 'accounts.daily'
     let saved
     let requestPlatform
+    let failFirstSnapshot = true   // a busy server answers the first snapshot with 500; the provider must retry, not close pages
     const catalog = {
       modules: [{ id: 'accounts.daily', parent: 'accounts', revision: 0, config: releaseDefaults, evidence: null, verified: false }],
       roles: [{ id: 'manager', name: 'Hub Manager' }], hubs: [{ id: demoHub, name: 'DEMO Hub', code: 'DEMO' }],
@@ -42,6 +43,7 @@ try {
       if (url.includes('/rpc/my_permissions')) return json([{ permission_code: superAdmin ? '*' : 'hr.attendance.self', scope_type: 'global', is_super: superAdmin }])
       if (url.includes('/rpc/my_menu')) return json(null)
       if (url.includes('/rpc/module_release_snapshot')) {
+        if (failFirstSnapshot) { failFirstSnapshot = false; return route.fulfill({ status: 500, json: { message: 'busy' }, headers: cors }) }
         const { p_platform, p_hub, p_preview } = route.request().postDataJSON()
         requestPlatform = p_platform
         return json(Object.fromEntries(Object.keys(moduleRegistry).map(id => [id, {
@@ -66,6 +68,8 @@ try {
     const page = await context.newPage()
     await page.goto(base + '/app/accounts/daily')
     await page.getByRole('heading', { name: 'এই মডিউলটি এখন চালু নেই' }).waitFor()
+    assert.equal(failFirstSnapshot, false, 'the first snapshot failed and was retried')
+    assert.equal(await page.getByRole('heading', { name: 'মডিউলের কনফিগারেশন লোড করা যায়নি' }).count(), 0)
     assert.equal(requestPlatform, platform)
     await page.goto(base + '/app/module-control')
     await page.getByRole('button', { name: 'Unpublish', exact: true }).waitFor()
