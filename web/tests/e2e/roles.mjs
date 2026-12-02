@@ -68,6 +68,28 @@ try {
         }
       }
     }
+    if (role === 'staff') {
+      const path = '/app/staff'
+      try {
+        const got = await visit(page, path)
+        if (got.state !== 'open') throw new Error(`expected open, got ${got.state} ${got.at}`)
+        await page.locator('.sh-tl').waitFor({ timeout: 15000 })
+        const popup = page.locator('.da-modal')
+        const openReport = page.getByRole('button', { name: /রিপোর্ট খুলুন|ভুল হলে সংশোধন করুন|Open report|Correct a mistake/ }).first()
+        if (!(await popup.isVisible()) && await openReport.isVisible()) await openReport.click()
+        if (await popup.isVisible()) {
+          await popup.locator('input[name=attempted]').waitFor()
+          await popup.locator('input[name=merchants]').waitFor()
+          await popup.locator('button[type=submit]').waitFor()
+          pass(role, path, 'Data Entry report popup opened with staging data')
+        } else {
+          pass(role, path, 'Data Entry timeline is visible; popup requires a due or correctable report')
+        }
+      } catch (error) {
+        fail(role, path, error.message)
+        await shoot(page, role, path)
+      }
+    }
     await ctx.close()
   }
 } finally {
