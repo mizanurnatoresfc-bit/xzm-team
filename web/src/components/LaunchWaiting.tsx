@@ -16,7 +16,7 @@ export function useLaunchCountdown() {
     if (!running) return
     const interval = window.setInterval(() => setSeconds(remainingSeconds()), 250)
     return () => window.clearInterval(interval)
-  }, [running]
+  }, [running])
   return seconds
 }
 
