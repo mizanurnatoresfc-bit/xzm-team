@@ -17,6 +17,24 @@ Format:
 
 ---
 
+## DE-SET-01 — Existing Data Entry simplification & mobile UX — 2026-12-02 (Asia/Dhaka)
+
+- Test environment: local build (`vite build` + `vite preview`), Playwright/Chromium with every Supabase answer faked in the browser test (DEMO-like hub "Natore Sadar", zone "Natore Area", 3 active + 1 removed worker). **Not run:** staging DEMO Hub E2E with real logins (no staging credentials in this session), Android emulator / Maestro, real Android phone — see "Not claimed".
+- Inventory: [`docs/DE_SET_01_SETTINGS_INVENTORY.md`](../DE_SET_01_SETTINGS_INVENTORY.md) — every setting, its call, its old and new place; the old three check-ins vs Dynamic Report Plan rule read from `private.data_entry_plan_offsets`.
+- **Browser suite `web/tests/dataEntryPart2.browser.mjs` — all checks passed at 320 / 360 / 390 / 430 px** (≈78 checks per width; 156 at 320+390 before the two extra widths were added). New checks:
+  - Today's activity: no standing settings, numbers shown once (no metric row / chart next to the Smart tiles), duty board verify only where allowed, own report never verifiable, today's unverified reports listed once; old `/work`, `/reports`, `/updates` → `/live`, `/targets` → `/settings`.
+  - My team: 3 name rows (no ⋮); a name opens hubs, level/rank, targets, duties, Head/extra duty, history; no hub/zone setting inside a person; Basic/Planned/Live shown once; personal duty **Assign** (person fixed, saved with `member_ids:[m1]`), **Edit** (keeps person + revision), **Remove** shared (only this person off) and personal-only (paused, not deleted); Head appointed with chosen permission and no second picker; extra duty given without picking the person; **Remove** (`p_is_active:false`) and **Re-add** (`p_is_active:true`, version kept); zone duty manager still saves.
+  - Settings and modes: nine blocks in the asked order, all folded, zone + hub pickers on top; Smart Pickup state; **Zone Smart Performance** flip re-sends every rule unchanged; shift save keeps the three check-ins; **normal mode** (no plan) shows the three check-ins and saving them keeps the shift values; **dynamic mode** shows the plan, not the check-ins; dynamic plan can be switched on from normal; ranks + Heads under Advanced.
+  - Staff / report pop-up: report number and time, previous cumulative totals (100 / 9), no minutes box, one Submit, note folded, new entries worked out (+80 / +5); **keyboard / Android WebView emulation** (viewport shrunk to 380 px with the box focused) — Submit still on screen; **double tap** sends one report; correction sent as cumulative totals for report 2; one report timeline on the staff dashboard; target/done/left not repeated under the hero.
+  - Existing checks kept: 13 clickable live numbers with names, rounds/extra marked, three targets apart, nobody blamed, 44 px buttons, no sideways scroll, hero ring/badges/distribution/timeline/extra work, pop-up opens without keyboard focus.
+- Screenshots: before `docs/screenshots/de-set-01/before/` (main, 320/390), after `docs/screenshots/de-set-01/after/` (320/360/390/430: live, team, team-person, settings, settings-dark, report-popup, report-popup-dark, staff, staff-hero, staff-hero-dark).
+- Regression: `tsc -b` clean; `vite build` OK; unit suites parser 11, nav 18, routes 24, plan 16, switch 6, registers 14, dataentry 15, dataentry2 13, dataentry3 11, workscope 6, hk02 20, hk04 13, checkin 19 — **all pass**; `tests/smoke.mjs` all passed; `tests/offline.mjs` all passed. `riderToday.browser.mjs` and `authGrants.browser.mjs` fail **the same way on unchanged `main`** in this container (local preview navigation error) — environment, not this change.
+- Hub/Zone permission: no permission code or server rule changed; the new `/app/data-entry/settings` uses the same `data_entry.team.edit` gate (`navAccess`, nav, `accessCatalog`, e2e matrix updated). Every save still hits the same server function that enforces Zonal Manager / Head; non-owners see "only the Zonal Manager can change this" instead of forms.
+- **Not claimed:** staging DEMO Hub E2E with real accounts, Release Gate / Android emulator run, real Android keyboard on a device, `scripts/role-demo/*.mjs` (they still look for controls on the old Team page and need updating before their next run).
+- Outcome: **PARTIAL** — local web + mocked E2E green; staging/Android evidence pending the Release Gate run.
+
+---
+
 ## DE-FINAL-01 — Smart Data Entry 2.0 final integration (PR #319) — 2026-12-01 (Asia/Dhaka)
 
 - Test environment: staging `mbpjvqeizwjjsvnbjerb` (DEMO Hub / DEMO-HUB-2 same zone / DEMO-HUB-3 other zone), five DEMO roles; local Chromium; GitHub Actions Android emulator (API 34, Pixel 6) with the Release Candidate's own pages inside the staging APK. One release run at a time on staging (`wait-staging.sh`).
