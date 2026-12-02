@@ -1,4 +1,5 @@
 import { askReason } from '../../components/ask'
+import '../routes/routes.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Badge, Field, Modal, Stat, useLoad, useToast } from '../accounts/ui'
@@ -6,7 +7,7 @@ import { usePrefs } from '../../lib/prefs'
 import { MorningBanner } from '../workforce/Morning'
 import {
   capacityOf, capacityToday, doesPickup, isHere, nearbyRouteRoadKm, planApi, planFriendly, spreadRoutes, suggestPlan,
-  type CapSource, type MyParcels, type PlanFile, type PlanFiles, type PickupMode, type PlanData, type PlanHub, type PlanPart, type PlanPerson, type PlanRules, type PlanSave, type PlanStatus, type PlanTip, type StaffSetup,
+  type CapSource, type MyParcels, type PlanFile, type PlanFiles, type PlanTimeline, type PickupMode, type PlanData, type PlanHub, type PlanPart, type PlanPerson, type PlanRules, type PlanSave, type PlanStatus, type PlanTip, type StaffSetup,
 } from '../../lib/routePlan'
 
 const dhaka = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
@@ -94,6 +95,7 @@ function HubPlan({ hub, date, toast, onChanged }: { hub: string; date: string; t
   const { L, n } = usePrefs()
   const d = useLoad(() => planApi.get(hub, date), [hub, date])
   const files = useLoad(() => planApi.files(hub, date), [hub, date])
+  const clock = useLoad(() => planApi.timeline(hub, date), [hub, date])
   const [f, setF] = useState<Form | null>(null)
   const [tips, setTips] = useState<PlanTip[]>([])
   const [road, setRoad] = useState<{ plan: PlanData; km: Awaited<ReturnType<typeof nearbyRouteRoadKm>> } | null>(null)
@@ -109,7 +111,10 @@ function HubPlan({ hub, date, toast, onChanged }: { hub: string; date: string; t
 
   const plan = data.plan
   const locked = plan?.status === 'approved'
-  const canWrite = !locked && (plan ? data.can.edit : data.can.create)
+  /** Submit lock (ROUTE-FINAL-01): a sent plan changes only by someone who may approve it; the hub manager takes it back first. */
+  const sentLock = plan?.status === 'sent' && !data.can.approve
+  const canWrite = !locked && !sentLock && (plan ? data.can.edit : data.can.create)
+  const canRecall = plan?.status === 'sent' && (clock.data?.can_recall ?? (data.can.edit && !data.can.approve))
   const change = (x: Partial<Form>) => { setF({ ...f, ...x }); setDirty(true) }
   /** A hub number typed by hand (or taken from another page): its source is "manual" again. */
   const typed = (k: typeof NUMS[number], v: string) => change({ [k]: v, src: { ...f.src, [k]: 'manual' } })
@@ -172,7 +177,7 @@ function HubPlan({ hub, date, toast, onChanged }: { hub: string; date: string; t
   })
   async function run(what: () => Promise<unknown>, done: string) {
     setBusy(true); setErr('')
-    try { await what(); toast(done); await d.reload(); onChanged() } catch (e) { setErr(planFriendly(e)) } finally { setBusy(false) }
+    try { await what(); toast(done); await d.reload(); void clock.reload(); onChanged() } catch (e) { setErr(planFriendly(e)) } finally { setBusy(false) }
   }
   const ask = async (q: string) => (await askReason(q)) ?? ''
   const rest = (t: Extract<PlanTip, { kind: 'cover' }>) => t.parcels - t.to.reduce((a, x) => a + x.parcels, 0)
@@ -189,6 +194,15 @@ function HubPlan({ hub, date, toast, onChanged }: { hub: string; date: string; t
 
   return <>
     <MorningBanner hub={hub} date={date} canResend={data.can.approve} planId={plan?.id} onChanged={() => void d.reload()} />
+    <FlowStrip status={plan?.status ?? null} clock={clock.data ?? null} date={date} today={data.today} />
+    {sentLock && <section className="panel rp-lock" role="status">
+      <Icon name="a_lock" size={18} />
+      <div><b>{L('অনুমোদনের জন্য জমা — লক', 'Sent for approval — locked')}</b>
+        <div className="muted small">{L(`জমা দিয়েছেন ${plan?.sent_by_name ?? ''}${plan?.sent_at ? ` · ${new Date(plan.sent_at).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' })}` : ''}। জোনাল ম্যানেজার অনুমোদন বা ফেরত দেবেন। বদলাতে চাইলে ফেরত নিন।`,
+          `Sent by ${plan?.sent_by_name ?? ''}. The zonal manager approves or sends it back. Take it back to change it.`)}</div></div>
+      {canRecall && <button className="secondary sm" disabled={busy} onClick={() => void run(() => planApi.recall(plan!.id), L('পরিকল্পনা ফেরত নেওয়া হয়েছে — এখন বদলাতে পারেন', 'Taken back — you can change it now'))}>
+        <Icon name="back" size={14} />{L('ফেরত নিন', 'Take back')}</button>}
+    </section>}
     <section className="panel">
       <div className="da-bar"><h2>{data.hub.name} · {date}</h2>
         {plan ? <Badge tone={STATUS[plan.status].tone}>{L(STATUS[plan.status].bn, STATUS[plan.status].en)}</Badge> : <Badge>{L('এখনো পরিকল্পনা হয়নি', 'No plan yet')}</Badge>}
@@ -272,7 +286,7 @@ function HubPlan({ hub, date, toast, onChanged }: { hub: string; date: string; t
           <Icon name="plus" size={14} />{L('আজকের জন্য যোগ', 'Add for today')}</button></div>}
       <Field label={L('নোট', 'Note')} wide><input value={f.note} maxLength={500} disabled={!canWrite} onChange={e => change({ note: e.target.value })} placeholder={L('যেমন: দুইজন অসুস্থ, বৃষ্টি', 'e.g. two riders sick, rain')} /></Field>
       {err && <p className="da-error" role="alert">{err}</p>}
-      <div className="rt-bar">
+      <div className="rt-bar rp-actions">
         {canWrite && <button className="secondary" disabled={busy || (!dirty && !!plan)} onClick={() => void run(() => planApi.save(hub, date, body()), L('খসড়া সেভ হয়েছে', 'Draft saved'))}><Icon name="save" size={15} />{L('খসড়া সেভ', 'Save draft')}</button>}
         {canWrite && !data.can.approve && plan?.status !== 'sent' && <button disabled={busy || given <= 0} onClick={() => void run(() => planApi.save(hub, date, body(), true), L('অনুমোদনের জন্য পাঠানো হয়েছে', 'Sent for approval'))}>
           <Icon name="send" size={15} />{L('অনুমোদনের জন্য পাঠান', 'Send for approval')}</button>}
@@ -280,10 +294,13 @@ function HubPlan({ hub, date, toast, onChanged }: { hub: string; date: string; t
           <Icon name="checkall" size={15} />{L('অনুমোদন', 'Approve')}</button>}
         {data.can.approve && plan?.status === 'sent' && <button className="secondary" disabled={busy} onClick={async () => { const why = await ask(L('কেন ফেরত দিচ্ছেন?', 'Why send it back?')); if (why) void run(() => planApi.decide(plan.id, false, why), L('ফেরত দেওয়া হয়েছে', 'Sent back')) }}>{L('ফেরত দিন', 'Send back')}</button>}
         {data.can.approve && locked && <button className="secondary" disabled={busy} onClick={async () => { const why = await ask(L('কেন আবার খুলছেন?', 'Why reopen it?')); if (why) void run(() => planApi.reopen(plan!.id, why), L('আবার খোলা হয়েছে', 'Reopened')) }}>{L('আবার খুলুন', 'Reopen')}</button>}
+        {canRecall && <button className="secondary" disabled={busy} onClick={() => void run(() => planApi.recall(plan!.id), L('পরিকল্পনা ফেরত নেওয়া হয়েছে — এখন বদলাতে পারেন', 'Taken back — you can change it now'))}>
+          <Icon name="back" size={15} />{L('ফেরত নিন', 'Take back')}</button>}
         {data.can.archive && plan && <button className="secondary" disabled={busy} onClick={async () => { const why = await ask(L('পরিকল্পনা সরানোর কারণ', 'Why remove this plan?')); if (why) void run(() => planApi.remove(plan.id, why), L('পরিকল্পনা সরানো হয়েছে', 'Plan removed')) }}>
           <Icon name="trash" size={15} />{L('সরান', 'Remove')}</button>}
       </div>
     </section>
+    {clock.data && clock.data.events.length > 0 && <History events={clock.data.events} />}
     {setup && <SetupModal data={data} onClose={() => setSetup(false)} onSaved={() => { setSetup(false); toast(L('সেটআপ সেভ হয়েছে', 'Set-up saved')); void d.reload() }} />}
   </>
 }
@@ -378,6 +395,39 @@ function FilesPanel({ hub, date, data, files, error, canWrite, reload, toast, on
   </section>
 }
 
+const STEPS: Array<{ id: 'draft' | 'sent' | 'approved'; bn: string; en: string }> = [
+  { id: 'draft', bn: 'খসড়া', en: 'Draft' }, { id: 'sent', bn: 'জমা', en: 'Sent' }, { id: 'approved', bn: 'অনুমোদন ও প্রকাশ', en: 'Approved & published' },
+]
+const EVENT: Record<string, { bn: string; en: string }> = {
+  submitted: { bn: 'অনুমোদনের জন্য জমা', en: 'Sent for approval' }, auto_submitted: { bn: 'সময় শেষে নিজে জমা', en: 'Sent by itself at the due time' },
+  recalled: { bn: 'হাব ম্যানেজার ফেরত নিলেন', en: 'Taken back by the hub manager' }, sent_back: { bn: 'জোনাল ম্যানেজার ফেরত দিলেন', en: 'Sent back by the zonal manager' },
+  published: { bn: 'অনুমোদিত ও প্রকাশিত', en: 'Approved and published' }, resent: { bn: 'আবার পাঠানো', en: 'Sent again' }, reopened: { bn: 'আবার খোলা', en: 'Reopened' },
+  cancelled: { bn: 'বরাদ্দ বাতিল', en: 'Assignment cancelled' }, morning_returned: { bn: 'সকালের হাজিরা ফেরত', en: 'Morning input returned' }, morning_changed: { bn: 'সকালের হাজিরা বদলেছে', en: 'Morning input changed' },
+}
+const hm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' })
+
+/** One line: where the day's plan stands (draft → sent → approved) and the due time of the zone. */
+function FlowStrip({ status, clock, date, today }: { status: 'draft' | 'sent' | 'approved' | null; clock: PlanTimeline | null; date: string; today: string }) {
+  const { L, n } = usePrefs()
+  const at = status ? STEPS.findIndex(x => x.id === status) : -1
+  const late = clock?.due_at && date === today && (status === null || status === 'draft') && Date.now() > Date.parse(clock.due_at)
+  return <div className="rp-flow" aria-label={L('পরিকল্পনার ধাপ', 'Plan steps')}>
+    <ol>{STEPS.map((x, i) => <li key={x.id} className={i < at ? 'done' : i === at ? 'cur' : ''} aria-current={i === at ? 'step' : undefined}>
+      <span className="dot">{i < at ? '✓' : n(i + 1)}</span>{L(x.bn, x.en)}</li>)}</ol>
+    {clock?.due && <span className={`rp-due${late ? ' late' : ''}`}><Icon name="clock" size={13} />{late ? L(`জমার সময় পেরিয়েছে (${clock.due})`, `Overdue (${clock.due})`) : L(`জমার সময় ${clock.due}`, `Due ${clock.due}`)}{clock.auto_send ? L(' · নিজে জমা', ' · auto-send') : ''}</span>}
+  </div>
+}
+
+/** The day's history: sent, taken back, sent back, published … newest first. */
+function History({ events }: { events: PlanTimeline['events'] }) {
+  const { L, n } = usePrefs()
+  return <details className="panel rp-history">
+    <summary><Icon name="clock" size={15} />{L('আজকের ইতিহাস', "Today's history")} <span className="muted small">({n(events.length)})</span></summary>
+    <ol>{events.map((e, i) => <li key={i}><b>{hm(e.at)}</b> {L(EVENT[e.kind]?.bn ?? e.kind, EVENT[e.kind]?.en ?? e.kind)}{e.version ? ` · ${L('সংস্করণ', 'v')} ${n(e.version)}` : ''}
+      {e.by ? <span className="muted"> — {e.by}</span> : null}{e.note ? <div className="muted small">{e.note}</div> : null}</li>)}</ol>
+  </details>
+}
+
 const HOW: Record<'same' | 'free' | 'near' | 'helper' | 'stretch', { bn: string; en: string }> = {
   same: { bn: 'একই রুট', en: 'same route' }, free: { bn: 'রুট ছাড়া রাইডার', en: 'no route' }, near: { bn: 'পাশের রুট', en: 'near route' },
   helper: { bn: 'অন্য স্টাফ', en: 'other staff' }, stretch: { bn: 'বাড়তি চাপ', en: 'extra load' },
@@ -387,7 +437,7 @@ const CAP: Record<Exclude<CapSource, null>, { bn: string; en: string }> = {
   hub: { bn: 'হাবের গড়', en: 'hub average' }, helper: { bn: 'সহায়তার সীমা', en: 'helper limit' },
 }
 const SRC: Record<string, { bn: string; en: string }> = {
-  attendance: { bn: 'হাজিরা খাতা', en: 'attendance' }, self: { bn: 'নিজের হাজিরা', en: 'own mark' }, hub_ops: { bn: 'হাব অপারেশন', en: 'hub operation' }, application: { bn: 'ছুটির আবেদন', en: 'leave application' },
+  attendance: { bn: 'হাজিরা খাতা', en: 'attendance' }, morning: { bn: 'সকালের হাজিরা', en: 'morning input' }, self: { bn: 'নিজের হাজিরা', en: 'own mark' }, hub_ops: { bn: 'হাব অপারেশন', en: 'hub operation' }, application: { bn: 'ছুটির আবেদন', en: 'leave application' },
 }
 
 function Hint({ v, label, on }: { v: number; label: string; on?: (v: number) => void }) {
@@ -414,7 +464,7 @@ function PersonRow({ p, r, data, listed, canWrite, routeName, who, onRow, onDrop
     <td data-label={L('আজ', 'Today')}><select value={state} disabled={!canWrite} aria-label={L(`${p.name}: আজ আছেন?`, `${p.name}: here today?`)} onChange={e => onRow({ present: e.target.value === '' ? null : e.target.value === 'yes' })}>
       <option value="">{p.presence.state === null ? L('হাজিরা নেই', 'Not marked') : p.presence.state === 'present' ? L('আছেন (হাজিরা)', 'Here (attendance)') : L('নেই (হাজিরা)', 'Away (attendance)')}</option>
       <option value="yes">{L('আছেন', 'Here')}</option><option value="no">{L('নেই', 'Away')}</option></select>
-      {p.presence.source && r.present === null && <div className="muted small">{L(SRC[p.presence.source].bn, SRC[p.presence.source].en)}</div>}</td>
+      {p.presence.source && r.present === null && SRC[p.presence.source] && <div className="muted small">{L(SRC[p.presence.source].bn, SRC[p.presence.source].en)}</div>}</td>
     <td data-label={L('দিনে পারেন', 'Can take a day')}>{cap === null ? <span style={{ color: '#ca8a04' }}>{L('জানা নেই', 'Unknown')}</span> : <><b>{n(cap)}</b>
       <div className="muted small">{c.source ? L(CAP[c.source].bn, CAP[c.source].en) : ''}{c.rate !== null ? ` · ${L('সফল', 'success')} ${n(Math.round(c.rate * 100))}%` : ''}</div></>}</td>
     <td data-label={L('পিকআপ', 'Pickups')}><input type="number" inputMode="numeric" min={0} style={{ width: 76 }} disabled={!canWrite || !here} aria-label={L(`${p.name}: পিকআপ`, `${p.name}: pickups`)}
@@ -452,7 +502,7 @@ function SetupModal({ data, onClose, onSaved }: { data: PlanData; onClose: () =>
       onSaved()
     } catch (e) { setErr(planFriendly(e)) } finally { setBusy(false) }
   }
-  const rule = (k: Exclude<keyof PlanRules, 'show_rider'>, label: string, min: number, max: number, hint?: string, step = 1) =>
+  const rule = (k: 'avg_days' | 'min_days' | 'over_pct' | 'near_km' | 'helper_max' | 'approve_min', label: string, min: number, max: number, hint?: string, step = 1) =>
     <Field label={label} hint={hint}><input type="number" min={min} max={max} step={step} disabled={!data.can.rules} value={String(rules[k])} onChange={e => setRules({ ...rules, [k]: Number(e.target.value) })} /></Field>
   return <Modal wide title={L(`পরিকল্পনার সেটআপ — ${data.hub.name}`, `Plan set-up — ${data.hub.name}`)} onClose={onClose}
     actions={<><button className="secondary" onClick={onClose}>{L('বন্ধ', 'Close')}</button><button disabled={busy} onClick={() => void save()}><Icon name="save" size={15} />{L('সেভ', 'Save')}</button></>}>
@@ -490,6 +540,13 @@ function SetupModal({ data, onClose, onSaved }: { data: PlanData; onClose: () =>
       {rule('over_pct', L('সর্বোচ্চ চাপ (%)', 'Overload limit (%)'), 100, 200, L('সামর্থ্যের এত শতাংশ পর্যন্ত দেওয়া যায়', 'A rider may be given up to this'))}
       {rule('near_km', L('"পাশের রুট" কত কিমির মধ্যে', '"Near route" within (km)'), 0.5, 50, undefined, 0.5)}
       {rule('helper_max', L('অন্য স্টাফ সর্বোচ্চ কয়টা', 'Most parcels for a helper'), 1, 500)}
+      {'due' in data.rules && <>
+        <Field label={L('পরিকল্পনা জমার সময়', 'Plan due at')} hint={L('ফাঁকা = সময়সীমা নেই। এই সময়ের পর জমা না হলে হাব ম্যানেজার রিমাইন্ডার পান।', 'Empty = no deadline. After it, hub managers without a sent plan get a reminder.')}>
+          <input type="time" disabled={!data.can.rules} value={rules.due ?? ''} onChange={e => setRules({ ...rules, due: e.target.value || null })} /></Field>
+        {rule('approve_min', L('অনুমোদনের অপেক্ষা (মিনিট)', 'Approval wait (minutes)'), 5, 240, L('এর বেশি অপেক্ষায় থাকলে জোনাল ম্যানেজার সতর্কতা পান', 'Longer than this, the zonal manager is alerted'))}
+        <Field label={L('সময় শেষে খসড়া নিজে জমা', 'Send the draft at the due time')}><label className="small"><input type="checkbox" disabled={!data.can.rules} style={{ width: 'auto', marginRight: 6 }}
+          checked={!!rules.auto_send} onChange={e => setRules({ ...rules, auto_send: e.target.checked })} />{rules.auto_send ? L('হ্যাঁ — পার্সেল দেওয়া খসড়া নিজে জমা হবে', 'Yes — a draft with parcels is sent by itself') : L('না (শুধু রিমাইন্ডার)', 'No (reminder only)')}</label></Field>
+      </>}
       <Field label={L('রাইডার নিজের পার্সেল দেখবেন', 'Riders see their own parcels')}><label className="small"><input type="checkbox" disabled={!data.can.rules} style={{ width: 'auto', marginRight: 6 }}
         checked={rules.show_rider} onChange={e => setRules({ ...rules, show_rider: e.target.checked })} />{rules.show_rider ? L('হ্যাঁ (অনুমোদনের পর)', 'Yes (after approval)') : L('না', 'No')}</label></Field>
     </div>
@@ -500,10 +557,13 @@ function SetupModal({ data, onClose, onSaved }: { data: PlanData; onClose: () =>
 // RoutePlanPage moved to RouteSettings.tsx — PlanTab (above) is reused as both the master tab and the standalone page.
 
 /** Staff panel: my parcels of today's approved plan. */
-export function MyParcelsCard() {
+export function MyParcelsCard({ onRoutes }: { onRoutes?: (has: boolean) => void } = {}) {
   const { L, n } = usePrefs()
   const d = useLoad<MyParcels | null>(() => planApi.mine().catch(() => null), [])
   const m = d.data
+  // ROUTE-FINAL-01: a backup rider has no route of their own; today's published plan still gives them one to ride (and check in on)
+  const hasRoutes = !!m && m.parcels > 0 && m.detail.some(x => !!x.route)
+  useEffect(() => { onRoutes?.(hasRoutes) }, [hasRoutes, onRoutes])
   if (!m) return null
   // an assignment taken off today (a new version gave the route to somebody else) is told plainly, and nothing else is shown
   if (m.parcels === 0 && m.pickups === 0 && m.cancelled?.length) return <div className="sp-box" style={{ marginTop: 10 }}><h3><Icon name="alert" size={16} />{L('আজকের রুট বরাদ্দ বাতিল', 'Today’s route assignment cancelled')}</h3>

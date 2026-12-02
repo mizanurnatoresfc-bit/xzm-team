@@ -56,6 +56,7 @@ export function StaffPanel() {
   const { session, menu } = useAuth()
   // with no internet the list of own routes cannot be read: a route kept on the phone still shows the route card (and check-in)
   const hasSavedRoute = useMemo(() => !!session && !!readMine(browserStore(), session.user.id), [session])
+  const [planRoutes, setPlanRoutes] = useState(false)   // today's published plan gives a route (backup cover)
   // A role limited to a list of pages: rows that lead off the list are left out.
   const ok = (to: string) => pageAllowed(menu, to)
   const today = todayDhaka()
@@ -247,8 +248,8 @@ export function StaffPanel() {
           {duties.length ? <ul>{duties.slice(0, 6).map(x => <li key={x.id}>{x.title}</li>)}</ul>
             : <p className="muted small">{L('কোনো দায়িত্ব লেখা নেই', 'No duties written')}</p>}</div>
       </div>
-      <MyParcelsCard />
-      {(routes.length > 0 || hasSavedRoute) && <MyRouteCard />}
+      <MyParcelsCard onRoutes={setPlanRoutes} />
+      {(routes.length > 0 || hasSavedRoute || planRoutes) && <MyRouteCard />}
 
       {(v?.car?.vehicles.length ?? 0) > 0 && <div className="nv-rows">{row('/app/fleet/mine', 'o', 'truck', `${L('আমার গাড়ি', 'My vehicle')} — ${v!.car!.vehicles[0].name}`,
         L('হাব রিপোর্ট, তেল/স্লিপ, সার্ভিস রিকুইজিশন, গ্যারেজ বিল ও খরচ', 'Hub report, fuel slip, service request, garage bills and costs'))}</div>}

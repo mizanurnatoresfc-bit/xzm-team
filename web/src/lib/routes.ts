@@ -30,6 +30,8 @@ export type DayRoute = { route_id: string; hub_id: string; hub_name: string; cod
   riders: Array<{ employee_id: string; name: string; code: string | null; visited: number; far: number; first_at: string | null; last_at: string | null }>
   visits: DayVisit[] }
 export type MyRoute = ZoneRoute & { hub: { name: string; lat: number | null; lng: number | null }; rules: RouteRules; can_checkin: boolean
+  /** ROUTE-FINAL-01: false = not the rider's own route, given today by the published plan (backup cover); absent on an older database */
+  regular?: boolean; today_parcels?: number | null
   visits: Array<{ stop_id: string; at: string; distance_m: number; near: boolean }> }
 
 export class RouteError extends Error { constructor(m: string, public code?: string) { super(m) } }

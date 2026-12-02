@@ -26,6 +26,7 @@
     "test:checkin": "node --experimental-strip-types --test tests/routeOffline.test.mjs",
     "test:offline": "node tests/offline.mjs",
     "test:rider": "node tests/riderToday.browser.mjs",
+    "test:routeplan": "node tests/routePlan.browser.mjs",
     "test:grants": "node tests/authGrants.browser.mjs",
     "test:roles": "node tests/e2e/roles.mjs",
     "test:release": "node ../scripts/release-tests/run.mjs"

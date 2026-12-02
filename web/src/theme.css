@@ -3445,3 +3445,5 @@ button.chip:not(.on){color:var(--text)}
 .att-btns button.on{background:var(--t,var(--c))!important;border-color:var(--t,var(--c))!important}
 [data-theme="dark"] .att-btns button:not(.on){color:color-mix(in srgb,var(--c) 55%,#fff)!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .att-btns button:not(.on){color:color-mix(in srgb,var(--c) 55%,#fff)!important}}
+/* ROUTE-FINAL-01: a small label in a staff-panel card heading (e.g. "backup today") */
+.sp-tag{display:inline-block;margin-inline-start:8px;padding:1px 8px;border-radius:999px;font-size:.75rem;font-weight:600;background:var(--warn-bg,#fef3c7);color:var(--warn-fg,#92400e);vertical-align:middle}

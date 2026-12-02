@@ -18,6 +18,8 @@ import { PANE_GROUPS, panesFor, pickPane, type PaneGroup } from '../../lib/route
 import { fmtKm, hasGps, routeApi, routeFriendly, type RouteHub, type ZoneRoute } from '../../lib/routes'
 import './routes.css'
 
+const DAY_PANES = new Set(['plan', 'morning', 'pdfs'])
+
 export function RouteModule({ standalonePdfs = false }: { standalonePdfs?: boolean }) {
   const { L, n } = usePrefs()
   const fmt = { L, n }
@@ -145,7 +147,8 @@ export function RouteModule({ standalonePdfs = false }: { standalonePdfs?: boole
     </section> : null}
     {err && <p className="da-error">{err}</p>}
 
-    {!standalonePdfs && zonePane && o && stats && <div className="da-stats rm-stats">
+    {/* the zone figures belong to the map parts; the day's plan has its own (ROUTE-FINAL-01: shorter page on a phone) */}
+    {!standalonePdfs && zonePane && o && stats && !DAY_PANES.has(cur?.id ?? '') && <div className="da-stats rm-stats">
       <Stat icon="map" label={L('রুট', 'Routes')} value={n(stats.routes)} sub={stats.noRider ? L(`${n(stats.noRider)}টায় রাইডার নেই`, `${stats.noRider} without rider`) : undefined} tone={stats.noRider ? 'warn' : undefined} />
       <Stat icon="pin" label={L('স্টপ (লোকেশনসহ)', 'Stops (with location)')} value={`${n(stats.gps)}/${n(stats.stops)}`} tone={stats.gps < stats.stops ? 'warn' : 'ok'} />
       <Stat icon="truck" label={L('রুট পাওয়া স্টাফ', 'Staff with a route')} value={n(stats.withRoute)} />

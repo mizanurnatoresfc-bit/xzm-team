@@ -136,7 +136,8 @@ export function MyRouteCard() {
     const circles: MapCircle[] = [...(next && hasGps(next) ? [{ id: 'n', lat: next.lat!, lng: next.lng!, m: next.radius_m ?? r.rules.stop_radius_m, color }] : []),
       ...(me ? [{ id: 'me', lat: me.lat, lng: me.lng, m: me.accuracy, color: '#2563eb' }] : [])]
     return <div key={r.id} className="sp-box" style={{ marginTop: 10 }}>
-      <h3><Icon name="map" size={16} />{r.name}<span className="cnt">{n(done.size)}/{n(gps.length)}{gps.some(x => waiting.has(x.id!) && !done.has(x.id!)) ? ` +${n(gps.filter(x => waiting.has(x.id!) && !done.has(x.id!)).length)}` : ''}</span></h3>
+      <h3><Icon name="map" size={16} />{r.name}{r.regular === false && <span className="sp-tag" title={L('আজকের প্রকাশিত প্ল্যানে আপনাকে এই রুট দেওয়া হয়েছে', 'Today’s published plan gives you this route')}>{L('আজ ব্যাকআপ', 'Backup today')}</span>}
+        {r.today_parcels ? <span className="muted small"> · {L(`আজ ${n(r.today_parcels)}টা পার্সেল`, `${r.today_parcels} parcels today`)}</span> : null}<span className="cnt">{n(done.size)}/{n(gps.length)}{gps.some(x => waiting.has(x.id!) && !done.has(x.id!)) ? ` +${n(gps.filter(x => waiting.has(x.id!) && !done.has(x.id!)).length)}` : ''}</span></h3>
       <p className="muted small">{L(`${n(r.stops.length)}টা স্টপ`, `${r.stops.length} stops`)} · {fmtKm(r.road_km ?? r.distance_km, fmt)}
         {r.riders.length > 1 && ` · ${L('সাথে', 'with')} ${r.riders.map(x => x.name).join(', ')}`}</p>
       <div className="rt-bar">

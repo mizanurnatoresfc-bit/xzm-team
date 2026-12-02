@@ -3,11 +3,13 @@
 import { hasGps, meters, type LatLng } from './routeGeo.ts'
 import type { ZoneRoute } from './routes.ts'
 
-export type PlanRules = { avg_days: number; min_days: number; over_pct: number; near_km: number; helper_max: number; show_rider: boolean }
+export type PlanRules = { avg_days: number; min_days: number; over_pct: number; near_km: number; helper_max: number; show_rider: boolean
+  /** ROUTE-FINAL-01: the plan is due at (HH:MM, Asia/Dhaka), sent by itself at that time, approval alert after N minutes. Absent on an older database. */
+  due?: string | null; auto_send?: boolean; approve_min?: number }
 export type PickupMode = 'same' | 'separate' | 'mixed'
 export type PlanLoad = { rider_parcels: number | null; pickup_mode: PickupMode; pickup_weight: number }
 export type PlanRoute = Omit<ZoneRoute, 'road_path'> & { avg_parcels: number | null }
-export type Presence = { state: 'present' | 'absent' | 'off' | null; source: 'attendance' | 'self' | 'hub_ops' | 'application' | null }
+export type Presence = { state: 'present' | 'absent' | 'off' | null; source: 'attendance' | 'morning' | 'self' | 'hub_ops' | 'application' | null }
 export type PlanPerson = {
   id: string; code: string | null; name: string; post: string | null; active: boolean; rider: boolean; routes: string[]
   fixed: number | null; helper: boolean; helper_max: number | null; pickup: boolean

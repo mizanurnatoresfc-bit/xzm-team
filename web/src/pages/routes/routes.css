@@ -107,3 +107,32 @@
   .rm-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); }
   .rm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ROUTE-FINAL-01 — the day's plan: steps, due time, submit lock, history, actions that stay in reach on a phone */
+.rp-flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0}
+.rp-flow ol{display:flex;gap:4px;margin:0;padding:0;list-style:none;flex-wrap:wrap}
+.rp-flow li{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:.8125rem;color:var(--muted)}
+.rp-flow li .dot{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--border);color:var(--text);font-size:.75rem;font-weight:700}
+.rp-flow li.done{color:var(--ok-fg,#15803d)}.rp-flow li.done .dot{background:var(--ok-bg,#dcfce7);color:var(--ok-fg,#15803d)}
+.rp-flow li.cur{color:var(--text);border-color:var(--primary);font-weight:600}.rp-flow li.cur .dot{background:var(--primary);color:#fff}
+.rp-due{display:inline-flex;align-items:center;gap:5px;font-size:.8125rem;padding:4px 10px;border-radius:999px;background:var(--primary-50,#eef2ff);color:var(--primary)}
+.rp-due.late{background:var(--bad-bg,#fee2e2);color:var(--bad-fg,#b91c1c);font-weight:600}
+.rp-lock{display:flex;align-items:center;gap:12px;border-color:#fdba74!important;background:color-mix(in srgb,#f97316 7%,var(--surface))!important}
+.rp-lock>div{flex:1;min-width:0}
+.rp-history summary{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:40px;font-weight:600}
+.rp-history ol{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:.875rem}
+@media (max-width:640px){
+  /* the action buttons stay at the bottom of the screen while the long list scrolls */
+  .rp-actions{position:sticky;bottom:0;z-index:5;margin:12px -12px -12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -4px 12px rgb(0 0 0 / .06);flex-wrap:wrap}
+  .rp-actions button{flex:1 1 auto;min-height:44px}
+  .rp-flow li{padding-right:8px}
+  .rp-lock{flex-wrap:wrap}
+  .rp-lock button{width:100%;min-height:44px}
+  /* the zone figures become one short row that scrolls sideways */
+  .rm-stats{display:flex!important;overflow-x:auto;gap:8px;scrollbar-width:none;margin-block:10px}
+  .rm-stats::-webkit-scrollbar{display:none}
+  .rm-stats .da-stat{flex:0 0 auto;min-width:132px;padding:10px 12px!important}
+  .rm-stats .da-stat .ri{width:26px;height:26px;margin-bottom:4px}
+  .rm-stats .da-stat .val{font-size:1.125rem}
+}

@@ -5,6 +5,7 @@
 //   roles     View + Permission  — web/tests/e2e/roles.mjs (PR #304: real login page, page matrix per DEMO role, read-only)
 //   security  Cross hub / zone   — scripts/release-tests/security.mjs (the API form of scripts/role-demo/hk_a02_staging_crosshub.sql)
 //   hk04      Input, Submit, Approve, Correction, Permission — scripts/role-demo/hka02_staging_web.mjs (TASK-09, the five DEMO roles)
+//   route     Route Centre: plan → submit lock → take back → send back → approve/publish → resend → rider → backup GPS (ROUTE-FINAL-01)
 // Android (Maestro on an emulator) runs in its own GitHub job: scripts/release-tests/android-e2e.sh.
 //
 //   cd web && npm ci && npx playwright install chromium
@@ -18,7 +19,7 @@ stagingOnly()
 const ROOT = new URL('../../', import.meta.url).pathname
 const WEB = ROOT + 'web/'
 const OUT = process.env.OUT ?? WEB + 'release-test-out'
-export const WEB_MODULES = ['roles', 'security', 'hk04']
+export const WEB_MODULES = ['roles', 'security', 'hk04', 'route']
 const asked = (process.env.MODULES ?? 'all').split(',').map(s => s.trim()).filter(Boolean)
 const MODULES = asked.includes('all') ? WEB_MODULES : asked.filter(m => WEB_MODULES.includes(m))
 const unknown = asked.filter(m => m !== 'all' && m !== 'android' && !WEB_MODULES.includes(m))
@@ -55,8 +56,9 @@ const browser = MODULES.some(m => m === 'roles' || m === 'hk04')
 try { if (browser) await buildStaging() } catch (e) { results.push({ module: 'build', ok: false, exit: 1, seconds: 0, failures: [e.message] }) }
 
 for (const m of MODULES) {
-  if (results.some(r => r.module === 'build' && !r.ok) && m !== 'security') { results.push({ module: m, ok: false, exit: null, seconds: 0, failures: ['not run: the staging build failed'] }); continue }
+  if (results.some(r => r.module === 'build' && !r.ok) && m !== 'security' && m !== 'route') { results.push({ module: m, ok: false, exit: null, seconds: 0, failures: ['not run: the staging build failed'] }); continue }
   if (m === 'security') results.push(await run(m, 'node', [ROOT + 'scripts/release-tests/security.mjs'], { OUT: `${OUT}/security` }))
+  if (m === 'route') results.push(await run(m, 'node', [ROOT + 'scripts/release-tests/route.mjs'], { OUT: `${OUT}/route` }))
   if (m === 'roles') results.push(await run(m, 'node', ['tests/e2e/roles.mjs'], {
     E2E_DEMO_PASSWORD: PASSWORD, E2E_SKIP_BUILD: '1', E2E_PORT: '4291', E2E_OUT: `${OUT}/roles`,
     ROLES: process.env.E2E_ROLES ?? process.env.ROLES ?? 'staff,hub_mgr,zonal,super_admin,rider',
@@ -75,7 +77,7 @@ for (const m of MODULES) {
 }
 
 // ---- the report ----
-const TITLE = { build: 'Staging build', roles: 'View & Permission (5 DEMO roles, page matrix)', security: 'Cross Hub & Cross Zone security (API)', hk04: 'Input · Submit · Approve · Correction (HK-04)' }
+const TITLE = { build: 'Staging build', roles: 'View & Permission (5 DEMO roles, page matrix)', security: 'Cross Hub & Cross Zone security (API)', hk04: 'Input · Submit · Approve · Correction (HK-04)', route: 'Route Centre workflow: plan · lock · approve · publish · backup GPS (ROUTE-FINAL-01)' }
 const failed = results.filter(r => !r.ok)
 const summary = { at: new Date().toISOString(), staging: SUPABASE_URL, modules: MODULES, passed: failed.length === 0, results }
 writeFileSync(`${OUT}/summary.json`, JSON.stringify(summary, null, 2))

@@ -45,7 +45,19 @@ export const planApi = {
   setup: (hub: string, p: { pickup_mode?: PickupMode; pickup_weight?: number; staff?: StaffSetup[] }) => rpc<void>('route_plan_setup', { p_hub: hub, p }),
   saveRules: (zone: string, rules: Partial<PlanRules>) => rpc<PlanRules>('route_plan_rules_save', { p_zone: zone, p: rules }),
   mine: () => rpc<MyParcels | null>('route_plan_mine'),
+  /** ROUTE-FINAL-01: the hub manager takes a sent plan back (nobody has decided it yet). */
+  recall: (plan: string, note?: string) => rpc<void>('route_plan_recall', { p_plan: plan, p_reason: note || null }),
+  /** The clock (due time) and the history of the day's plan. Older databases without it answer null. */
+  timeline: async (hub: string, date: string): Promise<PlanTimeline | null> => {
+    try { const t = await rpc<PlanTimeline>('route_plan_timeline', { p_hub: hub, p_date: date }); return { ...t, events: t.events ?? [] } }
+    catch (e) { if (e instanceof RouteError && (e.code === 'PGRST202' || e.code === '42883')) return null; throw e }
+  },
 }
+
+export type PlanEventKind = 'published' | 'resent' | 'cancelled' | 'morning_returned' | 'morning_changed' | 'submitted' | 'auto_submitted' | 'recalled' | 'sent_back' | 'reopened'
+export type PlanTimeline = { date: string; due: string | null; due_at: string | null; auto_send: boolean; approve_min: number
+  status: 'draft' | 'sent' | 'approved' | null; sent_at: string | null; sent_by: string | null; can_recall: boolean; locked: boolean
+  events: Array<{ kind: PlanEventKind; version: number | null; note: string | null; by: string | null; at: string }> }
 
 const BN: Array<[RegExp, string]> = [
   [/approved\. It must be reopened/i, 'পরিকল্পনা অনুমোদিত — বদলাতে হলে আগে আবার খুলতে হবে'],
@@ -55,6 +67,9 @@ const BN: Array<[RegExp, string]> = [
   [/do not add up/i, 'একজনের পার্সেলের ভাগগুলোর যোগফল মোটের সাথে মিলছে না'],
   [/route does not belong/i, 'একটা রুট এই হাবের নয়'],
   [/at least one person parcels|Nobody has parcels/i, 'আগে অন্তত একজনকে পার্সেল দিন'],
+  [/sent for approval and locked/i, 'পরিকল্পনা অনুমোদনের জন্য জমা — লক। বদলাতে আগে "ফেরত নিন", নয়তো জোনাল ম্যানেজারের সিদ্ধান্তের অপেক্ষা করুন'],
+  [/Only a plan that waits for approval can be taken back/i, 'শুধু অনুমোদনের অপেক্ষায় থাকা পরিকল্পনা ফেরত নেওয়া যায়'],
+  [/due time is written as HH:MM/i, 'জমার সময় ঘণ্টা:মিনিট (২৪ ঘণ্টা) আকারে লিখুন'],
   [/Only a sent plan/i, 'শুধু পাঠানো পরিকল্পনা ফেরত দেওয়া যায়'],
   [/Only an approved plan/i, 'শুধু অনুমোদিত পরিকল্পনা আবার খোলা যায়'],
   [/Write why/i, 'কারণ লিখুন'],
