@@ -44,9 +44,11 @@ export const addressHint = (text: string) => normalizeAddress(text).slice(0, 60)
 export type AliasBook = Record<string, string>
 
 /** Remember a correction: the most specific phrase of the hint (the whole hint, at least two letters long). */
+const GENERIC = new Set(CANON.values())
 export function learnAlias(book: AliasBook, hint: string, placeId: string): AliasBook {
   const key = normalizeAddress(hint)
-  if (key.length < 2) return book
+  // a phrase of generic words only (বাজার, রোড, পাড়া …) would match half the hub: never learned
+  if (key.length < 2 || key.split(' ').every(w => GENERIC.has(w))) return book
   return { ...book, [key]: placeId }
 }
 

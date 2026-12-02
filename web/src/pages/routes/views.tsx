@@ -12,7 +12,6 @@ import { MorningPolicy, ZoneMorningTab } from '../workforce/Morning'
 import { usePrefs } from '../../lib/prefs'
 import { LocationsPane } from './LocationsPane'
 import { RouteParcelPdfs } from './RouteParcelPdfs'
-import { RouteIntel } from './RouteIntel'
 import type { PaneCtx } from './panes'
 import type { ZoneOverview } from '../../lib/routes'
 
@@ -29,7 +28,7 @@ export function PlacesView({ c }: P) { return <PlacesTab o={zoneOf(c)} hubOf={c.
 export function CoverView({ c }: P) { return <CoverageTab o={zoneOf(c)} onPlan={h => c.go('places', { hub: h, route: null })} /> }
 export function LoadView({ c }: P) {
   const { L } = usePrefs()
-  return <LoadTab zone={c.zone} o={zoneOf(c)} hub={c.hub} canEdit={c.canEdit} onSaved={() => c.toast(L('সেভ হয়েছে', 'Saved'))} onOpen={id => c.go('map', { route: id })} />
+  return <LoadTab zone={c.zone} o={zoneOf(c)} hub={c.hub} canEdit={c.canEdit} onSaved={() => c.toast(L('সেভ হয়েছে', 'Saved'))} onOpen={id => c.go('map', { route: id })} />
 }
 export function PlanView({ c }: P) { return <PlanTab zone={c.zone || undefined} hub={c.hub} onHub={c.setHub} /> }
 export function MorningView({ c }: P) {
@@ -43,7 +42,7 @@ export function DayPane({ c }: P) { return <DayView zone={c.zone} o={zoneOf(c)} 
 export function RulesView({ c }: P) {
   const { L } = usePrefs()
   const o = zoneOf(c)
-  return <RulesForm zone={c.zone} rules={o.rules} canEdit={o.can.configure} onSaved={() => { c.toast(L('জোনের নিয়ম সেভ হয়েছে', 'Zone rules saved')); void c.reload() }} />
+  return <RulesForm zone={c.zone} rules={o.rules} canEdit={o.can.configure} onSaved={() => { c.toast(L('জোনের নিয়ম সেভ হয়েছে', 'Zone rules saved')); void c.reload() }} />
 }
 export function HubView() { return <HubRoutesPane /> }
 export function SortingView() { return <SortingRoutesPane /> }
@@ -58,4 +57,3 @@ export function WarnView({ c }: P) {
 }
 
 export function ParcelPdfsView({ c }: P) { return <RouteParcelPdfs c={c} /> }
-export function IntelView({ c }: P) { return <RouteIntel c={c} /> }

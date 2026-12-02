@@ -35,7 +35,6 @@ export const PANE_VIEWS: Record<string, LazyExoticComponent<PaneView>> = {
   cover: view('CoverView'),
   plan: view('PlanView'),
   pdfs: view('ParcelPdfsView'),
-  intel: view('IntelView'),
   morning: view('MorningView'),
   load: view('LoadView'),
   day: view('DayPane'),

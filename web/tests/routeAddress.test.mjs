@@ -43,6 +43,19 @@ test('learns an alias from an approved correction and applies it to every waitin
   assert.deepEqual([...match('খাজুরা')], ['p1'], 'the base matcher still wins when it is sure')
 })
 
+test('a shortened phrase explains other rows of the same village; generic words alone are never learned', () => {
+  assert.deepEqual(A.learnAlias({}, 'বাজার', 'p3'), {}, 'বাজার alone would match every market')
+  assert.deepEqual(A.learnAlias({}, 'Road', 'p3'), {})
+  const book = A.learnAlias({}, 'Uttar Chak', 'p2')
+  const waiting = [
+    { id: 7, area: null, state: 'unknown', hint: A.addressHint('Uttar Chak, Moddho para, Mob 01700000000') },
+    { id: 8, area: null, state: 'unknown', hint: A.addressHint('uttar chak bazar') },
+    { id: 9, area: null, state: 'unknown', hint: A.addressHint('Uttarchak2') },
+  ]
+  const after = A.applyAlias(waiting, book)
+  assert.deepEqual(after.map(r => r.area), ['p2', 'p2', null], 'whole words only')
+})
+
 test('duplicate PDF: same parcels in any order give the same fingerprint; a different list does not', () => {
   const base = { kind: 'update_list', doc_no: '', doc_date: '2026-11-25', hub_text: 'Demo Hub', rider_code: null }
   const a = A.pdfFingerprint({ ...base, parcel_ids: [3, 1, 2] })
