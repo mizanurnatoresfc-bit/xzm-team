@@ -162,7 +162,10 @@ select public.hk4_decide_kind(tests.hk4_eid(tests.id('k1')), 2, true);
 select tests.ok((public.hk4_day(tests.id('hub_a1')) -> 'people') @> jsonb_build_array(
   jsonb_build_object('employee_id', tests.id('k1'), 'entry', jsonb_build_object('status', 'submitted'))),
   'pickup can be approved independently while return still waits');
-select tests.ok((public.hk4_decide_kind(tests.hk4_eid_return(tests.id('k1')), 2, true) ->> 'status') = 'approved', 'the manager separately approves rider one''s return entry');
+select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 3, true)$$, tests.hk4_eid(tests.id('k1')))) = '40001',
+  'the combined decision rejects a stale token for a mixed-revision day');
+select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k1')), -10, true) ->> 'status') = 'approved',
+  'the combined decision completes a partially approved day with different side revisions');
 select tests.ok((public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_parcels')::int = 12 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_merchants')::int = 5
                 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'return_parcels')::int = 3 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'return_merchants')::int = 2,
   'approval puts 12/5/3/2 on the main register — the four totals are apart');
