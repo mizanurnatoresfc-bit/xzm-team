@@ -215,27 +215,7 @@ jobs:
           path: web/dist
           retention-days: 30
 
-      # Uploads the finished pages straight to Netlify. Netlify runs no build of its own,
-      # so this does not use Netlify build minutes/credits.
-      # One-time setup: Netlify -> User settings -> Applications -> New access token,
-      # then GitHub -> repo Settings -> Secrets and variables -> Actions -> New repository
-      # secret named NETLIFY_AUTH_TOKEN. Without the secret this step is skipped.
-      - name: Publish the website to Netlify
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish_apk)
-        # Netlify's credits ran out (27 Nov 2026): a refused upload must not stop the Cloudflare publish below.
-        continue-on-error: true
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: 2909a0bd-55bc-4b11-930f-73750fb34bd4
-        run: |
-          if [ -z "$NETLIFY_AUTH_TOKEN" ]; then
-            echo "::notice::No NETLIFY_AUTH_TOKEN secret, so the website was not published. Download the site-dist artifact and drop it on Netlify instead."
-            exit 0
-          fi
-          # --no-build: upload dist exactly as made above. Without it the CLI reads netlify.toml, runs the build again and drops dist/download (the APK).
-          npx -y netlify-cli@latest deploy --prod --no-build --dir dist --site "$NETLIFY_SITE_ID" --message "GitHub build ${GITHUB_SHA:0:7}"
-
-      # Uploads the same finished pages to Cloudflare (Workers static assets, see wrangler.jsonc at the repo root).
+      # Uploads the finished pages to Cloudflare (Workers static assets, see wrangler.jsonc at the repo root).
       # One-time setup: Cloudflare -> My Profile -> API Tokens -> Create Token (template "Edit Cloudflare Workers"),
       # then GitHub -> repo Settings -> Secrets and variables -> Actions -> New repository secret:
       # CLOUDFLARE_API_TOKEN (that token) and CLOUDFLARE_ACCOUNT_ID (Workers & Pages -> right side). Without them this step is skipped.
