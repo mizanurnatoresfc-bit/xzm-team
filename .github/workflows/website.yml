@@ -10,6 +10,11 @@ on:
       - 'web/**'
       - '.github/workflows/website.yml'
   workflow_dispatch:
+    inputs:
+      expense_demo:
+        description: Run the hub expense workflow on staging DEMO Hub
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -80,3 +85,31 @@ jobs:
         run: npm run test:smoke
       - name: Offline check-in in a browser
         run: npm run test:offline
+
+  demo:
+    if: github.event_name == 'workflow_dispatch' && inputs.expense_demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: DEMO Hub expense workflow
+        env:
+          E2E_DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
+        run: node scripts/role-demo/hk_expense_staging_web.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HK-Expense-DEMO-screenshots
+          path: web/hk-expense-demo-out/*.png
+          if-no-files-found: warn
