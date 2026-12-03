@@ -87,11 +87,11 @@ test('every part has a view, and the view list names no part that is not in the 
   assert.deepEqual(bound.map(b => b[0]).sort(), ids(ROUTE_PANES).sort())
   for (const [, v] of bound) assert.match(views, new RegExp(`export function ${v}\\b`), `views.tsx has ${v}`)
 })
-test('a zonal manager sees the zone parts; a hub manager only the hub part; a plan-only person only the plan', () => {
+test('a zone manager sees zone parts, a hub manager sees hub routes and PDFs, and a plan viewer sees the plan', () => {
   const z = seen('zonal')
   for (const id of ['map', 'routes', 'locations', 'places', 'cover', 'load', 'plan', 'day', 'warn', 'rules', 'sorting']) assert.ok(z.includes(id), `zonal sees ${id}`)
   assert.ok(!z.includes('hub'), 'the hub part is for someone with no zone parts')
-  assert.deepEqual(seen('hubManager'), ['hub'])
+  assert.deepEqual(seen('hubManager'), ['hub', 'pdfs'])
   assert.deepEqual(seen('planOnly'), ['plan'])
   assert.deepEqual(seen('sorting'), ['sorting'])
   assert.deepEqual(seen('none'), [])
