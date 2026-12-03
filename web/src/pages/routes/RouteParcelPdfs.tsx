@@ -82,7 +82,7 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
     catch { return [] }
   })
   // Learned area aliases of this hub: written only when a manager or zonal manager saves a correction below.
-  const aliasKey = 'xzm.route-aliases.v1:' + hub.id
+  const aliasKey = 'xzm.route-aliases.v2:' + account + ':' + hub.id
   const [aliases, setAliases] = useState<AliasBook>(() => {
     try { const saved = JSON.parse(localStorage.getItem(aliasKey) ?? '{}'); return saved && typeof saved === 'object' ? saved : {} }
     catch { return {} }
@@ -98,6 +98,7 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
   const [search, setSearch] = useState('')
   // the words to learn from this correction (the row's hint by default; a manager can shorten it to the village name)
   const [phrase, setPhrase] = useState('')
+  const [undo, setUndo] = useState<{ files: Import[]; aliases: AliasBook } | null>(null)
   const filtered = files.filter(file => (!from || file.day >= from) && (!to || file.day <= to))
   const inbound = filtered.filter(file => !file.rider)
   const assigned = uniqueParcels(filtered.filter(file => file.rider))
@@ -154,7 +155,7 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
         }
       }
       setMessages(errors)
-      if (added.length) save([...files, ...added])
+      if (added.length) { save([...files, ...added]); setUndo(null) }
     } catch (error) {
       setMessages([error instanceof Error ? error.message : String(error)])
     } finally { setBusy(false) }
@@ -169,8 +170,8 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
 
   return <section className="panel rm-pdf">
     <h2>{hub.name}</h2>
-    <p className="small">{L('আমদানির ইতিহাস এই অ্যাকাউন্টের জন্য এই ব্রাউজারে থাকে। PDF ফাইল, নাম ও ফোন সেভ হয় না; শুধু অমিল ঠিকানার ছোট এলাকা-অংশ যাচাইয়ের জন্য থাকে।',
-      'Import history stays in this browser for this account. PDF files, names and phones are discarded; only a short area hint of an unmatched address is kept for review.')}</p>
+    <p className="small">{L('আমদানির ইতিহাস এই অ্যাকাউন্টের জন্য এই ব্রাউজারে থাকে। PDF ফাইল রাখা হয় না; অমিল ঠিকানার ছোট অংশে ব্যক্তিগত তথ্য থাকতে পারে। বিশ্বস্ত ডিভাইস ব্যবহার করুন।',
+      'Import history stays in this browser for this account. PDF files are discarded; short unmatched address hints may contain personal information. Use a trusted device.')}</p>
     {picker(L('ইনকামিং PDF আপলোড', 'Upload incoming PDFs'))}
     <div className="rt-bar">
       <label>{L('বিকল্প PDF তারিখ', 'Fallback PDF date')} <input type="date" value={fallback} onChange={e => setFallback(e.target.value)} /></label>
@@ -236,6 +237,13 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
       {' '}<button className="secondary sm" type="button" disabled={!editable || busy} onClick={() => {
         setReviewFile(file.id); setReviewParcel(''); setReviewArea(''); setSearch(''); setPhrase('')
       }}>{L('এলাকা যাচাই', 'Review areas')}</button></li>)}</ul>
+    {undo && editable && <button type="button" disabled={busy} onClick={() => {
+      try {
+        localStorage.setItem(aliasKey, JSON.stringify(undo.aliases))
+        localStorage.setItem(storeKey, JSON.stringify(undo.files))
+        setAliases(undo.aliases); setFiles(undo.files); setUndo(null)
+      } catch { setMessages([L('সংশোধন ফেরানো যায়নি।', 'Could not undo correction.')]) }
+    }}>{L('শেষ সংশোধন ফেরান', 'Undo last correction')}</button>}
     {review && editable && <div className="rt-card">
       <h4>{review.name}</h4>
       <p className="small">{L(`যাচাই বাকি ${n(review.rows.filter(row => !row.area).length)} · শেখা নাম ${n(Object.keys(aliases).length)}`,
@@ -260,6 +268,9 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
         // the approved correction becomes an alias of this hub, and every waiting row it explains is matched too
         const words = phrase.trim() || review.rows.find(row => String(row.id) === reviewParcel)?.hint || ''
         const learned = words ? learnAlias(aliases, words, reviewArea) : aliases
+        const affected = files.flatMap(file => file.rows).filter(row => !row.area && row.hint && applyAlias([{ ...row, state: 'unknown' }], learned)[0].area).length
+        if (!window.confirm(L(`সম্ভাব্য মিল ${n(affected)}টি। নির্বাচিত এলাকায় সংশোধন নিশ্চিত করবেন?`, `Potential matches: ${affected}. Confirm correction?`))) return
+        setUndo({ files, aliases })
         if (learned !== aliases) { try { localStorage.setItem(aliasKey, JSON.stringify(learned)); setAliases(learned) } catch { /* private window */ } }
         save(files.map(file => {
           const rows = file.id === review.id ? file.rows.map(row => String(row.id) === reviewParcel ? { id: row.id, area: reviewArea } : row) : file.rows
