@@ -65,6 +65,7 @@ async function newContext(size) {
 }
 async function login(ctx, role) {
   const page = await ctx.newPage()
+  page.on('dialog', dialog => dialog.type() === 'confirm' ? dialog.accept() : dialog.dismiss())
   const errors = []; page.on('pageerror', e => errors.push(e.message))
   await page.goto(BASE + '/login'); await settle(page)
   await page.getByLabel(/এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email/).fill(ROLES[role])
