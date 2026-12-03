@@ -98,7 +98,16 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
   const [search, setSearch] = useState('')
   // the words to learn from this correction (the row's hint by default; a manager can shorten it to the village name)
   const [phrase, setPhrase] = useState('')
+  const historyKey = storeKey + ':corrections'
+  const [history, setHistory] = useState<Array<{ at: string; parcel: string; area: string; affected: number }>>(() => {
+    try { const value = JSON.parse(localStorage.getItem(historyKey) ?? '[]'); return Array.isArray(value) ? value : [] } catch { return [] }
+  })
   const [undo, setUndo] = useState<{ files: Import[]; aliases: AliasBook } | null>(null)
+  function recordCorrection(parcel: string, area: string, affected: number) {
+    const next = [...history, { at: new Date().toISOString(), parcel, area, affected }].slice(-100)
+    try { localStorage.setItem(historyKey, JSON.stringify(next)); setHistory(next) }
+    catch { setMessages(old => [...old, L('সংশোধনের ইতিহাস রাখা যায়নি।', 'Could not save correction history.')]) }
+  }
   const filtered = files.filter(file => (!from || file.day >= from) && (!to || file.day <= to))
   const inbound = filtered.filter(file => !file.rider)
   const assigned = uniqueParcels(filtered.filter(file => file.rider))
@@ -237,11 +246,14 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
       {' '}<button className="secondary sm" type="button" disabled={!editable || busy} onClick={() => {
         setReviewFile(file.id); setReviewParcel(''); setReviewArea(''); setSearch(''); setPhrase('')
       }}>{L('এলাকা যাচাই', 'Review areas')}</button></li>)}</ul>
+    {history.length > 0 && <details><summary>{L('সংশোধনের ইতিহাস', 'Correction history')}</summary>
+      <ul>{[...history].reverse().map((entry, i) => <li key={i}>{new Date(entry.at).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })} · {entry.area === 'undo' ? L('ফেরানো হয়েছে', 'Undone') : (byId.has(entry.area) ? placeName(byId.get(entry.area)!, lang) : entry.area)} · {n(entry.affected)}</li>)}</ul>
+    </details>}
     {undo && editable && <button type="button" disabled={busy} onClick={() => {
       try {
         localStorage.setItem(aliasKey, JSON.stringify(undo.aliases))
         localStorage.setItem(storeKey, JSON.stringify(undo.files))
-        setAliases(undo.aliases); setFiles(undo.files); setUndo(null)
+        setAliases(undo.aliases); setFiles(undo.files); setUndo(null); recordCorrection('', 'undo', 0)
       } catch { setMessages([L('সংশোধন ফেরানো যায়নি।', 'Could not undo correction.')]) }
     }}>{L('শেষ সংশোধন ফেরান', 'Undo last correction')}</button>}
     {review && editable && <div className="rt-card">
@@ -277,6 +289,7 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
           return { ...file, rows: applyAlias(rows.map(row => ({ ...row, state: row.area ? 'matched' as const : 'unknown' as const })), learned)
             .map(row => row.area ? { id: row.id, area: row.area } : { id: row.id, area: null, hint: row.hint }) }
         }))
+        recordCorrection(reviewParcel, reviewArea, affected)
         setReviewParcel(''); setPhrase('')
       }}>{L('এলাকা সেভ করুন', 'Save area')}</button>
     </div>}
