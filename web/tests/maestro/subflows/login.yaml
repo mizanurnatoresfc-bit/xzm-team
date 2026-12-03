@@ -12,6 +12,24 @@ appId: com.xzmteam.erp.staging
 - extendedWaitUntil:
     visible: "(সাইন ইন|Sign in)"
     timeout: 90000            # first start of the WebView on an emulator is slow
+    optional: true
+# Run 46998609509 (Rider): after launchApp clearState the emulator started no WebView process and the app made no call for
+# 90 s (logcat and staging edge logs), so the login page never came. Start the app once more before giving up.
+- runFlow:
+    when:
+      notVisible: "(সাইন ইন|Sign in)"
+    commands:
+      - takeScreenshot: ${ROLE}-00-relaunch
+      - launchApp:
+          clearState: true
+      - runFlow:
+          when:
+            visible: ".*(isn't responding|সাড়া দিচ্ছে না).*"
+          commands:
+            - tapOn: "(Wait|অপেক্ষা করুন)"
+- extendedWaitUntil:
+    visible: "(সাইন ইন|Sign in)"
+    timeout: 90000
 - takeScreenshot: ${ROLE}-00-login
 # Android WebView gives an input the hint "aria-label placeholder" (joined by a space, seen in the run log), and Maestro matches the WHOLE text:
 # match any text that contains the field's words (no other element on the page carries them).
