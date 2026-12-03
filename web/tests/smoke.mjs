@@ -1922,14 +1922,30 @@ try {
       check(flowCalls.at(-1)?.fn === 'att_self_mark' && flowCalls.at(-1)?.p_kind === 'absent' && flowCalls.at(-1)?.p_note === 'জ্বর', `${size}: "not coming" is sent with the reason`) }
     await fits('staff panel home')
     // আমার গাড়ি: the auto driver reports a hub, puts up fuel, asks for service in the set format, and sees the garage bill
-    await page.goto(`${BASE}/app/fleet/mine`); await page.waitForSelector('.fl-act', { timeout: 10000 }).catch(() => {})
+    await page.goto(`${BASE}/app/fleet/mine`)
+    const fleetTabs = page.locator('.fleet-mine-tabs')
+    const fleetTab = (name) => fleetTabs.getByRole('button', { name, exact: true })
+    await page.waitForSelector('.fleet-mine-metrics')
+    check(await fleetTabs.getByRole('button').count() === 4 && await fleetTab('হোম').getAttribute('aria-pressed') === 'true',
+      `${size}: the vehicle panel opens on Home with four tabs`)
+    await fits('my vehicle home')
+    if (phone) {
+      const bar = await fleetTabs.boundingBox(), nav = await page.locator('.bottom-nav').boundingBox()
+      check(!!bar && !!nav && bar.y + bar.height <= nav.y + 1, `${size}: vehicle tabs stay above the main menu`)
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-mine.png`, fullPage: true })
+    await page.getByRole('button', { name: 'ট্রিপের কাজ দেখুন' }).click()
+    await page.getByRole('heading', { name: 'শুটিং ট্রিপ' }).waitFor()
+    check(await fleetTab('ট্রিপ').getAttribute('aria-pressed') === 'true', `${size}: Home opens the existing dispatch board`)
+    await fleetTab('গাড়ি ও খরচ').click()
     check((await page.locator('.fl').innerText()).includes('রহিম গ্যারেজ') && (await page.locator('.fl').innerText()).includes('V-2611-00004'), `${size}: the driver sees the garage bill and the allowance voucher`)
     await fits('my vehicle')
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-mine.png`, fullPage: true })
+    await fleetTab('রিপোর্ট').click()
     await page.locator('.fl-act', { hasText: 'হাব রিপোর্ট' }).click(); await page.waitForSelector('#fl-hub')
     await page.locator('#fl-hub').selectOption('h2'); await page.locator('.fl-st', { hasText: 'আনলোডে দেরি' }).click(); await page.locator('.da-modal input[type=number]').fill('30')
     await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
     { const c = flowCalls.at(-1) ?? {}; check(c.fn === 'fleet_hub_report' && c.p_hub === 'h2' && c.p_status === 'unload_late' && c.p_minutes === 30, `${size}: the driver reports late unloading at a hub`) }
+    await fleetTab('গাড়ি ও খরচ').click()
     await page.locator('.fl-act', { hasText: 'তেল' }).click(); await page.waitForSelector('#fl-amount')
     await page.locator('#fl-amount').fill('1050'); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
     { const c = flowCalls.at(-1) ?? {}; check(c.fn === 'vehicle_log_save' && c.p_kind === 'fuel' && c.p_amount === 1050, `${size}: the driver puts up fuel for approval`) }
