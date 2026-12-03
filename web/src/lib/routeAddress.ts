@@ -91,7 +91,7 @@ export function pdfFingerprint(p: Pick<ParsedPdf, 'kind' | 'doc_no' | 'doc_date'
   const text = [p.kind, p.doc_no, p.doc_date ?? '', (p.hub_text ?? '').toLowerCase().trim(), p.rider_code ?? '', ids].join('|')
   let h = 0x811c9dc5
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
-  return h.toString(16).padStart(8, '0') + ':' + p.parcel_ids.length
+  return h.toString(16).padStart(8, '0') + ':' + new Set(p.parcel_ids).size
 }
 
 export type Reconcile = { unique: number; declared: number | null; declaredNew: number | null; declaredOld: number | null; ok: boolean; diff: number }
