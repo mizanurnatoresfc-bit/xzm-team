@@ -68,11 +68,25 @@ export async function signIn(browser, role, size = { width: 390, height: 844 }) 
     return r.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) })
   })
   const page = await ctx.newPage()
-  await page.goto(`${BASE}/staff/login`)
-  await page.locator('input[autocomplete="username"]').fill(ACCOUNTS[role])
-  await page.locator('input[autocomplete="current-password"]').fill(PASSWORD)
-  await page.locator('button.lg-go').click()
-  await page.waitForURL(u => u.pathname.startsWith('/app'), { timeout: 20000 })
+  // Staging sign-in can be slow or drop one call: run 46991277112 waited 9.4 s on /auth/v1/token behind a cold auth-login boot
+  // and the old 20 s wait ran out; run 46989534677 got a one-off 525 on /auth/v1/user right after auth-login answered 200.
+  // So wait 45 s, and if the app is still on the login page, sign in once more (a slow or failed try never counts as a wrong password).
+  for (let attempt = 1; ; attempt++) {
+    await page.goto(`${BASE}/staff/login`)
+    await page.locator('input[autocomplete="username"]').fill(ACCOUNTS[role])
+    await page.locator('input[autocomplete="current-password"]').fill(PASSWORD)
+    await page.locator('button.lg-go').click()
+    try {
+      await page.waitForURL(u => u.pathname.startsWith('/app'), { timeout: 45000 })
+      break
+    } catch (error) {
+      const shown = (await page.locator('p[role=alert]').allInnerTexts().catch(() => [])).join(' ').trim()
+      console.log(`[signIn] ${role}: try ${attempt} did not reach /app${shown ? ` (page says: ${shown})` : ''}`)
+      const final = /লক|ভুল পাসওয়ার্ড|locked|wrong password|inactive|সক্রিয় নয়/i.test(shown)   // never retry a refused password
+      if (attempt >= 2 || final) throw new Error(`${role}: sign-in did not reach /app after ${attempt} tries${shown ? ` (page says: ${shown})` : ''}: ${error.message}`)
+      await page.waitForTimeout(5000)
+    }
+  }
   return { ctx, page }
 }
 

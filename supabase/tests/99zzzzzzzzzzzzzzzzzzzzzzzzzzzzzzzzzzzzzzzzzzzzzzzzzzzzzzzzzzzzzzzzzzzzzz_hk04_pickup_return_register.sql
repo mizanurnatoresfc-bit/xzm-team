@@ -10,12 +10,29 @@ create function tests.hk4_msg(statement text) returns text language plpgsql as $
 begin execute statement; return null; exception when others then return sqlerrm; end $$;
 
 
+-- PR-UI-01: hk4_entries now has one row per (employee, work_date, kind). The helpers below prefer
+-- the pickup twin so the pre-split tests that count "the entry of the day" keep making sense;
+-- hk4_cnt counts distinct work_dates so "ONE row per day" assertions remain valid for the pair.
+-- hk4_decide_day approves (or sends back) BOTH twins at once, preserving the pre-split "the
+-- manager decides the day" semantic that the tests below assume.
 create function tests.hk4_eid(p_emp uuid, p_date date default null) returns uuid language sql security definer as
-  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = coalesce(p_date, private.wf_today()) $$;
+  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = coalesce(p_date, private.wf_today()) and kind = 'pickup' $$;
+create function tests.hk4_eid_return(p_emp uuid, p_date date default null) returns uuid language sql security definer as
+  $$ select id from public.hk4_entries where employee_id = p_emp and work_date = coalesce(p_date, private.wf_today()) and kind = 'return' $$;
 create function tests.hk4_cnt(p_emp uuid, p_date date) returns bigint language sql security definer as
-  $$ select count(*) from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
+  $$ select count(distinct work_date) from public.hk4_entries where employee_id = p_emp and work_date = p_date $$;
 create function tests.hk4_val(p_emp uuid, p_date date, p_col text) returns text language plpgsql security definer as
-  $$ declare v text; begin execute format('select %I::text from public.hk4_entries where employee_id = $1 and work_date = $2', p_col) into v using p_emp, p_date; return v; end $$;
+  $$ declare v text; begin execute format('select %I::text from public.hk4_entries where employee_id = $1 and work_date = $2 and kind = ''pickup''', p_col) into v using p_emp, p_date; return v; end $$;
+create function tests.hk4_decide_day(p_emp uuid, p_date date, p_rev integer, p_approve boolean, p_reason text default null) returns void
+  language plpgsql security definer as $$
+  declare xp public.hk4_entries; xr public.hk4_entries;
+  begin
+    select * into xp from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'pickup';
+    select * into xr from public.hk4_entries where employee_id = p_emp and work_date = p_date and kind = 'return';
+    if xp.id is not null then perform public.hk4_decide(xp.id, coalesce(xp.revision, p_rev), p_approve, p_reason); end if;
+    if xr.id is not null then perform public.hk4_decide(xr.id, coalesce(xr.revision, p_rev), p_approve, p_reason); end if;
+  end $$;
+grant execute on function tests.hk4_eid_return(uuid, date), tests.hk4_decide_day(uuid, date, integer, boolean, text) to authenticated;
 create function tests.hk4_note(p_profile uuid, p_like text) returns bigint language sql security definer as
   $$ select count(*) from public.notifications where profile_id = p_profile and title like p_like $$;
 create function tests.hk4_duty_id(p_emp uuid) returns bigint language sql security definer as
@@ -113,9 +130,11 @@ select tests.ok((public.hk4_save(tests.id('hub_a1'), (select today from ht), 12,
                 and tests.hk4_cnt(tests.id('k1'), (select today from ht)) = 1, 'the rider changes his own waiting entry: still ONE row, revision 2');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_save(%L, %L, 1, 1, 1, 1, null, %L, 2)$$, tests.id('hub_a1'), (select today from ht), tests.id('k2'))) = '42501', 'a rider cannot write for another rider');
 reset role; reset request.jwt.claims;
-select tests.ok(tests.hk4_sqlstate(format($$insert into public.hk4_entries (hub_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants) values (%L, %L, %L, 1, 1, 0, 0)$$,
-  tests.id('hub_a1'), tests.id('k1'), (select today from ht))) = '23505', 'the database itself refuses a second row for the same person and date');
-select tests.ok(tests.hk4_sqlstate(format($$insert into public.hk4_entries (hub_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants) values (%L, %L, %L, 1, 2, 0, 0)$$,
+-- PR-UI-01: the unique is now (employee, work_date, kind). A second row with the SAME kind on the
+-- same day is refused (23505); the insert must specify kind too (not-null column).
+select tests.ok(tests.hk4_sqlstate(format($$insert into public.hk4_entries (hub_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants) values (%L, %L, %L, 'pickup', 1, 1, 0, 0)$$,
+  tests.id('hub_a1'), tests.id('k1'), (select today from ht))) = '23505', 'the database itself refuses a second pickup row for the same person and date');
+select tests.ok(tests.hk4_sqlstate(format($$insert into public.hk4_entries (hub_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants) values (%L, %L, %L, 'pickup', 1, 2, 0, 0)$$,
   tests.id('hub_a1'), tests.id('k4'), (select today from ht))) = '23514', 'the database itself refuses merchants above parcels');
 
 -- ============ 5. the smart dashboard and the manager''s view ============
@@ -138,13 +157,24 @@ select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_day(%L)$$, tests.i
 -- ============ 6. approve / return / correct / write for a rider ============
 select tests.login(tests.id('hub_mgr'));
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 99, true)$$, tests.hk4_eid(tests.id('k1')))) = '40001', 'approving a stale revision is refused');
-select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k1')), 2, true) ->> 'status') = 'approved', 'the manager approves rider one''s entry');
+-- PR-UI-01: approve BOTH twins so the day's four totals land on the main register.
+select public.hk4_decide_kind(tests.hk4_eid(tests.id('k1')), 2, true);
+select tests.ok((public.hk4_day(tests.id('hub_a1')) -> 'people') @> jsonb_build_array(
+  jsonb_build_object('employee_id', tests.id('k1'), 'entry', jsonb_build_object('status', 'submitted'))),
+  'pickup can be approved independently while return still waits');
+select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 3, true)$$, tests.hk4_eid(tests.id('k1')))) = '40001',
+  'the combined decision rejects a stale token for a mixed-revision day');
+select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k1')), -10, true) ->> 'status') = 'approved',
+  'the combined decision completes a partially approved day with different side revisions');
 select tests.ok((public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_parcels')::int = 12 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_merchants')::int = 5
                 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'return_parcels')::int = 3 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'return_merchants')::int = 2,
   'approval puts 12/5/3/2 on the main register — the four totals are apart');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 3, true)$$, tests.hk4_eid(tests.id('k1')))) = '22023', 'an approved entry cannot be approved twice');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide(%L, 1, false, '')$$, tests.hk4_eid(tests.id('k2')))) = '22023', 'sending back needs a reason');
-select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k2')), 1, false, 'মার্চেন্ট সংখ্যা যাচাই করুন') ->> 'status') = 'returned', 'the manager sends rider two''s entry back with a reason');
+-- PR-UI-01: send BOTH twins back so the combined status is 'returned' and the rider can re-submit via the shim.
+select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k2')), 1, false, 'মার্চেন্ট সংখ্যা যাচাই করুন') ->> 'status') = 'returned', 'the legacy one-card decision sends back both sides in one request');
+select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide_kind(%L, 2, true)$$, tests.hk4_eid_return(tests.id('k2')))) = '22023',
+  'return side was sent back and must be resubmitted before approval');
 select tests.ok((select (c ->> 'returned')::int = 1 and (c ->> 'approved')::int = 1 from (select public.hk4_day(tests.id('hub_a1')) -> 'counts' c) x), 'dashboard: 1 approved, 1 sent back');
 select tests.login(tests.id('k_u2'));
 select tests.ok((public.hk4_my(tests.id('hub_a1')) -> 'entry' ->> 'return_reason') = 'মার্চেন্ট সংখ্যা যাচাই করুন' and (public.hk4_my(tests.id('hub_a1')) ->> 'can_write')::boolean, 'rider two sees the reason and may write again');
@@ -172,14 +202,20 @@ select tests.ok((select string_agg(a, ',' order by r) from (select (l ->> 'actio
 select tests.login(tests.id('k_u1'));
 select tests.ok(jsonb_array_length(public.hk4_entry_history(tests.hk4_eid(tests.id('k1')))) = 4, 'the rider can read his own history');
 select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_entry_history(%L)$$, tests.hk4_eid(tests.id('k3')))) = '42501', 'but not another rider''s');
-select tests.ok(tests.hk4_note(tests.id('k_u1'), 'ম্যানেজার আপনার পিকআপ ও ফেরত সংখ্যা সংশোধন%') > 0
-                and tests.hk4_note(tests.id('k_u3'), 'ম্যানেজার আপনার পিকআপ ও ফেরত খাতা লিখেছেন%') > 0, 'riders are told when the manager corrected or wrote for them');
+-- PR-UI-01: notifications are per-kind now (one for pickup, one for return) — the title names the
+-- side that changed ("পিকআপ সংখ্যা সংশোধন" / "রিটার্ন সংখ্যা সংশোধন" instead of the legacy
+-- "পিকআপ ও ফেরত সংখ্যা সংশোধন"), so the LIKE just looks for the suffix.
+select tests.ok(tests.hk4_note(tests.id('k_u1'), 'ম্যানেজার আপনার%সংখ্যা সংশোধন%') > 0
+                and tests.hk4_note(tests.id('k_u3'), 'ম্যানেজার আপনার%সংখ্যা লিখেছেন%') > 0, 'riders are told when the manager corrected or wrote for them');
 select tests.login(tests.id('hub_mgr'));
 select tests.ok((select (c ->> 'approved')::int = 2 from (select public.hk4_day(tests.id('hub_a1')) -> 'counts' c) x)
                 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_parcels')::int = 14 + 7 and (public.hk4_day(tests.id('hub_a1')) -> 'totals' ->> 'pickup_merchants')::int = 5 + 2,
   'the register now holds 21 parcels / 7 merchants of pickup (rider two still waits)');
 -- approve rider two; then the day is "approved" (nobody left, not closed)
-select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k2')), 3, true) ->> 'status') = 'approved', 'the manager approves rider two');
+-- PR-UI-01: approve BOTH twins so the day's combined status rolls to approved.
+select tests.ok((public.hk4_decide(tests.hk4_eid(tests.id('k2')), 3, true) ->> 'status') = 'approved', 'the legacy one-card decision approves both sides in one request');
+select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_decide_kind(%L, 4, true)$$, tests.hk4_eid_return(tests.id('k2')))) = '22023',
+  'return side was approved by the combined decision');
 select tests.ok(public.hk4_day(tests.id('hub_a1')) ->> 'state' = 'approved', 'every person is in and approved: the day says "approved" (open until the report time)');
 
 -- ============ 7. a manager''s own entry needs somebody else''s approval ============
@@ -247,9 +283,12 @@ delete from public.hk4_times where hub_id = tests.id('hub_a1');
 alter table public.hk4_times enable trigger hk4_times_no_delete;
 insert into public.hk4_times (hub_id, zone_id, effective_from, report_time) values
   (tests.id('hub_a1'), tests.id('zone_a'), (select today from ht) - 1, time '06:00'), (tests.id('hub_a1'), tests.id('zone_a'), (select today from ht), null);
-insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_by, decided_at)
-  values (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k1'), (select today from ht) - 1, 20, 8, 4, 3, 'approved', 'rider', tests.id('hub_mgr'), now()),
-         (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k2'), (select today from ht) - 1, 9, 3, 0, 0, 'submitted', 'rider', null, null);
+-- PR-UI-01: hk4_entries now has one row per (employee, work_date, kind). Write both twins.
+insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_by, decided_at)
+  values (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k1'), (select today from ht) - 1, 'pickup', 20, 8, 0, 0, 'approved', 'rider', tests.id('hub_mgr'), now()),
+         (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k1'), (select today from ht) - 1, 'return', 0, 0, 4, 3, 'approved', 'rider', tests.id('hub_mgr'), now()),
+         (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k2'), (select today from ht) - 1, 'pickup', 9, 3, 0, 0, 'submitted', 'rider', null, null),
+         (tests.id('hub_a1'), tests.id('zone_a'), tests.id('k2'), (select today from ht) - 1, 'return', 0, 0, 0, 0, 'submitted', 'rider', null, null);
 select tests.login(tests.id('hub_mgr'));
 select tests.ok((public.hk4_day(tests.id('hub_a1'), (select today from ht) - 1) -> 'day' ->> 'closed')::boolean, 'yesterday is closed by the clock (report time passed)');
 select tests.ok(public.hk4_day(tests.id('hub_a1'), (select today from ht) - 1) ->> 'state' = 'review', 'closed with an entry still waiting: the day says "review", not final');
@@ -308,8 +347,13 @@ select tests.ok(tests.hk4_sqlstate(format($$select public.hk4_duty_retire(%L)$$,
 -- ============ 13. the main register: month, per person, per date, four totals apart ============
 reset role; reset request.jwt.claims;
 -- a spread of approved days (today − 2 … today − 5) written by the owner role: the register only reads
-insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_by, decided_at)
-select tests.id('hub_a1'), tests.id('zone_a'), tests.id(e), (select today from ht) - d, p, pm, r, rm, 'approved', 'rider', tests.id('hub_mgr'), now()
+-- PR-UI-01: each (employee, date) now holds a pickup twin and a return twin. Write both so the
+-- range sums below match. The kind_side check keeps pickup_* on pickup rows and return_* on return rows.
+insert into public.hk4_entries (hub_id, zone_id, employee_id, work_date, kind, pickup_parcels, pickup_merchants, return_parcels, return_merchants, status, written_by, decided_by, decided_at)
+select tests.id('hub_a1'), tests.id('zone_a'), tests.id(e), (select today from ht) - d, 'pickup', p, pm, 0, 0, 'approved', 'rider', tests.id('hub_mgr'), now()
+  from (values ('k1', 2, 10, 4, 2, 1), ('k2', 2, 8, 3, 1, 1), ('k1', 3, 5, 2, 0, 0), ('k3', 3, 6, 6, 2, 2), ('k2', 4, 0, 0, 0, 0), ('k1', 5, 12, 5, 3, 2)) v(e, d, p, pm, r, rm)
+union all
+select tests.id('hub_a1'), tests.id('zone_a'), tests.id(e), (select today from ht) - d, 'return', 0, 0, r, rm, 'approved', 'rider', tests.id('hub_mgr'), now()
   from (values ('k1', 2, 10, 4, 2, 1), ('k2', 2, 8, 3, 1, 1), ('k1', 3, 5, 2, 0, 0), ('k3', 3, 6, 6, 2, 2), ('k2', 4, 0, 0, 0, 0), ('k1', 5, 12, 5, 3, 2)) v(e, d, p, pm, r, rm);
 create temp table kx as select coalesce(sum(pickup_parcels), 0)::int as pp, coalesce(sum(pickup_merchants), 0)::int as pm, coalesce(sum(return_parcels), 0)::int as rp, coalesce(sum(return_merchants), 0)::int as rm
   from public.hk4_entries where hub_id = tests.id('hub_a1') and status = 'approved' and work_date >= (select today from ht) - 6;
