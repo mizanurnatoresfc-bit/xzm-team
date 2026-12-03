@@ -123,3 +123,18 @@ The live migration ledger uses application timestamps, while this repository ret
 | `20261123000100_cleanup_unused.sql` | 20261123080527 |
 
 The menu-icons filename avoids the duplicate local version and preserves replay order before `20261122001300_password_reset_no_force.sql`. Its SQL is unchanged. Confirm the remaining one-to-many and live-only records during staging reconciliation.
+
+## Applied to live on 3 Dec 2026 (owner approved, with PR #328 and #335)
+
+Applied with the exact file text at each PR's tested head (Release Gate green on staging), before the PR was merged so the web code
+never ran against a database without its functions. **No backup was taken first:** the "Supabase backup verification" workflow
+(run 47093555640) failed because `SUPABASE_DB_URL` is not set. The way back is `docs/RIDER_OWN_LINES_REF_01B_ROLLBACK.sql`
+(tested on a throwaway database built from all migrations on main: all SQL tests passed, the rollback removed both features, and re-running the two migration files afterwards brought them back).
+
+| Repository file | Live version | PR |
+|---|---|---|
+| `20261202110000_rider_own_lines_edit_withdraw.sql` | 20261203172159 | #328 |
+| `20261203000300_ref_01b_zone_manpower_pool.sql` | 20261203181040 | #335 |
+
+Not on live yet: the seven `20261202210000`–`20261202210600_hk04_*` files from #326 (merged, backend only). Apply them only together
+with the HK-04 frontend PR, or the live approve button meets the split pickup/return rows.
