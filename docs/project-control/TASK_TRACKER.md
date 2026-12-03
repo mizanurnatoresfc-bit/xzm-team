@@ -109,7 +109,7 @@
 | Commit / PR Link | PR #315 (branch `claude/rp-super-02-r01`) |
 | Deployment Status | Staging: fixture-only test done per PR body. Production: not applied. |
 | Blockers | Real PDF not supplied; CI unstable check to diagnose. |
-| Next Action | Owner approves next small step → Claude diagnoses the unstable CI check, pushes fix on same branch, re-runs DEMO staging test, requests real PDF, posts evidence. |
+| Next Action | Owner chose option A (2026-12-03): staging Web E2E is advisory for pull requests with no `supabase/` change (`scripts/release-tests/plan.mjs` `web_blocking`). Re-run the Release tests on #315 after that change is on `main`; then (a) real PDF upload, (b) merge. |
 
 ### REF-FINAL-01 — Manpower & Referral: finalize on existing staff + request module (2026-12-03, Asia/Dhaka)
 | Field | Value |
@@ -140,12 +140,12 @@
 | Priority | P0 |
 | Assigned AI | Claude |
 | Dependencies | HK-FINAL-01 (#317), HK-A02 (#300), DE-FINAL-01 (#319, merged) |
-| Current Status | **REVIEW — on staging, not on production, not merged.** |
+| Current Status | **DEPLOYED — PR #317 merged to `main` 2026-12-02 (`5c076d3`, website auto-deploys from `main`); the three migrations are on production (2026-12-02 11:57–11:59 UTC).** Checked against the production migration list 2026-12-03. Still open: managers set the pending roster per hub (production had 0 roster rows); real Android phone check |
 | Acceptance Criteria | Staging applied with parity; five-role E2E green; month by roster; Accounts-book counts right; CI + Release Gate green; rollback proven. |
 | Test Evidence | TEST_REPORT "HK-FINAL-02". |
-| Owner Approval | ⏳ (a) merge of PR #317, (b) production apply of `20261201150000`, `20261202090000`, `20261202100000` (in that order; production has no #226 wrappers, so the repo files apply unchanged). |
+| Owner Approval | ✅ merged and applied 2026-12-02 (no approval line recorded in the repo) |
 | Commit / PR Link | PR #317 (branch `ccr-d4b9d0d6-ew88w5`, mirrored on `claude/hk-final-02-testing-release-3w2hso`) |
-| Deployment Status | Staging: applied 2026-12-02. Production: not applied. |
+| Deployment Status | Staging: applied 2026-12-02. Production: applied 2026-12-02. `20261202100000_hk_final02_accounts_books` is listed twice on production (115854, 115901) — the same file run twice |
 | Blockers | Owner approval; real Android phone check (emulator only). |
 | Next Action | Owner review → approve merge + production apply → Claude applies, runs parity + a read-only check, then the managers set the pending roster per hub (production has 0 roster rows: until then hubs keep working but no day can be locked). |
 
@@ -164,7 +164,7 @@
 | Test Evidence | TEST_REPORT "HK-A02". |
 | Owner Approval | ⏳ pending: (a) the connector confirmation for the staging apply, (b) merge of PR #300, (c) production apply of the one migration. |
 | Commit / PR Link | PR #300; PR #298 is superseded by it (close on the Owner's word). |
-| Deployment Status | Staging: not applied. Production: not applied. |
+| Deployment Status | Production: `20261201090000_hk_a02_register_foundation` applied 2026-12-01 09:46 UTC (checked against the production migration list 2026-12-03) |
 | Blockers | Staging apply needs a person to answer the Supabase confirmation prompt. Live and staging sites are not reachable from the AI's network; no real Android device. |
 | Next Action | Owner: approve the staging apply → Claude applies the four files, runs the parity check and `hk_a02_staging_e2e.sql`. Then Owner approval for merge and for the production apply of `20261201090000`. |
 
@@ -1118,7 +1118,7 @@
 | Requirement | Owner brief "XZM TEAM — DE-FINAL-01": integrate #279/#291/#292/#299, #318 + #313, keep #302/#311/#312; recover staging (timeout, 546/503) without a compute upgrade; full functional, UI, five-role web + Android, security tests; production release after the Owner's final approval; reports. |
 | Priority | P1 |
 | Assigned AI | Claude |
-| Current Status | **VERIFIED — draft PR #319, Release Gate green (final run 46684555930 on `afa7627`). NOT merged, NOT deployed to production** (waits for the Owner's final approval). Staging `auth-login` v5 deployed on the Owner's approval (2026-12-01). |
+| Current Status | **WEBSITE DEPLOYED — PR #319 merged to `main` 2026-12-02 (`3a00022`, website auto-deploys from `main`). Production `auth-login` still v11 (old)** — the 25 s busy deadline and fail-closed lock check are NOT on production yet. Staging `auth-login` v5 since 2026-12-01 |
 | Commit / PR Link | PR #319, branch `ccr-e7544b1a-2jlrkv`, head `e297650`. Contains #318 (= #302 + #311 + #312), #313 (Extra Work), #299 (DE-S03 docs). #279, #291, #292 already on `main`. |
 | What changed | (1) Integration; one CHANGELOG conflict. (2) `auth-login`: 25 s deadline → 503 busy; fail closed if the lock state cannot be read; Login page "server busy" message. (3) `wait-staging.sh`: fail instead of going on into a busy staging; health probe before any sign-in. (4) Android harness: per-failed-account screen dump + WebView console errors in the job log. (5) Data Entry: the self-opening due-report pop-up no longer focuses its number box (keyboard hid the bottom bar); Maestro sign-in closes due pop-ups as a worker would; post-Back checks wait for the page. (6) Auth: a failed or hung permission load is retried (root cause of the HK-04 desktop "manager pickup page shows the people" failure). |
 | Acceptance Criteria | See TEST_REPORT DE-FINAL-01. |
@@ -1126,7 +1126,7 @@
 | Owner Approval | Development: the brief. Staging `auth-login` deploy: ✅ 2026-12-01 ("Staging auth-login fix deploy করার অনুমোদন দিলাম"). Merge to `main`, production deploy, production `auth-login`: **pending**. |
 | Rollback | Website: revert the merge commit. Staging `auth-login`: redeploy `docs/DE_FINAL_01_ROLLBACK_staging_auth_login_v4.ts` (staging v4 as it was). No migration in this PR. |
 | Remaining / not claimed | Real Android phone; signed-in live-site check; production `auth-login` (production keeps its own origin list — deploy production's v11 + the same two changes, not the repo file); Natore: enter the day's real total so the allocation runs; R-DE-1 advisory-lock deadlock (once, logged); override audit row has empty reason; staging push not testable (no Firebase secret). |
-| Next Action | Owner: final approval → squash-merge #319 → website deploys from `main` → Zonal Manager enters Natore's real total and watches Live Control. |
+| Next Action | Deploy production `auth-login` = production v11 + the two changes (now identical to the repo file, which keeps `https://xzm-team.pages.dev`), owner approved 2026-12-03; then smoke: unknown account 401, foreign origin 403, bad body 400. Rollback: redeploy v11 (same file without the two changes) |
 
 ### DE-V2-R1 — Senior Rank 1–8 (Data Entry V2 · Release 1)
 | Field | Value |

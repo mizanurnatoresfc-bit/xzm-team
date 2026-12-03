@@ -17,6 +17,15 @@ Format:
 
 ---
 
+## 2026-12-02 — #317 HK-FINAL-01/02, #319 DE-FINAL-01, #321, #322 DE-SET-01, #324, #327, #329 — website + HK-FINAL migrations (recorded afterwards, 2026-12-03)
+- Environment: production website (`https://xzmteam.com`, deploys itself from `main`) and production database `ndgnhvbpmtxrpplgsslz`.
+- Merged to `main` on 2026-12-02: #319 (`3a00022`), #324 (`b605323`), #321 (`01aafaf`), #317 (`5c076d3`), #322 (`ef6330b`), #327 (`af7b551`), #329 (`65691b8`). No log entry was written at the time; this entry is built from git history and the production migration list.
+- Migrations on production (production list, read 2026-12-03): `20261201150000_hk_final01_duty_lock_history` (11:57:35 UTC), `20261202090000_hk_final02_pending_month_duty` (11:57:55), `20261202100000_hk_final02_accounts_books` (11:58:54 and again 11:59:01 — the same file run twice).
+- Not on production: `auth-login` stays v11 (the DE-FINAL-01 deadline / fail-closed change is on staging v5 only).
+- Android: no native change since `android-v1.208`; the app loads the site, no new APK.
+- Verified by: git history and the production migration / Edge Function lists only. The live site was not opened; Cloudflare deploy status not read.
+- Rollback: website — revert the merge commits; database — `docs/HK_FINAL_01_ROLLBACK.sql`, `docs/HK_FINAL_02_ROLLBACK.sql`.
+
 ## 2026-12-01 — DE-FINAL-01 — staging `auth-login` v5 (staging only); production NOT changed
 - Environment: **staging** `mbpjvqeizwjjsvnbjerb` only.
 - Owner approval: "Staging auth-login fix deploy করার অনুমোদন দিলাম" (2026-12-01).

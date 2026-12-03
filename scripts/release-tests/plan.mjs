@@ -3,6 +3,9 @@
 //   Manual run:      MODULES input as typed ("all", or e.g. "roles,security,android"); ANDROID=yes|no|auto.
 //   Pull request:    the web modules that the changed files touch; the Android emulator only for a Module Release Candidate
 //                    (label "release-candidate" or a branch named rc/...), which also runs every module.
+//   Web E2E blocks the Release Gate only when it matters for the backend: a manual run, a Release Candidate, or a pull
+//   request that changes a file under supabase/. For a browser-only pull request a cancelled or failed staging E2E is
+//   reported as a warning (owner decision RP-FINAL-01 option A, 2026-12-03: staging is not always reachable from CI).
 //   Input: env EVENT, MODULES, ANDROID, LABELS (comma list), HEAD_REF; changed file names on stdin (one per line).
 import { appendFileSync, readFileSync } from 'node:fs'
 
@@ -35,7 +38,8 @@ if (env.EVENT === 'pull_request') {
   android = env.ANDROID === 'yes' || (env.ANDROID !== 'no' && (asked.includes('all') || asked.includes('android')))
 }
 modules = WEB.filter(m => modules.includes(m))   // fixed order: roles, security, hk04, hkfinal
+const webBlocking = env.EVENT !== 'pull_request' || rc || changed.some(f => /^supabase\//.test(f))
 
-const out = { modules: modules.join(','), web: String(modules.length > 0), android: String(android), rc: String(rc) }
+const out = { modules: modules.join(','), web: String(modules.length > 0), android: String(android), rc: String(rc), web_blocking: String(webBlocking) }
 console.log(JSON.stringify({ ...out, changed: changed.length, labels }))
 if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, Object.entries(out).map(([k, v]) => `${k}=${v}`).join('\n') + '\n')

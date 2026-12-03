@@ -54,6 +54,7 @@ jobs:
       web: ${{ steps.plan.outputs.web }}
       android: ${{ steps.plan.outputs.android }}
       rc: ${{ steps.plan.outputs.rc }}
+      web_blocking: ${{ steps.plan.outputs.web_blocking }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -277,6 +278,7 @@ jobs:
         env:
           PLAN: ${{ needs.plan.result }}
           WEB_PLANNED: ${{ needs.plan.outputs.web }}
+          WEB_BLOCKING: ${{ needs.plan.outputs.web_blocking }}
           ANDROID_PLANNED: ${{ needs.plan.outputs.android }}
           RC: ${{ needs.plan.outputs.rc }}
           MODULES: ${{ needs.plan.outputs.modules }}
@@ -284,9 +286,13 @@ jobs:
           APK: ${{ needs.android-apk.result }}
           DROID: ${{ needs.android-e2e.result }}
         run: |
-          bad=()
+          bad=(); warn=()
           [ "$PLAN" = success ] || bad+=("plan: $PLAN")
-          if [ "$WEB_PLANNED" = true ]; then [ "$WEB" = success ] || bad+=("web E2E ($MODULES): $WEB"); fi
+          if [ "$WEB_PLANNED" = true ] && [ "$WEB" != success ]; then
+            # Browser-only PR (nothing under supabase/): staging E2E is advisory, see scripts/release-tests/plan.mjs.
+            if [ "$WEB_BLOCKING" = false ]; then warn+=("web E2E ($MODULES): $WEB (advisory: no backend change)")
+            else bad+=("web E2E ($MODULES): $WEB"); fi
+          fi
           if [ "$ANDROID_PLANNED" = true ]; then
             [ "$APK" = success ] || bad+=("Android staging APK: $APK")
             [ "$DROID" = success ] || bad+=("Android E2E: $DROID")
@@ -295,10 +301,12 @@ jobs:
             if [ ${#bad[@]} -eq 0 ]; then echo "## ✅ Release Gate OPEN"; else echo "## ❌ Release Gate CLOSED"; fi
             echo
             echo "| Part | Planned | Result |"; echo "|---|---|---|"
-            echo "| Web E2E (${MODULES:-none}) | $WEB_PLANNED | ${WEB:-skipped} |"
+            echo "| Web E2E (${MODULES:-none}) | $WEB_PLANNED (blocking: ${WEB_BLOCKING:-true}) | ${WEB:-skipped} |"
             echo "| Android APK + emulator | $ANDROID_PLANNED | ${APK:-skipped} / ${DROID:-skipped} |"
             echo "| Module Release Candidate | $RC | |"
             for b in "${bad[@]}"; do echo "- ❌ $b"; done
+            for w in "${warn[@]}"; do echo "- ⚠️ $w"; done
           } >> "$GITHUB_STEP_SUMMARY"
+          for w in "${warn[@]}"; do echo "::warning::$w"; done
           if [ ${#bad[@]} -gt 0 ]; then printf '::error::%s\n' "${bad[@]}"; exit 1; fi
           echo "Release Gate open"
