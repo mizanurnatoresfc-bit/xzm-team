@@ -1,6 +1,6 @@
 // The route module's list of parts ("panes"). ONE page — /app/routes — shows them as tabs; adding a feature = adding an entry here and
 // binding its component in pages/routes/panes.tsx (docs/ROUTE_MODULE.md walks through it). Pure file: tests/routeModule.test.mjs runs it.
-import { ROUTE_OLD_PAGES, ROUTE_PAGE, ROUTE_PERMS } from './routeAccess.ts'
+import { ROUTE_OLD_PAGES, ROUTE_PAGE, ROUTE_PDFS_PAGE, ROUTE_PDF_PERMS, ROUTE_PERMS } from './routeAccess.ts'
 
 /** What a pane works on: `zone` = the zone's routes (needs a zone the person may see), `hub` = one hub, `center` = one sorting centre, `none` = nothing loaded first. */
 export type PaneNeeds = 'zone' | 'hub' | 'center' | 'none'
@@ -52,7 +52,7 @@ export const ROUTE_PANES: readonly RoutePane[] = [
   { id: 'plan', icon: 'box', bn: 'আজকের পরিকল্পনা', en: "Today's plan", hint: { bn: 'আজ কোন রাইডার কোন রুটে কয়টা পার্সেল নেবেন', en: 'Who takes how many parcels on which route today' },
     group: 'plan', needs: 'none', perms: ROUTE_PERMS.plan, legacy: ['/app/routes/plan', ...ZONE_PAGES], menu: true },
   { id: 'pdfs', icon: 'upload', bn: 'হাব ও রাইডার PDF', en: 'Hub & rider PDFs',
-    group: 'plan', needs: 'zone', perms: ROUTE_PERMS.zone, legacy: ZONE_PAGES },
+    group: 'plan', needs: 'none', perms: ROUTE_PDF_PERMS, legacy: [...ZONE_PAGES, ROUTE_PDFS_PAGE] },
   { id: 'morning', icon: 'users', bn: 'সকালের রুট হাজিরা', en: 'Morning route attendance',
     group: 'plan', needs: 'zone', perms: ['ops.route_plan.approve'], legacy: ['/app/routes/plan', ...ZONE_PAGES] },
   { id: 'load', icon: 'chart', bn: 'পার্সেল ও পরামর্শ', en: 'Parcels & suggestions', hint: { bn: 'রুটে পার্সেল কত, রাইডার কয়জন লাগে', en: 'Parcels per route and riders needed' },
@@ -88,6 +88,7 @@ export function panesFor(a: PaneAccess): RoutePane[] {
   const zonePanes = ROUTE_PANES.filter(p => p.needs === 'zone')
   const anyZone = a.hasZone && zonePanes.some(p => p.perms.some(a.can) && listed(p))
   return ROUTE_PANES.filter(p => p.perms.some(a.can) && listed(p)
+    && (p.id !== 'pdfs' || a.hasZone || ROUTE_PERMS.hub.some(a.can))
     && (p.needs !== 'zone' || a.hasZone) && (!p.flag || a.visits !== false) && (!p.onlyWithoutZone || !anyZone))
 }
 /** The tab to open: the one asked for if it is allowed, else the first allowed one. */

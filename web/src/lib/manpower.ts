@@ -28,6 +28,21 @@ export type RegisterRow = {
 }
 export type MatrixCell = { hub_id: string; hub_name: string; position_id: string | null; position_name: string; sort_order: number; active: number; inactive: number; applicant: number; needed: number }
 
+export type PoolPerson = {
+  id: string; full_name: string; employee_code: string | null; position_id: string | null; position_name: string | null
+  current_hub_name: string | null; state: 'available' | 'assigned' | 'withdrawn'
+  assigned_request_id: string | null; assigned_request_no: string | null; assigned_hub_name: string | null
+}
+
+export const manpowerPool = {
+  list: (zone: string) => rpc<PoolPerson[]>('mp_pool_list', { p_zone: zone }),
+  add: (zone: string, employee: string | null, prospect: string | null) =>
+    rpc<string>('mp_pool_add', { p_zone: zone, p_employee: employee, p_prospect: prospect }),
+  assign: (request: string, entry: string) => rpc<void>('mp_pool_assign', { p_request: request, p_entry: entry }),
+  release: (entry: string, reason: string) => rpc<void>('mp_pool_release', { p_entry: entry, p_reason: reason }),
+  withdraw: (entry: string, reason: string) => rpc<void>('mp_pool_withdraw', { p_entry: entry, p_reason: reason }),
+}
+
 export const manpower = {
   list: async (zone?: string | null) => {
     let q = supabase.from('manpower_requests').select('*').order('created_at', { ascending: false }).limit(300)

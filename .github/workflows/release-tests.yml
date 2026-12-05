@@ -6,6 +6,7 @@
 #               security Cross Hub + Cross Zone rules over the real API (scripts/release-tests/security.mjs)
 #               hk04     Input · Submit · Approve · Correction · Permission (scripts/role-demo/hka02_staging_web.mjs)
 #               hkfinal  Pending & return register, duty month report, Accounts books, 320/360/390 px (scripts/role-demo/hk_final02_staging_web.mjs)
+#               routepdf Parcel PDF import, address match and counts on the DEMO Hub, Zonal then Hub Manager (scripts/role-demo/route_pdf_staging_web.mjs)
 #   Android   the staging APK (built by android-staging-apk.yml, reused) installed on an emulator, Maestro flows for the five roles.
 #             The APK carries THIS run's pages (bundle mode): the emulator tests the Release Candidate's UI, not main's.
 #             The build id inside the APK is checked against the commit, and on screen (Setting → পাতার ভার্সন).
@@ -22,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       modules:
-        description: "Modules: all, or a comma list of roles, security, hk04, hkfinal, android"
+        description: "Modules: all, or a comma list of roles, security, hk04, hkfinal, routepdf, android"
         default: all
       android:
         description: "Android emulator test (auto = only when modules is all or names android)"

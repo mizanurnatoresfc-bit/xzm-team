@@ -9,7 +9,7 @@
 //   Input: env EVENT, MODULES, ANDROID, LABELS (comma list), HEAD_REF; changed file names on stdin (one per line).
 import { appendFileSync, readFileSync } from 'node:fs'
 
-const WEB = ['roles', 'security', 'hk04', 'hkfinal']
+const WEB = ['roles', 'security', 'hk04', 'hkfinal', 'routepdf']
 const env = process.env
 const changed = (env.EVENT === 'pull_request' ? readFileSync(0, 'utf8') : '').split('\n').map(s => s.trim()).filter(Boolean)
 const labels = (env.LABELS ?? '').split(',').map(s => s.trim()).filter(Boolean)
@@ -22,6 +22,7 @@ const RULES = [
   [/^web\/src\/(pages\/(hub|registers)\/|lib\/(hk04|hk_|registerBooks|registerSwitch|registers|navAccess|menu|access)|auth\/|components\/(AppShell|ProtectedRoute))/i, ['hk04', 'hkfinal']],
   [/^scripts\/role-demo\/hka02/, ['hk04']],
   [/^scripts\/role-demo\/hk_final02/, ['hkfinal']],
+  [/^web\/src\/(pages\/routes\/RouteParcelPdfs|lib\/(routeAddress|routePdfAreas|planPdf))|^web\/tests\/fixtures\/deliveryListPdf|^scripts\/role-demo\/route_pdf/, ['routepdf']],
   [/^(\.maestro|web\/tests\/maestro)\/|^scripts\/release-tests\/android|^\.github\/workflows\/(android-staging-apk|release-tests)\.yml$/, ['roles']],
 ]
 
@@ -37,7 +38,7 @@ if (env.EVENT === 'pull_request') {
   modules = asked.includes('all') ? [...WEB] : asked.filter(m => WEB.includes(m))
   android = env.ANDROID === 'yes' || (env.ANDROID !== 'no' && (asked.includes('all') || asked.includes('android')))
 }
-modules = WEB.filter(m => modules.includes(m))   // fixed order: roles, security, hk04, hkfinal
+modules = WEB.filter(m => modules.includes(m))   // fixed order: roles, security, hk04, hkfinal, routepdf
 const webBlocking = env.EVENT !== 'pull_request' || rc || changed.some(f => /^supabase\//.test(f))
 
 const out = { modules: modules.join(','), web: String(modules.length > 0), android: String(android), rc: String(rc), web_blocking: String(webBlocking) }
