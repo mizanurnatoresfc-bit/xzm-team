@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { DataTable } from '../../components/DataTable'
@@ -12,6 +12,18 @@ import { AccountBadge, emptyPick, PasswordNote, RoleChips, RoleScopePicker, role
 const when = (v: string | null, lang: string) => v ? new Date(v).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 
 export function Users() {
+  const launch = useOutletContext<{ launchWaiting: boolean } | null>()
+  const navigate = useNavigate()
+  if (launch?.launchWaiting) {
+    const goHome = () => navigate('/app', { replace: true })
+    return <AppShell title="সহকর্মীর লগইন সেটআপ">
+      <BulkLogins onClose={goHome} onDone={() => undefined} />
+    </AppShell>
+  }
+  return <UserDirectory />
+}
+
+function UserDirectory() {
   const { can } = useAuth()
   const { L, n, lang } = usePrefs()
   const nav = useNavigate()

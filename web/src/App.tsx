@@ -1,3 +1,4 @@
+import { useLaunchCountdown } from './components/LaunchWaiting'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
@@ -217,6 +218,12 @@ function HomeOrPanel() {
   return grants.length > 0 && panelLevel(can) === 0 ? <StaffPanel /> : <Dashboard />
 }
 
+function PublicHome() {
+  const { session } = useAuth()
+  const launchSeconds = useLaunchCountdown()
+  return isNativeApp() || (session && launchSeconds > 0) ? <Navigate to="/app" replace /> : <Home />
+}
+
 export default function App() {
   // Pull to refresh in the Android app (lib/nativeFeel.tsx): the page is mounted again, so it loads its data afresh.
   const [fresh, setFresh] = useState(0)
@@ -353,7 +360,7 @@ export default function App() {
       <Route path="/app/accounts/settings" element={<AccountsSettings />} />
       <Route path="/secure-control" element={<Dashboard />} />
     </Route>
-    <Route path="/" element={isNativeApp() ? <Navigate to="/app" replace /> : <Home />} />
+    <Route path="/" element={<PublicHome />} />
     <Route path="/terms" element={<Terms />} />
     {/* short addresses of the staff lifecycle pages */}
     <Route path="/manager/staff" element={<RedirectKeep to="/app/staff/list" />} />
