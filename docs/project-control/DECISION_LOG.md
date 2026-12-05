@@ -93,3 +93,19 @@
 - **Notices through the existing `notifications` table** (the push function already delivers it). One per person and reference, quiet gap per person (default 15 min), never to absent / leave / off workers.
 - **Not decided here:** permission split R-05 (the Zonal Manager still holds `data_entry.team.edit` through the role); whether to retire `pickup_consolidations` as a fallback after all hubs are switched.
 
+## 2026-12-01 — D-UI-STD: Continuous Smart Android UI/UX Upgrade Policy (Owner directive)
+- **Decision:** `UI_UX_ANDROID_STANDARD.md` is the permanent UI/UX and Android standard for Web and the Android app. It is applied release by release with each module, not as a separate redesign project; no module release waits for another module's UI upgrade.
+- **Rules:** existing Backend/RPC/Permission unchanged without cause; shared AppShell/Navigation changes go in a separate coordinated PR; no direct push to `main`; no production change without Owner approval; Mock and Real Staging tests reported separately.
+- **Running work:** current running tasks are not cancelled or restarted; the standard is applied within each release's safe scope.
+
+## 2026-12-01 — D-UI-STD-FINAL: UI_UX_ANDROID_STANDARD ও RELEASE_CHECKLIST v1.0 চূড়ান্ত
+
+- **Decision:** PR #303-এর খসড়া Standard চূড়ান্ত (v1.0)। Automated Release Gate (Standard §10) Module Release-এর বাধ্যতামূলক অংশ; Android E2E সবসময় Release Candidate-এর নিজের পাতা (APK bundle mode) পরীক্ষা করে।
+- **Rationale:** Staging সাইট `main` দেখায়, তাই আগের Android test RC-এর নতুন UI ধরত না। স্থায়ী token/component নিয়ম (§11) না থাকলে সমান্তরাল AI কাজ ভিন্ন ভিন্ন design বানায়।
+- **Impact:** Docs only। Standard পরিবর্তন এখন শুধু §12-এর নিয়মে (আলাদা docs PR + Owner অনুমোদন)। কোনো code, backend বা production পরিবর্তন নেই।
+
+## 2026-12-01 — D-UI-STD-GATE: Standard-কে স্বয়ংক্রিয় Gate দিয়ে সারা অ্যাপে প্রয়োগ (PR #314)
+
+- **Decision:** প্রতিটি PR-এর নতুন `web/src` লাইনে `UI_UX_ANDROID_STANDARD` check চলবে (Standard §13)। পুরোনো কোড একবারে নয়; যে পাতা ছোঁয়া হয়, সেটি Standard-এ আসে।
+- **Rationale:** লিখিত Standard সমান্তরাল AI কাজে মানা হচ্ছে কি না, PR-এ সঙ্গে সঙ্গে দেখা যায়। পুরো অ্যাপ একবারে বদলানো (big-bang) ঝুঁকিপূর্ণ এবং নতুন Master Audit নিষেধ।
+- **Impact:** CI-তে একটি ছোট job (~১০ সেকেন্ড, কোনো install নেই)। App code, backend বা production-এ কোনো পরিবর্তন নেই। Required check করা Owner-এর সিদ্ধান্ত।
