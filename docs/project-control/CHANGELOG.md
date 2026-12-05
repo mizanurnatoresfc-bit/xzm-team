@@ -4,6 +4,12 @@
 
 ---
 
+## 2026-12-03 — Release follow-ups
+
+- Release tests: for a pull request that changes nothing under `supabase/`, a failed or cancelled staging Web E2E is a warning, not a closed Release Gate (owner decision RP-FINAL-01, option A). Manual runs, Release Candidates and backend pull requests are unchanged.
+- `auth-login` in the repo now keeps `https://xzm-team.pages.dev` in its allowed origins, as production v11 does, so a deploy from the repo no longer drops it.
+- Records: #317 / #319 / #321 / #322 / #324 / #327 / #329 marked as merged and live (2026-12-02), HK-FINAL and HK-A02 migrations marked as applied on production.
+
 ## 2026-12-02 — DE-SET-01 Data Entry simplification & mobile UX (draft PR, not released)
 
 - Data Entry pages are now **আজকের কার্যক্রম · আমার টিম · পারফরম্যান্স · সেটিং ও মোড**. Old links redirect.
