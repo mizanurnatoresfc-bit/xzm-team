@@ -150,7 +150,8 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 - **XZM-006** UNDER_REVIEW — backup & recovery.
 - **XZM-007A/B-1, -2** EVIDENCE NOT ON FILE — re-audit pending.
 - **XZM-007A/B-3, -4** UNDER_REVIEW — Batch 3 & Batch 4 audits (both reports now in `docs/project-control/audits/`; Batch 4 ported in XZM-004R Review-Response).
-- **XZM-010..013** PROPOSED — from Batch 3 G-1..G-4.
+- **XZM-010 IN REVIEW** — Existing Issues route now has Problem Center views and reports. SQL draft, rollback and outstanding Owner decisions are in [XZM-010 audit](audits/XZM-010_PROBLEM_CENTER.md).
+- **XZM-011..013** PROPOSED — from Batch 3 G-2..G-4.
 - **XZM-014..017** PROPOSED — new from Batch 3 Correction G-6..G-8 + Q.3.11.
 - **XZM-018 REVIEW (2026-11-28 Asia/Dhaka)** — Operation Center Phase 1. PR #222 open on branch `feat/xzm-014-operation-center-phase-1` (branch name kept for history). Task ID separated from **XZM-014 Fair Workload** (which stays PROPOSED and untouched). PR renames `ROUTES` sidebar group to "অপারেশন সেন্টার" (11 rows, 5 sub-sections) and adds a new `center` tab to `HubOps` serving an `OperationCenterDashboard` built on the existing `hub_ops_summary` + `zm_dashboard` RPCs (no new RPC, no new table). Independent-review corrections pushed on 2026-11-28: (1) null vs zero shown as "—" vs "০" via `numOr`; (2) drill-down links carry `zone` + `hub` + `date`; (3) every KPI tile and quick link gated by the destination page's permission — no permission, no tile; (4) "অসম্পূর্ণ কাজ" tile points to `/app/zonal?tab=tasks` (the pending-tasks list); (5) "অনুমোদনের অপেক্ষায়" count and its drill-down use the same source (`claims_pending + awaiting_confirmation`) and the same destination (`/app/zonal/requests`); (6) Hub filter added — picking a hub scopes KPIs from `s.hubs[hub]`; (7) stale-zone flash prevented via `sum.data.zone_id === zone` check plus `key={zone}` remount on the parent. Node-based tests green (`test:nav` 16/16, `test:parser` 11/11, `test:routes` 22/22, `test:plan` 16/16, `test:checkin` 19/19). `npm run typecheck` / `npm run build` / `test:smoke` need `npm install` to complete — this session's Bash cannot install packages because outbound HTTP to the npm registry is blocked (ENOTFOUND). Owner / independent reviewer runs them locally.
 - **XZM-006A UNDER_REVIEW** — Android Signing Key audit doc delivered (`docs/project-control/audits/XZM-006A_ANDROID_SIGNING_KEY.md`); procedure covers (a) six-location Owner search checklist, (b) `apksigner verify --print-certs` fingerprint extraction + `keytool -list -v` match verification, (c) GPG-AES256 encrypted bundle in two independent locations. Awaiting Owner execution of §2 location checks; follow-up XZM-006A-impl opens helper scripts + PROJECT_CONNECTIONS.md §11.
@@ -179,7 +180,7 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 ## 8. Current Blockers
 
 - ChatGPT Independent Review pending on XZM-006 and XZM-007A/B-3.
-- Owner decision pending on: Batch 1/2 re-audit vs cancel; XZM-010..017 approvals; XZM-006 §5 action items.
+- Owner decision pending on: Batch 1/2 re-audit vs cancel; XZM-010 policy and release and XZM-011..017 approvals; XZM-006 §5 action items.
 
 ## 9. Next Action
 
