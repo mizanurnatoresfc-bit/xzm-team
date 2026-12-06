@@ -121,6 +121,7 @@ try {
     let asEmployee = false, withGaps = false, mineOpen = false, menuNow = null, menuFail = false, plainStaff = false, permsNow = null, homePanels = ['my_work', 'quick_links'], ownInstalled = false, staffSecs = null
     let opsDeadlines = { zone_id: 'z1', pickup: '18:00', pickup_return: null, delivery_return: '19:20', delivery: '21:00' }
     let withOpsDeadlineCard = false
+    let opsExpectedForLink = null, waitForStaffLayout = null
     let entryDemoSlots = null
     const entryDemoReports = []
     const prospects = []
@@ -289,7 +290,15 @@ try {
         entryDemoSlots = entryDemoSlots?.filter(slot => slot !== request.p_values.slot) ?? null
         return j(null)
       }
-      if (u.includes('rpc/staff_panel_sections')) return j(staffSecs)
+      if (u.includes('rpc/staff_panel_sections')) {
+        if (waitForStaffLayout) await waitForStaffLayout
+        return j(staffSecs)
+      }
+      if (opsExpectedForLink !== null && u.includes('rpc/wf_pending_counts')) return j({
+        today: dhakaToday, open: false, manage: null,
+        mine: { missing_days: 0, returned_days: 0, waiting_days: 0, applications_pending: 0,
+          ops_expected: opsExpectedForLink, ops_submitted_today: false },
+      })
       if (u.includes('rpc/role_staff_sections_save')) { flowCalls.push({ fn: 'role_staff_sections_save', ...r.request().postDataJSON() }); return j(null) }
       if (u.includes('rpc/role_dashboard_save')) { flowCalls.push({ fn: 'role_dashboard_save', ...r.request().postDataJSON() }); return j(null) }
       if (u.includes('rpc/dashboard_home')) return j({ panels: homePanels, today: '2026-11-15', me: null, my_work: { tasks_open: 2, tasks_due: 0, tasks_to_check: 0, leave_pending: 0, marked_today: true },
@@ -611,6 +620,41 @@ try {
     // The app asks with its own boxes (components/ask.tsx); a browser prompt / confirm / alert is a mistake.
     const nativeDialogs = []; page.on('dialog', d => { nativeDialogs.push(`${d.type()}: ${d.message().slice(0, 60)}`); void d.accept() })
     const fits = async where => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${size}: ${where} does not scroll sideways`)
+
+    // The work-count reminder must still reach the form if the role layout loads after the work data.
+    {
+      staffSecs = ['bill', 'accounts']
+      opsExpectedForLink = true; withOpsDeadlineCard = true; plainStaff = true; asEmployee = true
+      let releaseLayout
+      waitForStaffLayout = new Promise(resolve => { releaseLayout = resolve })
+      const linkPage = await ctx.newPage()
+      await linkPage.addInitScript(() => {
+        const scroll = Element.prototype.scrollIntoView
+        Element.prototype.scrollIntoView = function (...args) {
+          if (this.id === 'wf-ops') window.__workCountScrolled = true
+          return scroll.apply(this, args)
+        }
+      })
+      const workData = linkPage.waitForResponse(r => r.url().includes('/rpc/wf_ops_mine') && r.ok())
+      await linkPage.goto(`${BASE}/app/staff#wf-ops`)
+      await workData
+      await linkPage.locator('.wf-alert[href="/app/staff#wf-ops"]').waitFor()
+      await linkPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      check(await linkPage.locator('#wf-ops').count() === 0, `${size}: the form isn't mounted before the role layout is known`)
+      releaseLayout(); waitForStaffLayout = null
+      await linkPage.locator('#wf-ops').waitFor()
+      const moved = await linkPage.waitForFunction(() => window.__workCountScrolled === true, null, { timeout: 2000 }).then(() => true, () => false)
+      check(moved, `${size}: the work-count reminder scrolls to the form after the late role layout`)
+      opsExpectedForLink = false
+      const noDuty = linkPage.waitForResponse(r => r.url().includes('/rpc/wf_pending_counts') && r.ok())
+      await linkPage.reload()
+      await noDuty
+      await linkPage.locator('.sp h2.sd-h').first().waitFor()
+      check(await linkPage.locator('#wf-ops, .wf-alert[href="/app/staff#wf-ops"]').count() === 0,
+        `${size}: the link does not reveal the hidden form to a worker with no reporting duty`)
+      await linkPage.close()
+      opsExpectedForLink = null; withOpsDeadlineCard = false; staffSecs = null; plainStaff = false; asEmployee = false
+    }
 
     await page.goto(`${BASE}/app/me/permissions`)
     {

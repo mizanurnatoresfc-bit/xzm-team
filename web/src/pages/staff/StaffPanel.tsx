@@ -98,7 +98,9 @@ export function StaffPanel() {
   const order: StaffSection[] = chosen.length && !chosen.includes('work') && opsHere && mustReport ? [...chosen, 'work'] : chosen
   const workShown = order.includes('work') && opsHere
   const { hash } = useLocation()
-  useEffect(() => { if (hash === '#wf-ops' && opsHere) document.getElementById('wf-ops')?.scrollIntoView({ block: 'start' }) }, [hash, opsHere])
+  // The work RPC may resolve before the role layout or the pending-duty count.
+  // Scroll only once the actual form has mounted.
+  useEffect(() => { if (hash === '#wf-ops' && workShown) document.getElementById('wf-ops')?.scrollIntoView({ block: 'start' }) }, [hash, workShown])
   const toOps = (e: MouseEvent) => { const el = document.getElementById('wf-ops'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }) } }
   const deskAssets = useLoad(() => v?.me ? office.myDeskAssets(v.me.id) : Promise.resolve([]), [v?.me?.id])
   const assetsByDesk = new Map<string, NonNullable<typeof deskAssets.data>>()
