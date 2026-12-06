@@ -72,6 +72,23 @@
 
 ## 4. Task Records
 
+### DEMO-PILOT-01 — DEMO Pilot: separate pilot hub seed / acceptance / cleanup (2026-12-07, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Test data over existing modules: Daily Accounts (khata), Rider routes, Fleet crew, Sorting dispatch/handover |
+| Category | Test data · Backend only |
+| Requirement | Owner brief "XZM TEAM — DEMO Pilot প্রস্তুত করো" |
+| Business Objective | A separate pilot hub where Rider, Hub Manager, Driver, Helper, Sorter and Loader can each try their own flow, without touching shared DEMO accounts or real staff |
+| Priority | P1 |
+| Assigned AI | Claude (backend). **No frontend file, migration, module or role changed.** |
+| Dependencies | none (uses migrations already on `main`) |
+| Current Status | **REVIEW** — proven locally; staging not run |
+| Acceptance Criteria | (1) Seed twice → no duplicate. (2) Other hubs' data not visible either way. (3) Cleanup removes only the pilot's data. |
+| Test Evidence | TEST_REPORT "DEMO-PILOT-01": seed run 2 changed 0 tables; acceptance 21/21; after cleanup every table equals pre-seed except `audit_logs`; refused cleanup changed 0 tables |
+| Owner Approval | ⏳ (a) run seed/acceptance on staging (with or without a pilot password); (b) cleanup on staging when the pilot ends |
+| Commit / PR Link | Branch `claude/xzm-backend-release-readiness-5tos4d`, `scripts/demo-pilot/` |
+| Deployment Status | Staging: nothing run. Production: nothing (the guard refuses it). |
+
 ### BE-RR-01 — Backend Finalization & Release Readiness (2026-12-07, Asia/Dhaka)
 | Field | Value |
 |---|---|
