@@ -172,7 +172,7 @@ function HubPdfPanel({ c, hub, account, catalog, editable }: { c: PaneCtx; hub: 
 
   function picker(label: string, rider = '') {
     return <label className="rm-pdf-file small">{label}
-      <input type="file" accept=".pdf,application/pdf" multiple disabled={!editable || busy || !catalog.data}
+      <input type="file" aria-label={label} accept=".pdf,application/pdf" multiple disabled={!editable || busy || !catalog.data}
         onChange={event => { const selected = Array.from(event.target.files ?? []); event.target.value = ''; void upload(selected, rider) }} />
     </label>
   }

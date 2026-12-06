@@ -1,0 +1,62 @@
+appId: com.xzmteam.erp.staging
+name: "Hub Manager (3@xzm.com) — Android Route PDF picker and review"
+tags: [route_pdf, hub_mgr, rc]
+env:
+  ROLE: route_pdf
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "3@xzm.com" }
+- tapOn: "(আরও|More)( ?, .*)?"
+- scrollUntilVisible:
+    element: "(রুট কেন্দ্র|Route centre)"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "(রুট কেন্দ্র|Route centre)"
+- extendedWaitUntil:
+    visible: "(হাব ও রাইডার PDF|Hub & rider PDFs)"
+    timeout: 35000
+- tapOn:
+    text: "(হাব ও রাইডার PDF|Hub & rider PDFs)"
+    index: 0
+- scrollUntilVisible:
+    element: "(রাইডারের PDF যোগ করুন|Add rider PDFs).*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertNotVisible: ".*(DEMO Same Zone Hub|DEMO Other Zone Hub).*"
+- tapOn:
+    text: "(রাইডারের PDF যোগ করুন|Add rider PDFs).*"
+    index: 0
+# Pick the generated fixture via Android DocumentsUI, not the browser's setInputFiles shortcut.
+# Some emulator images open Recents after a clean launch; open Downloads if it didn't open there by default.
+- extendedWaitUntil:
+    visible: ".*xzm-route-android[.]pdf.*"
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      notVisible: ".*xzm-route-android[.]pdf.*"
+    commands:
+      - tapOn: "(Open navigation drawer|Show roots)"
+      - tapOn: "(Downloads|Download)"
+- extendedWaitUntil:
+    visible: ".*xzm-route-android[.]pdf.*"
+    timeout: 20000
+- takeScreenshot: route-pdf-02-android-picker
+- tapOn: ".*xzm-route-android[.]pdf.*"
+- scrollUntilVisible:
+    element: "(এলাকা যাচাই|Review areas)"
+    direction: DOWN
+    timeout: 35000
+    centerElement: true
+- assertVisible: ".*xzm-route-android[.]pdf.*"
+- assertVisible: "(?s).*(পড়া|Read) [৩3].*"
+- assertVisible: "(?s).*(অমিল ঠিকানা|Unmatched) [৩3].*"
+- takeScreenshot: route-pdf-03-imported
+- tapOn: "(এলাকা যাচাই|Review areas)"
+- scrollUntilVisible:
+    element: ".*(যাচাই বাকি [৩3]|Waiting 3).*"
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: route-pdf-04-review
