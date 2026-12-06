@@ -17,6 +17,18 @@ Format:
 
 ---
 
+## BE-RR-01 — Backend Finalization & Release Readiness — 2026-12-07 (Asia/Dhaka)
+
+- **Integration (local PostgreSQL 16, `scripts/test-db.sh`)** on `main` `a6bd548` merged with #346 (incl. #343), #323, #340 (incl. #330), #334 (incl. #333) and #338: every migration in order, full suite → **assertions passed: 4373, failing files: 0** (exit 0). Only doc-file conflicts.
+- **Staging role-sync dry run** (`scripts/role-demo/role_sync_staging_dry_run.sql`, DEMO Hub, rolled back): 18 Commission Rider + 20 Sorting + Loader staff-only logins rebuilt; Super Admin sees 38 gaps; per-login dry run 38 would_grant / 0 refused / 0 kept; Hub Manager sees gaps but is refused (`42501`); rider refused (`42501`), sees none; apply 38 → 0 gaps; staff kept on all 38; hub scope only; second run no-op; anon refused → **9/9**.
+- **Staging HK-04 kind approval** (`scripts/role-demo/hk04_kind_staging_e2e.sql`, DEMO Hub 2026-12-07, rolled back): `hk4_decide_kind` sends back pickup only (return stays approved), approved side read-only for rider, correction + re-approve, stale revision `40001`, rider/staff refused `42501`, entry log, legacy `hk4_decide` decides both sides with the group token, `hk4_range` approved-only per-kind totals, anon refused → **12/12**. Post-check: rider rows still `approved`, revision 2 (nothing kept).
+- **Production (read-only)**: role gap = Commission Rider 17 (`staff`) + 1 (`manager`), Sorting + Loader 20 (`staff`, 2 hubs), Data Entry 1. Role permission counts recorded in the report. Migration list: #326's `20261202210000`–`210600` absent.
+- **Schema diff**: production 998 / staging 1,186 functions; 6 production-only functions with no repo migration; 273 differing bodies (mostly SCC wrappers).
+- **CI on PR heads**: #323, #338, #340, #333, #334, #343, #346, #341, #337, #342, #344, #347 green; #330 Release Gate red only because Web E2E was cancelled; #345 still running at check time.
+- Outcome: **REVIEW** — see `audits/BACKEND_RELEASE_READINESS_2026-12-07.md`.
+
+---
+
 ## RA-FINAL-01 — Step 1 approach + isolated-DB blocker report — 2026-12-03 (Asia/Dhaka)
 
 - Test environment attempted: local Postgres 16.15 on this session.
