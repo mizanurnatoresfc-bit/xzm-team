@@ -1339,6 +1339,28 @@
 | #328 #335 REF-01c #315 backend | merged | **VERIFIED = main** | staging function bodies equal main for `da_rider_*`, `mp_pool_*`, `hr_*profile*`, `profile_field_*`, `route_plan_*` (comment-insensitive md5). Remaining staging-only differences are SCC guards (#323) and `push_kick` (staging push isolation). |
 | REF-01a invite + claim | #333 / #334 | **MAIN MERGED, CI running** | merged main into #333 (`c1db605`) and #333 into #334 (`e904ee6`), no conflicts. Local: invite 42/42, claim 37/37, rbac 16/16, user_admin 44/44. Security review: claim RPCs service_role only, OTP hashed, 5 tries / 5 sends, no takeover of an existing login. Note: SQL comment says the edge function deletes a half-made user; it deactivates it. |
 | SCC migration order + rollback | #323 | **FIXED, CI running** | with main merged, 5 HK-04 RPCs lost their release guard (`release_guard_gaps()`); new `20261206130000_module_release_reguard_after_main.sql` re-wraps them → gaps `{}`, 6 release-control test files + HK-04 test pass. Rollback deleted schema_migrations `20261202090000` (= main's hk_final02, on production) — fixed; rollback tested on a throwaway DB. Commit `23e7c46`. |
+| HK-Expense owner decision | #340 | **DECIDED** | Owner (2026-12-06): **Admin keeps `hk.expense.view/approve/configure`** so Admin can still assign Hub Manager / Rider / Staff / Zonal Manager. ChatGPT's `c34bd7a` (opposite approach) merged into #340 as `7b358dd`: kept its staff exact-array test and category validation (`20261206121500`, also applied on staging), dropped only the "admin cannot assign" assertions. #330 is fully contained in #340 (ancestor). |
+
+#### Priority 03 — open PR triage (2026-12-06, measured against `origin/main`)
+
+Method: GitHub PR file list per PR; files byte-identical in main; PR's added lines (≥12 chars) found in main; `git merge-tree` for conflicts; RPC names of PR migrations searched in main migrations. **No PR was closed or merged** — closing needs owner OK.
+
+| Group | PRs | Finding | Recommendation |
+|---|---|---|---|
+| Release candidates now | #338 | all checks ✅ at `297d939` | owner merge |
+| | #340 (+#330) | backend + 32 SQL tests; #330 ⊂ #340 | merge #340, close #330 as duplicate |
+| | #333 → #334 | REF-01a invite then claim, CI re-running | merge in order #333, #334 |
+| | #323 | SCC, guards re-wrapped; Web E2E ✅, Android E2E running | owner merge after Android |
+| | #295 | docs-only role audits, clean | merge or close (docs) |
+| Already in main (close) | #296, #298, #244, #246, #212, #243, #153 | 100% / 99% / 100% / 99.6% / 90% / 88% (33/55 files identical) / 82% of added lines already in main | close |
+| Superseded (close) | #283 | DE-R02 merchant-count check exists in main (`20261130180000` line 732, DE-S02) | close |
+| | #150 | its RPC is in main | close |
+| | #204, #225, #245 | SCC docs → #323; hub registers → HK-A02/HK-04; Data Entry batch → DE-S01/S02 | close |
+| | #310, #306, #282 | old release-record docs, conflict with current DEPLOYMENT_LOG | close (records already on main) |
+| Expired | #325 | launch countdown until 3 Dec 2026 17:15 BDT | close |
+| Old feature, not in main (143 behind, conflicts) | #253 list-tools config, #209 office auto/garage, #210 manager hub register submit, #197 pending-review fixes, #151 morning attendance (3 fns), #220 problem center, #223/#224 duty phase 2 | RPCs missing in main | owner decides: revive = recreate on a fresh branch from main (no rebase of 500+ commits), else close |
+| Old frontend/CI (ChatGPT / owner lane) | #134 #136 #137 #138 #142 #145 #147 #156 #171 #175 #178 #194 | 143 behind, conflicts | ChatGPT triage; most likely close |
+| Active, other lane | #337 fleet (5 behind, no conflict), #339 RT-01A (conflict), #314/#308 Android release tests (9 behind, no conflict; #308 now a 1-line delta) | — | owner of each PR |
 
 ## 6. GitHub Issues Coordination
 
