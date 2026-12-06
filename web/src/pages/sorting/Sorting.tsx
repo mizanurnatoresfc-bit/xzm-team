@@ -109,7 +109,7 @@ function Body({ sec, ctx }: { sec: Sec; ctx: Ctx }) {
     case 'dashboard': return <Dashboard ctx={ctx} />
     case 'staff': return <Staff ctx={ctx} />
     case 'fuel': return <FuelPage ctx={ctx} />
-    case 'parcels': return <Parcels ctx={ctx} />
+    case 'parcels': return <Parcels key={ctx.center.id} ctx={ctx} />
     case 'drivers': return <Drivers ctx={ctx} />
     case 'reports': return <Reports ctx={ctx} />
     default: return null
