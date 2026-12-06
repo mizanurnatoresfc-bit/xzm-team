@@ -47,5 +47,9 @@ delete from private.release_module where id in ('data-entry.live', 'data-entry.t
   'hub-registers.duties', 'hub-registers.attendance', 'hub-registers.pickup-return', 'routes.tab-pdfs', 'hr.formats');
 delete from private.release_module where id in ('data-entry', 'registers');
 
-delete from supabase_migrations.schema_migrations where version = '20261202090000' or name like '%module_release_scc_final%';
+-- Only this release's own migration records. (Was: version = '20261202090000', which is main's
+-- hk_final02_pending_month_duty, already on production: deleting it would make db push run it again.)
+delete from supabase_migrations.schema_migrations
+ where version in ('20261202120000', '20261206130000')
+    or name like '%module_release_scc_final%' or name like '%module_release_reguard_after_main%';
 commit;
