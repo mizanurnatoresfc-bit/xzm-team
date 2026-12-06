@@ -1329,6 +1329,17 @@
 | Staging Web E2E red on #325 #333 #334 #337 | — | **INFRA, not code** | logs: "staging still busy after 1200s", "staging is not healthy (rpc/branding … 5 s)", roles `waitForURL` timeout. Re-run needed once staging is idle; #338 makes these advisory for browser-only PRs. |
 | Already in main (close candidates) | #212 #243 #244 #246 #296 | **OWNER: close** | `compare main...head` ahead_by = 0 for #212/#243/#244/#246; #296 merge into main is a no-op tree. |
 
+### Claude Backend Lead — Phase 02 (2026-12-06)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| #338 final check | #338 | **VERIFIED — owner merge** | head `297d939`: Tests `database` ✅, Release tests as Release Candidate: Web E2E 5/5 modules ✅ (roles, security, hk04, hkfinal, routepdf), Android APK ✅, Android E2E ✅, Release Gate ✅. Skipped steps are cache-only (Chromium install, emulator snapshot). `297d939` makes every planned check blocking (stricter). Cosmetic: Web E2E row dropped from the gate summary table. |
+| HK-04 staging drift | #326 (merged) | **FIXED on staging** | staging lacked `20261202210300` part B (`private.hk_day_rows` counted pickup+return twins → approved/waiting doubled) and `20261202210400` (`private.hk4_summary` totals per kind). Applied only these two private functions (public.hk4_save on staging is an SCC guard wrapper, kept). Staging bodies now equal main (md5 `629aa16c…`, `b7a079df…`); DEMO data: 6 rows → 3 people, approved 3. |
+| HK-Expense admin grant | #330 / #340 | **FIXED on staging + PR** | staging `admin` had no `hk.expense.*` → could not assign Hub Manager/Rider/Staff. Applied `20261206120000_hk_expense_admin_grants` on staging. |
+| #328 #335 REF-01c #315 backend | merged | **VERIFIED = main** | staging function bodies equal main for `da_rider_*`, `mp_pool_*`, `hr_*profile*`, `profile_field_*`, `route_plan_*` (comment-insensitive md5). Remaining staging-only differences are SCC guards (#323) and `push_kick` (staging push isolation). |
+| REF-01a invite + claim | #333 / #334 | **MAIN MERGED, CI running** | merged main into #333 (`c1db605`) and #333 into #334 (`e904ee6`), no conflicts. Local: invite 42/42, claim 37/37, rbac 16/16, user_admin 44/44. Security review: claim RPCs service_role only, OTP hashed, 5 tries / 5 sends, no takeover of an existing login. Note: SQL comment says the edge function deletes a half-made user; it deactivates it. |
+| SCC migration order + rollback | #323 | **FIXED, CI running** | with main merged, 5 HK-04 RPCs lost their release guard (`release_guard_gaps()`); new `20261206130000_module_release_reguard_after_main.sql` re-wraps them → gaps `{}`, 6 release-control test files + HK-04 test pass. Rollback deleted schema_migrations `20261202090000` (= main's hk_final02, on production) — fixed; rollback tested on a throwaway DB. Commit `23e7c46`. |
+
 ## 6. GitHub Issues Coordination
 
 - **Live board:** https://github.com/mizanurnatoresfc-bit/xzm-team/issues

@@ -233,3 +233,8 @@ Before starting a task:
 - Never weaken the Release Gate: backend PRs, Release Candidates and manual runs stay blocking.
 - No production merge or deploy without the Owner's approval.
 
+### 14.1 Handover to ChatGPT (2026-12-06, Phase 02)
+- #323: Claude pushed only `supabase/migrations/20261206130000_module_release_reguard_after_main.sql`, `docs/SCC_FINAL_01_ROLLBACK.sql` and a merge of `main` (commit `23e7c46`). Pull before editing #323.
+- New public RPCs on main have no release guard at all (no private twin, so `release_guard_gaps()` cannot see them): `hk4_save_kind`, `hk4_decide_kind`, `mp_pool_*`, `da_rider_edit`, `da_rider_withdraw`, `hk_expense_*`. Whether each needs a module guard is an SCC/release-audit decision.
+- Staging changes made by Claude today (staging only): `20261206120000_hk_expense_admin_grants`, `20261202210400_hk04_summary_totals_per_kind`, `20261202210300_hk04_hk_day_rows_counts_part_b`.
+
