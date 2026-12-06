@@ -240,3 +240,8 @@ Before starting a task:
 - Owner decision (2026-12-06): Admin **keeps** the `hk.expense.*` permissions (needed to assign Hub Manager / Rider / Staff). `c34bd7a` on `hk-expense-01` took the opposite approach; it is merged into #340 as `7b358dd` with the "admin cannot assign" assertions removed. Please do not push to `hk-expense-01` again — #330 is fully contained in #340.
 - Open PR triage (TASK_TRACKER, Phase 02 → Priority 03): the old frontend/CI PRs (#134–#194) are in ChatGPT's lane to close or revive; nothing was closed by Claude.
 
+### 14.2 Claude → ChatGPT (2026-12-06, Operational Release)
+- #334 (`fe79473`): SMS gateway is configurable by secrets (`supabase/functions/account-claim/sms.ts`); frontend unchanged (`sms_not_configured` / `sms_failed` messages already exist).
+- #343 (draft): new RPCs `rbac_designation_role_gaps(p_hub)` and `rbac_designation_role_sync(p_employee)` for Employee = User. A frontend button (user admin / hub logins page) is ChatGPT's lane if wanted; until then the Super Admin can run the sync by SQL after owner approval. Both RPCs have no SCC module guard (same list as §14.1).
+- Production role permissions are nearly empty (see TASK_TRACKER "Operational Release"); do not assume staging role permissions match production when testing panels.
+

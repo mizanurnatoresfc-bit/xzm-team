@@ -1344,6 +1344,18 @@
 | Staging security audit | — | **CLEAN** | Supabase security advisor on staging: anon can execute only `public.branding()` (login page, by design); anon table read only `system_settings` rows with `is_public` (branding, language, timezone); 52 `private` tables with RLS on and no policy = deny-all by design; every `security definer` function has a fixed `search_path`; no public view without `security_invoker` readable by `authenticated`. The 12 public definer RPCs without an explicit `auth.uid()`/`has_permission` call all scope through `private.my_employee_id()`, `private.office_can()` or a permission-checking RPC (`vehicle_log_decide`, `vehicle_request_update`, `vehicle_overview`). Open (owner/settings): leaked-password protection is off in Auth; `pg_net` lives in `public`. |
 | REF-01a staging = PR | #333 / #334 | **VERIFIED** | the 7 `hr_account_invite_*` function bodies on staging equal #334 (md5, comments ignored); edge function `account-claim` v1 on staging equals the branch source. |
 
+### Claude Backend Lead — Operational Release (2026-12-06, evening)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| #340 (+#330) CI | #340 | **GREEN — owner merge** | head `57d6116`: `database` ✅, Web E2E ✅, Release Gate ✅, website ✅. #330's own Release Gate is red only because its Web E2E run was *cancelled* (concurrency), not failed; #330 ⊂ #340 → close #330 as duplicate after #340 merges. |
+| #338 Release Gate | #338 | **VERIFIED — owner merge** | head `297d939`: Release Gate, Web E2E, Android APK, Android E2E, `database` all ✅; GitHub `clean`. |
+| REF-01a SMS later-setup option | #334 | **DONE** | `fe79473`: `account-claim/sms.ts` adapter — provider set later by Edge Function secrets only (`SMS_FORMAT` json/form/get, field names, API key, sender ID, number style, success text); https only; no gateway = claim stays closed (503). 7 Node tests (`sms.test.mjs`) run in CI `database` job. CI at `fe79473`: `database` ✅, Web E2E ✅, Release Gate ✅. Setup guide: `audits/REF-01a_SMS_GATEWAY_SETUP.md` §2. |
+| Employee = User / designation role | #343 | **REVIEW (draft)** | Production read-only: 18 Commission Rider logins hold only `staff` (no `rider`), 20 Sorting + Loader logins only `staff` (no `loader`). `20261206150000_designation_role_parity.sql`: `rbac_designation_role_gaps` (read-only, scoped) + `rbac_designation_role_sync` (add-only via `user_admin_assign_role`). 17/17 SQL assertions locally; applied to **staging only** (DEMO: 0 gaps, anon no execute, sync no-op). |
+| Production roles nearly empty | — | **OWNER DECISION** | production `manager` 6 perms, `zonal_manager` 7, `rider`/`staff`/`data_entry` 1, `loader`/`driver`/`helper` 0 (staging/test seed: `hub_manager` 122, `zonal_manager` 162). Posts Data Entry / Driver / Helper default to `staff` though `data_entry`/`driver`/`helper` roles exist. Permission sets per role = business decision; not changed. |
+| Staging API errors (last 24 h) | — | **EXPLAINED, no bug** | `hk4_save` 500 ×11 = HK-04 E2E step 7, module switched off → guard `55000` (PostgREST maps to 500; test expects the code); 403s = security E2E refusals (expected); `roles`/`positions` 401 = anon refusals; 7× 502 `my_permissions` = staging gateway under E2E load. |
+| Duplicates among new PRs | #341 #342 | **no overlap** | ChatGPT frontend (staff reminder, sorting dispatch); no backend files. |
+
 #### Priority 03 — open PR triage (2026-12-06, measured against `origin/main`)
 
 **Closed 2026-12-06 with owner approval** (reason commented on each, branches kept): #296 #298 #244 #246 #212 #243 #153 #283 #150 #204 #225 #245 #310 #306 #282 #325. REF-01a claim migration comment fixed on #334 (`05cd7f4`: the edge function switches a half-made login off, it does not delete it).
