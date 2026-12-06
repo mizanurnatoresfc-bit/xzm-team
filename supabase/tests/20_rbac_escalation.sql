@@ -8,7 +8,19 @@ select tests.throws(format($$insert into public.user_roles (user_id, role_id, sc
                             select %L, id, 'global' from public.roles where code = 'super_admin'$$, tests.id('admin')),
                     'admin cannot grant super_admin');
 
--- Admin can assign a zonal manager role for a zone.
+-- The default Admin does not hold expense configuration, so must not delegate it.
+select tests.throws(format($$insert into public.user_roles (user_id, role_id, scope_type, zone_id)
+                            select %L, id, 'zone', %L from public.roles where code = 'zonal_manager'$$,
+                           tests.id('noroles'), tests.id('zone_b')),
+                    'admin without the expense grants cannot delegate Zonal Manager', '42501');
+-- This fixture-only grant exercises the existing positive path. The whole test rolls back.
+select tests.logout();
+insert into public.role_permissions (role_id, permission_id)
+select r.id, p.id from public.roles r cross join public.permissions p
+where r.code = 'admin' and p.code in ('hk.expense.view', 'hk.expense.configure')
+on conflict do nothing;
+select tests.login(tests.id('admin'));
+-- An Admin who holds all of the role's grants can assign it within scope.
 insert into public.user_roles (user_id, role_id, scope_type, zone_id)
 select tests.id('noroles'), id, 'zone', tests.id('zone_b') from public.roles where code = 'zonal_manager';
 select tests.ok(tests.row_count(format('select * from public.user_roles where user_id = %L', tests.id('noroles'))) = 1,

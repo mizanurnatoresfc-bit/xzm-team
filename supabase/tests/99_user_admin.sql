@@ -29,8 +29,19 @@ select tests.throws($$select * from public.user_admin_list()$$, 'anonymous canno
 select tests.login(tests.id('admin'));
 select tests.ok(not exists (select 1 from public.user_admin_assignable_roles('global') where code = 'super_admin'),
   'admin cannot hand out Super Admin');
+select tests.ok(not exists (select 1 from public.user_admin_assignable_roles('hub', null, tests.id('hub_a1')) where code = 'hub_manager'),
+  'admin without the expense grants is not offered Hub Manager');
+select tests.throws(format('select public.user_admin_assign_role(%L, (select id from public.roles where code=''hub_manager''), ''hub'', null, %L)',
+  tests.id('noroles'), tests.id('hub_a1')), 'role assignment enforces the same expense grant boundary', '42501');
+-- Exercise the rest of the admin workflow using a test-only grant, rolled back at the end.
+select tests.logout();
+insert into public.role_permissions (role_id, permission_id)
+select r.id, p.id from public.roles r cross join public.permissions p
+where r.code = 'admin' and p.code in ('hk.expense.view', 'hk.expense.approve')
+on conflict do nothing;
+select tests.login(tests.id('admin'));
 select tests.ok(exists (select 1 from public.user_admin_assignable_roles('hub', null, tests.id('hub_a1')) where code = 'hub_manager'),
-  'admin may hand out Hub Manager for a hub');
+  'admin with the expense grants may hand out Hub Manager for a hub');
 select tests.ok(not public.user_admin_can_manage(tests.id('super')), 'admin cannot manage the super admin account');
 select tests.throws(format('select public.user_admin_set_status(%L, false, %L)', tests.id('super'), 'test'),
   'admin cannot deactivate the super admin', '42501');
