@@ -2,6 +2,12 @@
 
 `account-claim` Edge Function কর্মীর মোবাইলে ৬ অঙ্কের এককালীন কোড পাঠায়। SMS gateway না থাকলে `start` ধাপ **503 `sms_not_configured`** দেয় এবং কোনো কোড তৈরি হয় না (fail closed) — তাই gateway ছাড়া অ্যাকাউন্ট তৈরি বন্ধ থাকে, নিরাপত্তা কমে না।
 
+## বর্তমান অবস্থা: SMS পরে চালু হবে
+
+- SMS API সেটআপের পথ থাকবে Supabase-এর **Edge Functions → Secrets**-এ। `SMS_WEBHOOK_URL` ও প্রযোজ্য হলে `SMS_WEBHOOK_TOKEN` পরে কনফিগার করা যাবে। কোনো API key, URL-এর গোপন অংশ বা OTP অ্যাপে, GitHub-এ বা চ্যাটে রাখবেন না।
+- Provider নির্বাচন, secret সেট, SMS পাঠানো এবং বাস্তব Claim পরীক্ষা আপাতত স্থগিত। Gateway অনুপস্থিত থাকলে Claim বন্ধ থাকবে; কোনো OTP bypass বা বিকল্প অ্যাকাউন্ট চালু হবে না।
+- Staging-এ যৌথ migration `20261203044816_ref_01a_staging_invite_and_claim` এবং `account-claim` function আছে। এটি SMS পাঠানো বা বর্তমান PR-এর সঙ্গে পূর্ণ সামঞ্জস্যের প্রমাণ নয়।
+
 ## ১. Owner-এর সিদ্ধান্ত / তথ্য
 | # | কী লাগবে | কেন |
 |---|---|---|
@@ -24,7 +30,7 @@ Content-Type: application/json
 Provider যদি অন্য format চায় (অনেক বাংলাদেশি provider `GET ?api_key=&senderid=&number=&message=` নেয়), `supabase/functions/account-claim/index.ts`-এর `sendSms()`-এ ৫–১০ লাইনের adapter লিখতে হবে — provider জানালেই করা যাবে।
 
 ## ৩. চালু করার ধাপ (staging, Owner অনুমোদনের পরে)
-1. Migration দুটি staging-এ: `20261203000100_ref_01a_employee_account_invite.sql`, `20261203000200_ref_01a_part2_account_claim.sql`.
+1. প্রথমে staging-এর যৌথ migration ও function-এর সঙ্গে PR-এর RPC/schema মিলিয়ে নিন। পুরোনো পৃথক migration দুটো অন্ধভাবে আবার চালাবেন না; দরকার হলে শুধু যাচাই করা পার্থক্য প্রয়োগ করুন।
 2. Secret: Supabase Dashboard → Edge Functions → Secrets (বা `supabase secrets set --project-ref mbpjvqeizwjjsvnbjerb SMS_WEBHOOK_URL=… SMS_WEBHOOK_TOKEN=…`)। Key কখনো repo বা chat-এ নয়।
 3. Deploy: `supabase functions deploy account-claim --project-ref mbpjvqeizwjjsvnbjerb --no-verify-jwt` (কর্মীর তখনো লগইন নেই)।
 4. পরীক্ষা: DEMO কর্মীর জন্য `/app/employee/account-invite` থেকে লিংক → `/account/claim` → কোড → পাসওয়ার্ড → `/staff/login`-এ Employee ID দিয়ে প্রবেশ।
