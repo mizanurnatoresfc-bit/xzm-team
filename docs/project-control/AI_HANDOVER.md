@@ -221,3 +221,15 @@ Before starting a task:
 - No branding drift (XZM TEAM only, ERP suffix gone from UI)।
 - No business-rule change without approved task।
 - No "RESOLVED" label on a risk until merge + both-AI read verification (R-008 lesson, XZM-004R Review-Response)।
+
+## 14. Work split (Owner, 2026-12-06)
+
+| Area | Owner AI | Files |
+|---|---|---|
+| #338 release follow-ups, CI/Release Gate, backend / RPC / RLS / migrations, staging DB + API | **Claude** | `supabase/**`, `.github/workflows/**`, `scripts/release-tests/**`, `scripts/test-db.sh` |
+| #323 System Control Center, frontend, UI/UX, Android Manager Test, Release Audit | **ChatGPT** | `web/**` (except API typings Claude must change for an RPC), `android/**`, audit docs |
+
+- Two AIs never edit the same file in the same day; if a backend fix needs a frontend change, write it in this file and TASK_TRACKER and hand it over.
+- Never weaken the Release Gate: backend PRs, Release Candidates and manual runs stay blocking.
+- No production merge or deploy without the Owner's approval.
+

@@ -1320,6 +1320,15 @@
 | Employee Management EM-01..04B | #241–#246 | PENDING | stacked draft PRs, backend WIP; EM-02 (#242) is the base |
 | System Control Center #204 | #204 | docs only | not release work |
 
+### Claude Backend Lead — 2026-12-06 (owner priority order)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| Release follow-ups (advisory staging E2E for browser-only PRs) | #338 | **READY — awaiting owner merge** | conflict already resolved in `93d6457` (0 behind main, GitHub `clean`); latest Release tests run 47516800795 = Release Gate success, Web E2E success, Android E2E success; Tests run 47516789354 `database` success. Gate still blocks on backend (`supabase/`) PRs, Release Candidates and manual runs (plan.mjs checked locally, 4 cases). |
+| HK-Expense-01 backend fix | #330 ← fix PR from `ccr-21812d0c-0faa7r` | **FIX READY** | `database` CI failed on #330 (4 files: `20_rbac_escalation`, `99_user_admin`, `99v_staff_logins_rollout`, `99zzz…advanced_permissions`). Cause: `hk.expense.*` given to hub/zonal/staff/rider roles but not to `admin`, so `private.can_assign_role` stopped the Administrator assigning those roles. Fix: migration `20261206120000_hk_expense_admin_grants.sql`; staff-permission tests list `hk.expense.view`; new SQL test file for the expense RPCs (submit/decide/switch/vouchers/limits/cross-hub). Frontend files untouched (ChatGPT scope). |
+| Staging Web E2E red on #325 #333 #334 #337 | — | **INFRA, not code** | logs: "staging still busy after 1200s", "staging is not healthy (rpc/branding … 5 s)", roles `waitForURL` timeout. Re-run needed once staging is idle; #338 makes these advisory for browser-only PRs. |
+| Already in main (close candidates) | #212 #243 #244 #246 #296 | **OWNER: close** | `compare main...head` ahead_by = 0 for #212/#243/#244/#246; #296 merge into main is a no-op tree. |
+
 ## 6. GitHub Issues Coordination
 
 - **Live board:** https://github.com/mizanurnatoresfc-bit/xzm-team/issues
