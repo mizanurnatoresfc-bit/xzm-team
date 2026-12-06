@@ -117,6 +117,7 @@ try {
     let morningDone = false
     let morningWindow = 'open'
     let morningBoundary = 0
+    let fleetPersona = 'driver'  // separate fixture response; this is not a DEMO account login
     const created = [], accounts = [], mobiles = [], removed = [], recoded = [], exported = [], acted = [], posted = [], started = [], pwChanged = [], flowCalls = [], hkCalls = []
     let asEmployee = false, withGaps = false, mineOpen = false, menuNow = null, menuFail = false, plainStaff = false, permsNow = null, homePanels = ['my_work', 'quick_links'], ownInstalled = false, staffSecs = null
     let opsDeadlines = { zone_id: 'z1', pickup: '18:00', pickup_return: null, delivery_return: '19:20', delivery: '21:00' }
@@ -362,6 +363,11 @@ try {
         vehicle_id: 'v1', vehicle: 'নাটোর ট্রাক', by_name: 'Alamin Sarker', by_code: '7982', created_at: '2026-11-16T06:00:00Z', updated_at: '2026-11-16T06:00:00Z' }])
       if (u.includes('rpc/fleet_events')) return j([{ id: 'ev1', at: '2026-11-16T03:00:00Z', action: 'crew_set', role: 'driver', detail: 'খোরাকি ৳150', vehicle_id: 'v1', vehicle: 'নাটোর ট্রাক', employee: 'Alamin Sarker', employee_code: '7982', by_name: 'Owner' }])
       if (u.includes('rpc/fleet_approvers')) return j([{ code: 'vehicle.log.approve', description: null, roles: ['হাব ম্যানেজার', 'জোনাল ম্যানেজার'] }])
+      if (u.includes('rpc/fleet_mine') && fleetPersona === 'unassigned') return j({ functions: {}, formats: {}, vehicles: [] })
+      if (u.includes('rpc/fleet_mine') && fleetPersona === 'helper') return j({ functions: {}, formats: {},
+        vehicles: [{ id: 'v-helper', name: 'DEMO সহায়ক ট্রাক', reg_no: null, kind: 'truck', status: 'active', hub_id: 'h1', hub_name: 'Natore Sadar', zone_id: 'z1',
+          role: 'helper', allowance: 100, since: '2026-11-01', crew: [], zone_hubs: [{ id: 'h1', name: 'Natore Sadar' }],
+          garage: [], costs: [], requests: [], reports: [] }] })
       if (u.includes('rpc/fleet_mine')) return j({ functions: {}, formats: { service: [{ key: 'what', label: 'কী সার্ভিসিং', type: 'select', required: true, options: ['ব্রেক', 'ইঞ্জিন অয়েল'] }] },
         vehicles: [{ id: 'v2', name: 'লালপুর অটো', reg_no: null, kind: 'auto', status: 'active', hub_id: 'h1', hub_name: 'Natore Sadar', zone_id: 'z1', role: 'driver', allowance: 120, since: '2026-11-01', crew: [],
           zone_hubs: [{ id: 'h1', name: 'Natore Sadar' }, { id: 'h2', name: 'Lalpur' }],
@@ -1922,14 +1928,30 @@ try {
       check(flowCalls.at(-1)?.fn === 'att_self_mark' && flowCalls.at(-1)?.p_kind === 'absent' && flowCalls.at(-1)?.p_note === 'জ্বর', `${size}: "not coming" is sent with the reason`) }
     await fits('staff panel home')
     // আমার গাড়ি: the auto driver reports a hub, puts up fuel, asks for service in the set format, and sees the garage bill
-    await page.goto(`${BASE}/app/fleet/mine`); await page.waitForSelector('.fl-act', { timeout: 10000 }).catch(() => {})
+    await page.goto(`${BASE}/app/fleet/mine`)
+    const fleetTabs = page.locator('.fleet-mine-tabs')
+    const fleetTab = (name) => fleetTabs.getByRole('button', { name, exact: true })
+    await page.waitForSelector('.fleet-mine-metrics')
+    check(await fleetTabs.getByRole('button').count() === 4 && await fleetTab('হোম').getAttribute('aria-pressed') === 'true',
+      `${size}: the vehicle panel opens on Home with four tabs`)
+    await fits('my vehicle home')
+    if (phone) {
+      const bar = await fleetTabs.boundingBox(), nav = await page.locator('.bottom-nav').boundingBox()
+      check(!!bar && !!nav && bar.y + bar.height <= nav.y + 1, `${size}: vehicle tabs stay above the main menu`)
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-mine.png`, fullPage: true })
+    await page.getByRole('button', { name: 'ট্রিপের কাজ দেখুন' }).click()
+    await page.getByRole('heading', { name: 'শুটিং ট্রিপ' }).waitFor()
+    check(await fleetTab('ট্রিপ').getAttribute('aria-pressed') === 'true', `${size}: Home opens the existing dispatch board`)
+    await fleetTab('গাড়ি ও খরচ').click()
     check((await page.locator('.fl').innerText()).includes('রহিম গ্যারেজ') && (await page.locator('.fl').innerText()).includes('V-2611-00004'), `${size}: the driver sees the garage bill and the allowance voucher`)
     await fits('my vehicle')
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-mine.png`, fullPage: true })
+    await fleetTab('রিপোর্ট').click()
     await page.locator('.fl-act', { hasText: 'হাব রিপোর্ট' }).click(); await page.waitForSelector('#fl-hub')
     await page.locator('#fl-hub').selectOption('h2'); await page.locator('.fl-st', { hasText: 'আনলোডে দেরি' }).click(); await page.locator('.da-modal input[type=number]').fill('30')
     await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
     { const c = flowCalls.at(-1) ?? {}; check(c.fn === 'fleet_hub_report' && c.p_hub === 'h2' && c.p_status === 'unload_late' && c.p_minutes === 30, `${size}: the driver reports late unloading at a hub`) }
+    await fleetTab('গাড়ি ও খরচ').click()
     await page.locator('.fl-act', { hasText: 'তেল' }).click(); await page.waitForSelector('#fl-amount')
     await page.locator('#fl-amount').fill('1050'); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
     { const c = flowCalls.at(-1) ?? {}; check(c.fn === 'vehicle_log_save' && c.p_kind === 'fuel' && c.p_amount === 1050, `${size}: the driver puts up fuel for approval`) }
@@ -1939,6 +1961,27 @@ try {
       check(flowCalls.length === before, `${size}: a request is not sent without the required box`)
       await page.locator('.da-modal .nv-chip', { hasText: 'ব্রেক' }).click(); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
       const c = flowCalls.at(-1) ?? {}; check(c.fn === 'fleet_request' && c.p_kind === 'service' && c.p_data?.what === 'ব্রেক', `${size}: the driver asks for service in the set format`) }
+    // Separate panel fixtures: a helper's truck and the unassigned state. Do not present these as signed-in DEMO identities.
+    fleetPersona = 'helper'
+    await page.goto(`${BASE}/app/fleet/mine`)
+    await page.locator('.fl-hero b', { hasText: 'DEMO সহায়ক ট্রাক' }).waitFor()
+    check((await page.locator('.fl-hero').innerText()).includes('হেল্পার') && !(await page.locator('.fl-hero').innerText()).includes('লালপুর অটো'),
+      `${size}: the helper sees the assigned truck and helper label, not the driver fixture`)
+    await fits('helper vehicle home')
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-helper.png`, fullPage: true })
+    await fleetTab('গাড়ি ও খরচ').click()
+    await page.locator('.fl-act', { hasText: 'তেল' }).click()
+    await page.waitForSelector('#fl-amount')
+    await fleetTab('রিপোর্ট').evaluate(button => button.click())
+    await page.waitForSelector('.da-modal', { state: 'hidden' })
+    await fleetTab('গাড়ি ও খরচ').click()
+    check(await page.locator('.da-modal').count() === 0, `${size}: changing tabs does not reopen an older vehicle form`)
+    fleetPersona = 'unassigned'
+    await page.goto(`${BASE}/app/fleet/mine`)
+    await page.getByText('আপনার নামে এখন কোনো গাড়ি নেই।', { exact: true }).waitFor()
+    await fleetTab('গাড়ি ও খরচ').click()
+    check(await page.locator('.fl-act').count() === 0, `${size}: someone without a vehicle assignment is not shown expense forms`)
+    fleetPersona = 'driver'
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-panel.png`, fullPage: true })
     await page.locator('.sp-cta').click(); await page.waitForSelector('.da-modal', { timeout: 8000 }).catch(() => {})

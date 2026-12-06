@@ -6,46 +6,116 @@ import { Icon } from '../../components/Icon'
 import { COST_KIND, COST_STATUS, REPORT_STATUS, REQ_KIND, REQ_STATUS, ROLE_BN, fleet, fleetFriendly, fnOn,
   type Mine, type MyVehicle, type ReportStatus, type ReqKind } from '../../lib/fleet'
 import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
-import { FormFields, PhotoPick, Thumb, dayBn, missing, tk, todayDhaka } from './common'
+import { FormFields, PhotoPick, Thumb, bnNum, dayBn, missing, tk, todayDhaka } from './common'
 
 import { CrewDailyChecks } from './DailyChecks'
+import './fleetMine.css'
 
 type Open = '' | 'report' | 'fuel' | 'request'
 
-/** আমার গাড়ি — the driver's / helper's own panel: hub reports, fuel with the slip, service requests with photos, and their costs. */
+const fleetTabs = [
+  { id: 'home', label: 'হোম', icon: 'dash' },
+  { id: 'trips', label: 'ট্রিপ', icon: 'map' },
+  { id: 'vehicle', label: 'গাড়ি ও খরচ', icon: 'truck' },
+  { id: 'reports', label: 'রিপোর্ট', icon: 'chart' },
+] as const
+type FleetTab = (typeof fleetTabs)[number]['id']
+
+/** The driver's / helper's own vehicles, dispatches and reports. */
 export function FleetMine() {
   const d = useLoad(() => fleet.mine(), [])
   const { toast, node } = useToast()
   const [pick, setPick] = useState(0)
   const [open, setOpen] = useState<Open>('')
+  const [tab, setTab] = useState<FleetTab>('home')
+  const chooseTab = (next: FleetTab) => {
+    setOpen('')
+    setTab(next)
+  }
+  const chooseVehicle = (next: number) => {
+    setOpen('')
+    setPick(next)
+  }
   const m = d.data
   const v = m?.vehicles[Math.min(pick, (m?.vehicles.length ?? 1) - 1)]
   const done = (msg: string) => { setOpen(''); toast(msg); void d.reload() }
 
   return <AppShell title="আমার গাড়ি" subtitle={v ? `${v.name}${v.reg_no ? ` · ${v.reg_no}` : ''}` : 'ড্রাইভার ও হেল্পারের প্যানেল'}>
-    <div className="sd sp fl">
+    <div className="sd sp fl fleet-mine">
       {node}
-      <DispatchBoard />
-      {d.error ? <p className="da-error">{fleetFriendly(d.error)}</p> : !m && d.loading ? <p className="muted">লোড হচ্ছে…</p>
-        : !m || !v ? <div className="nv-empty panel"><Icon name="truck" size={30} /><p>আপনার নামে এখন কোনো গাড়ি নেই।</p>
-            <p className="small">গাড়ির ড্রাইভার বা হেল্পার করা হলে এখানে দেখা যাবে।</p></div> : <>
-        {m.vehicles.length > 1 && <div className="nv-chips">{m.vehicles.map((x, i) => <button key={x.id + x.role} type="button" className={`nv-chip${i === pick ? ' on' : ''}`} onClick={() => setPick(i)}>{x.name}</button>)}</div>}
-        <Hero v={v} />
-        <CrewDailyChecks vehicle={v} />
-        <div className="fl-acts">
-          {fnOn(m.functions, 'hub_report') && <button type="button" className="fl-act t-b" onClick={() => setOpen('report')}><span className="i"><Icon name="hub" size={22} /></span>হাব রিপোর্ট দিন</button>}
-          {fnOn(m.functions, 'fuel') && <button type="button" className="fl-act t-o" onClick={() => setOpen('fuel')}><span className="i"><Icon name="cash" size={22} /></span>তেল / স্লিপ দিন</button>}
-          {fnOn(m.functions, 'service') && <button type="button" className="fl-act t-p" onClick={() => setOpen('request')}><span className="i"><Icon name="gear" size={22} /></span>সার্ভিস / পার্টস চাই</button>}
-        </div>
-        {fnOn(m.functions, 'hub_report') && <Reports v={v} />}
-        <Costs v={v} garageOn={fnOn(m.functions, 'garage')} />
-        {fnOn(m.functions, 'service') && <Requests v={v} />}
-        {open === 'report' && <ReportForm v={v} onClose={() => setOpen('')} onDone={() => done('রিপোর্ট পাঠানো হয়েছে')} />}
-        {open === 'fuel' && <FuelForm v={v} onClose={() => setOpen('')} onDone={() => done('তেলের হিসাব গেছে — ম্যানেজারের অনুমোদনের অপেক্ষায়')} />}
-        {open === 'request' && <RequestForm v={v} m={m} onClose={() => setOpen('')} onDone={() => done('রিকুইজিশন পাঠানো হয়েছে')} />}
-      </>}
+      <div id="fleet-mine-content" className="fleet-mine-content">
+        {tab === 'home' && <button type="button" className="fleet-mine-trip-link" onClick={() => chooseTab('trips')}>
+          <Icon name="map" size={22} />ট্রিপের কাজ দেখুন
+        </button>}
+        {tab === 'trips' ? <DispatchBoard />
+          : d.error ? <p className="da-error" role="alert">{fleetFriendly(d.error)}</p>
+          : !m && d.loading ? <p className="muted" role="status">লোড হচ্ছে…</p>
+          : !m || !v ? <div className="nv-empty panel">
+            <Icon name="truck" size={30} /><p>আপনার নামে এখন কোনো গাড়ি নেই।</p>
+            <p className="small">গাড়ির ড্রাইভার বা হেল্পার করা হলে এখানে দেখা যাবে।</p>
+          </div> : <>
+            {m.vehicles.length > 1 && <div className="nv-chips">{m.vehicles.map((x, i) =>
+              <button key={x.id + x.role} type="button" className={`nv-chip${i === pick ? ' on' : ''}`}
+                aria-pressed={i === pick} onClick={() => chooseVehicle(i)}>{x.name}</button>
+            )}</div>}
+            {tab === 'home' && <>
+              <Hero v={v} />
+              <DailySummary v={v} showReports={fnOn(m.functions, 'hub_report')} />
+              <CrewDailyChecks vehicle={v} />
+            </>}
+            {tab === 'vehicle' && <>
+              <Hero v={v} />
+              <div className="fl-acts">
+                {fnOn(m.functions, 'fuel') && <button type="button" className="fl-act t-o" onClick={() => setOpen('fuel')}>
+                  <span className="i"><Icon name="cash" size={22} /></span>তেল / স্লিপ দিন
+                </button>}
+                {fnOn(m.functions, 'service') && <button type="button" className="fl-act t-p" onClick={() => setOpen('request')}>
+                  <span className="i"><Icon name="gear" size={22} /></span>সার্ভিস / পার্টস চাই
+                </button>}
+              </div>
+              <Costs v={v} garageOn={fnOn(m.functions, 'garage')} />
+              {fnOn(m.functions, 'service') && <Requests v={v} />}
+            </>}
+            {tab === 'reports' && <>
+              <DailySummary v={v} showReports={fnOn(m.functions, 'hub_report')} />
+              {fnOn(m.functions, 'hub_report') && <>
+                <div className="fl-acts">
+                  <button type="button" className="fl-act t-b" onClick={() => setOpen('report')}>
+                    <span className="i"><Icon name="hub" size={22} /></span>হাব রিপোর্ট দিন
+                  </button>
+                </div>
+                <Reports v={v} />
+              </>}
+            </>}
+            {open === 'report' && <ReportForm v={v} onClose={() => setOpen('')} onDone={() => done('রিপোর্ট পাঠানো হয়েছে')} />}
+            {open === 'fuel' && <FuelForm v={v} onClose={() => setOpen('')} onDone={() => done('তেলের হিসাব গেছে — ম্যানেজারের অনুমোদনের অপেক্ষায়')} />}
+            {open === 'request' && <RequestForm v={v} m={m} onClose={() => setOpen('')} onDone={() => done('রিকুইজিশন পাঠানো হয়েছে')} />}
+          </>}
+      </div>
+      <nav className="fleet-mine-tabs" aria-label="আমার গাড়ির বিভাগ">
+        {fleetTabs.map(({ id, label, icon }) => <button key={id} type="button" aria-controls="fleet-mine-content"
+          aria-pressed={tab === id} onClick={() => chooseTab(id)}>
+          <Icon name={icon} size={20} /><span>{label}</span>
+        </button>)}
+      </nav>
     </div>
   </AppShell>
+}
+
+function DailySummary({ v, showReports }: { v: MyVehicle; showReports: boolean }) {
+  const date = todayDhaka()
+  const costs = v.costs.filter(cost => cost.date === date)
+  const approved = costs.filter(cost => cost.status === 'approved').reduce((total, cost) => total + Number(cost.amount), 0)
+  const pending = costs.filter(cost => cost.status === 'submitted').length
+
+  return <section aria-label="আজকের সারসংক্ষেপ">
+    <h2 className="sd-h">আজকের সারসংক্ষেপ</h2>
+    <dl className="fleet-mine-metrics">
+      <div><dt>অনুমোদিত খরচ</dt><dd>{tk(approved)}</dd></div>
+      <div><dt>খরচের অনুমোদন বাকি</dt><dd>{bnNum(pending)}টি</dd></div>
+      {showReports && <div><dt>জমা দেওয়া হাব রিপোর্ট</dt><dd>{bnNum(v.reports.filter(report => report.date === date).length)}টি</dd></div>}
+    </dl>
+  </section>
 }
 
 function Hero({ v }: { v: MyVehicle }) {
