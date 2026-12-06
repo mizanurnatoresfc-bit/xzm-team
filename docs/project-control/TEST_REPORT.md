@@ -24,7 +24,7 @@ Format:
 - **Staging HK-04 kind approval** (`scripts/role-demo/hk04_kind_staging_e2e.sql`, DEMO Hub 2026-12-07, rolled back): `hk4_decide_kind` sends back pickup only (return stays approved), approved side read-only for rider, correction + re-approve, stale revision `40001`, rider/staff refused `42501`, entry log, legacy `hk4_decide` decides both sides with the group token, `hk4_range` approved-only per-kind totals, anon refused → **12/12**. Post-check: rider rows still `approved`, revision 2 (nothing kept).
 - **Production (read-only)**: role gap = Commission Rider 17 (`staff`) + 1 (`manager`), Sorting + Loader 20 (`staff`, 2 hubs), Data Entry 1. Role permission counts recorded in the report. Migration list: #326's `20261202210000`–`210600` absent.
 - **Schema diff**: production 998 / staging 1,186 functions; 6 production-only functions with no repo migration; 273 differing bodies (mostly SCC wrappers).
-- **CI on PR heads**: #323, #338, #340, #333, #334, #343, #346, #341, #337, #342, #344, #347 green; #330 Release Gate red only because Web E2E was cancelled; #345 still running at check time.
+- **CI on PR heads**: #323, #338, #340, #333, #334, #343, #346, #341, #337, #342, #344, #347 green; #345 green on recheck; #330 Release Gate red only because Web E2E was cancelled.
 - Outcome: **REVIEW** — see `audits/BACKEND_RELEASE_READINESS_2026-12-07.md`.
 
 ---

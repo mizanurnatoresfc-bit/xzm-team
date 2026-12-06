@@ -15,7 +15,7 @@ Builds on `audits/OPEN_PR_AUDIT_2026-12-06.md` (PR #346); work already done ther
 | HK-04 per-kind approval (#326 unchecked test plan) | Staging, DEMO Hub, rolled back — `scripts/role-demo/hk04_kind_staging_e2e.sql` | **12/12** (below) |
 | Role gap on production today | Production, read-only aggregate | 18 Commission Rider + 20 Sorting + Loader (+1 Data Entry, see §2) |
 | Staging ↔ production schema | Function list + md5 of definitions, both projects | Drift found (§4) |
-| CI on every PR head | GitHub checks | All green except #330 (Web E2E *cancelled* by a concurrent staging run; its fix-PR #340 is green) |
+| CI on every PR head | GitHub checks | All green (incl. #345 on recheck) except #330 (Web E2E *cancelled* by a concurrent staging run; its fix-PR #340 is green) |
 
 ## 2. Priority 01 — Role & Permission (#343, #346)
 
