@@ -16,8 +16,10 @@
 --                which re-checks everything under a row lock, links employee ↔ login, records the
 --                verified phone, gives the rider/staff role of the person's post at their hub (the
 --                same rule as hub logins, 20261116000400), and marks the invite claimed (single use).
---                If anything fails after createUser, the edge function deletes the new auth user and
---                calls hr_account_invite_claim_abort to release the lock.
+--                If the claim fails after a successful createUser, the edge function switches the new
+--                login off (profiles.status = 'inactive'; profiles cannot be deleted) and calls
+--                hr_account_invite_claim_abort to release the lock. If createUser itself fails, only
+--                the abort runs.
 --
 -- Never: an update of an existing auth user, a password reset, or a link to an employee that already
 -- has a login. The claim only ever creates a NEW user whose e-mail did not exist.
