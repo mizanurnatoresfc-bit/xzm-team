@@ -1343,6 +1343,8 @@
 
 #### Priority 03 — open PR triage (2026-12-06, measured against `origin/main`)
 
+**Closed 2026-12-06 with owner approval** (reason commented on each, branches kept): #296 #298 #244 #246 #212 #243 #153 #283 #150 #204 #225 #245 #310 #306 #282 #325. REF-01a claim migration comment fixed on #334 (`05cd7f4`: the edge function switches a half-made login off, it does not delete it).
+
 Method: GitHub PR file list per PR; files byte-identical in main; PR's added lines (≥12 chars) found in main; `git merge-tree` for conflicts; RPC names of PR migrations searched in main migrations. **No PR was closed or merged** — closing needs owner OK.
 
 | Group | PRs | Finding | Recommendation |
