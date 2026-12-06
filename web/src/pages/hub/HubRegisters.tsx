@@ -14,7 +14,7 @@ import { RegisterProgressStrip } from './RegisterProgressStrip'
 import { bookPath } from '../../lib/registerBooks'
 import './hub-registers.css'
 
-type BookLink = readonly [string, string, 'primary' | 'secondary']
+type BookLink = readonly [to: string, label: string, role: 'primary' | 'secondary', icon: string]
 type Book = {
   key: string; kind: SwitchKind; icon: string; title: string; status: 'live' | 'legacy' | 'coming'
   links: ReadonlyArray<BookLink>; pending?: boolean
@@ -39,34 +39,34 @@ export function HubRegisters() {
       key: 'delivery', kind: 'delivery_cash', icon: 'truck', title: L('ডেলিভারি ও টাকা খাতা', 'Delivery and cash register'), status: 'live',
       // HK-FINAL-02: no writing page here — the numbers come from the hub's daily accounts sheet. Switched on, the card opens the
       // register itself (archive + dashboard, read-only) instead of "writing page not added yet".
-      links: [[bookPath('delivery_cash'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), 'primary']],
+      links: [[bookPath('delivery_cash'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), 'primary', 'ledger']],
       source: true,
     },
     {
       key: 'pickup', kind: 'pickup_return', icon: 'box', title: L('পিকআপ ও মার্চেন্ট ফেরত খাতা', 'Pickup and merchant return register'), status: 'live',
       links: [
-        ['/app/hub-registers/pickup-return', L('খাতা লিখুন', 'Open the register'), 'primary'],
-        [operations, L('দিনের বিস্তারিত এন্ট্রি', 'Daily entries (detail)'), 'secondary'],
+        ['/app/hub-registers/pickup-return', L('খাতা লিখুন', 'Open the register'), 'primary', 'edit'],
+        [operations, L('দিনের বিস্তারিত এন্ট্রি', 'Daily entries (detail)'), 'secondary', 'doc'],
       ],
     },
     {
-      key: 'pending', kind: 'pending_return', icon: 'back', title: L('পেন্ডিং ও রিটার্ন খাতা', 'Pending and return register'), status: 'legacy',
-      links: [[operations, L('ডেলিভারি রিটার্নের এন্ট্রি', 'Delivery return entries'), 'primary']],
+      key: 'pending', kind: 'pending_return', icon: 'swap', title: L('পেন্ডিং ও রিটার্ন খাতা', 'Pending and return register'), status: 'legacy',
+      links: [[operations, L('ডেলিভারি রিটার্নের এন্ট্রি', 'Delivery return entries'), 'primary', 'swap']],
       pending: true,
     },
     {
       key: 'attendance', kind: 'attendance', icon: 'table', title: L('হাজিরা খাতা', 'Attendance register'), status: 'live',
       links: [
-        ...(access.can('hr.attendance.view') ? [['/app/hub-registers/attendance', L('খাতা লিখুন', 'Open the register'), 'primary'] as BookLink] : []),
+        ...(access.can('hr.attendance.view') ? [['/app/hub-registers/attendance', L('খাতা লিখুন', 'Open the register'), 'primary', 'edit'] as BookLink] : []),
         [zone ? '/app/attendance?view=zone&tab=final' : hub ? '/app/attendance?view=hub&tab=final' : '/app/attendance?view=me',
-          zone || hub ? L('দিনের হাজিরা (বিস্তারিত)', 'Daily attendance (full)') : L('আমার মাসিক হাজিরা', 'My monthly attendance'), 'secondary'],
-        ...(access.can('hr.attendance.view') ? [['/app/attendance?view=hub&tab=month', L('হাবের মাসিক হাজিরা', 'Monthly hub attendance'), 'secondary'] as BookLink] : []),
-        ...(access.can('hr.attendance.view') ? [['/app/registers?book=attendance', L('হাজিরা আর্কাইভ', 'Attendance archive'), 'secondary'] as BookLink] : []),
+          zone || hub ? L('দিনের হাজিরা (বিস্তারিত)', 'Daily attendance (full)') : L('আমার মাসিক হাজিরা', 'My monthly attendance'), 'secondary', 'usercheck'],
+        ...(access.can('hr.attendance.view') ? [['/app/attendance?view=hub&tab=month', L('হাবের মাসিক হাজিরা', 'Monthly hub attendance'), 'secondary', 'cal'] as BookLink] : []),
+        ...(access.can('hr.attendance.view') ? [['/app/registers?book=attendance', L('হাজিরা আর্কাইভ', 'Attendance archive'), 'secondary', 'ledger'] as BookLink] : []),
       ],
     },
     {
       key: 'expense', kind: 'hub_expense', icon: 'receipt', title: L('হাবের খরচের খাতা', 'Hub expense register'), status: 'live',
-      links: [[bookPath('hub_expense'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), 'primary']],
+      links: [[bookPath('hub_expense'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), 'primary', 'ledger']],
       source: true,
     },
   ]
@@ -95,12 +95,16 @@ export function HubRegisters() {
           </header>
           {'pending' in book && book.pending && <>
             <button type="button" className="secondary hub-reg-expand" aria-expanded={showPending} onClick={() => setShowPending(value => !value)}>
-              <Icon name="back" size={16} />{L('আমার পেন্ডিং জমা', 'Submit my pending count')}
+              <Icon name="upload" size={18} />
+              <span>{L('আমার পেন্ডিং জমা', 'Submit my pending count')}</span>
+              <Icon name="chev" size={14} className="hub-reg-arrow" />
             </button>
             {showPending && <StaffPendingCard />}
             {access.can('ops.staff_daily.view') && <>
               <button type="button" className="secondary hub-reg-expand" aria-expanded={showQueue} onClick={() => setShowQueue(value => !value)}>
-                <Icon name="check" size={16} />{L('হাবের পেন্ডিং যাচাই', 'Review hub pending counts')}
+                <Icon name="checkall" size={18} />
+                <span>{L('হাবের পেন্ডিং যাচাই', 'Review hub pending counts')}</span>
+                <Icon name="chev" size={14} className="hub-reg-arrow" />
               </button>
               {showQueue && <ManagerPendingCard />}
             </>}
@@ -112,10 +116,11 @@ export function HubRegisters() {
           {book.status !== 'coming' && book.links.length === 0 && switchOn(book) &&
             <p className="muted hub-coming-note">{L('খাতা চালু আছে — লেখার পাতা এখনো যুক্ত হয়নি।', 'The register is on — its writing page is not added yet.')}</p>}
           <div className="hub-reg-links">
-            {links.map(([to, label, role]) => <Link key={to} to={to}
+            {links.map(([to, label, role, icon]) => <Link key={to} to={to}
               className={`hub-register-link hub-reg-${role}`}>
-              {role === 'primary' && <Icon name="chev" size={14} />}
+              <Icon name={icon} size={18} />
               <span>{label}</span>
+              <Icon name="chev" size={14} className="hub-reg-arrow" />
             </Link>)}
           </div>
         </section>

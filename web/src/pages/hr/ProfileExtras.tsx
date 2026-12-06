@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { Badge, Field, Modal, useLoad } from '../accounts/ui'
 import { usePrefs } from '../../lib/prefs'
-import { org, type Position } from '../../lib/hr'
+import { org, type Employee, type Position } from '../../lib/hr'
 import { PersonPicker, type RefPerson } from '../../components/PersonPicker'
 import { Icon } from '../../components/Icon'
 import { Combo } from '../../components/inputs'
@@ -13,23 +13,68 @@ import { useOrg } from './common'
 import { appliesTo, extraFriendly, fields, PROSPECT_STATUS, referrals, showValue, UPLOAD_TYPES, type CField, type Option, type PCol, type Prospect } from '../../lib/extra'
 import { supabase } from '../../lib/supabase'
 
+export function useProfileFields(person?: Employee | null) {
+  const { grants } = useAuth()
+  const { id: employee, zone_id: zoneId, position_id: positionId, hub_id: hubId } = person ?? {}
+  const load = useLoad(async () => {
+    if (!employee) return null
+    const [sections, definitions, values, position] = await Promise.all([
+      fields.sections(), fields.all(), fields.values(employee),
+      supabase.from('employees').select('positions(employee_category)').eq('id', employee).maybeSingle(),
+    ])
+    if (position.error) throw position.error
+    const category = (position.data as { positions?: { employee_category?: string } | null } | null)?.positions?.employee_category ?? 'staff'
+    return { employee, zoneId, positionId, sections, definitions: definitions.filter(field => appliesTo(field, category)), values }
+  }, [employee, zoneId, positionId])
+  const current = load.data?.employee === employee && load.data?.zoneId === zoneId && load.data?.positionId === positionId ? load.data : null
+  const sectionIds = new Set(current?.sections.map(section => section.id))
+  const canView = (permission: string) => grants.some(grant =>
+    (grant.is_super || grant.permission_code === permission) &&
+    (grant.scope_type === 'global' || (grant.scope_type === 'zone' && grant.zone_id === zoneId) ||
+      (grant.scope_type === 'hub' && grant.hub_id === hubId)))
+  const visible = (current?.definitions ?? []).filter(field =>
+    sectionIds.has(field.section_id) && field.is_visible && (!field.zone_id || field.zone_id === zoneId) &&
+    (!field.view_permission || canView(field.view_permission)))
+  return { ...load, data: current, visible, values: new Map(current?.values.map(row => [row.field_id, row.value])) }
+}
+
+type ProfileFields = ReturnType<typeof useProfileFields>
+
+export function ProfileFieldProgress({ profile }: { profile: ProfileFields }) {
+  const { L, n, lang } = usePrefs()
+  const required = profile.visible.filter(field => field.is_required)
+  const missing = required.filter(field => {
+    const value = profile.values.get(field.id)
+    return value == null || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)
+  })
+  const filled = required.length - missing.length
+  const percent = required.length ? Math.floor(filled * 100 / required.length) : 0
+  const title = L('প্রোফাইলের কনফিগার করা তথ্য', 'Configured profile fields')
+  return <section className="panel">
+    <h2>{title}</h2>
+    {profile.error ? <p className="da-error">{L('পূর্ণতার হিসাব লোড হয়নি।', 'Could not load profile progress.')} <button type="button" className="link" onClick={() => void profile.reload()}>{L('আবার চেষ্টা করুন', 'Try again')}</button></p>
+      : !profile.data ? <p className="muted">{L('লোড হচ্ছে…', 'Loading…')}</p>
+      : !required.length ? <p className="muted">{L('দেখার অনুমতি আছে এমন কোনো বাধ্যতামূলক ঘর সেট করা নেই।', 'No required fields are configured for this view.')}</p>
+      : <>
+        <div className="da-bar"><span>{L(`${n(filled)} / ${n(required.length)} বাধ্যতামূলক ঘর পূর্ণ`, `${filled} of ${required.length} required fields filled`)}</span><strong>{n(percent)}%</strong></div>
+        <progress aria-label={title} value={filled} max={required.length} style={{ width: '100%' }} />
+        {!!missing.length && <details><summary>{L('যে তথ্যগুলো বাকি', 'Missing information')}</summary>
+          <ul>{missing.map(field => <li key={field.id}>{lang === 'bn' && field.label_bn ? field.label_bn : field.label}</li>)}</ul>
+        </details>}
+      </>}
+  </section>
+}
+
 /** Custom profile fields of one employee, grouped by section (company fields + this zone's fields). */
-export function ExtraFields({ employee, zoneId, self = false, onSaved }: { employee: string; zoneId: string | null; self?: boolean; onSaved?: (m: string) => void }) {
+export function ExtraFields({ employee, profile, self = false, onSaved }: { employee: string; profile: ProfileFields; self?: boolean; onSaved?: (m: string) => void }) {
   const { can } = useAuth()
   const { L, lang } = usePrefs()
-  const data = useLoad(async () => {
-    const [s, f, v, emp] = await Promise.all([fields.sections(), fields.all(), fields.values(employee), supabase.from('employees').select('positions(employee_category)').eq('id', employee).maybeSingle()])
-    const cat = (emp.data as { positions?: { employee_category?: string } | null } | null)?.positions?.employee_category ?? null
-    return { s, f: f.filter(b => appliesTo(b, cat)), v }   // a Staff box is never shown on an Official profile and the other way round
-  }, [employee])
   const [edit, setEdit] = useState(false)
-  if (!data.data) return null
-  const vals = new Map(data.data.v.map(x => [x.field_id, x.value]))
-  const visible = data.data.f.filter(f => f.is_visible && (!f.zone_id || f.zone_id === zoneId) && (self || !f.view_permission || can(f.view_permission)))
-  if (!visible.length) return null
+  const { data, values, visible } = profile
+  if (!data || !visible.length) return null
   // own profile: every ordinary box can be filled (the server refuses boxes kept for administrators); someone else's: by permission
   const editable = visible.filter(f => !UPLOAD_TYPES.includes(f.field_type) && (self ? !f.edit_permission && !f.view_permission : can(f.edit_permission ?? 'hr.employee.edit')) && ['text', 'textarea', 'number', 'date', 'dropdown', 'multi_select', 'checkbox'].includes(f.field_type))
-  const sections = data.data.s.filter(s => visible.some(f => f.section_id === s.id))
+  const sections = data.sections.filter(s => visible.some(f => f.section_id === s.id))
   return <section className="panel">
     <div className="da-bar"><h2 style={{ margin: 0 }}>{L('আরও তথ্য', 'More information')}</h2>
       {editable.length > 0 && <button className="secondary sm" onClick={() => setEdit(true)}>{L('সম্পাদনা', 'Edit')}</button>}</div>
@@ -37,10 +82,10 @@ export function ExtraFields({ employee, zoneId, self = false, onSaved }: { emplo
       <h3>{lang === 'bn' && s.name_bn ? s.name_bn : s.name}</h3>
       <dl className="hr-kv">{visible.filter(f => f.section_id === s.id).map(f => <span key={f.id} style={{ display: 'contents' }}>
         <dt>{lang === 'bn' && f.label_bn ? f.label_bn : f.label}{f.zone_id ? <span className="muted small"> · {L('এরিয়া', 'area')}</span> : null}</dt>
-        <dd>{showValue(f, vals.get(f.id), lang)}</dd></span>)}</dl>
+        <dd>{showValue(f, values.get(f.id), lang)}</dd></span>)}</dl>
     </div>)}
-    {edit && <EditValues employee={employee} list={editable} values={vals} onClose={() => setEdit(false)}
-      onDone={() => { setEdit(false); void data.reload(); onSaved?.(L('তথ্য সেভ হয়েছে', 'Saved')) }} />}
+    {edit && <EditValues employee={employee} list={editable} values={values} onClose={() => setEdit(false)}
+      onDone={() => { setEdit(false); void profile.reload(); onSaved?.(L('তথ্য সেভ হয়েছে', 'Saved')) }} />}
   </section>
 }
 
