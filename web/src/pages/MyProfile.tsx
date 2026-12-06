@@ -8,7 +8,7 @@ import { usePrefs } from '../lib/prefs'
 import { dmy, hr } from '../lib/hr'
 import { referrals } from '../lib/extra'
 import { supabase } from '../lib/supabase'
-import { ExtraFields, ReferralPanel } from './hr/ProfileExtras'
+import { ExtraFields, ProfileFieldProgress, ReferralPanel, useProfileFields } from './hr/ProfileExtras'
 import { EmpBadge, useOrg } from './hr/common'
 import { dutiesApi, FREQ, routesApi } from '../lib/hub'
 import { Badge } from './accounts/ui'
@@ -27,6 +27,7 @@ export function MyProfile() {
     return id ? await hr.employee(id) : null
   }, [])
   const e = me.data
+  const profile = useProfileFields(e)
   const photo = useMyPhoto()
   const { session, can } = useAuth()
   const roles = useLoad(async () => {
@@ -80,7 +81,8 @@ export function MyProfile() {
             {myRoutes.data.map(r => <div key={r.route_id} style={{ marginBottom: 8 }}><b>{r.hub_routes?.code} · {r.hub_routes?.name}</b>
               <div className="chips">{(r.hub_routes?.areas ?? []).map(a => <span key={a} className="chip">{a}</span>)}</div></div>)}</>}
         </section>
-        <ExtraFields employee={e.id} zoneId={e.zone_id} self onSaved={m => toast(m)} />
+        <ProfileFieldProgress profile={profile} />
+        <ExtraFields key={e.id} employee={e.id} profile={profile} self onSaved={m => toast(m)} />
         <ReferralPanel employee={e.id} zoneId={e.zone_id} self onSaved={m => toast(m)} />
       </>}
   </AppShell>

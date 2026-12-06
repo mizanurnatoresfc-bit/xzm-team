@@ -36,7 +36,9 @@ export type RiderLine = {
 
 /** One line a rider sent today, as the rider sees it. */
 export type MyRiderSend = { id: string; seq: number; source: 'manager' | 'rider'; delivery: number; pickup: number; amount: number
-  office_deposit: boolean; manager: string | null; at: string; status: 'pending' | 'accepted' | 'taken' }
+  office_deposit: boolean; manager: string | null; at: string; status: 'pending' | 'accepted' | 'taken'
+  /** The rider may still change or take back this line (false once the manager accepted it or closed the khata). */
+  can_change?: boolean }
 /** The dashboard card: today's khata of my hub, whose khata is open, and what I already sent. */
 export type RiderOpen = { session_id: string | null; status?: SheetStatus; date: string; hub: string | null; is_rider: boolean
   managers: Array<{ user_id: string; name: string | null; code: string | null; closed: boolean }>
@@ -372,6 +374,10 @@ export const da = {
   riderSubmit: (a: { manager?: string | null; amount: number; delivery: number; pickup: number; office?: boolean; remarks?: string | null }) =>
     rpc<string>('da_rider_submit', { p_manager: a.manager ?? null, p_amount: a.amount, p_delivery: a.delivery, p_pickup: a.pickup,
       p_office: a.office ?? false, p_mobile_banking: 0, p_remarks: a.remarks ?? null, p_date: null }),
+  /** A rider changes or takes back a line they sent — only until the manager accepts it. */
+  riderEdit: (line: string, a: { amount: number; delivery: number; pickup: number; office?: boolean }) =>
+    rpc<void>('da_rider_edit', { p_line: line, p_amount: a.amount, p_delivery: a.delivery, p_pickup: a.pickup, p_office: a.office ?? false }),
+  riderWithdraw: (line: string, reason?: string | null) => rpc<void>('da_rider_withdraw', { p_line: line, p_reason: reason ?? null }),
   riderAccept: (line: string, accept = true, note?: string | null) => rpc<void>('da_rider_accept', { p_line: line, p_accept: accept, p_note: note ?? null }),
   riderAcceptAll: (session: string) => rpc<number>('da_rider_accept_all', { p_session: session }),
   closeMyPart: (session: string, note?: string | null, done = true) =>

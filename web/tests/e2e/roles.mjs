@@ -19,7 +19,9 @@ const stop = await startSite()
 const browser = await launch()
 try {
   for (const role of ROLES) {
-    const { ctx, page } = await signIn(browser, role)
+    // One role that cannot sign in is that role's failure, not the end of the walk (run 46991277112 lost all later roles to one timeout).
+    let ctx, page
+    try { ({ ctx, page } = await signIn(browser, role)) } catch (error) { fail(role, '/staff/login', error.message); continue }
     for (const row of MATRIX) {
       const cell = row[role]
       if (!cell) continue
