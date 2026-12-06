@@ -28,6 +28,14 @@ export function FleetMine() {
   const [pick, setPick] = useState(0)
   const [open, setOpen] = useState<Open>('')
   const [tab, setTab] = useState<FleetTab>('home')
+  const chooseTab = (next: FleetTab) => {
+    setOpen('')
+    setTab(next)
+  }
+  const chooseVehicle = (next: number) => {
+    setOpen('')
+    setPick(next)
+  }
   const m = d.data
   const v = m?.vehicles[Math.min(pick, (m?.vehicles.length ?? 1) - 1)]
   const done = (msg: string) => { setOpen(''); toast(msg); void d.reload() }
@@ -36,7 +44,7 @@ export function FleetMine() {
     <div className="sd sp fl fleet-mine">
       {node}
       <div id="fleet-mine-content" className="fleet-mine-content">
-        {tab === 'home' && <button type="button" className="fleet-mine-trip-link" onClick={() => setTab('trips')}>
+        {tab === 'home' && <button type="button" className="fleet-mine-trip-link" onClick={() => chooseTab('trips')}>
           <Icon name="map" size={22} />ট্রিপের কাজ দেখুন
         </button>}
         {tab === 'trips' ? <DispatchBoard />
@@ -48,7 +56,7 @@ export function FleetMine() {
           </div> : <>
             {m.vehicles.length > 1 && <div className="nv-chips">{m.vehicles.map((x, i) =>
               <button key={x.id + x.role} type="button" className={`nv-chip${i === pick ? ' on' : ''}`}
-                aria-pressed={i === pick} onClick={() => setPick(i)}>{x.name}</button>
+                aria-pressed={i === pick} onClick={() => chooseVehicle(i)}>{x.name}</button>
             )}</div>}
             {tab === 'home' && <>
               <Hero v={v} />
@@ -86,7 +94,7 @@ export function FleetMine() {
       </div>
       <nav className="fleet-mine-tabs" aria-label="আমার গাড়ির বিভাগ">
         {fleetTabs.map(({ id, label, icon }) => <button key={id} type="button" aria-controls="fleet-mine-content"
-          aria-pressed={tab === id} onClick={() => setTab(id)}>
+          aria-pressed={tab === id} onClick={() => chooseTab(id)}>
           <Icon name={icon} size={20} /><span>{label}</span>
         </button>)}
       </nav>
