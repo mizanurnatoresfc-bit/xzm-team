@@ -1,5 +1,5 @@
 import { scrollBehavior } from '../../lib/a11y'
-import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { browserStore, readMine } from '../../lib/routeOffline'
@@ -51,6 +51,16 @@ const CLAIM: Record<string, [bn: string, en: string, tone: 'ok' | 'warn' | 'bad'
 }
 const quiet = <T,>(p: PromiseLike<T>, or: T): Promise<T> => Promise.resolve(p).then(x => x, () => or)
 
+function WorkCountSection({ children }: { children: ReactNode }) {
+  const { hash } = useLocation()
+  const section = useRef<HTMLElement>(null)
+  // Run when this section really mounts, even if Data Entry finishes after the Staff panel.
+  useEffect(() => {
+    if (hash === '#wf-ops') section.current?.scrollIntoView({ block: 'start' })
+  }, [hash])
+  return <section ref={section} id="wf-ops" className="wf-ops-sec">{children}</section>
+}
+
 export function StaffPanel() {
   const { L, n, lang } = usePrefs()
   const { session, menu } = useAuth()
@@ -97,10 +107,6 @@ export function StaffPanel() {
   const mustReport = wfCounts?.mine?.ops_expected === true
   const order: StaffSection[] = chosen.length && !chosen.includes('work') && opsHere && mustReport ? [...chosen, 'work'] : chosen
   const workShown = order.includes('work') && opsHere
-  const { hash } = useLocation()
-  // The work RPC may resolve before the role layout or the pending-duty count.
-  // Scroll only once the actual form has mounted.
-  useEffect(() => { if (hash === '#wf-ops' && workShown) document.getElementById('wf-ops')?.scrollIntoView({ block: 'start' }) }, [hash, workShown])
   const toOps = (e: MouseEvent) => { const el = document.getElementById('wf-ops'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }) } }
   const deskAssets = useLoad(() => v?.me ? office.myDeskAssets(v.me.id) : Promise.resolve([]), [v?.me?.id])
   const assetsByDesk = new Map<string, NonNullable<typeof deskAssets.data>>()
@@ -198,10 +204,10 @@ export function StaffPanel() {
       </div>
     </>,
     work: () => <>
-      {opsHere && <section id="wf-ops" className="wf-ops-sec">
+      {opsHere && <WorkCountSection>
         <h2 className="sd-h">{L('আজকের কাজের হিসাব', "Today's work count")}</h2>
         <DailyOpsCard />
-      </section>}
+      </WorkCountSection>}
     </>,
     attendance: () => <>
       <h2 className="sd-h">{L('আজকের হাজিরা', "Today's attendance")}</h2>

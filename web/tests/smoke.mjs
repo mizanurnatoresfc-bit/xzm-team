@@ -651,6 +651,28 @@ try {
       await linkPage.locator('#wf-ops').waitFor()
       const moved = await linkPage.waitForFunction(() => window.__workCountScrolled === true, null, { timeout: 2000 }).then(() => true, () => false)
       check(moved, `${size}: the work-count reminder scrolls to the form after the late role layout`)
+      // The role and work data can finish while the Data Entry wrapper is still hiding its children.
+      let releaseShift, shiftRequested
+      const shiftInFlight = new Promise(resolve => { shiftRequested = resolve })
+      const shiftBlocked = new Promise(resolve => { releaseShift = resolve })
+      await linkPage.route('**/rpc/data_entry_shift_mine', async route => {
+        shiftRequested()
+        await shiftBlocked
+        await route.fallback()
+      })
+      const ready = Promise.all(['wf_ops_mine', 'staff_panel_sections', 'wf_pending_counts'].map(rpc =>
+        linkPage.waitForResponse(r => r.url().includes('/rpc/' + rpc) && r.ok())))
+      await linkPage.reload()
+      await Promise.all([shiftInFlight, ready])
+      await linkPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      check(await linkPage.locator('#wf-ops').count() === 0, `${size}: the Data Entry loading state still hides the form`)
+      releaseShift()
+      await linkPage.locator('#wf-ops').waitFor()
+      const movedAfterShift = await linkPage.waitForFunction(() => window.__workCountScrolled === true, null, { timeout: 2000 }).then(() => true, () => false)
+      check(movedAfterShift, `${size}: the reminder reaches the form after Data Entry loads last`)
+      if (process.env.SHOTS) await linkPage.screenshot({ path: `${process.env.SHOTS}/${size}-staff-reminder.png` })
+      await linkPage.unroute('**/rpc/data_entry_shift_mine')
+
       opsExpectedForLink = false
       const noDuty = linkPage.waitForResponse(r => r.url().includes('/rpc/wf_pending_counts') && r.ok())
       await linkPage.reload()
