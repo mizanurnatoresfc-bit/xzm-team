@@ -126,7 +126,7 @@ try {
           } else {
             // Correctable reports are behind the history disclosure. Open it without changing any report.
             const history = page.locator('.de-staff-more').first()
-            if ((await history.getAttribute('open')) === null) await history.locator('summary').click()
+            if ((await history.getAttribute('open')) === null) await history.locator(':scope > summary').click()
             const openReport = history.getByRole('button', { name: /^(রিপোর্ট খুলুন|ভুল হলে সংশোধন করুন|সংশোধন করুন|রিপোর্ট জমা দিন|Open report|Correct a mistake|Correct it|Submit report)$/ }).first()
             if (await openReport.isVisible()) {
               expectedReport = true
