@@ -4,6 +4,12 @@
 
 ---
 
+## 2026-12-06 | Backend handover: #338 Release Gate
+
+- #338 keeps all planned staging Web checks blocking; missing plan outputs or required RC coverage also close the gate. No RPC/RLS/DB changes here.
+- #330 staging migration is already recorded. Existing Database CI shows four failing role/delegation expectations; do not widen default access to make CI pass.
+- #323, Android Manager and frontend remain a separate workstream. No Production merge, deploy or migration without owner approval.
+
 ## 1. Project Snapshot
 
 - Project: **XZM TEAM** — supporting Zonal Courier Ops Tool।

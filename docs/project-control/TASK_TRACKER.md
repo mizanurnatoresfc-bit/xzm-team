@@ -109,7 +109,7 @@
 | Commit / PR Link | PR #315 (branch `claude/rp-super-02-r01`) |
 | Deployment Status | Staging: fixture-only test done per PR body. Production: not applied. |
 | Blockers | Real PDF not supplied; CI unstable check to diagnose. |
-| Next Action | Owner chose option A (2026-12-03): staging Web E2E is advisory for pull requests with no `supabase/` change (`scripts/release-tests/plan.mjs` `web_blocking`). Re-run the Release tests on #315 after that change is on `main`; then (a) real PDF upload, (b) merge. |
+| Next Action | On 2026-12-06, #338 keeps every planned Web E2E check blocking under the owner's no-weaker-gate instruction. #315 is merged; #339's exact main-target candidate and real PDF evidence remain separate. |
 
 ### REF-FINAL-01 — Manpower & Referral: finalize on existing staff + request module (2026-12-03, Asia/Dhaka)
 | Field | Value |
