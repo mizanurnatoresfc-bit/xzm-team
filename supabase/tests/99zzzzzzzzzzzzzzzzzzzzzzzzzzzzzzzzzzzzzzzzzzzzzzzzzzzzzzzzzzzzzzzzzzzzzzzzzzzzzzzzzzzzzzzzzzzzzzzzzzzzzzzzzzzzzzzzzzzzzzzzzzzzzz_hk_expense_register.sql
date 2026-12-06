@@ -19,6 +19,8 @@ create temp table v as select
   tests.id('hub_a1') || '/' || tests.id('hub_mgr')     || '/00000000-0000-0000-0000-000000000003.pdf' as m1,
   tests.id('hub_a1') || '/' || tests.id('staff_a1')    || '/00000000-0000-0000-0000-000000000004.png' as s1;
 grant select on v to authenticated;
+create temp table td as select private.wf_today() as t;
+grant select on td to authenticated;
 
 -- ---------- escalation guard: the Administrator still hands out every role that carries the new permissions ----------
 select tests.login(tests.id('admin'));
@@ -31,17 +33,17 @@ select tests.logout();
 
 -- ---------- nobody outside may call it ----------
 select tests.login_anon();
-select tests.throws(format($$select public.hk_expense_book(%L, private.wf_today())$$, tests.id('hub_a1')), 'anonymous cannot read the book');
+select tests.throws(format($$select public.hk_expense_book(%L, (select t from td))$$, tests.id('hub_a1')), 'anonymous cannot read the book');
 select tests.login(tests.id('noroles'));
-select tests.throws(format($$select public.hk_expense_book(%L, private.wf_today())$$, tests.id('hub_a1')), 'a login with no role cannot read the book', '42501');
+select tests.throws(format($$select public.hk_expense_book(%L, (select t from td))$$, tests.id('hub_a1')), 'a login with no role cannot read the book', '42501');
 select tests.login(tests.id('hub_b_mgr'));
-select tests.throws(format($$select public.hk_expense_book(%L, private.wf_today())$$, tests.id('hub_a1')), 'another hub''s manager cannot read this hub''s book', '42501');
+select tests.throws(format($$select public.hk_expense_book(%L, (select t from td))$$, tests.id('hub_a1')), 'another hub''s manager cannot read this hub''s book', '42501');
 select tests.logout();
 
 -- ---------- the switch: off by default, so writing is refused ----------
 select tests.login(tests.id('rider_login'));
-select tests.ok((public.hk_expense_book(tests.id('hub_a1'), private.wf_today()) ->> 'open')::boolean = false, 'the register starts switched off');
-select tests.throws(format($$select public.hk_expense_submit(%L, private.wf_today(), 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[%L])$$,
+select tests.ok((public.hk_expense_book(tests.id('hub_a1'), (select t from td)) ->> 'open')::boolean = false, 'the register starts switched off');
+select tests.throws(format($$select public.hk_expense_submit(%L, (select t from td), 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[%L])$$,
   tests.id('hub_a1'), (select r1 from v)), 'while it is off nothing can be submitted', '55000');
 select tests.logout();
 insert into public.system_settings(key, value) values ('hub_registers.switches', '{"hub_expense": true}')
@@ -49,38 +51,38 @@ insert into public.system_settings(key, value) values ('hub_registers.switches',
 
 -- ---------- submitting ----------
 select tests.login(tests.id('rider_login'));
-select tests.throws(format($$select public.hk_expense_submit(%L, private.wf_today(), 'fuel', 500, 'গাড়ির তেল', array[%L])$$,
+select tests.throws(format($$select public.hk_expense_submit(%L, (select t from td), 'fuel', 500, 'গাড়ির তেল', array[%L])$$,
   tests.id('hub_a1'), (select r1 from v)), 'a rider cannot submit Fuel (drivers only)', '42501');
-select tests.throws(format($$select public.hk_expense_submit(%L, private.wf_today() - 1, 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[%L])$$,
+select tests.throws(format($$select public.hk_expense_submit(%L, (select t from td) - 1, 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[%L])$$,
   tests.id('hub_a1'), (select r1 from v)), 'a new entry must be for today');
-select tests.throws(format($$select public.hk_expense_submit(%L, private.wf_today(), 'transport', 0, 'ব্যাকআপ রাইডার ভাড়া', array[%L])$$,
+select tests.throws(format($$select public.hk_expense_submit(%L, (select t from td), 'transport', 0, 'ব্যাকআপ রাইডার ভাড়া', array[%L])$$,
   tests.id('hub_a1'), (select r1 from v)), 'a zero amount is refused');
-select tests.throws(format($$select public.hk_expense_submit(%L, private.wf_today(), 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[%L])$$,
+select tests.throws(format($$select public.hk_expense_submit(%L, (select t from td), 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[%L])$$,
   tests.id('hub_a1'), (select m1 from v)), 'someone else''s voucher file is refused');
-select tests.throws(format($$select public.hk_expense_submit(%L, private.wf_today(), 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[]::text[])$$,
+select tests.throws(format($$select public.hk_expense_submit(%L, (select t from td), 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[]::text[])$$,
   tests.id('hub_a1')), 'at least one voucher is needed');
-create temp table e as select public.hk_expense_submit(tests.id('hub_a1'), private.wf_today(), 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[(select r1 from v)]) as rider_entry;
+create temp table e as select public.hk_expense_submit(tests.id('hub_a1'), (select t from td), 'transport', 120, 'ব্যাকআপ রাইডার ভাড়া', array[(select r1 from v)]) as rider_entry;
 select tests.logout();
 select tests.ok((select review_level = 'manager' and status = 'pending' from private.hk_expenses where id = (select rider_entry from e)),
   'a rider''s Transport entry waits for the hub manager');
 select tests.login(tests.id('rider_login'));
-select tests.throws(format($$select public.hk_expense_submit(%L, private.wf_today(), 'transport', 80, 'আবার একই ভাউচার', array[%L])$$,
+select tests.throws(format($$select public.hk_expense_submit(%L, (select t from td), 'transport', 80, 'আবার একই ভাউচার', array[%L])$$,
   tests.id('hub_a1'), (select r1 from v)), 'one voucher cannot be used for two expenses');
 select tests.throws(format($$select public.hk_expense_decide(%L, %L, 'approved')$$, tests.id('hub_a1'), (select rider_entry from e)),
   'the author cannot approve their own expense', '42501');
-select tests.ok(jsonb_array_length(public.hk_expense_book(tests.id('hub_a1'), private.wf_today()) -> 'entries') = 1
-  and public.hk_expense_book(tests.id('hub_a1'), private.wf_today()) -> 'settings' = 'null'::jsonb, 'the rider sees their own entry and no settings');
+select tests.ok(jsonb_array_length(public.hk_expense_book(tests.id('hub_a1'), (select t from td)) -> 'entries') = 1
+  and public.hk_expense_book(tests.id('hub_a1'), (select t from td)) -> 'settings' = 'null'::jsonb, 'the rider sees their own entry and no settings');
 select tests.logout();
 
 select tests.login(tests.id('staff_a1'));
-select tests.ok(jsonb_array_length(public.hk_expense_book(tests.id('hub_a1'), private.wf_today()) -> 'entries') = 0, 'staff do not see a rider''s entry');
-select tests.ok(public.hk_expense_submit(tests.id('hub_a1'), private.wf_today(), 'cleaning', 60, 'হারপিক ও ঝাড়ু', array[(select s1 from v)]) is not null,
+select tests.ok(jsonb_array_length(public.hk_expense_book(tests.id('hub_a1'), (select t from td)) -> 'entries') = 0, 'staff do not see a rider''s entry');
+select tests.ok(public.hk_expense_submit(tests.id('hub_a1'), (select t from td), 'cleaning', 60, 'হারপিক ও ঝাড়ু', array[(select s1 from v)]) is not null,
   'staff may submit Cleaning');
 select tests.logout();
 
 -- the hub manager's own entry always goes to the zonal manager
 select tests.login(tests.id('hub_mgr'));
-insert into e select public.hk_expense_submit(tests.id('hub_a1'), private.wf_today(), 'internet', 1500, 'ব্রডব্যান্ড বিল', array[(select m1 from v)]);
+select public.hk_expense_submit(tests.id('hub_a1'), (select t from td), 'internet', 1500, 'ব্রডব্যান্ড বিল', array[(select m1 from v)]);
 select tests.logout();
 select tests.ok((select review_level = 'zonal' from private.hk_expenses where author = tests.id('hub_mgr')), 'a hub manager''s own entry needs the zonal manager');
 select tests.login(tests.id('hub_mgr'));
@@ -100,7 +102,7 @@ select tests.logout();
 
 -- the rider corrects the returned entry; the hub manager approves it
 select tests.login(tests.id('rider_login'));
-select public.hk_expense_submit(tests.id('hub_a1'), private.wf_today(), 'transport', 110, 'ব্যাকআপ রাইডার ভাড়া (সংশোধিত)', array[(select r2 from v)], false, (select rider_entry from e));
+select public.hk_expense_submit(tests.id('hub_a1'), (select t from td), 'transport', 110, 'ব্যাকআপ রাইডার ভাড়া (সংশোধিত)', array[(select r2 from v)], false, (select rider_entry from e));
 select tests.logout();
 select tests.ok((select status = 'pending' and amount = 110 from private.hk_expenses where id = (select rider_entry from e)), 'the corrected entry is pending again');
 select tests.login(tests.id('hub_b_mgr'));
@@ -124,7 +126,7 @@ select tests.ok(public.hk_expense_set_category(tests.id('hub_a1'), 'transport', 
 select tests.logout();
 
 select tests.login(tests.id('rider_login'));
-insert into e select public.hk_expense_submit(tests.id('hub_a1'), private.wf_today(), 'transport', 150, 'দূরের ডেলিভারি',
+select public.hk_expense_submit(tests.id('hub_a1'), (select t from td), 'transport', 150, 'দূরের ডেলিভারি',
   array[tests.id('hub_a1') || '/' || tests.id('rider_login') || '/00000000-0000-0000-0000-000000000005.jpg']);
 select tests.ok(not private.hk_expense_storage_access((select m1 from v), false), 'a rider cannot open the hub manager''s voucher');
 select tests.ok(not private.hk_expense_storage_access(tests.id('hub_b1') || '/' || tests.id('rider_login') || '/00000000-0000-0000-0000-000000000009.jpg', true),
