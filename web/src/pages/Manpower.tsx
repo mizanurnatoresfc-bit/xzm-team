@@ -9,12 +9,13 @@ import { hrFriendly } from '../lib/hr'
 import { hrReq } from '../lib/hrreq'
 import { MP_STATUS, manpower, type Manpower as Mp, type MpStatus } from '../lib/manpower'
 import { useOrg } from './hr/common'
+import { ManpowerPool } from './ManpowerPool'
 
 const bn = (x: number | null | undefined) => x == null ? '—' : x.toLocaleString('bn-BD')
 
 /** "লোক লাগবে": every staff member can ask for people for their hub; zonal/HR approve; the hub or zone is told. */
 export function Manpower() {
-  const { can } = useAuth()
+  const { can, grants } = useAuth()
   const o = useOrg()
   const { toast, node } = useToast()
   const [sp, setSp] = useSearchParams()
@@ -26,11 +27,18 @@ export function Manpower() {
   useEffect(() => { if (sp.get('new') === '1') setForm(true) }, [sp])
   const [dec, setDec] = useState<Mp | null>(null)
   const [close, setClose] = useState<Mp | null>(null)
+  const [poolOpen, setPoolOpen] = useState(false)
+  const [poolRequest, setPoolRequest] = useState<Mp | null>(null)
   const openId = sp.get('id')
   const rows = useMemo(() => (list.data ?? []).filter(r => st === 'all' ? true : st === 'open' ? ['submitted', 'approved'].includes(r.status) : r.status === st), [list.data, st])
   const all = list.data ?? []
   const pos = (id: string | null) => id ? o.names.pos[id] ?? '' : 'যেকোনো পদ'
   const approver = can('hr.request.approve')
+  const poolGrant = (permission: string, zone: string, hub?: string) => grants.some(g =>
+    (g.is_super || g.permission_code === permission) && (g.scope_type === 'global' ||
+      (g.scope_type === 'zone' && g.zone_id === zone) || (g.scope_type === 'hub' && g.hub_id === hub)))
+  const poolZones = (o.data?.zones ?? []).filter(zone => !zone.archived_at &&
+    (poolGrant('hr.request.view', zone.id) || o.data?.hubs.some(hub => hub.zone_id === zone.id && poolGrant('hr.request.view', zone.id, hub.id))))
   useEffect(() => {
     if (!openId || !list.data) return
     const r = list.data.find(x => x.id === openId)
@@ -41,6 +49,12 @@ export function Manpower() {
   return <AppShell title="লোক লাগবে" subtitle="হাবে লোকের দরকার হলে এখানে জানান — পিকআপ, ডেলিভারি, বড় পার্সেল আর সমস্যা লিখে। অনুমোদন হলে হাব বা জোনের সবাই নোটিফিকেশন পাবেন, পরিচিত কেউ থাকলে রেফার করবেন।"
     actions={<button className="hide-phone-plus" onClick={() => setForm(true)}><Icon name="plus" size={16} />{approver ? 'লোক সেট' : 'লোক চাই'}</button>}>
     {node}
+    {!!poolZones.length && <div className="da-seg">
+      <button type="button" className={poolOpen ? 'secondary' : ''} onClick={() => setPoolOpen(false)}>লোকের অনুরোধ</button>
+      <button type="button" className={poolOpen ? '' : 'secondary'} onClick={() => setPoolOpen(true)}>জোনের লোকের তালিকা</button>
+    </div>}
+    {poolOpen && poolZones.length > 0 ? <ManpowerPool zones={poolZones} employeeId={me.data?.id}
+      canEdit={zone => poolGrant('hr.request.approve', zone)} onChange={list.reload} /> : <div>
     <div className="da-stats">
       <Stat icon="clock" tone={all.some(r => r.status === 'submitted') ? 'warn' : undefined} label="অনুমোদনের অপেক্ষায়" value={bn(all.filter(r => r.status === 'submitted').length)} />
       <Stat icon="search" label="লোক খোঁজা চলছে" value={bn(all.filter(r => r.status === 'approved').length)}
@@ -69,6 +83,8 @@ export function Manpower() {
             {r.decision_note && <div className="muted small">{r.decision_note}</div>}
             {r.status === 'approved' && r.notified_count > 0 && <div className="muted small">{bn(r.notified_count)} জনকে জানানো হয়েছে</div>}</> },
           { key: 'act', label: '', noExport: true, render: r => <span className="row-acts">
+            {r.status === 'approved' && poolGrant('hr.request.approve', r.zone_id, r.hub_id) &&
+              <button type="button" className="secondary sm" onClick={() => setPoolRequest(r)}>তালিকা থেকে দিন</button>}
             {r.status === 'submitted' && approver && <button className="sm" onClick={() => setDec(r)}>সিদ্ধান্ত দিন</button>}
             {r.status === 'approved' && <Link className="btn-ghost" to="/app/employee/requests?tab=new">লোক আছে → রেফার</Link>}
             {r.status === 'approved' && approver && <button className="secondary sm" onClick={() => setClose(r)}>বন্ধ করুন</button>}
@@ -77,9 +93,15 @@ export function Manpower() {
           </span> },
         ]} />
     </section>
+    </div>}
     {form && <RequestForm myHub={me.data?.hub_id ?? null} myPost={me.data?.position_id ?? null} onClose={() => { setForm(false); if (sp.get('new')) setSp(new URLSearchParams(), { replace: true }) }} onDone={async set => { setForm(false); await reload(set ? 'লোকের চাহিদা সেট হয়েছে — হাবকে জানানো হয়েছে' : 'চাহিদা জমা হয়েছে — অনুমোদনকারীকে জানানো হয়েছে') }} />}
     {dec && <DecideForm r={dec} onClose={() => { setDec(null); setSp(new URLSearchParams(), { replace: true }) }} onDone={async n => { setDec(null); await reload(n >= 0 ? `সেভ হয়েছে — ${bn(n)} জনকে নোটিফিকেশন গেছে` : 'বাতিল করা হয়েছে') }} />}
     {close && <CloseForm r={close} onClose={() => setClose(null)} onDone={async () => { setClose(null); await reload('বন্ধ করা হয়েছে') }} />}
+    {poolRequest && <Modal title={`লোক বাছুন · ${poolRequest.request_no}`} onClose={() => setPoolRequest(null)}
+      actions={<button type="button" className="secondary" onClick={() => setPoolRequest(null)}>বন্ধ করুন</button>}>
+      <ManpowerPool zones={poolZones} request={list.data?.find(r => r.id === poolRequest.id) ?? poolRequest}
+        canEdit={zone => poolGrant('hr.request.approve', zone, poolRequest.hub_id)} onChange={list.reload} />
+    </Modal>}
   </AppShell>
 }
 

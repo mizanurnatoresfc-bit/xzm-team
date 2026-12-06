@@ -2187,6 +2187,12 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{border:1px solid va
 .rsend .rs-t{color:var(--muted);flex:none;min-width:58px}.rsend .rs-v{flex:1;min-width:0}
 .rsend .rs-st{flex:none;border-radius:999px;padding:2px 10px;font-size:0.8125rem;font-weight:700}
 .rsend .rs-st.t-o{background:var(--warn-bg);color:var(--warn-fg)}.rsend .rs-st.t-g{background:var(--ok-bg);color:var(--ok-fg)}
+.rsend .rs-list li{flex-wrap:wrap}
+.rsend .rs-acts{flex:none;display:inline-flex;gap:10px}
+.rsend .rs-lock{flex:none;display:inline-flex;align-items:center}
+.rsend .rs-list li.rs-edit{flex-direction:column;align-items:stretch}
+.rsend .rs-edit .rs-row{display:flex;gap:8px}
+.rsend .rs-edit .rs-row button{flex:1;justify-content:center}
 .rinbox{border:1px solid var(--warn-fg)}
 .rinbox .da-bar{gap:8px;flex-wrap:wrap}
 .rinbox .ri-list li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border-radius:12px;background:var(--canvas)}

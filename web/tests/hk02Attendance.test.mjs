@@ -196,7 +196,7 @@ test('HK-02 does not touch the HK-01 archive: /app/registers permissions and the
 test('HK-02 deep-link appears on the HubRegisters attendance card', () => {
   const page = src('pages/hub/HubRegisters.tsx')
   assert.match(page, /'\/app\/hub-registers\/attendance'/, 'link present')
-  assert.match(page, /\['\/app\/hub-registers\/attendance', L\('খাতা লিখুন'[^\]]*'primary'\]/, 'Bangla primary "write the register" label present')
+  assert.match(page, /\['\/app\/hub-registers\/attendance', L\('খাতা লিখুন'[^\]]*'primary', 'edit'\]/, 'Bangla primary "write the register" label and edit icon present')
 })
 
 test('HK-02 completion: return, correct after reopening, confirm own line — all on existing database functions', () => {

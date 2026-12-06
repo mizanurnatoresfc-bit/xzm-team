@@ -33,6 +33,17 @@ export function RiderSendCard({ onSent }: { onSent?: () => void | Promise<void> 
   const [err, setErr] = useState<unknown>(null)
   const [done, setDone] = useState<string | null>(null)
   useEffect(() => { if (!done) return; const t = window.setTimeout(() => setDone(null), 4000); return () => window.clearTimeout(t) }, [done])
+  // changing a line already sent: only until the manager accepts it (the database refuses after that)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [ePickup, setEPickup] = useState('')
+  const [eDelivery, setEDelivery] = useState('')
+  const [eAmount, setEAmount] = useState('')
+  const [eOffice, setEOffice] = useState(false)
+  const startEdit = (x: MyRiderSend) => { setErr(null); setEditId(x.id); setEPickup(String(x.pickup)); setEDelivery(String(x.delivery)); setEAmount(String(x.amount)); setEOffice(x.office_deposit) }
+  async function changeLine(f: () => Promise<unknown>, msg: string) {
+    setBusy(true); setErr(null)
+    try { await f(); setEditId(null); setDone(msg); await d.reload(); await onSent?.() } catch (e) { setErr(e); await d.reload() } finally { setBusy(false) }
+  }
 
   const v = d.data
   if (!v || !Array.isArray(v.managers)) return null
@@ -83,10 +94,38 @@ export function RiderSendCard({ onSent }: { onSent?: () => void | Promise<void> 
     {done && <p className="rs-done" role="status"><Icon name="check" size={16} />{done}</p>}
     <ErrorNote error={err} />
 
-    {v.mine.length > 0 && <ul className="rs-list">{v.mine.map(x => { const st = STATUS[x.status]; return <li key={x.id}>
-      <span className="rs-t">{new Date(x.at).toLocaleTimeString(L('bn-BD', 'en-GB'), { timeZone: 'Asia/Dhaka', hour: 'numeric', minute: '2-digit' })}</span>
-      <span className="rs-v">{n(x.pickup)} {L('পিকআপ', 'pickup')} · {n(x.delivery)} {L('ডেলিভারি', 'delivery')} · <b>৳{n(x.amount)}</b>{x.office_deposit ? L(' · অফিসে জমা', ' · at office') : ''}</span>
-      <span className={`rs-st t-${st[2]}`}>{L(st[0], st[1])}</span></li> })}</ul>}
+    {v.mine.length > 0 && <ul className="rs-list">{v.mine.map(x => { const st = STATUS[x.status]
+      const time = new Date(x.at).toLocaleTimeString(L('bn-BD', 'en-GB'), { timeZone: 'Asia/Dhaka', hour: 'numeric', minute: '2-digit' })
+      if (editId === x.id) {
+        const ep = toNum(ePickup), ed = toNum(eDelivery), ea = toNum(eAmount)
+        const eEmpty = !eOffice && ep === 0 && ed === 0 && ea === 0
+        return <li key={x.id} className="rs-edit">
+          <span className="rs-t">{time}</span>
+          <div className="rs-grid">
+            <label className="rs-f t-b"><span><Icon name="box" size={16} /> {L('পিকআপ', 'Pickup')}</span>
+              <input inputMode="numeric" value={ePickup} onChange={e => setEPickup(clean(e.target.value))} /></label>
+            <label className="rs-f t-p"><span><Icon name="truck" size={16} /> {L('ডেলিভারি', 'Delivery')}</span>
+              <input inputMode="numeric" value={eDelivery} onChange={e => setEDelivery(clean(e.target.value))} /></label>
+            <label className="rs-f t-g"><span><Icon name="cash" size={16} /> {L('টাকা', 'Amount')}</span>
+              <input inputMode="decimal" value={eAmount} onChange={e => setEAmount(clean(e.target.value))} /></label>
+          </div>
+          <label className="rs-office"><input type="checkbox" checked={eOffice} onChange={e => setEOffice(e.target.checked)} /> {L('টাকা অফিসে জমা দিয়েছি', 'I paid the money at the office')}</label>
+          <div className="rs-row">
+            <button type="button" disabled={busy || eEmpty} onClick={() => void changeLine(() => da.riderEdit(x.id, { amount: ea, delivery: ed, pickup: ep, office: eOffice }), L('বদলানো হয়েছে', 'Changed'))}>
+              <Icon name="check" size={16} />{busy ? L('হচ্ছে…', 'Saving…') : L('সংরক্ষণ', 'Save')}</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => setEditId(null)}>{L('বাতিল', 'Cancel')}</button>
+          </div></li>
+      }
+      return <li key={x.id}>
+        <span className="rs-t">{time}</span>
+        <span className="rs-v">{n(x.pickup)} {L('পিকআপ', 'pickup')} · {n(x.delivery)} {L('ডেলিভারি', 'delivery')} · <b>৳{n(x.amount)}</b>{x.office_deposit ? L(' · অফিসে জমা', ' · at office') : ''}</span>
+        <span className={`rs-st t-${st[2]}`}>{L(st[0], st[1])}</span>
+        {x.can_change && <span className="rs-acts">
+          <button type="button" className="btn-link small" disabled={busy} onClick={() => startEdit(x)}>{L('বদলান', 'Edit')}</button>
+          <button type="button" className="btn-link small" disabled={busy} onClick={() => { if (window.confirm(L('এই হিসাবটি তুলে নেবেন?', 'Take this line back?'))) void changeLine(() => da.riderWithdraw(x.id), L('হিসাব তুলে নেওয়া হয়েছে', 'Line taken back')) }}>{L('তুলে নিন', 'Take back')}</button>
+        </span>}
+        {x.source === 'rider' && x.status === 'accepted' && <span className="rs-lock small muted" title={L('ম্যানেজার গ্রহণ করেছেন — আর বদলানো যাবে না', 'Accepted by the manager — it can no longer be changed')}><Icon name="a_lock" size={14} /></span>}
+      </li> })}</ul>}
   </section>
 }
 
