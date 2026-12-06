@@ -8,6 +8,7 @@ import { usePrefs } from '../lib/prefs'
 import { supabase } from '../lib/supabase'
 import { ErrorNote, useLoad } from '../pages/accounts/ui'
 import { Icon } from './Icon'
+import { askConfirm } from './ask'
 
 const MGR_KEY = 'xzm_rider_mgr'
 export const RIDER_COUNT_CHANGED = 'rider:count-changed'
@@ -128,7 +129,7 @@ export function RiderSendCard({ onSent }: { onSent?: () => void | Promise<void> 
         <span className={`rs-st t-${st[2]}`}>{L(st[0], st[1])}</span>
         {x.can_change && <span className="rs-acts">
           <button type="button" className="btn-link small" disabled={busy} onClick={() => startEdit(x)}>{L('বদলান', 'Edit')}</button>
-          <button type="button" className="btn-link small" disabled={busy} onClick={() => { if (window.confirm(L('এই হিসাবটি তুলে নেবেন?', 'Take this line back?'))) void changeLine(() => da.riderWithdraw(x.id), L('হিসাব তুলে নেওয়া হয়েছে', 'Line taken back')) }}>{L('তুলে নিন', 'Take back')}</button>
+          <button type="button" className="btn-link small" disabled={busy} onClick={async () => { if (await askConfirm(L('এই হিসাবটি তুলে নেবেন?', 'Take this line back?'), { ok: L('হিসাব তুলে নিন', 'Take back this line'), cancel: L('বাতিল', 'Cancel') })) await changeLine(() => da.riderWithdraw(x.id), L('হিসাব তুলে নেওয়া হয়েছে', 'Line taken back')) }}>{L('তুলে নিন', 'Take back')}</button>
         </span>}
         {x.source === 'rider' && x.status === 'accepted' && <span className="rs-lock small muted" title={L('ম্যানেজার গ্রহণ করেছেন — আর বদলানো যাবে না', 'Accepted by the manager — it can no longer be changed')}><Icon name="a_lock" size={14} /></span>}
       </li> })}</ul>}
