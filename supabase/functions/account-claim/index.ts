@@ -10,9 +10,10 @@
 // no password-reset path: auth.admin.createUser fails when the e-mail already exists, and that is final.
 //
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (provided by Supabase),
-//          SMS_WEBHOOK_URL (+ optional SMS_WEBHOOK_TOKEN) — the SMS gateway. Without it, start answers
+//          SMS_WEBHOOK_URL (+ optional SMS_FORMAT, SMS_API_KEY, … — sms.ts) — the SMS gateway. Without it, start answers
 //          503 sms_not_configured and no code is minted (fail closed: no phone check, no account).
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { buildSmsRequest, smsAccepted, smsConfig } from './sms.ts'
 
 const DEFAULT_ORIGINS = ['https://staging.xzmteam.com', 'https://xzm-team-erp.netlify.app', 'https://xzmteam.com', 'https://www.xzmteam.com', 'https://localhost', 'capacitor://localhost', 'http://localhost:5173', 'http://127.0.0.1:5173']
 const ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map(s => s.trim()).filter(Boolean)
@@ -52,17 +53,18 @@ function dbAnswer(e: { message: string; code?: string }): [number, string] {
   }
 }
 
+// Provider settings are Edge Function secrets (see sms.ts): format, field names, sender ID and number style can be
+// changed later without a code change.
+const sms = () => smsConfig(n => Deno.env.get(n))
+
 async function sendSms(to: string, text: string): Promise<boolean> {
-  const url = Deno.env.get('SMS_WEBHOOK_URL')
-  if (!url) return false
-  const token = Deno.env.get('SMS_WEBHOOK_TOKEN')
-  const r = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ to: '+88' + to, message: text }),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null)
-  return !!r && r.ok
+  const cfg = sms()
+  if (!cfg) return false
+  const { url, init } = buildSmsRequest(cfg, to, text)
+  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) }).catch(() => null)
+  if (!r) return false
+  const body = await r.text().catch(() => '')
+  return smsAccepted(cfg, r.status, body)
 }
 
 Deno.serve(async (req) => {
@@ -84,7 +86,7 @@ Deno.serve(async (req) => {
 
   // ---------- 1. send a one-time code to the invite's phone ----------
   if (b.action === 'start') {
-    if (!Deno.env.get('SMS_WEBHOOK_URL')) return reply(503, { error: 'sms_not_configured' })
+    if (!sms()) return reply(503, { error: 'sms_not_configured' })
     const { data, error } = await admin.rpc('hr_account_invite_claim_start', { p_token: token, p_phone: phone })
     if (error) { const [s, e] = dbAnswer(error); return reply(s, { error: e }) }
     const sent = await sendSms(data.phone, `XZM-TEAM: আপনার অ্যাকাউন্ট তৈরির কোড ${data.code} — ১০ মিনিট চালু থাকবে। কাউকে বলবেন না।`)

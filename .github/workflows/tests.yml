@@ -56,3 +56,5 @@ jobs:
         run: bash scripts/test-db.sh
       - name: Concurrent account-claim race (REF-01a, parallel connections)
         run: bash scripts/test-ref01a-race.sh
+      - name: account-claim SMS adapter (no network)
+        run: node --test --experimental-strip-types supabase/functions/account-claim/sms.test.mjs
