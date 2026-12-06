@@ -20,6 +20,8 @@ export const ROUTE_PERMS = {
   sorting: ['sorting.center.view'],
 } as const satisfies Record<string, readonly string[]>
 
+export const ROUTE_PDF_PERMS = [...ROUTE_PERMS.zone, ...ROUTE_PERMS.hub]
+
 /** The old pages of the module, and the part each one opens now. */
 export const ROUTE_OLD_PAGES: Record<string, string> = {
   '/app/zonal/routes': 'map',

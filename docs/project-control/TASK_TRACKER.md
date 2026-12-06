@@ -72,6 +72,64 @@
 
 ## 4. Task Records
 
+### RA-FINAL-01 — Rider Accounts: own-line edit & withdraw until manager accepts (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Rider Accounts: `/app/accounts` rider card, `da_rider_edit`, `da_rider_withdraw`, `da_rider_open_managers`; frontend `RiderQuick.tsx`, `lib/dailyAccounts.ts` |
+| Category | AC · Rider self-service · Backend + frontend |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" — finish remaining work of PR #328: rider can edit or take back own sent lines until the manager accepts; after accept / khata close / sheet submit, the line is locked. Core accounts rule unchanged. |
+| Business Objective | A rider correcting their own mistake no longer needs the manager to send the line back — fewer manager interruptions, faster evening close. |
+| Priority | P0 |
+| Assigned AI | Claude (backend + frontend); ChatGPT Work (independent audit + Final Verification) |
+| Dependencies | PR #328 code already written; needs SQL test run, staging migration apply, five-role DEMO Hub verify. Must not disturb HK-FINAL-02 (#317) rider workflow. |
+| Current Status | **DRAFT PR #328 open — code ready, no SQL/migration applied anywhere, no DEMO Hub test yet.** |
+| Acceptance Criteria | (1) Rider can edit (pickup/delivery/amount/paid-at-office) and withdraw own line while status = pending. (2) After manager accepts OR khata closes OR sheet submits: line locked (edit + withdraw refused). (3) Rider cannot touch another rider's line (SQL test proves RLS/guard). (4) `da.rider_times` (default 3 sends/day) unchanged. (5) Five DEMO roles on `staging.xzmteam.com` DEMO Hub (web + Android): rider edits, withdraws, manager accepts, rider sees lock. (6) Backend contract published in `RPC_CONTRACTS.md`. (7) Rollback plan in migration file. |
+| Test Sequence (owner-fixed 2026-12-03) | **Strict order, each step blocks the next:** (1) **Isolated DB migration** — apply `20261202110000_rider_own_lines_edit_withdraw.sql` on a throwaway branch / isolated Supabase branch, verify `up` and `down` clean. (2) **SQL Test** — run `supabase/tests/99zzzzzzzzzzzz_rider_own_lines.sql` on that isolated DB; must pass (edit, withdraw, other-rider refused, locked after accept, locked after khata close). (3) **Staging Migration** — only after SQL test green, apply the migration on `xzm-team-staging` (`mbpjvqeizwjjsvnbjerb`); re-run the SQL test on staging for parity. (4) **DEMO Test** — five DEMO roles on staging DEMO Hub (web + Android), scripted + manual steps, screenshot evidence. No step may be skipped or reordered. |
+| Test Evidence | ⏳ TEST_REPORT "RA-FINAL-01" (to be written step-by-step; each test-sequence step gets its own evidence block). |
+| Owner Approval | ⏳ pending: (a) staging migration apply, (b) merge of PR #328, (c) production migration apply. Each requires its own approval. |
+| Commit / PR Link | PR #328 (branch `claude/busy-ramanujan-ipqdrh`) |
+| Deployment Status | Staging: not applied. Production: not applied. |
+| Blockers | Staging apply needs owner's Supabase confirmation. No real Android device for Maestro run. |
+| Next Action | Owner approves next small step → Claude runs the 4-step Test Sequence above in order, posting evidence after each step. No production apply without owner approval. |
+
+### RP-FINAL-01 — Route Panel Release 01: parcel PDF import, address match, count check (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Route Panel: `RouteParcelPdfs.tsx`, `lib/routeAddress.ts`, `scripts/role-demo/route_pdf_staging_web.mjs`, browser-local address list (no central dictionary this batch) |
+| Category | COP · Route Panel · Frontend + release tests |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" — finish remaining work of PR #315: fix CI unstable state, run the DEMO Hub route PDF staging test (Zonal Manager desktop + phone, Hub Manager phone), produce evidence with the real `naldanga 3 (1).pdf` when owner supplies it; keep later batches (migrations, central alias, Smart Route Center, OCR, profile) out of scope. |
+| Business Objective | Hub & zonal managers can import a courier PDF, see declared vs read vs new/old/unmatched counts, flag header mismatches, and learn village-name aliases one correction at a time — no SQL risk. |
+| Priority | P0 |
+| Assigned AI | Claude (code + CI + staging test); ChatGPT Work (Frontend polish + UI/UX + Final Verification) |
+| Dependencies | PR #315 code already on branch `claude/rp-super-02-r01`; main `ef6330b` sync done. No SQL/migration in this batch. |
+| Current Status | **PR #315 open, mergeable `unstable` — CI has at least one failing/pending check; DEMO run uses fixture, not real PDF.** |
+| Acceptance Criteria | (1) Every GitHub Actions check green (website, lint, typecheck, release gate). (2) `routepdf` DEMO test runs clean on `staging.xzmteam.com` for Zonal Manager (desktop + phone) and Hub Manager (phone); writes nothing to DB. (3) Real `naldanga 3 (1).pdf` (owner supplies) produces declared/read/new/old/unmatched counts matching manual check. (4) Same PDF under another name refused. (5) Backend contract: unchanged (no RPC in this batch — stated in PR body). (6) Rollback plan: revert PR; no DB rollback needed. |
+| Test Evidence | ⏳ TEST_REPORT "RP-FINAL-01" with CI run links + DEMO test screenshots + fixture + real PDF diffs. |
+| Owner Approval | ⏳ pending: (a) real `naldanga 3 (1).pdf` upload, (b) merge of PR #315. |
+| Commit / PR Link | PR #315 (branch `claude/rp-super-02-r01`) |
+| Deployment Status | Staging: fixture-only test done per PR body. Production: not applied. |
+| Blockers | Real PDF not supplied; CI unstable check to diagnose. |
+| Next Action | Owner approves next small step → Claude diagnoses the unstable CI check, pushes fix on same branch, re-runs DEMO staging test, requests real PDF, posts evidence. |
+
+### REF-FINAL-01 — Manpower & Referral: finalize on existing staff + request module (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Manpower & Referral, on the existing Employee Management architecture: `/app/staff/list` (StaffList), `/app/zonal/requests` (ZonalRequests), employee lifecycle archive (within Employee Management, not a separate HR dept). Base confirmed by owner 2026-12-03 — no new referral module, no separate HR department, no new HR role. |
+| Category | HM · Manpower & Referral · Final verification |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" + 2026-12-03 Independent Audit + 2026-12-03 Re-Audit follow-up — treat the existing staff + request module within Employee Management as REF-FINAL base and finalize the full Manpower & Referral surface: (a) **Pre-assigned zone-wise manpower** — each zone's eligible manpower pool pre-listed; hub requests pull from the owning zone's pool only. (b) **Referral tracking** — each referral records referrer, referee, zone, date, state (invited / account-created / profile-complete / active); referrer sees own list and current points. (c) **Employee = User** — one employee record equals one site user; no parallel user table; profile edits and role/permission state live on the same record. **The existing Auth Architecture is NOT changed** — Employee=User is enforced on the current auth surface, not by rewriting it. (d) **Account creation flow** — the referrer looks up the referee by **Employee ID / User ID**; once found, the flow sets the referee's **phone number and password**. Initial credential issuance follows the existing auth-create path; the referee is scoped to the referring zone. (e) **Profile completion** — the required field list is **not hard-coded here**; it is read from the existing **Dynamic Employee Profile Settings**. Completion % is shown on the employee card; only a 100% profile unlocks full duty assignment. (f) **Two-step points** — referrer earns Step-1 points on account creation, Step-2 points on profile completion; points are additive and auditable. **No cash reward.** **Probation-based point cancellation is NOT in scope** — it needs separate owner approval before any entry in a later PR. (g) **Leaderboard** — **top 10 referrers only**, zone-wise. **Company-wide leaderboard is NOT in scope** — it needs separate owner approval. Tie-break rule: on equal points, the **older Employee/User ID wins**. Read-only, cache-backed. All of the above must use the Employee Management permission model — **no separate HR department, no new HR role**; existing roles (super_admin, zonal_manager, manager, staff, rider) and Employee Management permissions are the only governance surface. |
+| Business Objective | A hub needs people → zonal picks from the pre-assigned zone pool or opens a referral; existing staff bring in trusted candidates and get rewarded in two verifiable steps; the whole thing lives in Employee Management, not a bolt-on HR silo. |
+| Priority | P0 |
+| Assigned AI | Claude (audit, backend design, evidence); ChatGPT Work (Frontend polish + UI/UX + Independent Final Verification) |
+| Dependencies | Already-shipped PRs: staff merge (StaffList), HR page cleanup (`/app/hr/applications` + `/app/hr/leave` + `/app/hr` removed with redirects to Employee Management surfaces), EM-04 / EM-04B / EM-05 Employee Management rework. No open PR yet for REF-FINAL. Must not reintroduce an HR dept or HR role. |
+| Current Status | **AUDIT NOT STARTED — baseline confirmed as existing staff + request module inside Employee Management; expanded requirements recorded per Independent Audit 2026-12-03.** |
+| Acceptance Criteria | (1) Audit report covering all seven requirement areas above, mapped to existing Employee Management pages and the `/app/zonal/requests` flow. (2) Zone-wise manpower pool verified read-only on DEMO Hub for each of the three DEMO hubs across two zones; hub request restricted to owning zone. (3) Referral tracking table design proposed with append-only history, same audit pattern as `da_*` and employee lifecycle tables; no schema applied in this entry. (4) Employee=User invariant proven on DEMO data (one profile ↔ one auth user, no duplicates) **on the existing Auth Architecture — zero auth-surface change**. (5) Account creation via Employee/User ID lookup → phone + password set, flow traced through existing auth-create path; profile completion % sourced from Dynamic Employee Profile Settings (not hard-coded); two-step points reward logic specified (no cash). (6) Top-10 zone-wise leaderboard mock verified on DEMO Hub for zonal_manager, manager, staff views; tie-break by older Employee/User ID proven on two equal-point mock rows; no PII leak across zones; no company-wide leaderboard in this entry. (7) Five DEMO roles on DEMO Hub (web + Android) exercised — all behaviour tested within existing roles; no HR role added. (8) Backend contract draft prepared for later code PR (if gaps found), published in `RPC_CONTRACTS.md`. (9) Permission test: approvals only by zonal_manager; referral points read-only for staff; leaderboard respects zone scope for zonal_manager. (10) Rollback plan: audit is docs-only; any later code PR carries its own rollback. **Explicit out-of-scope (needs separate owner approval before any later entry): probation-based point cancellation; company-wide leaderboard; any cash reward; any change to the existing Auth Architecture.** |
+| Test Evidence | ⏳ TEST_REPORT "REF-FINAL-01" after audit. |
+| Owner Approval | ⏳ pending approval to start the audit. |
+| Commit / PR Link | TBA (this entry is the baseline docs-only PR). |
+| Deployment Status | N/A (audit). |
+| Blockers | Owner's go-ahead to spend the audit cycle. |
+| Next Action | Owner approves next small step → Claude runs the read-only audit against the seven requirement areas, posts findings to TEST_REPORT REF-FINAL-01, lists gaps as small follow-up PR candidates. No HR department, no new HR role, no schema change in this entry. |
+
 ### HK-FINAL-02 — Final testing & release preparation of PR #317 (2026-12-02, Asia/Dhaka)
 | Field | Value |
 |---|---|
