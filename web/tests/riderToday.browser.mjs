@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
-const PORT = 4187, BASE = `http://localhost:${PORT}`, KEY = 'sb-xzmrider-auth-token'
+const PORT = 4187, BASE = `http://127.0.0.1:${PORT}`, KEY = 'sb-xzmrider-auth-token'
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u5', role: 'authenticated', exp: 4102444800, email: '5@xzm.com' })}.sig`
 const user = { id: 'u5', email: '5@xzm.com', user_metadata: { full_name: 'DEMO Rider' }, app_metadata: {}, aud: 'authenticated', role: 'authenticated' }
@@ -25,6 +25,7 @@ async function open(browser, viewport, { rider = true, failFirst = false } = {})
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })
   await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|openstreetmap/, r => r.abort())
   let fails = failFirst ? 1 : 0
+  let sent = []
   await ctx.route(/xzmrider\.supabase\.co/, async r => {
     const u = r.request().url(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }
     const j = (d, h = {}) => r.fulfill({ status: 200, contentType: 'application/json', headers: { ...cors, 'content-range': '0-0/0', ...h }, body: JSON.stringify(d) })
@@ -34,9 +35,15 @@ async function open(browser, viewport, { rider = true, failFirst = false } = {})
     if (u.includes('rpc/my_menu')) return j(RIDER_MENU)
     if (u.includes('rpc/my_employee_id')) return j('e5')
     if (u.includes('/rest/v1/employees')) return j([{ id: 'e5', employee_code: '5005', full_name: 'DEMO Rider', mobile: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p1', status: 'active' }])
+    if (u.includes('rpc/da_rider_submit')) {
+      sent = [{ id: 'sline1', status: 'pending', at: '2026-12-01T07:00:00Z', pickup: 2, delivery: 0, amount: 0,
+        office_deposit: false, can_change: true, source: 'rider' }]
+      return j('sline1')
+    }
+    if (u.includes('rpc/da_rider_withdraw')) { sent = []; return j(null) }
     if (u.includes('rpc/da_rider_open_managers')) {
       if (fails > 0) { fails--; return r.fulfill({ status: 500, contentType: 'application/json', headers: cors, body: '{"message":"boom"}' }) }
-      return j({ session_id: 's1', date: '2026-12-01', hub: 'DEMO Hub', is_rider: rider, my_times: 0, max_times: 3, managers: [{ user_id: 'm1', name: 'DEMO Manager', code: '3003', closed: false }], mine: [] })
+      return j({ session_id: 's1', date: '2026-12-01', hub: 'DEMO Hub', is_rider: rider, my_times: sent.length, max_times: 3, managers: [{ user_id: 'm1', name: 'DEMO Manager', code: '3003', closed: false }], mine: sent })
     }
     if (u.includes('rpc/hk4_my')) return j({ assigned: true, date: '2026-12-01', today: '2026-12-01', hub: { id: 'h1', name: 'DEMO Hub' }, on_leave: false, entry, can_write: true, why: 'ok' })
     if (u.includes('/rest/v1/notifications')) return j([], { 'content-range': '*/3' })
@@ -55,7 +62,7 @@ async function open(browser, viewport, { rider = true, failFirst = false } = {})
 }
 
 if (!process.env.SKIP_BUILD) await run(['vite', 'build', '--outDir', 'node_modules/.rider-dist'])
-const srv = spawn('npx', ['vite', 'preview', '--outDir', 'node_modules/.rider-dist', '--port', String(PORT), '--strictPort'], { env, stdio: 'ignore' })
+const srv = spawn('npx', ['vite', 'preview', '--outDir', 'node_modules/.rider-dist', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { env, stdio: 'ignore' })
 for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE)).ok) break } catch { /* starting */ } await new Promise(r => setTimeout(r, 500)) }
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
 let passed = 0
@@ -82,6 +89,26 @@ try {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rider-${width}.png`, fullPage: false })
     await ctx.close()
     ok(`rider sees today block, real cards only, fits ${width}px`)
+  }
+
+  for (const width of [390, 1280]) {
+    const { ctx, page, errors } = await open(browser, { width, height: 860 })
+    const progress = page.locator('section.rt [role=progressbar]')
+    await progress.waitFor()
+    const initial = Number(await progress.getAttribute('aria-valuenow'))
+    const send = page.locator('.rsend')
+    await send.locator('input').first().fill('২')
+    await send.getByRole('button', { name: /পাঠান/ }).click()
+    await page.waitForFunction(before => Number(document.querySelector('section.rt [role=progressbar]')?.getAttribute('aria-valuenow')) > before, initial)
+    assert.doesNotMatch(await page.locator('section.rt').innerText(), /হিসাব পাঠানো/)
+    if (process.env.SHOTS) await page.locator('section.rt').screenshot({ path: `${process.env.SHOTS}/rider-count-sent-${width}.png` })
+    page.once('dialog', dialog => void dialog.accept())
+    await send.getByRole('button', { name: 'তুলে নিন' }).click()
+    await page.waitForFunction(before => Number(document.querySelector('section.rt [role=progressbar]')?.getAttribute('aria-valuenow')) === before, initial)
+    assert.match(await page.locator('section.rt').innerText(), /হিসাব পাঠানো/)
+    assert.deepEqual(errors, [])
+    await ctx.close()
+    ok(`rider progress and pending count update after send and withdraw without reload (${width}px)`)
   }
 
   { const { ctx, page } = await open(browser, { width: 390, height: 860 }, { rider: false })
