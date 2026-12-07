@@ -38,23 +38,38 @@ env:
 - tapOn:
     text: "(রাইডারের PDF যোগ করুন|Add rider PDFs).*"
     index: 0
-# Pick the generated fixture via Android DocumentsUI, not the browser's setInputFiles shortcut.
-# Some emulator images open Recents after a clean launch; open Downloads if it didn't open there by default.
+# Match the exact file title. DocumentsUI also exposes a separate "Preview …"
+# action with the filename in its accessible name; a substring can open Drive's
+# PDF viewer instead of returning the chosen file to the app.
 - extendedWaitUntil:
-    visible: ".*xzm-route-android[.]pdf.*"
+    visible: "xzm-route-android[.]pdf"
     timeout: 6000
     optional: true
 - runFlow:
     when:
-      notVisible: ".*xzm-route-android[.]pdf.*"
+      notVisible: "xzm-route-android[.]pdf"
     commands:
       - tapOn: "(Open navigation drawer|Show roots)"
       - tapOn: "(Downloads|Download)"
 - extendedWaitUntil:
-    visible: ".*xzm-route-android[.]pdf.*"
+    visible: "xzm-route-android[.]pdf"
     timeout: 20000
 - takeScreenshot: route-pdf-02-android-picker
-- tapOn: ".*xzm-route-android[.]pdf.*"
+- tapOn:
+    text: "xzm-route-android[.]pdf"
+    index: 0
+# Some DocumentsUI builds require Open to confirm a multiple-file selection.
+- runFlow:
+    when:
+      visible: "xzm-route-android[.]pdf"
+    commands:
+      - tapOn:
+          text: "(Open|OPEN)"
+          optional: true
+- extendedWaitUntil:
+    visible: "(আরও|More)( ?, .*)?"
+    timeout: 20000
+- takeScreenshot: route-pdf-02-return-from-picker
 - scrollUntilVisible:
     element: "(এলাকা যাচাই|Review areas)"
     direction: DOWN
