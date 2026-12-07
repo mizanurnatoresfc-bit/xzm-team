@@ -66,7 +66,19 @@ begin
   r := r || jsonb_build_object('step', 'F3 a rider has no vehicle', 'ok', coalesce(jsonb_array_length(public.fleet_mine() -> 'vehicles'), 0) = 0);
 
   -- ===== 3. Sorting: dispatch → arrival → hub receipt → finish =====
+  -- S0: before the start, the on-duty sorter and loader see their own route and today's load (the app's Start button);
+  -- a driver or rider sees no sorting duty (sorting_my_routes, migration 20261207000100)
+  perform set_config('request.jwt.claims', json_build_object('sub', u_ldr, 'role', 'authenticated')::text, true);
+  r := r || jsonb_build_object('step', 'S0a loader on duty sees own route PILOT-SR1 with 12 parcels / 2 bags', 'ok',
+    public.sorting_my_routes(v_today) @> jsonb_build_array(jsonb_build_object('route_id', sr, 'my_role', 'loader', 'parcels', 12, 'bags', 2))
+    and jsonb_array_length(public.sorting_my_routes(v_today)) = 1);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_drv, 'role', 'authenticated')::text, true);
+  r := r || jsonb_build_object('step', 'S0b driver and rider have no sorting duty', 'ok', public.sorting_my_routes(v_today) = '[]'::jsonb);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_r1, 'role', 'authenticated')::text, true);
+  r := r || jsonb_build_object('step', 'S0b driver and rider have no sorting duty', 'ok', public.sorting_my_routes(v_today) = '[]'::jsonb);
   perform set_config('request.jwt.claims', json_build_object('sub', u_srt, 'role', 'authenticated')::text, true);
+  r := r || jsonb_build_object('step', 'S0c sorter on duty sees own route before the start', 'ok',
+    public.sorting_my_routes(v_today) @> jsonb_build_array(jsonb_build_object('route_id', sr, 'my_role', 'sorter', 'trip_id', null)));
   v_trip := public.sorting_dispatch_start(sr, v_today);
   r := r || jsonb_build_object('step', 'S1 sorter on duty starts today''s dispatch', 'ok',
     public.sorting_dispatch_board() @> jsonb_build_array(jsonb_build_object('id', v_trip)));

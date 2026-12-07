@@ -8,9 +8,12 @@
 -- Before deleting it STOPS (nothing is changed) if that set would reach anything that is not the pilot's:
 --   a zone, hub, login, profile or staff record other than the pilot's (e.g. a real person moved into the pilot hub),
 --   or a shared table (organizations, roles, permissions, role_permissions, positions, departments, system_settings).
--- Then it deletes inside this one transaction with session_replication_role = replica, because the hub registers keep
--- "never delete" / append-only guards (they are not bypassed for anything else). Last it scans every uuid column of
--- every table for a pilot id that is still there and reports it (audit_logs keeps its history rows by design: append-only).
+-- Then it deletes inside this one transaction. The hub registers keep "never delete" / append-only guard triggers, so only
+-- those guard triggers, only on the tables of the pilot set, are disabled for the delete and enabled again before the end
+-- (ALTER TABLE … DISABLE TRIGGER: the tables' owner, postgres, may do this; on Supabase postgres may NOT set
+-- session_replication_role). Foreign keys stay on: children are deleted first, a table blocked by a key is retried.
+-- Last it scans every uuid column of every table for a pilot id that is still there and reports it (audit_logs keeps its
+-- history rows by design: append-only).
 --
 -- Same guard as the seed: set xzm.pilot_env = 'local' | 'staging' first. Staging needs OWNER APPROVAL.
 -- set xzm.pilot_dry = 'on' to only report what would be removed.
@@ -23,7 +26,7 @@ declare
                           from unnest(array['manager','rider1','rider2','driver','helper','sorter','loader']) k);
   p_emps  uuid[] := array(select md5('xzm-demo-pilot/employee/' || k)::uuid
                           from unnest(array['manager','rider1','rider2','driver','helper','sorter','loader']) k);
-  fk record; v_rel regclass; n bigint; added bigint; round int := 0; cond text; v_bad text; v_report jsonb := '{}'::jsonb;
+  fk record; v_rel regclass; trg record; v_trg text[] := '{}'; v_pass int := 0; v_done boolean; n bigint; added bigint; round int := 0; cond text; v_bad text; v_report jsonb := '{}'::jsonb;
   col record; ids uuid[]; v_left jsonb := '{}'::jsonb;
 begin
   if env = 'local' then
@@ -95,11 +98,31 @@ begin
   end if;
 
   -- ---------- delete (guards are bypassed only here, only for these rows) ----------
-  perform set_config('session_replication_role', 'replica', true);
-  for v_rel in select distinct d.rel from pilot_del d loop
-    execute format('delete from %s where ctid in (select row_tid from pilot_del where rel = %L::regclass)', v_rel, v_rel);
+  for trg in select t.tgrelid::regclass rel, t.tgname from pg_trigger t join pg_proc f on f.oid = t.tgfoid
+             where not t.tgisinternal and t.tgenabled <> 'D'
+               and f.proname in ('prevent_delete', 'append_only', 'da_append_only', 'wf_append_only', 'audit_immutable', 'hub_register_write_guard')
+               and t.tgrelid in (select distinct d.rel from pilot_del d) loop
+    execute format('alter table %s disable trigger %I', trg.rel, trg.tgname);
+    v_trg := v_trg || format('%s|%I', trg.rel, trg.tgname);
   end loop;
-  perform set_config('session_replication_role', 'origin', true);
+  create temp table pilot_todo on commit drop as select distinct d.rel from pilot_del d;
+  loop   -- children first: a table still referenced by a pilot row that is not gone yet waits for the next pass
+    v_pass := v_pass + 1; v_done := false;
+    for v_rel in select t.rel from pilot_todo t loop
+      begin
+        execute format('delete from %s where ctid in (select row_tid from pilot_del where rel = %L::regclass)', v_rel, v_rel);
+        delete from pilot_todo where rel = v_rel; v_done := true;
+      exception when foreign_key_violation or restrict_violation then null;
+      end;
+    end loop;
+    exit when not exists (select 1 from pilot_todo);
+    if not v_done or v_pass > 50 then
+      raise exception 'DEMO_PILOT_CLEANUP stopped: foreign keys block %', (select string_agg(rel::text, ', ') from pilot_todo);
+    end if;
+  end loop;
+  for i in 1 .. coalesce(array_length(v_trg, 1), 0) loop
+    execute format('alter table %s enable trigger %s', split_part(v_trg[i], '|', 1), split_part(v_trg[i], '|', 2));
+  end loop;
 
   -- ---------- what is left that still names a pilot id ----------
   ids := array[z, md5('xzm-demo-pilot/hub')::uuid] || p_users || p_emps;

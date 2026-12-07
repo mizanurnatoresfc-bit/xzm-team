@@ -50,6 +50,10 @@ export type Dash = Record<string, number> & { staff_by_role: Record<string, numb
 export type RouteReport = { route_id: string | null; route_name: string; hub_id: string; hub_name: string; to_sorting: number; to_hub: number
   wrong: number; returned: number; damaged: number; not_received: number; disputed: number; fuel: number; trips: number; km: number }
 export type Vehicle = { id: string; code: string; name: string; reg_no: string | null }
+/** sorting_my_routes: the routes of the centers where the signed-in sorter / loader / supervisor is on duty that day. */
+export type MyRoute = { route_id: string; route_code: string; route_name: string; center_id: string; center_name: string
+  my_role: string; vehicle: string | null; driver: string | null; hubs: number; loads: number; parcels: number; bags: number
+  trip_id: string | null; departed_at: string | null; completed_at: string | null }
 export type EmpLite = { id: string; employee_code: string | null; full_name: string; mobile: string | null; position_id: string | null }
 
 export const ROLE: Record<string, [string, string, string]> = {
@@ -159,6 +163,7 @@ export const sorting = {
       p_lat: point?.lat ?? null, p_lng: point?.lng ?? null, p_accuracy: point?.accuracy ?? null, p_network: network, p_reason: reason,
     }),
   dispatches: () => rpc<Dispatch[]>('sorting_dispatch_board'),
+  myRoutes: (date?: string) => rpc<MyRoute[]>('sorting_my_routes', { p_date: date ?? null }),
   startDispatch: (route: string, date: string) => rpc<string>('sorting_dispatch_start', { p_route: route, p_date: date }),
   stepDispatch: (trip: string, position: number, arrive: boolean) =>
     rpc<void>('sorting_dispatch_step', { p_trip: trip, p_stop: position, p_arrive: arrive }),

@@ -6,7 +6,7 @@ real staff and their roles, DEMO-HUB and the Release Gate are not touched: every
 | File | What it does |
 |---|---|
 | `seed.sql` | Builds the pilot. Re-runnable: fixed ids (`md5('xzm-demo-pilot/<key>')`), so a second run adds nothing. |
-| `acceptance.sql` | Runs the three flows as the pilot logins through the existing RPCs and RLS, plus isolation both ways (21 checks). Raises if any check fails. |
+| `acceptance.sql` | Runs the three flows as the pilot logins through the existing RPCs and RLS, plus isolation both ways (25 checks). Raises if any check fails. |
 | `cleanup.sql` | Removes only the pilot's rows (dry run with `xzm.pilot_dry = 'on'`). |
 | `test-local.sh` | Local proof on a throwaway database (see below). |
 
@@ -45,9 +45,11 @@ nothing** if that set would reach any of these:
 - a shared table (organizations, roles, permissions, role_permissions, positions, departments, system_settings);
 - a non-pilot row that points at pilot data through an `ON DELETE SET NULL` key.
 
-The hub registers carry "never delete" and append-only guards. Cleanup bypasses them with
-`session_replication_role = replica`, the same precedent as `scripts/role-demo`, and only for those rows, in one
-transaction. Afterwards it scans every uuid column for a pilot id that is still there. Only the append-only `audit_logs`
+The hub registers carry "never delete" and append-only guards. Cleanup disables only those guard triggers
+(`prevent_delete`, `append_only`, `da_append_only`, `wf_append_only`, `audit_immutable`, `hub_register_write_guard`),
+only on the tables in the pilot set, and enables them again before it ends, all in one transaction. It does not use
+`session_replication_role`: on Supabase the `postgres` role may not set it (checked on staging, 2026-12-07). Foreign
+keys stay on, so cleanup deletes children first and retries a table that a key still blocks. Afterwards it scans every uuid column for a pilot id that is still there. Only the append-only `audit_logs`
 is expected to keep any: its history rows naming the pilot logins as actors.
 
 ## Local proof
@@ -90,9 +92,12 @@ Check these before the first staging run:
 
 - **No clash:** no staging rows already use employee codes 990701–990707, or the codes PILOT-DEMO, PILOT-HUB, PILOT-R1,
   PILOT-V1, PILOT-SC or PILOT-SR1.
-- **Signing in:** the seed writes `auth.users` directly. The password option (`extensions.crypt`, confirmed email) is
-  **not tested locally**, because the local shim has no Supabase Auth. If sign-in fails, give the same 7 users a
-  password with the Supabase Auth admin API (`updateUserById`). Do not create new users in the dashboard: the seed uses
-  fixed ids.
-- **Cleanup on Supabase:** `session_replication_role` must be settable by the role that runs cleanup. A dry run does
-  not need it.
+- **Signing in:** the seed writes `auth.users` directly, so on real Supabase Auth it also fills the columns GoTrue
+  reads: `instance_id`, `created_at`/`updated_at`, the token columns (`''`) and the `email` identity. Without them,
+  sign-in and the Auth admin API both answer "not found" (see `login-verify/README.md`). Do not create new users in the
+  dashboard: the seed uses fixed ids.
+- **Positions:** each pilot gets an existing hub position if there is one (`hub_manager`, `rider`, `staff`, or
+  `DEMO-…`); none is created. Without one, the staff lists show none of them.
+- **Cleanup on Supabase:** runs as `postgres`. It does not need `session_replication_role`.
+- **Sorter / loader in the app:** they need the migration `20261207000100_sorting_my_routes.sql` (a read-only list of
+  their own routes). Without it, the app shows them no sorting duty.

@@ -4,26 +4,22 @@ postgrest/postgrest:v16.5
 supabase/edge-runtime:v1.77.8
 supabase/gotrue:v2.197.0
 supabase/postgres:17.11.0.006
-database=postgres hubs=DEMO-HUB,PILOT-HUB
+database=postgres hubs=DEMO-HUB
 
 === tested commit
 447fef3f659751b3e2de9a4d934a342424345eda DEMO-PILOT-01: re-runnable seed, acceptance and cleanup for a separate pilot hub
+postgres: superuser=false, may SET session_replication_role=false (cleanup does not need it)
 
-=== 0. cleanup of an earlier run (as supabase_admin), then seed (unchanged, as postgres)
-psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:116: NOTICE:  DEMO_PILOT_CLEANUP removed {"hubs": 1, "users": 7, "zones": 1, "profiles": 7, "sessions": 15, "vehicles": 1, "da_events": 1, "employees": 7, "hub_routes": 1, "identities": 7, "user_roles": 7, "da_sessions": 1, "login_events": 20, "rider_routes": 1, "notifications": 1, "sorting_staff": 2, "da_rider_lines": 1, "mfa_amr_claims": 15, "refresh_tokens": 15, "sorting_routes": 1, "vehicle_events": 3, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_dispatches": 1, "sorting_route_hubs": 1, "da_sheet_collectors": 1, "vehicle_assignments": 2, "sorting_dispatch_stops": 1}, still naming a pilot id (no FK): {"public.audit_logs.actor_id": 3}
-psql:/home/user/xzm-team/scripts/demo-pilot/seed.sql:151: NOTICE:  DEMO_PILOT_SEED ok {"day": "2026-12-07", "env": "staging", "hub": "b9329553-65f0-9e57-2978-8a5ff1c4e5ba", "crew": 2, "zone": "9cda2c06-603e-59ed-27b0-e8a231ff13c6", "khata": "open", "people": 7, "routes": 1, "session": "3636a9fb-a2ee-4787-b6f1-022ac5d11850", "loads_today": 1, "sorting_staff": 2}
+=== 0. cleanup of an earlier run; seed (twice) → acceptance → cleanup → seed
+psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:139: NOTICE:  DEMO_PILOT_CLEANUP nothing to remove
+psql:/home/user/xzm-team/scripts/demo-pilot/seed.sql:182: NOTICE:  DEMO_PILOT_SEED ok {"day": "2026-12-07", "env": "staging", "hub": "b9329553-65f0-9e57-2978-8a5ff1c4e5ba", "crew": 2, "zone": "9cda2c06-603e-59ed-27b0-e8a231ff13c6", "khata": "open", "people": 7, "routes": 1, "session": "220bf71e-bd4f-479e-a725-823395128f62", "loads_today": 1, "sorting_staff": 2}
+psql:/home/user/xzm-team/scripts/demo-pilot/seed.sql:182: NOTICE:  DEMO_PILOT_SEED ok {"day": "2026-12-07", "env": "staging", "hub": "b9329553-65f0-9e57-2978-8a5ff1c4e5ba", "crew": 2, "zone": "9cda2c06-603e-59ed-27b0-e8a231ff13c6", "khata": "open", "people": 7, "routes": 1, "session": "220bf71e-bd4f-479e-a725-823395128f62", "loads_today": 1, "sorting_staff": 2}
+psql:/home/user/xzm-team/scripts/demo-pilot/acceptance.sql:135: NOTICE:  DEMO_PILOT_ACCEPTANCE 23 / 23 ok
+psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:139: NOTICE:  DEMO_PILOT_CLEANUP removed {"hubs": 1, "zones": 1, "profiles": 7, "vehicles": 1, "da_events": 4, "employees": 7, "auth.users": 7, "hub_routes": 1, "user_roles": 7, "da_sessions": 1, "rider_routes": 1, "notifications": 4, "sorting_staff": 2, "da_rider_lines": 3, "sorting_routes": 1, "vehicle_events": 3, "auth.identities": 7, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_dispatches": 1, "sorting_route_hubs": 1, "da_sheet_collectors": 1, "vehicle_assignments": 2, "sorting_dispatch_stops": 1, "sorting_receive_location": 1}, still naming a pilot id (no FK): {"public.audit_logs.actor_id": 45}
+psql:/home/user/xzm-team/scripts/demo-pilot/seed.sql:182: NOTICE:  DEMO_PILOT_SEED ok {"day": "2026-12-07", "env": "staging", "hub": "b9329553-65f0-9e57-2978-8a5ff1c4e5ba", "crew": 2, "zone": "9cda2c06-603e-59ed-27b0-e8a231ff13c6", "khata": "open", "people": 7, "routes": 1, "session": "274c3720-9ccc-47a2-9c0f-eb8c9f38e02c", "loads_today": 1, "sorting_staff": 2}
+auth.users rows: 7, instance_id null: 0, created_at null: 0, confirmation_token null: 0, with email identity: 7
 
-=== 1. sign-in with the seed as it is
-  manager: 401 {"error":"invalid"}
-  rider1: 401 {"error":"invalid"}
-  rider2: 401 {"error":"invalid"}
-  driver: 401 {"error":"invalid"}
-  helper: 401 {"error":"invalid"}
-  sorter: 401 {"error":"invalid"}
-  loader: 401 {"error":"invalid"}
-  gotrue:       7 "error":"400: Invalid login credentials"
-
-=== 2. local workaround (auth_row_workaround.sql — NOT in the seed), then sign-in again
+=== 1. sign-in with the seed (auth-login, as the app calls it)
   manager: 200 session issued
   rider1: 200 session issued
   rider2: 200 session issued
@@ -32,36 +28,22 @@ psql:/home/user/xzm-team/scripts/demo-pilot/seed.sql:151: NOTICE:  DEMO_PILOT_SE
   sorter: 200 session issued
   loader: 200 session issued
 
-=== 3. browser: Login page → panel → own assignment
-PASS manager url=/app — Hub Manager dashboard; own hub PILOT-HUB, today's khata open, own 7 staff
+=== 3. browser: Login page → panel → own assignment (the sorter starts today's trip with the app's button)
+PASS manager url=/app/staff/list/staff — Hub Manager dashboard; own hub PILOT-HUB, today's khata open, own 7 staff
        http errors: 401 roles, 401 positions
 PASS rider1  url=/app — Staff panel (rider); route PILOT-R1, send to the Pilot Hub Manager's khata
-       http errors: 401 positions, 401 roles
+       http errors: 401 roles, 401 positions
 PASS rider2  url=/app/accounts/mine — Staff panel (rider); own khata line (1 delivery, ৳100) on My accounts
        http errors: 401 positions, 401 roles
 PASS driver  url=/app/fleet/mine — Staff panel; My vehicle = PILOT-V1 as driver
-       http errors: 401 roles, 401 positions
+       http errors: 401 positions, 401 roles
 PASS helper  url=/app/fleet/mine — Staff panel; My vehicle = PILOT-V1 as helper
        http errors: 401 roles, 401 positions
-FAIL sorter  url=/app/fleet/mine — Staff panel; own sorting duty (PILOT-SC / route PILOT-SR1 / today's 12-parcel load) reachable in the app
-       no menu/panel link to /app/fleet/mine
-       /app/fleet/mine missing "Pilot sorting"
+PASS sorter  url=/app/fleet/mine — Staff panel → My sorting duty: PILOT-SC, route PILOT-SR1, today's 12 parcels / 2 bags; starts the trip with the app's button
        http errors: 401 roles, 401 positions
-FAIL loader  url=/app/fleet/mine — Staff panel; own sorting duty (PILOT-SC / route PILOT-SR1 / today's 12-parcel load) reachable in the app
-       no menu/panel link to /app/fleet/mine
-       /app/fleet/mine missing "Pilot sorting"
+PASS loader  url=/app/fleet/mine — Staff panel → My sorting duty: PILOT-SC, route PILOT-SR1, and the trip the sorter started
        http errors: 401 positions, 401 roles
-RESULT login+panel+own assignment: 5/7
-
-=== 3b. sorter/loader after the on-duty sorter starts today's trip with their own session (the app has no Start button for them)
-  sorter sorting_dispatch_start: HTTP 200
-  FAIL sorter  url=/app/fleet/mine — Staff panel; own sorting duty (PILOT-SC / route PILOT-SR1 / today's 12-parcel load) reachable in the app
-         no menu/panel link to /app/fleet/mine
-         http errors: 401 positions, 401 roles
-  FAIL loader  url=/app/fleet/mine — Staff panel; own sorting duty (PILOT-SC / route PILOT-SR1 / today's 12-parcel load) reachable in the app
-         no menu/panel link to /app/fleet/mine
-         http errors: 401 roles, 401 positions
-  RESULT login+panel+own assignment: 0/2
+RESULT login+panel+own assignment: 7/7
 
 === 4a. API reads with each kept session BEFORE cleanup
 manager rpc fleet_mine=200 empty · rpc my_route_today=200 empty · rpc da_my_accounts=200 PILOT-DATA · rpc da_rider_open_managers=200 PILOT-DATA · rpc sorting_dispatch_board=200 PILOT-DATA · hubs PILOT-HUB=200 PILOT-DATA · employees 9907xx=200 PILOT-DATA · vehicles PILOT-V1=200 PILOT-DATA · khata at PILOT-HUB=200 PILOT-DATA · own profile=200 PILOT-DATA · own user_roles=200 PILOT-DATA
@@ -74,14 +56,11 @@ loader  rpc fleet_mine=200 empty · rpc my_route_today=200 empty · rpc da_my_ac
 RESULT reads that returned pilot data: 57
 
 === 4b. cleanup dry run
-psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:116: NOTICE:  DEMO_PILOT_CLEANUP dry run, would remove {"hubs": 1, "zones": 1, "profiles": 7, "vehicles": 1, "da_events": 1, "employees": 7, "auth.users": 7, "hub_routes": 1, "user_roles": 7, "da_sessions": 1, "login_events": 23, "rider_routes": 1, "auth.sessions": 16, "notifications": 1, "sorting_staff": 2, "da_rider_lines": 1, "sorting_routes": 1, "vehicle_events": 3, "auth.identities": 7, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_dispatches": 1, "sorting_route_hubs": 1, "auth.mfa_amr_claims": 16, "auth.refresh_tokens": 16, "da_sheet_collectors": 1, "vehicle_assignments": 2, "sorting_dispatch_stops": 1}
+psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:139: NOTICE:  DEMO_PILOT_CLEANUP dry run, would remove {"hubs": 1, "zones": 1, "profiles": 7, "vehicles": 1, "da_events": 1, "employees": 7, "auth.users": 7, "hub_routes": 1, "user_roles": 7, "da_sessions": 1, "login_events": 14, "rider_routes": 1, "auth.sessions": 14, "notifications": 2, "sorting_staff": 2, "wf_auto_holds": 1, "da_rider_lines": 1, "sorting_routes": 1, "vehicle_events": 3, "auth.identities": 7, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_dispatches": 1, "sorting_route_hubs": 1, "auth.mfa_amr_claims": 14, "auth.refresh_tokens": 14, "da_sheet_collectors": 1, "vehicle_assignments": 2, "sorting_dispatch_stops": 1}
 
-=== 4c. cleanup as postgres (the role the README's staging steps use)
-postgres: superuser=false, may SET session_replication_role=false
-psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:116: ERROR:  permission denied to set parameter "session_replication_role"
-
-=== 4c'. cleanup as supabase_admin (local superuser)
-psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:116: NOTICE:  DEMO_PILOT_CLEANUP removed {"hubs": 1, "users": 7, "zones": 1, "profiles": 7, "sessions": 16, "vehicles": 1, "da_events": 1, "employees": 7, "hub_routes": 1, "identities": 7, "user_roles": 7, "da_sessions": 1, "login_events": 23, "rider_routes": 1, "notifications": 1, "sorting_staff": 2, "da_rider_lines": 1, "mfa_amr_claims": 16, "refresh_tokens": 16, "sorting_routes": 1, "vehicle_events": 3, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_dispatches": 1, "sorting_route_hubs": 1, "da_sheet_collectors": 1, "vehicle_assignments": 2, "sorting_dispatch_stops": 1}, still naming a pilot id (no FK): {"public.audit_logs.actor_id": 6}
+=== 4c. cleanup as postgres
+psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:139: NOTICE:  DEMO_PILOT_CLEANUP removed {"hubs": 1, "zones": 1, "profiles": 7, "vehicles": 1, "da_events": 1, "employees": 7, "auth.users": 7, "hub_routes": 1, "user_roles": 7, "da_sessions": 1, "login_events": 14, "rider_routes": 1, "auth.sessions": 14, "notifications": 2, "sorting_staff": 2, "wf_auto_holds": 1, "da_rider_lines": 1, "sorting_routes": 1, "vehicle_events": 3, "auth.identities": 7, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_dispatches": 1, "sorting_route_hubs": 1, "auth.mfa_amr_claims": 14, "auth.refresh_tokens": 14, "da_sheet_collectors": 1, "vehicle_assignments": 2, "sorting_dispatch_stops": 1}, still naming a pilot id (no FK): {"public.audit_logs.actor_id": 48}
+guard triggers disabled after cleanup: 0
 left: zones=0 hubs=0 users=0 sessions=0 refresh_tokens=0 DEMO-HUB still there=1
 
 === 4d. the same API reads with the OLD sessions AFTER cleanup
@@ -95,7 +74,7 @@ loader  rpc fleet_mine=200 empty · rpc my_route_today=200 empty · rpc da_my_ac
 RESULT reads that returned pilot data: 0
 
 === 5. old sessions after cleanup
-manager refresh_token=400 refresh_token_not_found · password sign-in=401 · browser reload /app -> /app pilot names on screen: Pilot Hub Manager, Pilot Hub
+manager refresh_token=400 refresh_token_not_found · password sign-in=401 · browser reload /app/staff/list -> /app/staff/list pilot names on screen: none
 rider1  refresh_token=400 refresh_token_not_found · password sign-in=401 · browser reload /app -> /app pilot names on screen: Pilot Rider One, Pilot Rider
 rider2  refresh_token=400 refresh_token_not_found · password sign-in=401 · browser reload /app/accounts/mine -> /app/accounts/mine pilot names on screen: Pilot Rider Two
 driver  refresh_token=400 refresh_token_not_found · password sign-in=401 · browser reload /app/fleet/mine -> /app/fleet/mine pilot names on screen: Pilot Driver

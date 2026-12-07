@@ -1,5 +1,5 @@
 // DEMO Pilot — login check through the app's own sign-in (Login page → auth-login Edge Function → setSession).
-// LOCAL Supabase only (http://127.0.0.1:54321). Never prints, logs or screenshots the password or any token.
+// Local Supabase (http://127.0.0.1:54321), or staging with TARGET=staging (see below); never production. Never prints, logs or screenshots the password or any token.
 //   node verify.mjs login     7 sign-ins in the browser; panel + own assignment; screenshots; keeps each session for later
 //   node verify.mjs probe     same API reads with each kept session (before / after cleanup)
 //   node verify.mjs relogin   sign-in, refresh-token and browser reload with the kept sessions (after cleanup)
@@ -10,8 +10,24 @@ import crypto from 'crypto'
 import fs from 'fs'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
-const APP = process.env.APP ?? 'http://localhost:5173', API = process.env.API ?? 'http://127.0.0.1:54321'
-if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(API)) throw new Error('local Supabase only')
+// TARGET=staging: the staging project only (production is refused). Staging's auth-login accepts only the origin
+// https://staging.xzmteam.com, so the browser opens that address and every request for it is answered from a local build
+// of this checkout (SITE, e.g. vite preview) — the same approach as web/tests/e2e/lib.mjs.
+const STAGING_REF = 'mbpjvqeizwjjsvnbjerb', PROD_REF = 'ndgnhvbpmtxrpplgsslz'
+const STAGING = process.env.TARGET === 'staging'
+const APP = STAGING ? 'https://staging.xzmteam.com' : process.env.APP ?? 'http://localhost:5173'
+const API = STAGING ? `https://${STAGING_REF}.supabase.co` : process.env.API ?? 'http://127.0.0.1:54321'
+if (API.includes(PROD_REF)) throw new Error('never production')
+if (!STAGING && !/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(API)) throw new Error('local Supabase or TARGET=staging only')
+const SITE = process.env.SITE ?? 'http://localhost:4173'
+async function newCtx(b, opts) {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, ...opts })
+  if (STAGING) await ctx.route(u => u.origin === APP, async r => {
+    const u = new URL(r.request().url()); const res = await fetch(SITE + u.pathname + u.search)
+    return r.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) })
+  })
+  return ctx
+}
 const ANON = process.env.ANON, STATE = process.env.STATE_DIR, SHOTS = process.env.SHOTS
 const PW = fs.readFileSync(process.env.PILOT_PW_FILE, 'utf8').trim()
 const uid = s => { const h = crypto.createHash('md5').update(s).digest('hex'); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` }
@@ -21,7 +37,8 @@ const log = (...a) => console.log(scrub(a.join(' ')))
 
 // expected panel and own assignment, as the app shows them (Bangla UI text)
 const PEOPLE = [
-  { k: 'manager', panel: ['হাব ম্যানেজার'], home: ['Pilot DEMO Hub (test only)', 'খাতা: খোলা', 'Pilot Rider One'],
+  { k: 'manager', panel: ['হাব ম্যানেজার'], home: ['Pilot DEMO Hub (test only)', 'খাতা: খোলা'],
+    page: '/app/staff/list', need: ['Pilot Rider One', 'Pilot Rider Two', 'Pilot Driver', 'Pilot Helper', 'Pilot Sorter', 'Pilot Loader'],
     what: 'Hub Manager dashboard; own hub PILOT-HUB, today\'s khata open, own 7 staff' },
   { k: 'rider1', panel: ['স্টাফ প্যানেল', 'রাইডার'], home: ['Pilot route 1', 'পাঠান → Pilot Hub Manager'],
     what: 'Staff panel (rider); route PILOT-R1, send to the Pilot Hub Manager\'s khata' },
@@ -31,10 +48,12 @@ const PEOPLE = [
     what: 'Staff panel; My vehicle = PILOT-V1 as driver' },
   { k: 'helper', panel: ['স্টাফ প্যানেল', 'সাধারণ স্টাফ'], link: '/app/fleet/mine', page: '/app/fleet/mine', need: ['Pilot truck', 'হেল্পার', 'ড্রাইভার: Pilot Driver'],
     what: 'Staff panel; My vehicle = PILOT-V1 as helper' },
-  { k: 'sorter', panel: ['স্টাফ প্যানেল', 'সাধারণ স্টাফ'], link: '/app/fleet/mine', page: '/app/fleet/mine', need: ['Pilot sorting'],
-    what: 'Staff panel; own sorting duty (PILOT-SC / route PILOT-SR1 / today\'s 12-parcel load) reachable in the app' },
-  { k: 'loader', panel: ['স্টাফ প্যানেল', 'সাধারণ স্টাফ'], link: '/app/fleet/mine', page: '/app/fleet/mine', need: ['Pilot sorting'],
-    what: 'Staff panel; own sorting duty (PILOT-SC / route PILOT-SR1 / today\'s 12-parcel load) reachable in the app' },
+  { k: 'sorter', panel: ['স্টাফ প্যানেল', 'সাধারণ স্টাফ'], home: ['আমার সর্টিং ডিউটি — Pilot sorting center'], link: '/app/fleet/mine', page: '/app/fleet/mine',
+    need: ['আমার সর্টিং ডিউটি · Pilot sorting center (test only)', 'Pilot sorting route 1', '১২ পার্সেল · ২ ব্যাগ'], start: true,
+    what: 'Staff panel → My sorting duty: PILOT-SC, route PILOT-SR1, today\'s 12 parcels / 2 bags; starts the trip with the app\'s button' },
+  { k: 'loader', panel: ['স্টাফ প্যানেল', 'সাধারণ স্টাফ'], home: ['আমার সর্টিং ডিউটি — Pilot sorting center'], link: '/app/fleet/mine', page: '/app/fleet/mine',
+    need: ['আমার সর্টিং ডিউটি · Pilot sorting center (test only)', 'Pilot sorting route 1', 'ছেড়েছে'],
+    what: 'Staff panel → My sorting duty: PILOT-SC, route PILOT-SR1, and the trip the sorter started' },
 ]
 const ONLY = (process.env.ONLY ?? '').split(',').filter(Boolean)
 const people = ONLY.length ? PEOPLE.filter(p => ONLY.includes(p.k)) : PEOPLE
@@ -44,7 +63,7 @@ const settle = async page => { await page.waitForLoadState('networkidle').catch(
 async function login(b) {
   let pass = 0
   for (const p of people) {
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 })
+    const ctx = await newCtx(b)
     const page = await ctx.newPage(); const errs = []
     page.on('response', r => { if (/\/rest\/v1\/|functions\/v1/.test(r.url()) && r.status() >= 400) errs.push(r.status() + ' ' + r.url().split('/').pop().split('?')[0]) })
     await page.goto(APP + '/staff/login')
@@ -69,6 +88,17 @@ async function login(b) {
       const t = await text(page)
       for (const s of p.need) if (!t.includes(s)) fails.push(`${p.page} missing "${s}"`)
       await page.screenshot({ path: `${SHOTS}/${p.k}-2-${p.page.split('/').pop()}.png` })
+      if (p.start) {   // the app's own Start button (sorting_dispatch_start) → the trip shows on the dispatch board
+        const btn = page.getByRole('button', { name: 'গাড়ি ছাড়ুন' })
+        if (await btn.count() !== 1) fails.push('no Start button')
+        else {
+          await btn.click(); await settle(page)
+          const after = await text(page)
+          if (!after.includes('ছেড়েছে')) fails.push('trip not started: ' + (after.match(/.{0,80}(অনুমতি|সেট করুন|চলছে).{0,80}/)?.[0] ?? ''))
+          if (!/Pilot sorting route 1 · Pilot truck/.test(after)) fails.push('dispatch board does not show the trip')
+          await page.screenshot({ path: `${SHOTS}/${p.k}-2b-after-start.png` })
+        }
+      }
     }
     if (signedIn) await ctx.storageState({ path: `${STATE}/state-${p.k}.json` })
     const ok = fails.length === 0; if (ok) pass++
@@ -112,7 +142,7 @@ async function relogin(b) {
     const r1 = await fetch(`${API}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: rt }) })
     const e1 = (await r1.json().catch(() => ({}))).error_code ?? ''
     const r2 = await fetch(`${API}/functions/v1/auth-login`, { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, Origin: APP, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: `pilot-${p.k}@pilot.xzmteam.invalid`, password: PW, portal: 'staff' }) })
-    const ctx = await b.newContext({ storageState: f, viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 }); const page = await ctx.newPage()
+    const ctx = await newCtx(b, { storageState: f }); const page = await ctx.newPage()
     await page.goto(APP + (p.page ?? '/app')); await settle(page)
     const t = await text(page); const names = (t.match(/Pilot [A-Z][a-z]+( [A-Z][a-z]+)?|PILOT-\w+/g) ?? [])
     await page.screenshot({ path: `${SHOTS}/${p.k}-3-after-cleanup.png` })
@@ -122,6 +152,7 @@ async function relogin(b) {
 }
 
 const mode = process.argv[2]
-const b = mode === 'probe' ? null : await chromium.launch()
+const proxy = process.env.HTTPS_PROXY || process.env.https_proxy   // a sandbox with an outbound proxy: the browser uses it too
+const b = mode === 'probe' ? null : await chromium.launch(STAGING && proxy ? { proxy: { server: proxy, bypass: 'localhost,127.0.0.1' } } : {})
 try { if (mode === 'login') await login(b); else if (mode === 'probe') await probe(); else if (mode === 'relogin') await relogin(b); else throw new Error('mode?') }
 finally { await b?.close() }
