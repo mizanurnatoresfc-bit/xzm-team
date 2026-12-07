@@ -53,7 +53,7 @@ export type Vehicle = { id: string; code: string; name: string; reg_no: string |
 /** sorting_my_routes: the routes of the centers where the signed-in sorter / loader / supervisor is on duty that day. */
 export type MyRoute = { route_id: string; route_code: string; route_name: string; center_id: string; center_name: string
   my_role: string; vehicle: string | null; driver: string | null; hubs: number; loads: number; parcels: number; bags: number
-  trip_id: string | null; departed_at: string | null; completed_at: string | null }
+  trip_id: string | null; departed_at: string | null; completed_at: string | null; can_dispatch: boolean }
 export type EmpLite = { id: string; employee_code: string | null; full_name: string; mobile: string | null; position_id: string | null }
 
 export const ROLE: Record<string, [string, string, string]> = {
