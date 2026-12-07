@@ -44,32 +44,39 @@ Seeded by operator approval, outside this PR. Without it the Sorter card shows
 
 ## Loader view-only — the rule and its two layers
 
-**The rule**: a Loader can see own sorting duty, today's load, and the trip status,
-but cannot start the vehicle. Only Sorter and Supervisor dispatch.
+**The rule** (unchanged by this PR; enforced by the separate loader-view-only app
+fix PR):
 
-**Current main enforcement**: NOT enforced in either layer.
+- A Loader on sorting_staff by default only VIEWS: own duty card, today's load,
+  trip status. No dispatch button.
+- A user who holds the existing `sorting.parcel.create` permission at the
+  route's zone (hub_manager, zonal_manager, admin, operations_manager,
+  delivery_manager, pickup_manager, head_office_manager) CAN dispatch, Loader
+  or not. Permission for another zone does NOT reach this route. No new
+  permission is created.
+- Sorter and Supervisor on sorting_staff dispatch as before, unchanged.
+
+**Why the Pilot Loader case is cleanly view-only here**: `pilot-loader@…`
+has been verified in staging to hold NO `sorting.parcel.create` in any zone, so
+both branches refuse. The frontend reads the backend's `can_dispatch` boolean
+(added by the app-fix migration to `sorting_my_routes`) and hides the button.
+If someone later grants the Pilot Loader a zonal_manager role at the pilot
+zone, the button would show and this flow would then need updating — it is
+scoped to the current permission set.
+
+**Current main enforcement (before the app-fix PR lands)**: NOT enforced in
+either layer.
 
 - Backend `public.sorting_dispatch_start` → `s.role in ('loader','sorter','supervisor')`
-  — accepts a Loader's dispatch call.
-- Frontend `web/src/pages/sorting/MySortingRoutes.tsx` → renders the button on any
-  role with `loads > 0 && !trip_id`.
+  accepts any Loader regardless of permission.
+- Frontend `web/src/pages/sorting/MySortingRoutes.tsx` → renders the button
+  purely on `loads > 0 && !trip_id`, no backend decision read.
 
-**Required fix** (separate PR, held pending approval — NOT in this PR):
-
-- Backend: migration that rewrites `sorting_dispatch_start` with
-  `s.role in ('sorter','supervisor')`; sorter/supervisor unchanged; Loader call
-  returns SQLSTATE `42501`.
-- Frontend: `MySortingRoutes.tsx` renders the button only when
-  `r.my_role !== 'loader'`.
-- SQL regression test: pilot Loader → `sorting_dispatch_start` → expect `42501`;
-  pilot Sorter → same → expect success.
-
-**Why `pilot_loader_view.yaml` currently fails**: until the fix above lands,
-`assertNotVisible: "গাড়ি ছাড়ুন"` fires on scenario (1) (Sorter hasn't dispatched
-yet) because the button renders for the Loader too. **This is intentional.** The
-test's job is to fail until the rule is enforced; loosening the assertion to make
-Maestro green would hide the bug. Fix the app; then the flow passes without
-touching this file.
+**Why `pilot_loader_view.yaml` currently fails on main**: the
+`assertNotVisible: "গাড়ি ছাড়ুন"` assertion fires in scenario (1) (Sorter
+hasn't dispatched yet). **This is intentional.** Fix the app, don't loosen the
+test. After the loader-view-only app fix merges and its migration is applied
+to staging, this flow passes with no edit here.
 
 ## Per-step assertions
 
