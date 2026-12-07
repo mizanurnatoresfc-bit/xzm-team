@@ -1,0 +1,57 @@
+# Pilot-only login subflow. Reads EMAIL (passed per flow) and PILOT_PASSWORD
+# (environment, never committed). Mirrors ../../maestro/subflows/login.yaml mechanics
+# but intentionally does NOT share its DEMO_PASSWORD variable so a leak or rotation
+# of one credential cannot touch the other.
+appId: com.xzmteam.erp.staging
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: ".*(isn't responding|সাড়া দিচ্ছে না).*"
+    commands:
+      - tapOn: "(Wait|অপেক্ষা করুন)"
+- extendedWaitUntil:
+    visible: "(সাইন ইন|Sign in)"
+    timeout: 90000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "(সাইন ইন|Sign in)"
+    commands:
+      - takeScreenshot: ${ROLE}-00-relaunch
+      - launchApp:
+          clearState: true
+      - runFlow:
+          when:
+            visible: ".*(isn't responding|সাড়া দিচ্ছে না).*"
+          commands:
+            - tapOn: "(Wait|অপেক্ষা করুন)"
+- extendedWaitUntil:
+    visible: "(সাইন ইন|Sign in)"
+    timeout: 90000
+- takeScreenshot: ${ROLE}-00-login
+- tapOn: ".*(মোবাইল নম্বর বা আইডি|Mobile number or ID|এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email).*"
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn: "(পাসওয়ার্ড|Password)([ ,]+(পাসওয়ার্ড|Password))?"
+- inputText: ${PILOT_PASSWORD}
+- hideKeyboard
+- tapOn: "(সাইন ইন|Sign in)"
+- extendedWaitUntil:
+    notVisible: "(সাইন ইন|Sign in|প্রবেশ করা হচ্ছে…|Signing in…)"
+    timeout: 60000
+    optional: true
+- runFlow:
+    when:
+      visible: ".*(সার্ভারে পৌঁছানো যায়নি|Could not reach the server|সার্ভার এখন ব্যস্ত|The server is busy).*"
+    commands:
+      - takeScreenshot: ${ROLE}-00-login-retry
+      - tapOn: "(সাইন ইন|Sign in)"
+- extendedWaitUntil:
+    notVisible: "(সাইন ইন|Sign in|প্রবেশ করা হচ্ছে…|Signing in…)"
+    timeout: 60000
+- assertNotVisible: ".*(অ্যাকাউন্ট লক|locked|ভুল পাসওয়ার্ড|Wrong password).*"
+- extendedWaitUntil:
+    visible: "((আরও|More)( ?, .*)?|পরে জমা দেব|Submit later)"
+    timeout: 45000

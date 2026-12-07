@@ -1,0 +1,50 @@
+appId: com.xzmteam.erp.staging
+name: "Pilot Loader — view-only on sorting duty card (PR #349 Android proof)"
+tags: [pilot, sorting, loader, android]
+env:
+  ROLE: pilot-loader
+---
+# Scoped Android proof for PR #349 "Sorter/loader: My sorting duty screen" — Loader view-only.
+# Account: pilot-loader@pilot.xzmteam.invalid — isolated PILOT-HUB.
+# Credential: ${PILOT_PASSWORD} env var only.
+#
+# EXPECTED OUTCOME DEPENDS ON THE SEPARATE "loader-view-only" APP FIX:
+#  • Phase A — BEFORE that fix lands (current main): this flow INTENTIONALLY FAILS on
+#    assertNotVisible for the button. The failure is the right signal: it says the rule
+#    "Loader view-only" is not yet enforced in the app. Do not loosen this assertion to
+#    make the flow pass; fix the app instead (backend RPC + frontend render, both).
+#  • Phase B — AFTER the loader-view-only fix is merged: this flow should pass end-to-end
+#    with no further change here.
+#
+# The flow is run in two scenarios, each proving a different side of the rule:
+#   (1) Sorter has NOT yet dispatched → loads>0, trip_id is null — the hardest case,
+#       because the pre-fix frontend renders the button for anyone with loads>0.
+#       The post-fix frontend hides it because my_role === 'loader'.
+#   (2) After the Sorter flow has dispatched → trip_id is set — the frontend shows the
+#       "ছেড়েছে/ট্রিপ শেষ" badge for everyone; the view-only assertion becomes trivial.
+#
+# Backend-side enforcement (RPC returns 42501 for a Loader even if the button is tapped
+# by a crafted request) is covered by the SQL regression test that ships with the
+# loader-view-only app fix PR — not from Maestro. Maestro can only drive the UI.
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "pilot-loader@pilot.xzmteam.invalid" }
+- tapOn: "(আরও|More)"
+- extendedWaitUntil:
+    visible: "(আমার সর্টিং ডিউটি|My sorting duty)"
+    timeout: 20000
+- tapOn: "(আমার সর্টিং ডিউটি|My sorting duty).*"
+- extendedWaitUntil:
+    visible: "আমার সর্টিং ডিউটি"
+    timeout: 20000
+- takeScreenshot: ${ROLE}-01-duty-card
+- assertVisible: ".*Pilot sorting center.*"
+# The rule: Loader never sees the dispatch button, no matter whether a trip has started.
+# Pre-fix: this FAILS on scenario (1). Post-fix: this passes in both scenarios.
+- assertNotVisible: "(গাড়ি ছাড়ুন|Dispatch vehicle)"
+- takeScreenshot: ${ROLE}-02-view-only
+# Trip status (either "ছেড়েছে HH:MM" after Sorter dispatched, or the load summary line
+# if the Sorter hasn't dispatched yet) should always be readable to the Loader.
+- assertVisible: "(ট্রিপ শেষ|ছেড়েছে|পার্সেল|পাঠানোর মতো লোড নেই)"
+- takeScreenshot: ${ROLE}-03-trip-status
+- assertNotVisible: ".*(Something went wrong|কিছু একটা ভুল).*"

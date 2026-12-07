@@ -1,0 +1,22 @@
+# Isolated Maestro workspace for PR #349 Pilot Sorter / Loader Android proof.
+#
+# This is SEPARATE from the main DEMO workspace at ../maestro/. Running
+# `maestro test ../maestro/` picks up the 5 DEMO roles and never touches
+# these pilot flows. Running `maestro test .` here picks up ONLY the two
+# pilot flows explicitly listed below.
+#
+# Environment variables each pilot flow needs:
+#   PILOT_PASSWORD   — pilot-account staging password (never a DEMO secret,
+#                      never checked into git or echoed in logs)
+#   MAESTRO_* / ANDROID_SERIAL as per the Maestro CLI.
+#
+# Nothing here reads DEMO_PASSWORD. Nothing here reads a DEMO account email.
+appId: com.xzmteam.erp.staging
+flows:
+  - pilot_sorter_start.yaml
+  - pilot_loader_view.yaml
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - pilot_sorter_start
+    - pilot_loader_view

@@ -6,13 +6,14 @@ env:
 ---
 # Scoped Android proof for PR #349 "Sorter/loader: My sorting duty screen".
 # Account: pilot-sorter@pilot.xzmteam.invalid (Pilot Sorter) — isolated PILOT-HUB, never a DEMO-HUB role.
+# Credential: ${PILOT_PASSWORD} env var only. Never DEMO_PASSWORD. Never committed.
+#
 # Precondition (OUTSIDE this file, operator-controlled): one sorting_handovers row for today on route PILOT-SR1,
 # direction=sorting_to_hub, status=sent, parcel_count=12, bag_count=2. Without it, the sorter sees "আজ পাঠানোর মতো লোড নেই"
 # and the "গাড়ি ছাড়ুন" button never renders — this flow then fails loud on the assertVisible below.
 - runFlow:
     file: subflows/login.yaml
     env: { ROLE: "${ROLE}", EMAIL: "pilot-sorter@pilot.xzmteam.invalid" }
-# Navigate to the personal fleet page where MySortingRoutes card renders for an on-duty sorter.
 - tapOn: "(আরও|More)"
 - extendedWaitUntil:
     visible: "(আমার ফ্লিট|My fleet|আমার সর্টিং ডিউটি|My sorting duty)"
@@ -26,16 +27,13 @@ env:
     visible: "আমার সর্টিং ডিউটি"
     timeout: 20000
 - takeScreenshot: ${ROLE}-01-duty-card
-# Verify the Pilot sorting center name and today's load line show on the card.
 - assertVisible: ".*Pilot sorting center.*"
 - assertVisible: ".*১২.*পার্সেল.*২.*ব্যাগ.*"
 - assertVisible: "(গাড়ি ছাড়ুন|Dispatch vehicle)"
 - takeScreenshot: ${ROLE}-02-ready-to-dispatch
 - tapOn: "(গাড়ি ছাড়ুন|Dispatch vehicle)"
-# After sorting_dispatch_start the same card flips to a status badge ("ছেড়েছে HH:MM").
 - extendedWaitUntil:
     visible: "ছেড়েছে"
     timeout: 20000
 - takeScreenshot: ${ROLE}-03-departed
-# Sanity: no error banner.
 - assertNotVisible: ".*(Something went wrong|কিছু একটা ভুল|সার্ভারে পৌঁছানো যায়নি).*"
