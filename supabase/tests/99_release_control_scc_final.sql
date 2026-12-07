@@ -26,6 +26,10 @@ select tests.ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid
   'every Data Entry, HK-04, register archive and register duty RPC callable by users checks release policy');
 select tests.ok(position('module_release_require' in prosrc) > 0, 'hk4_save_kind (per-kind HK-04 save) is guarded')
   from pg_proc where oid = 'public.hk4_save_kind(uuid, date, text, integer, integer, text, uuid, integer)'::regprocedure;
+-- The guard must sit over main's newest implementation: 20261202210600 writes the group-revision body to
+-- private.hk4_save when a guard exists, and the re-guard migration must not replace it with the older shim.
+select tests.ok(position('hk4_group_revision' in prosrc) > 0, 'guarded hk4_save keeps the group-revision implementation')
+  from pg_proc where oid = 'private.hk4_save(uuid, date, integer, integer, integer, integer, text, uuid, integer)'::regprocedure;
 select tests.ok(position('module_release_require' in prosrc) > 0, 'att_month_sheet guard restored')
   from pg_proc where oid = 'public.att_month_sheet(uuid, date)'::regprocedure;
 select tests.ok(position('module_release_require' in prosrc) > 0, 'wf_pending_month guard restored')

@@ -2,6 +2,19 @@
 
 > Per-task test evidence। প্রতিটি approved task-এর test result এখানে append হবে।
 
+## SCC-FINAL-01 — rollback accounting for 20261206140000 + hk4_save implementation — 2026-12-08 (Claude, PR #323)
+
+**Staging state read (read-only, `mbpjvqeizwjjsvnbjerb`):** `20261202120000_module_release_scc_final` is recorded; `20261206130000` and `20261206140000` are not. 87 RPCs are wrapped, `release_guard_gaps()` is empty, the five HK-04 RPCs of `20261206130000` are already guarded by the two hand patches. `public.hk4_save_kind` is callable by `authenticated`, has no guard and no private twin. `private.hk4_save` is the group-revision body.
+
+**Bugs fixed:** B-SCC-07 (rollback) and B-SCC-08 (re-guard migration), see BUG_REGISTER.
+
+**Isolated database (PostgreSQL 16, throwaway), `scripts/test-scc-rollback.sh`, 16 checks, all pass:**
+- before: the implementation behind every wrapper is main's newest body; `hk4_save_kind` is guarded;
+- after rollback: SCC-FINAL helpers dropped; no stale `Release guard` comment; the earlier module-release guards (48 public RPCs) are the same set as on a database that never had the three migrations; every other function, grant and volatility is identical to that database (documented exceptions: dead private twins of `att_month_sheet` / `wf_pending_month` / `wf_pending_hub_today`, and `hk4_decide` shape); registry/config/audit/evidence rows equal; the three migration records are gone in both version style and name style; every other record, including main's `20261202090000`, is kept;
+- after applying the three migrations again: functions, grants and guards equal the pre-rollback state, no guard gap.
+
+**Not done here:** staging apply of `20261206130000` + `20261206140000` and the staging rollback/re-apply run wait for owner approval. Production is untouched.
+
 ## SCC-FINAL-01 — System Control Center final release — 2026-12-02 (Claude, branch `claude/scc-final-release-dwzglc`)
 
 Starting point: PR #226 (`chatgpt/module-release-control`, 27 commits) was open and 170 commits behind `main`. It was merged with latest `main` (7 conflicts resolved) and audited against the merged code, staging and the fresh-migration database.

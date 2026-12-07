@@ -103,3 +103,13 @@ _No further bugs registered in this initialization pass. New bugs to be appended
 ### B-SCC-06: att_versions_windows SQL test fails on the 2nd of each month
 - Reported: 2026-12-02 · Severity: medium · Area: tests (main Tests run 46798749423)
 - Status: FIXED on the same branch.
+
+### B-SCC-07: Rollback SQL did not account for 20261206140000 (hk4_save_kind guard)
+- Reported: 2026-12-08 · Severity: high · Area: db / release (docs/SCC_FINAL_01_ROLLBACK.sql)
+- The rollback unwrapped `hk4_save_kind` but left the `20261206140000` migration record, so a later `db push` would skip it and leave `hk4_save_kind` unguarded while the migration table said "applied". It also chose what to drop by the `Release guard (...)` comment alone; `create or replace` keeps comments, so an unguarded newest body could be dropped in favour of an older private twin. Restored functions kept stale `Release guard` comments.
+- Status: FIXED on the same branch. Wrappers are recognised by body, stale comments are cleared, all three migration records are removed (version style and name style). Proven by `scripts/test-scc-rollback.sh` in the database CI job.
+
+### B-SCC-08: Re-guard migration replaced hk4_save's newest implementation with the older shim (file order only)
+- Reported: 2026-12-08 · Severity: high · Area: db (20261206130000_module_release_reguard_after_main.sql)
+- On a database built in file order, `20261202210600_hk04_group_revision` writes the group-revision `hk4_save` to `private.hk4_save` (it is guard-aware) while `public.hk4_save` is still the older `20261202210300` shim. `release_guard_wrap` then dropped the private body and kept the shim. Staging (hand-patched) and production (main's migrations ran first) are not affected; a fresh build or CI database was.
+- Status: FIXED on the same branch. The migration promotes the newest body before wrapping; `99_release_control_scc_final.sql` asserts it.
