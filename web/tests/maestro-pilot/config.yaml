@@ -13,10 +13,20 @@
 # Nothing here reads DEMO_PASSWORD. Nothing here reads a DEMO account email.
 appId: com.xzmteam.erp.staging
 flows:
+  - pilot_loader_perm_dispatch.yaml
   - pilot_sorter_start.yaml
   - pilot_loader_view.yaml
 executionOrder:
   continueOnFailure: true
+  # pilot_loader_perm_dispatch MUST run first: it proves the Loader-with-
+  # correct-zone-permission path by tapping "গাড়ি ছাড়ুন", and once a trip
+  # exists on PILOT-SR1 today the button is replaced by a status badge for
+  # every subsequent viewer. pilot_sorter_start then runs and finds the trip
+  # already created (sorting_dispatch_start is idempotent, returns the same
+  # trip id), so it proves the sorter view transitions correctly to the
+  # "ছেড়েছে" badge. pilot_loader_view runs last and asserts the Loader
+  # (no-permission case, same account) sees the status, not the button.
   flowsOrder:
+    - pilot_loader_perm_dispatch
     - pilot_sorter_start
     - pilot_loader_view

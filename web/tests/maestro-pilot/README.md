@@ -27,10 +27,17 @@ role.
 
 | File | Role | Account email | Writes |
 |---|---|---|---|
-| `pilot_sorter_start.yaml` | Sorter | `pilot-sorter@pilot.xzmteam.invalid` | `sorting_dispatch_start` RPC (one call) |
-| `pilot_loader_view.yaml` | Loader | `pilot-loader@pilot.xzmteam.invalid` | none — view-only |
+| `pilot_loader_perm_dispatch.yaml` | Loader WITH correct-zone `sorting.parcel.create` | `pilot-loader-perm@pilot.xzmteam.invalid` (P2 seeding) | `sorting_dispatch_start` RPC (one call) |
+| `pilot_sorter_start.yaml` | Sorter | `pilot-sorter@pilot.xzmteam.invalid` | `sorting_dispatch_start` RPC — idempotent (returns existing trip after loader-perm dispatch) |
+| `pilot_loader_view.yaml` | Loader without permission | `pilot-loader@pilot.xzmteam.invalid` | none — view-only |
 | `subflows/login.yaml` | shared login (pilot-only) | — | nothing |
-| `config.yaml` | explicit flow list | — | — |
+| `config.yaml` | explicit flow list + required ordering | — | — |
+
+**Why the Loader-with-wrong-zone-permission case has no Maestro flow**: its
+UI outcome is identical to the no-permission case (button absent, status
+visible), so the no-permission flow already covers that shape. The wrong-zone
+denial is uniquely proven at the backend by PR #351's SQL regression test
+(scenarios 1 & 2 both expect `42501` and `can_dispatch = false`).
 
 ## Sample-load precondition
 
