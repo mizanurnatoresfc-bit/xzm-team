@@ -8,10 +8,20 @@ env:
     file: subflows/login.yaml
     env: { ROLE: "${ROLE}", EMAIL: "3@xzm.com" }
 - tapOn: "(আরও|More)( ?, .*)?"
+# Route centre is hidden inside the collapsed Operations Center group on a
+# fresh login. Open the group using the same taps a Hub Manager uses.
+- scrollUntilVisible:
+    element: "(অপারেশন সেন্টার|Operations Center)"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- takeScreenshot: route-pdf-01-operations
+- tapOn: "(অপারেশন সেন্টার|Operations Center)"
 - scrollUntilVisible:
     element: "(রুট কেন্দ্র|Route centre)"
     direction: DOWN
     timeout: 20000
+- takeScreenshot: route-pdf-01-route-menu
 - tapOn: "(রুট কেন্দ্র|Route centre)"
 - extendedWaitUntil:
     visible: "(হাব ও রাইডার PDF|Hub & rider PDFs)"
