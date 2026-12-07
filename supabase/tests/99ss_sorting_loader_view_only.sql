@@ -30,7 +30,7 @@ insert into tests.ids values ('u_driver_lvo', tests.make_user('driver.lvo@test.l
 with e as (
   insert into public.employees (employee_code, full_name, mobile, hub_id, department_id, position_id,
                                 joining_date, status, status_since, profile_id)
-  values ('EMP-LVO-DRV', 'LVO Driver', '0170000LVO1', tests.id('hub_a1'),
+  values ('EMP-LVO-DRV', 'LVO Driver', '01700001001', tests.id('hub_a1'),
           tests.id('dept_ops'), tests.id('pos_rider'), current_date - 100, 'active', current_date - 100,
           tests.id('u_driver_lvo')) returning id)
 insert into tests.ids select 'emp_driver_lvo', id from e;
@@ -58,15 +58,15 @@ with e as (
   insert into public.employees (employee_code, full_name, mobile, hub_id, department_id, position_id,
                                 joining_date, status, status_since, profile_id)
   values
-    ('EMP-LVO-SOR', 'LVO Sorter',               '0170000LVO2', tests.id('hub_a1'),
+    ('EMP-LVO-SOR', 'LVO Sorter',               '01700001002', tests.id('hub_a1'),
      tests.id('dept_ops'), tests.id('pos_rider'), current_date - 90, 'active', current_date - 90, tests.id('u_sorter_lvo')),
-    ('EMP-LVO-LOA', 'LVO Loader (no perm)',     '0170000LVO3', tests.id('hub_a1'),
+    ('EMP-LVO-LOA', 'LVO Loader (no perm)',     '01700001003', tests.id('hub_a1'),
      tests.id('dept_ops'), tests.id('pos_rider'), current_date - 90, 'active', current_date - 90, tests.id('u_loader_lvo')),
-    ('EMP-LVO-LPM', 'LVO Loader (zone_a perm)', '0170000LVO4', tests.id('hub_a1'),
+    ('EMP-LVO-LPM', 'LVO Loader (zone_a perm)', '01700001004', tests.id('hub_a1'),
      tests.id('dept_ops'), tests.id('pos_rider'), current_date - 90, 'active', current_date - 90, tests.id('u_loader_perm_lvo')),
-    ('EMP-LVO-LWR', 'LVO Loader (zone_b perm)', '0170000LVO5', tests.id('hub_a1'),
+    ('EMP-LVO-LWR', 'LVO Loader (zone_b perm)', '01700001005', tests.id('hub_a1'),
      tests.id('dept_ops'), tests.id('pos_rider'), current_date - 90, 'active', current_date - 90, tests.id('u_loader_wrong_lvo')),
-    ('EMP-LVO-SUP', 'LVO Supervisor',           '0170000LVO6', tests.id('hub_a1'),
+    ('EMP-LVO-SUP', 'LVO Supervisor',           '01700001006', tests.id('hub_a1'),
      tests.id('dept_ops'), tests.id('pos_rider'), current_date - 90, 'active', current_date - 90, tests.id('u_supvsr_lvo'))
   returning id, employee_code)
 insert into tests.ids select 'emp_' || split_part(lower(employee_code), '-', 3), id from e;
