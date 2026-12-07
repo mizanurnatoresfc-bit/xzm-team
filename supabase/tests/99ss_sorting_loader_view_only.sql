@@ -12,7 +12,7 @@ with sc as (
 insert into tests.ids select 'sc_lvo', id from sc;
 
 select tests.login(tests.id('super'));
-perform public.sorting_assign_hubs(tests.id('sc_lvo'), array[tests.id('hub_a1')], tests.id('hub_a1'));
+select public.sorting_assign_hubs(tests.id('sc_lvo'), array[tests.id('hub_a1')], tests.id('hub_a1'));
 select tests.logout();
 
 -- vehicle + driver employee (driver needs a profile for private.my_employee_id, but is not
