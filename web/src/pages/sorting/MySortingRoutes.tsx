@@ -27,7 +27,7 @@ export function MySortingRoutes({ routes, onStarted }: { routes: MyRoute[]; onSt
           <small>{r.loads > 0 ? `আজকের লোড: ${bn(r.parcels)} পার্সেল · ${bn(r.bags)} ব্যাগ · ${bn(r.hubs)} হাব` : 'আজ পাঠানোর মতো লোড নেই'}</small></span>
         {r.trip_id
           ? <small className="badge ok"> · {r.completed_at ? 'ট্রিপ শেষ' : `ছেড়েছে ${r.departed_at ? time(r.departed_at) : ''}`}</small>
-          : r.loads > 0 && <button type="button" className="sm" disabled={!!busy} onClick={() => void start(r)}>
+          : r.loads > 0 && r.my_role !== 'loader' && <button type="button" className="sm" disabled={!!busy} onClick={() => void start(r)}>
               <Icon name="truck" size={14} />{busy === r.route_id ? 'ছাড়া হচ্ছে…' : 'গাড়ি ছাড়ুন'}</button>}
       </li>)}
     </ul>
