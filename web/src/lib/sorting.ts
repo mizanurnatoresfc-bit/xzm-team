@@ -163,7 +163,7 @@ export const sorting = {
       p_lat: point?.lat ?? null, p_lng: point?.lng ?? null, p_accuracy: point?.accuracy ?? null, p_network: network, p_reason: reason,
     }),
   dispatches: () => rpc<Dispatch[]>('sorting_dispatch_board'),
-  myRoutes: (date?: string) => rpc<MyRoute[]>('sorting_my_routes', { p_date: date ?? null }),
+  myRoutes: (date?: string) => rpc<MyRoute[] | null>('sorting_my_routes', { p_date: date ?? null }).then(x => Array.isArray(x) ? x : []),
   startDispatch: (route: string, date: string) => rpc<string>('sorting_dispatch_start', { p_route: route, p_date: date }),
   stepDispatch: (trip: string, position: number, arrive: boolean) =>
     rpc<void>('sorting_dispatch_step', { p_trip: trip, p_stop: position, p_arrive: arrive }),
