@@ -96,6 +96,23 @@ Existing `docs/*.md` (pre-tracker) **রাখতে হবে**, overwrite ন�
 
 ## 7. In-flight Tasks (see TASK_TRACKER.md for full detail)
 
+### DEMO-PILOT-01 (2026-12-07) — the pilot hub
+- `scripts/demo-pilot/` (`README.md`):
+  - `seed.sql` builds zone PILOT-DEMO and hub PILOT-HUB with 7 logins `pilot-*@pilot.xzmteam.invalid` (codes 990701–990707) and fixed ids;
+  - `acceptance.sql` runs 21 checks;
+  - `cleanup.sql` follows the FK closure and refuses on any non-pilot row;
+  - `test-local.sh` is the local proof.
+- The guard `xzm.pilot_env` = `local` or `staging`; production fails both. **Staging not run** — Owner approval needed.
+- The khata and the sample load are per day, so run the seed on the test day.
+- Manager khata lines have `collector_user` null (use `created_by`). `notifications.profile_id` has no FK.
+
+### BE-RR-01 (2026-12-07) — read first for backend release work
+- Report: `audits/BACKEND_RELEASE_READINESS_2026-12-07.md`. All open backend PRs (#343/#346, #323, #330/#340, #333/#334, #338) migrate and test **together**: 4,373 assertions, 0 failing files.
+- **HK-04 contract:** `hk4_decide` = legacy one-card action, decides BOTH sides, takes the card's group revision (`hk4_group_revision`). Per-side = `hk4_decide_kind` / `hk4_save_kind`. #326's PR text is outdated on this. #326's 7 migrations are **not on production**.
+- **Role sync rollout** must be run by the Super Admin (Hub Manager is refused by `can_assign_role`). Production has 1 Commission Rider holding `manager` — Owner decides before sync.
+- Production has 6 functions with no repo migration (`wf_hub_register_*`, `wf_pending_hub_on`, `is_menu_admin`, `log_position_menu_change`). Staging still has `wf_mb_*` that production dropped.
+- Staging E2E scripts for DB-level proof: `scripts/role-demo/role_sync_staging_dry_run.sql`, `hk04_kind_staging_e2e.sql` (both roll back).
+
 ### DE-SET-01 (2026-12-02) — read first
 - Draft PR on branch `ccr-429b2c01-yl1msg` (base: `main` with #319). Frontend only — **no RPC, migration, engine or permission change**. Not merged, not deployed.
 - Data Entry now has four pages: `/live` আজকের কার্যক্রম (daily work; the day's reports/checks/updates are a folded "by date" part), `/team` আমার টিম (one row per person), `/performance`, `/settings` সেটিং ও মোড. Old `/work` `/reports` `/updates` → `/live`, `/targets` → `/settings`.

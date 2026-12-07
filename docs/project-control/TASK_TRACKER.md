@@ -72,6 +72,42 @@
 
 ## 4. Task Records
 
+### DEMO-PILOT-01 — DEMO Pilot: separate pilot hub seed / acceptance / cleanup (2026-12-07, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Test data over existing modules: Daily Accounts (khata), Rider routes, Fleet crew, Sorting dispatch/handover |
+| Category | Test data · Backend only |
+| Requirement | Owner brief "XZM TEAM — DEMO Pilot প্রস্তুত করো" |
+| Business Objective | A separate pilot hub where Rider, Hub Manager, Driver, Helper, Sorter and Loader can each try their own flow, without touching shared DEMO accounts or real staff |
+| Priority | P1 |
+| Assigned AI | Claude (backend). **No frontend file, migration, module or role changed.** |
+| Dependencies | none (uses migrations already on `main`) |
+| Current Status | **REVIEW** — proven locally; staging not run |
+| Acceptance Criteria | (1) Seed twice → no duplicate. (2) Other hubs' data not visible either way. (3) Cleanup removes only the pilot's data. |
+| Test Evidence | TEST_REPORT "DEMO-PILOT-01": seed run 2 changed 0 tables; acceptance 21/21; after cleanup every table equals pre-seed except `audit_logs`; refused cleanup changed 0 tables |
+| Owner Approval | ⏳ (a) run seed/acceptance on staging (with or without a pilot password); (b) cleanup on staging when the pilot ends |
+| Commit / PR Link | Branch `claude/xzm-backend-release-readiness-5tos4d`, `scripts/demo-pilot/` |
+| Deployment Status | Staging: nothing run. Production: nothing (the guard refuses it). |
+
+### BE-RR-01 — Backend Finalization & Release Readiness (2026-12-07, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Cross-module backend: RBAC (Employee = User), HK-04 kind approval, SCC, Expense Khata, Account Invitation, schema drift |
+| Category | RBAC · Release · Security · Backend only |
+| Requirement | Owner brief "XZM TEAM — Backend Finalization & Release Readiness" Priorities 01–05 |
+| Business Objective | Every open backend PR proven to work together; role gap of 18 riders + 20 loaders fixable safely; production blockers named with the approval each needs |
+| Priority | P0 |
+| Assigned AI | Claude (backend lead / DB / security); ChatGPT owns Rider, Data Entry, Staff, Driver, Helper, Sorting frontends — **no frontend file changed** |
+| Dependencies | PRs #343, #346, #323, #326 (merged), #330, #340, #333, #334, #338 |
+| Current Status | **REVIEW** — evidence done, nothing merged / applied / deployed |
+| Acceptance Criteria | (1) All backend PRs migrate + test together. (2) Role sync dry run on staging. (3) HK-04 per-kind approval proven on staging. (4) Staging↔production difference listed. (5) Frontend PRs' backend checked. |
+| Test Evidence | TEST_REPORT "BE-RR-01": integration 4,373 assertions / 0 failing files; staging role dry run 9/9; staging HK-04 kind E2E 12/12. Report: `audits/BACKEND_RELEASE_READINESS_2026-12-07.md` |
+| Owner Approval | ⏳ (a) merge order #343→#346, #340→#330, #334→#333, then #323, #338; (b) production apply of #326's 7 HK-04 migrations; (c) role-sync decisions: 1 Commission Rider holding `manager`, Data Entry post default; (d) back-fill 6 production-only functions into a repo migration; (e) drop stale `wf_mb_*` on staging |
+| Commit / PR Link | Branch `claude/xzm-backend-release-readiness-5tos4d` (scripts + docs only) |
+| Deployment Status | Staging: nothing kept (all runs rolled back). Production: read-only queries only. |
+| Blockers | #330 Web E2E re-run (cancelled, not failed). Production apply needs Owner approval. |
+| Next Action | Owner approves (a)–(e); then Super Admin runs role sync dry run → pilot hub → rest, keeping each run id |
+
 ### RA-FINAL-01 — Rider Accounts: own-line edit & withdraw until manager accepts (2026-12-03, Asia/Dhaka)
 | Field | Value |
 |---|---|

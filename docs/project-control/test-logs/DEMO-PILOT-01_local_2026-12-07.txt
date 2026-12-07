@@ -1,0 +1,63 @@
+
+=== database xzm_pilot_test
+
+=== 1. other hubs' data (Zone A / Hub A1)
+other-hub rows: khata=1 lines=1 loads=1 vehicles=1
+
+=== 6a. guard: no target set
+pilot seed: set xzm.pilot_env to local or staging first
+
+=== 6b. guard: 'staging' on a local database
+pilot seed: this is not the staging project (no DEMO-HUB)
+
+=== 3. seed run 1
+psql:/home/user/xzm-team/scripts/demo-pilot/seed.sql:151: NOTICE:  DEMO_PILOT_SEED ok {"day": "2026-12-07", "env": "local", "hub": "b9329553-65f0-9e57-2978-8a5ff1c4e5ba", "crew": 2, "zone": "9cda2c06-603e-59ed-27b0-e8a231ff13c6", "khata": "open", "people": 7, "routes": 1, "session": "f524de13-96d0-474b-9256-7e610feea161", "loads_today": 1, "sorting_staff": 2}
+
+=== 3. seed run 2
+psql:/home/user/xzm-team/scripts/demo-pilot/seed.sql:151: NOTICE:  DEMO_PILOT_SEED ok {"day": "2026-12-07", "env": "local", "hub": "b9329553-65f0-9e57-2978-8a5ff1c4e5ba", "crew": 2, "zone": "9cda2c06-603e-59ed-27b0-e8a231ff13c6", "khata": "open", "people": 7, "routes": 1, "session": "f524de13-96d0-474b-9256-7e610feea161", "loads_today": 1, "sorting_staff": 2}
+tables changed by seed run 1: 22
+  auth.users 12 -> 19
+  public.audit_logs 2031 -> 2069
+  public.da_events 1 -> 2
+  public.da_rider_lines 1 -> 2
+  public.da_sessions 1 -> 2
+  public.da_sheet_collectors 1 -> 2
+  public.employees 1 -> 8
+  public.hub_route_stops 0 -> 1
+  public.hub_routes 0 -> 1
+  public.hubs 3 -> 4
+  public.profiles 12 -> 19
+  public.rider_routes 0 -> 1
+  public.sorting_centers 1 -> 2
+  public.sorting_handovers 1 -> 2
+  public.sorting_route_hubs 0 -> 1
+  public.sorting_routes 0 -> 1
+  public.sorting_staff 0 -> 2
+  public.user_roles 10 -> 17
+  public.vehicle_assignments 0 -> 2
+  public.vehicle_events 1 -> 4
+  public.vehicles 1 -> 2
+  public.zones 2 -> 3
+tables changed by seed run 2: 0  (0 = no duplicate, nothing changed)
+
+=== 4. acceptance
+psql:/home/user/xzm-team/scripts/demo-pilot/acceptance.sql:123: NOTICE:  DEMO_PILOT_ACCEPTANCE 21 / 21 ok — [{"ok": true, "step": "R1 rider sees exactly the pilot route"}, {"ok": true, "step": "R2 rider sent two sample lines, both still changeable"}, {"ok": true, "step": "R3 rider took one line back"}, {"ok": true, "step": "R4 rider sees no khata or line of another hub"}, {"ok": true, "got": "42501", "step": "R5 another rider cannot take my line back"}, {"ok": true, "step": "R6 hub manager sees the rider's line on the sheet, not the withdrawn one"}, {"ok": true, "step": "R7 hub manager sees no khata of another hub"}, {"ok": true, "step": "F1 driver sees the pilot truck as own"}, {"ok": true, "step": "F2 helper sees the same truck as own"}, {"ok": true, "step": "F3 a rider has no vehicle"}, {"ok": true, "step": "S1 sorter on duty starts today's dispatch"}, {"ok": true, "step": "S2 loader on duty sees the trip"}, {"ok": true, "step": "S3 driver sees 12 parcels / 2 bags for the pilot hub"}, {"ok": true, "got": "P0001", "step": "S4 trip cannot finish before the hub receipt"}, {"ok": true, "got": "42501", "step": "S5 a rider cannot receive the load"}, {"ok": true, "step": "S6 hub manager received all 12 parcels at the hub"}, {"ok": true, "step": "S7 helper finishes the trip after the receipt"}, {"ok": true, "step": "S8 pilot hub manager sees no load of another hub"}, {"ok": true, "step": "X1 another hub's manager sees no pilot khata, line, load or vehicle"}, {"ok": true, "got": "42501", "step": "X2 another hub's manager cannot open the pilot sheet"}, {"ok": true, "got": "42501", "step": "X3 anonymous refused"}]
+
+=== 5. cleanup (dry run, then real)
+psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:116: NOTICE:  DEMO_PILOT_CLEANUP dry run, would remove {"hubs": 1, "zones": 1, "profiles": 7, "vehicles": 1, "da_events": 4, "employees": 7, "auth.users": 7, "hub_routes": 1, "user_roles": 7, "da_sessions": 1, "rider_routes": 1, "notifications": 4, "sorting_staff": 2, "da_rider_lines": 3, "sorting_routes": 1, "vehicle_events": 3, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_dispatches": 1, "sorting_route_hubs": 1, "da_sheet_collectors": 1, "vehicle_assignments": 2, "sorting_dispatch_stops": 1, "sorting_receive_location": 1}
+psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:116: NOTICE:  DEMO_PILOT_CLEANUP removed {"hubs": 1, "zones": 1, "profiles": 7, "vehicles": 1, "da_events": 4, "employees": 7, "auth.users": 7, "hub_routes": 1, "user_roles": 7, "da_sessions": 1, "rider_routes": 1, "notifications": 4, "sorting_staff": 2, "da_rider_lines": 3, "sorting_routes": 1, "vehicle_events": 3, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_dispatches": 1, "sorting_route_hubs": 1, "da_sheet_collectors": 1, "vehicle_assignments": 2, "sorting_dispatch_stops": 1, "sorting_receive_location": 1}, still naming a pilot id (no FK): {"public.audit_logs.actor_id": 10}
+tables that differ from before the seed:
+  public.audit_logs 2031 -> 2076
+differences other than the append-only audit log: 0
+other-hub rows after cleanup: khata=1 lines=1 loads=1 vehicles=1
+
+=== 6c. seed again after cleanup (re-runnable)
+psql:/home/user/xzm-team/scripts/demo-pilot/seed.sql:151: NOTICE:  DEMO_PILOT_SEED ok {"day": "2026-12-07", "env": "local", "hub": "b9329553-65f0-9e57-2978-8a5ff1c4e5ba", "crew": 2, "zone": "9cda2c06-603e-59ed-27b0-e8a231ff13c6", "khata": "open", "people": 7, "routes": 1, "session": "760af04c-3264-42d1-bad1-bcbbe21c7f65", "loads_today": 1, "sorting_staff": 2}
+
+=== 6d. a real person moved into the pilot hub stops cleanup
+psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:116: ERROR:  DEMO_PILOT_CLEANUP refused, not pilot data in the set: employee 811
+tables changed by the refused cleanup: 0  (pilot hub still there: 1)
+psql:/home/user/xzm-team/scripts/demo-pilot/cleanup.sql:116: NOTICE:  DEMO_PILOT_CLEANUP removed {"hubs": 1, "zones": 1, "profiles": 7, "vehicles": 1, "da_events": 1, "employees": 7, "auth.users": 7, "hub_routes": 1, "user_roles": 7, "da_sessions": 1, "rider_routes": 1, "sorting_staff": 2, "da_rider_lines": 1, "sorting_routes": 1, "vehicle_events": 3, "hub_route_stops": 1, "sorting_centers": 1, "sorting_handovers": 1, "sorting_route_hubs": 1, "da_sheet_collectors": 1, "vehicle_assignments": 2}, still naming a pilot id (no FK): {"public.audit_logs.actor_id": 13}
+pilot hub after cleanup: 0  Hub A1 rider still there: 1
+
+=== DONE — all checks passed

@@ -17,6 +17,41 @@ Format:
 
 ---
 
+## DEMO-PILOT-01 — DEMO Pilot seed / acceptance / cleanup (separate pilot hub) — 2026-12-07 (Asia/Dhaka)
+
+- **Test environment:** isolated local PostgreSQL 16. Throwaway database `xzm_pilot_test`, built from every migration plus `supabase/tests/00_helpers.sql`. **Not run on staging or production.**
+- **Script:** `scripts/demo-pilot/test-local.sh` (exit 0). Log: `test-logs/DEMO-PILOT-01_local_2026-12-07.txt`.
+- **Other hubs' data first:** the Zone A/B fixture, plus a Hub A1 khata, rider line, sorting load and vehicle.
+- **Guards:** no target → refused; `staging` on a local database → refused.
+- **No duplicates:** seed run 1 changed 22 tables. Seed run 2 changed **0 tables**, compared by a whole-database md5 fingerprint of every table in public, private, auth and storage.
+- **Role-wise (21/21):**
+  - Rider: R1 own route only; R2 sends two lines; R3 takes one back; R4 sees no other hub's khata; R5 another rider cannot take the line back (`42501`).
+  - Hub Manager: R6 sees the line on `da_sheet`, without the withdrawn one; R7 sees no other hub's khata.
+  - Driver / Helper: F1 and F2 each see PILOT-V1 as their own; F3 a rider has no vehicle.
+  - Sorter / Loader: S1 sorter starts the dispatch; S2 loader sees it; S3 driver sees 12 parcels / 2 bags and arrives; S4 the trip cannot finish before the receipt (`P0001`); S5 a rider cannot receive (`42501`); S6 the Hub Manager receives 12 at the hub's GPS; S7 the helper finishes; S8 the pilot manager sees no other hub's loads.
+- **Data isolation:** X1 the Hub A1 manager sees no pilot khata, line, load or vehicle; X2 cannot open the pilot sheet; X3 anonymous refused.
+- **Cleanup:** removed 25 kinds of pilot rows. Afterwards every table equals the pre-seed fingerprint except `audit_logs` (append-only history, 10 rows naming pilot actors), and the other hubs' khata, line, load and vehicle are unchanged.
+- **Re-run:** seeding again after cleanup works.
+- **Guard refusal:** with a real Hub A1 person moved into PILOT-HUB, cleanup refused (`employee 811`) and changed 0 tables. Once the person was moved back, it removed the pilot and the person stayed.
+- **Bugs found and fixed while testing:**
+  - The seed's "manager line exists" check used `collector_user`, which is null on manager lines. A second run therefore added a khata line; it now uses `created_by`.
+  - Cleanup missed the pilot logins' notifications, because `profile_id` has no FK; they are now included by id.
+- **Outcome: PASS (local).** Staging run awaits Owner approval.
+
+---
+
+## BE-RR-01 — Backend Finalization & Release Readiness — 2026-12-07 (Asia/Dhaka)
+
+- **Integration (local PostgreSQL 16, `scripts/test-db.sh`)** on `main` `a6bd548` merged with #346 (incl. #343), #323, #340 (incl. #330), #334 (incl. #333) and #338: every migration in order, full suite → **assertions passed: 4373, failing files: 0** (exit 0). Only doc-file conflicts.
+- **Staging role-sync dry run** (`scripts/role-demo/role_sync_staging_dry_run.sql`, DEMO Hub, rolled back): 18 Commission Rider + 20 Sorting + Loader staff-only logins rebuilt; Super Admin sees 38 gaps; per-login dry run 38 would_grant / 0 refused / 0 kept; Hub Manager sees gaps but is refused (`42501`); rider refused (`42501`), sees none; apply 38 → 0 gaps; staff kept on all 38; hub scope only; second run no-op; anon refused → **9/9**.
+- **Staging HK-04 kind approval** (`scripts/role-demo/hk04_kind_staging_e2e.sql`, DEMO Hub 2026-12-07, rolled back): `hk4_decide_kind` sends back pickup only (return stays approved), approved side read-only for rider, correction + re-approve, stale revision `40001`, rider/staff refused `42501`, entry log, legacy `hk4_decide` decides both sides with the group token, `hk4_range` approved-only per-kind totals, anon refused → **12/12**. Post-check: rider rows still `approved`, revision 2 (nothing kept).
+- **Production (read-only)**: role gap = Commission Rider 17 (`staff`) + 1 (`manager`), Sorting + Loader 20 (`staff`, 2 hubs), Data Entry 1. Role permission counts recorded in the report. Migration list: #326's `20261202210000`–`210600` absent.
+- **Schema diff**: production 998 / staging 1,186 functions; 6 production-only functions with no repo migration; 273 differing bodies (mostly SCC wrappers).
+- **CI on PR heads**: #323, #338, #340, #333, #334, #343, #346, #341, #337, #342, #344, #347 green; #345 green on recheck; #330 Release Gate red only because Web E2E was cancelled.
+- Outcome: **REVIEW** — see `audits/BACKEND_RELEASE_READINESS_2026-12-07.md`.
+
+---
+
 ## RA-FINAL-01 — Step 1 approach + isolated-DB blocker report — 2026-12-03 (Asia/Dhaka)
 
 - Test environment attempted: local Postgres 16.15 on this session.
