@@ -96,7 +96,13 @@ select tests.login(tests.id('hub_mgr'));
 select public.hk_expense_submit(tests.id('hub_a1'), (select t from td), 'internet', 1500, 'ব্রডব্যান্ড বিল', array[(select m1 from v)]);
 select tests.logout();
 select tests.ok((select review_level = 'zonal' from private.hk_expenses where author = tests.id('hub_mgr')), 'a hub manager''s own entry needs the zonal manager');
+create temp table e2 as select id as x from private.hk_expenses where author = tests.id('hub_mgr');
+grant select on e2 to authenticated;
 select tests.login(tests.id('hub_mgr'));
+select tests.throws(format($$select public.hk_expense_decide(%L, %L, 'approved')$$, tests.id('hub_a1'), (select x from e2)),
+  'a hub manager cannot approve their own expense', '42501');
+select tests.throws(format($$select public.hk_expense_decide(%L, %L, 'returned', 'নিজের এন্ট্রি')$$, tests.id('hub_a1'), (select x from e2)),
+  'a hub manager cannot return their own expense either', '42501');
 
 -- ---------- deciding ----------
 select tests.throws(format($$select public.hk_expense_decide(%L, %L, 'returned', '')$$, tests.id('hub_a1'), (select rider_entry from e)),
@@ -125,8 +131,6 @@ select tests.logout();
 select tests.ok((select status = 'approved' from private.hk_expenses where id = (select rider_entry from e)), 'the hub manager approves the corrected entry');
 
 -- the zonal manager decides the hub manager's own entry and may manage categories
-create temp table e2 as select id as x from private.hk_expenses where author = tests.id('hub_mgr');
-grant select on e2 to authenticated;
 select tests.login(tests.id('zonal_a'));
 select public.hk_expense_decide(tests.id('hub_a1'), (select x from e2), 'approved', 'ঠিক আছে');
 select tests.logout();
@@ -147,6 +151,81 @@ select tests.logout();
 
 select tests.ok((select review_level from private.hk_expenses where amount = 150) = 'zonal', 'an amount above the zone''s manager limit goes to the zonal manager');
 select tests.ok((select count(*) from private.hk_expense_events) >= 7, 'every action is written to the event log');
+
+-- ---------- another hub cannot open this hub's vouchers ----------
+select tests.login(tests.id('hub_b_mgr'));
+select tests.ok(not private.hk_expense_storage_access((select r2 from v), false)
+  and not private.hk_expense_storage_access((select m1 from v), false)
+  and not private.hk_expense_storage_access((select s1 from v), false),
+  'another hub''s manager cannot open any voucher attached in this hub');
+select tests.ok(not private.hk_expense_storage_access(tests.id('hub_a1') || '/' || tests.id('hub_b_mgr') || '/00000000-0000-0000-0000-000000000008.jpg', true),
+  'another hub''s manager cannot upload into this hub''s folder');
+select tests.logout();
+select tests.login(tests.id('staff_a1'));
+select tests.ok(not private.hk_expense_storage_access((select r2 from v), false) and private.hk_expense_storage_access((select s1 from v), false),
+  'staff open their own voucher but not a colleague''s');
+select tests.logout();
+select tests.login(tests.id('hub_mgr'));
+select tests.ok(private.hk_expense_storage_access((select r2 from v), false) and private.hk_expense_storage_access((select s1 from v), false),
+  'the hub''s own manager opens the vouchers they review');
+select tests.logout();
+
+-- ---------- the day total and the month total agree with the approved entries ----------
+-- Approved so far today: rider 110 + hub manager 1500. Pending: staff 60, rider 150.
+insert into private.hk_expenses(hub_id, author, work_date, code, category_en, category_bn, amount, purpose, review_level, status, vouchers) values
+  (tests.id('hub_a1'), tests.id('rider_login'), date_trunc('month', (select t from td))::date, 'transport', 'Transport', 'যাতায়াত', 40.50,
+    'মাসের প্রথম দিনের খরচ', 'manager', 'approved', array['month-start']),
+  (tests.id('hub_a1'), tests.id('rider_login'), date_trunc('month', (select t from td))::date - 1, 'transport', 'Transport', 'যাতায়াত', 999,
+    'আগের মাসের খরচ', 'manager', 'approved', array['last-month']);
+select tests.login(tests.id('zonal_a'));
+select tests.ok((
+  with b as (select public.hk_expense_book(tests.id('hub_a1'), (select t from td)) as j)
+  select (select sum((x ->> 'amount')::numeric) from jsonb_array_elements(j -> 'entries') x where x ->> 'status' = 'approved')
+    = (select (d ->> 'approved_amount')::numeric from jsonb_array_elements(j -> 'days') d where (d ->> 'work_date')::date = (select t from td))
+  from b), 'the day total equals the approved entries of that day');
+select tests.ok((select sum((d ->> 'approved_amount')::numeric) from jsonb_array_elements(
+  public.hk_expense_book(tests.id('hub_a1'), (select t from td)) -> 'days') d) = 1650.50,
+  'the month total is every approved entry of this month and nothing from last month');
+select tests.ok((select sum((d ->> 'entries')::int) = 5 and sum((d ->> 'pending')::int) = 2 from jsonb_array_elements(
+  public.hk_expense_book(tests.id('hub_a1'), (select t from td)) -> 'days') d), 'pending entries are counted but not added to the total');
+select tests.ok(public.hk_expense_book(tests.id('hub_a1'), (select t from td)) -> 'days'
+  = public.hk_expense_book(tests.id('hub_a1'), date_trunc('month', (select t from td))::date) -> 'days',
+  'the month register is the same from any day of the month');
+select tests.logout();
+select tests.login(tests.id('rider_login'));
+select tests.ok((select sum((d ->> 'approved_amount')::numeric) from jsonb_array_elements(
+  public.hk_expense_book(tests.id('hub_a1'), (select t from td)) -> 'days') d) = 150.50, 'a rider''s month total covers only their own approved entries');
+select tests.logout();
+
+-- ---------- who may hand out Staff, Rider, Hub Manager and Zonal Manager ----------
+-- Super Admin and (owner decision, 20261206120000) Administrator only: no zone, hub, staff or rider login may.
+create temp table who as select k, tests.id(k) as id from unnest(array['zonal_a', 'hub_mgr', 'staff_a1', 'rider_login', 'hub_b_mgr']) k;
+do $$
+declare r record; n int;
+begin
+  for r in select * from who loop
+    perform tests.login(r.id);
+    select count(*) into n from (
+      select code from public.user_admin_assignable_roles('hub', null, tests.id('hub_a1'))
+      union all select code from public.user_admin_assignable_roles('zone', tests.id('zone_a'), null)
+      union all select code from public.user_admin_assignable_roles('global', null, null)) x
+      where code in ('staff', 'rider', 'hub_manager', 'zonal_manager');
+    perform tests.logout();
+    perform tests.ok(n = 0, r.k || ' cannot hand out Staff, Rider, Hub Manager or Zonal Manager');
+  end loop;
+end $$;
+-- The one standing exception (20261116000400): a hub may give Rider / Staff to the hub login it made in the last 10 minutes.
+-- An account that has ever signed in is out of a hub manager's reach.
+update public.profiles set last_login_at = now() where id = tests.id('noroles');
+select tests.login(tests.id('zonal_a'));
+select tests.throws(format($$select public.user_admin_assign_role(%L, (select id from public.roles where code = 'hub_manager'), 'hub', null, %L)$$,
+  tests.id('noroles'), tests.id('hub_a1')), 'a zonal manager cannot make someone a hub manager');
+select tests.login(tests.id('hub_mgr'));
+select tests.throws(format($$select public.user_admin_assign_role(%L, (select id from public.roles where code = 'staff'), 'hub', null, %L)$$,
+  tests.id('noroles'), tests.id('hub_a1')), 'a hub manager cannot give the staff role to an existing account');
+select tests.throws(format($$select public.user_admin_assign_role(%L, (select id from public.roles where code = 'hub_manager'), 'hub', null, %L)$$,
+  tests.id('noroles'), tests.id('hub_a1')), 'a hub manager cannot make someone a hub manager');
+select tests.logout();
 
 -- Use a separate fixture for the production role code without changing the system role.
 insert into public.roles(code, name) values ('manager', 'Production Manager') on conflict (code) do nothing;
