@@ -30,6 +30,12 @@ select tests.ok(position('module_release_require' in prosrc) > 0, 'hk4_save_kind
 -- private.hk4_save when a guard exists, and the re-guard migration must not replace it with the older shim.
 select tests.ok(position('hk4_group_revision' in prosrc) > 0, 'guarded hk4_save keeps the group-revision implementation')
   from pg_proc where oid = 'private.hk4_save(uuid, date, integer, integer, integer, integer, text, uuid, integer)'::regprocedure;
+-- att_sheet_get must be guarded over main's newest HK-02 body in every migration order (see 20261206130000).
+select tests.ok(position('late_informed' in prosrc) > 0 and position('att_hub_time_json' in prosrc) > 0,
+  'guarded att_sheet_get keeps the newest HK-02 implementation')
+  from pg_proc where oid = 'private.att_sheet_get(uuid, date)'::regprocedure;
+select tests.ok(position('module_release_require' in prosrc) > 0, 'att_sheet_get is guarded')
+  from pg_proc where oid = 'public.att_sheet_get(uuid, date)'::regprocedure;
 select tests.ok(position('module_release_require' in prosrc) > 0, 'att_month_sheet guard restored')
   from pg_proc where oid = 'public.att_month_sheet(uuid, date)'::regprocedure;
 select tests.ok(position('module_release_require' in prosrc) > 0, 'wf_pending_month guard restored')
