@@ -1667,6 +1667,14 @@ try {
     menuNow = null
     // my own khata: three parts only, then Submit
     mineOpen = true
+    await page.goto(`${BASE}/app/hub-registers`)
+    await page.locator('.hub-register-grid a[href="/app/accounts/khata?tab=expense"]').click()
+    await page.locator('.kh .da-tabs button[data-tab="expense"].on').waitFor()
+    check(await page.locator('.kh #da-expense').count() === 1, `${size}: the hub expense register opens the expense entry form in my khata`)
+    await page.goto(`${BASE}/app/hub-registers`)
+    await page.locator('.hub-register-grid a[href="/app/accounts/khata?tab=riders"]').click()
+    await page.locator('.kh .da-tabs button[data-tab="riders"].on').waitFor()
+    check(new URL(page.url()).pathname === '/app/accounts/khata', `${size}: the delivery-and-cash register opens rider entry in my khata`)
     await page.goto(`${BASE}/app/accounts/khata`); await page.waitForSelector('.kh .da-tabs', { timeout: 10000 }).catch(() => {})
     check(await page.locator('.kh .da-tabs button').count() === 3 && (await page.locator('.kh .nv-hero .big').innerText()).includes('৩৮,৫০০') && (phone ? await page.locator('.kh .nv-rows button.nv-row').count() === 1 : true), `${size}: "my khata" has riders, expenses and cash payments of the person only`)
     await page.locator('.kh .da-actionbar button', { hasText: 'সাবমিট করুন' }).click(); await page.waitForTimeout(300)
