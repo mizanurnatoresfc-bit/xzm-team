@@ -38,6 +38,14 @@ try {
       if (leaked.length) { fail(role, row.path, `shows other hub(s): ${leaked.join(', ')}`); await after(); continue }
 
       if (cell.write !== undefined) {
+        if (cell.write) {
+          // The route can be open before the attendance form finishes loading.
+          await page.getByRole('button', { name: cell.saveLabel, exact: true })
+            .and(page.locator('button:enabled'))
+            .first()
+            .waitFor({ state: 'visible', timeout: 15000 })
+            .catch(() => undefined)
+        }
         const can = await canPress(page, cell.saveLabel)
         if (can !== cell.write) { fail(role, row.path, `save button ${can ? 'shown' : 'missing'}, expected ${cell.write ? 'shown' : 'hidden'}`); await after(); continue }
       }
