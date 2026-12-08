@@ -5,7 +5,7 @@
 # Runs ONLY the flows in web/tests/maestro-pilot (never the DEMO flows in web/tests/maestro) and signs in ONLY the
 # pilot-*@pilot.xzmteam.invalid accounts with the PILOT_PASSWORD repository secret. It never reads a DEMO password.
 # It is NOT part of the Release Gate: it starts by hand (Actions → "Android pilot Maestro" → Run workflow), or once when this
-# file changes on a branch other than main.
+# file, its script or a pilot flow changes on a branch other than main (such a run uses up the day's trip, see 2).
 #
 # Before a run (staging, owner-approved steps — this workflow cannot do them, it holds no database access):
 #   1. repository secret PILOT_PASSWORD = the staging password of the pilot accounts
@@ -25,6 +25,8 @@ on:
     branches-ignore: [main]
     paths:
       - '.github/workflows/android-pilot-maestro.yml'
+      - 'scripts/release-tests/android-pilot-e2e.sh'
+      - 'web/tests/maestro-pilot/**'
 
 permissions:
   contents: read

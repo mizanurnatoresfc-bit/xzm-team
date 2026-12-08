@@ -4,71 +4,20 @@ tags: [pilot, sorting, loader, android, permission]
 env:
   ROLE: pilot-loader-perm
 ---
-# Scoped Android proof that the loader-view-only rule honours the existing
-# has_permission branch: a Loader who holds `sorting.parcel.create` at the
-# route's zone CAN dispatch. This is distinct from pilot_loader_view.yaml
-# (same account's no-permission case).
-#
-# Account: pilot-loader-perm@pilot.xzmteam.invalid — PR #351-era pilot loader
-# seeded with zonal_manager role at the pilot zone. This email corresponds to
-# the "P2" seeding option (new isolated pilot account). If seeded via "P1"
-# instead (temporary role grant on existing pilot-loader), override EMAIL at
-# invocation time.
-#
-# Credential: ${PILOT_PASSWORD} env var only — never DEMO_PASSWORD, never
-# committed.
-#
-# ORDERING PRECONDITIONS (operator-controlled):
-#   1. Backend migration 20261208000100 applied to staging Supabase (adds
-#      can_dispatch to sorting_my_routes; narrows sorting_dispatch_start role
-#      gate — permission branch unchanged).
-#   2. Staging frontend serves PR #351's MySortingRoutes.tsx (Cloudflare Pages
-#      branch preview, or post-merge main build).
-#   3. One `sent` sorting_handovers row today for route PILOT-SR1 at PILOT-HUB
-#      with parcel_count=12, bag_count=2.
-#   4. No prior sorting_dispatches row for PILOT-SR1 today — this flow dispatches,
-#      so it MUST run before pilot_sorter_start.yaml. Running both in the same
-#      day without a trip reset will leave only the first flow proving the
-#      dispatch path (the second will see a status badge instead of the button).
-#
-# What this flow proves:
-#   • The Loader-with-correct-zone-permission branch: button is rendered,
-#     backend accepts the dispatch call.
-#
-# What this flow does NOT prove (covered elsewhere):
-#   • Loader without permission → covered by pilot_loader_view.yaml (same day).
-#   • Loader with wrong-zone permission → covered by PR #351's SQL regression
-#     test (CI isolated DB); not a Maestro flow because asserting "button
-#     absent" for the wrong-zone loader is already covered by the no-permission
-#     case shape — both outcomes end on an identical UI state.
 - runFlow:
     file: subflows/login.yaml
     env: { ROLE: "${ROLE}", EMAIL: "pilot-loader-perm@pilot.xzmteam.invalid" }
-- tapOn: "(আরও|More)"
-- extendedWaitUntil:
-    visible: "(আমার ফ্লিট|My fleet|আমার সর্টিং ডিউটি|My sorting duty)"
-    timeout: 20000
 - runFlow:
-    when:
-      visible: "(আমার সর্টিং ডিউটি|My sorting duty)"
-    commands:
-      - tapOn: "(আমার সর্টিং ডিউটি|My sorting duty).*"
-- extendedWaitUntil:
-    visible: "আমার সর্টিং ডিউটি"
-    timeout: 20000
+    file: subflows/open_sorting_duty.yaml
+    env: { ROLE: "${ROLE}" }
 - takeScreenshot: ${ROLE}-01-duty-card
-# The duty card lists the center and today's load, as for any sorting_staff role.
-- assertVisible: ".*Pilot sorting center.*"
-- assertVisible: ".*১২.*পার্সেল.*২.*ব্যাগ.*"
-# Rule proof #1: because this Loader holds sorting.parcel.create at the route's
-# own zone, sorting_my_routes.can_dispatch is true and the button renders.
-- assertVisible: "(গাড়ি ছাড়ুন|Dispatch vehicle)"
+- assertVisible: '[\s\S]*Pilot sorting center[\s\S]*'
+- assertVisible: '[\s\S]*১২ পার্সেল · ২ ব্যাগ[\s\S]*'
+- assertVisible: '[\s\S]*(গাড়ি ছাড়ুন|Dispatch vehicle)'
 - takeScreenshot: ${ROLE}-02-button-visible
-# Rule proof #2: the backend honours the same two-branch decision and accepts
-# the dispatch call. A 42501 refusal would surface as an error banner.
-- tapOn: "(গাড়ি ছাড়ুন|Dispatch vehicle)"
+- tapOn: '[\s\S]*(গাড়ি ছাড়ুন|Dispatch vehicle)'
 - extendedWaitUntil:
-    visible: "ছেড়েছে"
-    timeout: 20000
+    visible: '[\s\S]*ছেড়েছে[\s\S]*'
+    timeout: 30000
 - takeScreenshot: ${ROLE}-03-dispatched
-- assertNotVisible: ".*(Something went wrong|কিছু একটা ভুল|অনুমতি নেই|সার্ভারে পৌঁছানো যায়নি).*"
+- assertNotVisible: '[\s\S]*(Something went wrong|কিছু একটা ভুল|অনুমতি নেই|সার্ভারে পৌঁছানো যায়নি)[\s\S]*'
