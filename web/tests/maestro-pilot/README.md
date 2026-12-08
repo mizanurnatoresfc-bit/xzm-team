@@ -13,6 +13,9 @@ role.
   `maestro test web/tests/maestro-pilot/`
 - The release-tests GitHub workflow does **not** auto-invoke this folder. Its Android
   job runs `scripts/release-tests/android-e2e.sh` against `../maestro/` only.
+- CI runs this folder only through its own workflow, `.github/workflows/android-pilot-maestro.yml`
+  ("Android pilot Maestro", script `scripts/release-tests/android-pilot-e2e.sh`). It is started by
+  hand, is not part of the Release Gate, signs in pilot accounts only and never reads a DEMO secret.
 
 ## Credentials — never shared, never in git
 
@@ -21,7 +24,9 @@ role.
   different account sets; a rotation or leak of one must not reach the other.
 - The pilot password value never appears in this folder, in the PR, in CI logs, or
   in chat. Operator-managed: set as an env var on the machine that runs Maestro, or
-  as a GitHub secret if the flow is ever wired into a workflow in a later PR.
+  as the GitHub repository secret `PILOT_PASSWORD` for the "Android pilot Maestro" workflow
+  (the workflow stops before the emulator starts when the secret is missing, and scrubs the
+  value from all evidence).
 
 ## Files
 
@@ -120,3 +125,13 @@ export PILOT_PASSWORD=<set-at-runtime-only>    # NEVER commit the value
 export ANDROID_SERIAL=<emulator-serial>
 maestro test web/tests/maestro-pilot/
 ```
+
+## How to run in CI
+
+Actions → **Android pilot Maestro** → Run workflow (input `site`: the staging site the app opens;
+default is the Loader-rule preview, use `https://staging.xzmteam.com` once that change is on main).
+
+Before a run, on staging: (1) repository secret `PILOT_PASSWORD` is set, (2) PILOT-SR1 has a
+`sent` load for today (Asia/Dhaka) and no trip yet — the permitted Loader flow starts today's
+trip, so a second run on the same day needs a fresh load/trip state. Evidence (screenshots, screen
+recording, logcat, JUnit) is the `android-pilot-evidence` artifact; the result table is in the run summary.
