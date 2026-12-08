@@ -1,3 +1,4 @@
+import type { EmployeeStatus } from './hr'
 // Staff lifecycle: the hub manager asks (left the job / new staff), the zonal manager decides, and every
 // approved joining / exit / transfer leaves a file in the company's Excel layout (hr_record_files).
 // All changes go through database functions that check permission and keep history.
@@ -33,6 +34,12 @@ export type RecordFile = {
   action_date: string; reason: string | null; title: string; file_name: string
   heads: string[]; cells: Array<string | number | null>; accounts: Accounts | null; created_at: string
 }
+export type SystemFileAction = 'add_new' | 'active' | 'inactive' | 'transfer'
+export type SystemFile = {
+  id: string; action: SystemFileAction; employee_name: string; employee_code: string | null
+  from_hub: string | null; to_hub: string | null; from_status: EmployeeStatus | null; to_status: EmployeeStatus | null
+  effective_date: string; reason: string | null; completed_by: string | null; completed_at: string
+}
 export type Decision = { status: 'done' | 'rejected'; result: string | null; record_id: string | null; employee_id: string | null; request_id?: string }
 
 /** The four tabs of the zonal inbox, in the order the work usually comes. */
@@ -54,6 +61,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 const REC_COLS = 'id,record_no,request_id,employee_id,kind,employee_status,employee_name,employee_code,zone_id,hub_id,to_hub_id,action_date,reason,title,file_name,heads,cells,accounts,created_at'
 
 export const lifecycle = {
+  systemFiles: (o: { from: string; to: string; zone: string; hub: string }) =>
+    rpc<SystemFile[]>('hr_system_file_history', { p_from: o.from, p_to: o.to, p_zone: o.zone || null, p_hub: o.hub || null }),
   /** "চাকরি ছেড়ে দিয়েছে". With `exitType` a person who decides requests finishes it in the same step. */
   leave: (employee: string, reason: string, lastDate: string | null, exitType?: 'resigned' | 'terminated' | null) =>
     rpc<string>('hr_staff_leave_request', { p_employee: employee, p_reason: reason, p_last_date: lastDate || null, p_exit_type: exitType ?? null }),
