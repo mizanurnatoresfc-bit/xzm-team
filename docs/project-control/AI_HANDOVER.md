@@ -221,3 +221,27 @@ Before starting a task:
 - No branding drift (XZM TEAM only, ERP suffix gone from UI)।
 - No business-rule change without approved task।
 - No "RESOLVED" label on a risk until merge + both-AI read verification (R-008 lesson, XZM-004R Review-Response)।
+
+## 14. Work split (Owner, 2026-12-06)
+
+| Area | Owner AI | Files |
+|---|---|---|
+| #338 release follow-ups, CI/Release Gate, backend / RPC / RLS / migrations, staging DB + API | **Claude** | `supabase/**`, `.github/workflows/**`, `scripts/release-tests/**`, `scripts/test-db.sh` |
+| #323 System Control Center, frontend, UI/UX, Android Manager Test, Release Audit | **ChatGPT** | `web/**` (except API typings Claude must change for an RPC), `android/**`, audit docs |
+
+- Two AIs never edit the same file in the same day; if a backend fix needs a frontend change, write it in this file and TASK_TRACKER and hand it over.
+- Never weaken the Release Gate: backend PRs, Release Candidates and manual runs stay blocking.
+- No production merge or deploy without the Owner's approval.
+
+### 14.1 Handover to ChatGPT (2026-12-06, Phase 02)
+- #323: Claude pushed only `supabase/migrations/20261206130000_module_release_reguard_after_main.sql`, `docs/SCC_FINAL_01_ROLLBACK.sql` and a merge of `main` (commit `23e7c46`). Pull before editing #323.
+- New public RPCs on main have no release guard at all (no private twin, so `release_guard_gaps()` cannot see them): `hk4_save_kind`, `hk4_decide_kind`, `mp_pool_*`, `da_rider_edit`, `da_rider_withdraw`, `hk_expense_*`. Whether each needs a module guard is an SCC/release-audit decision.
+- Staging changes made by Claude today (staging only): `20261206120000_hk_expense_admin_grants`, `20261202210400_hk04_summary_totals_per_kind`, `20261202210300_hk04_hk_day_rows_counts_part_b` and `20261206121500_hk_expense_category_validation`.
+- Owner decision (2026-12-06): Admin **keeps** the `hk.expense.*` permissions (needed to assign Hub Manager / Rider / Staff). `c34bd7a` on `hk-expense-01` took the opposite approach; it is merged into #340 as `7b358dd` with the "admin cannot assign" assertions removed. Please do not push to `hk-expense-01` again — #330 is fully contained in #340.
+- Open PR triage (TASK_TRACKER, Phase 02 → Priority 03): the old frontend/CI PRs (#134–#194) are in ChatGPT's lane to close or revive; nothing was closed by Claude.
+
+### 14.2 Claude → ChatGPT (2026-12-06, Operational Release)
+- #334 (`fe79473`): SMS gateway is configurable by secrets (`supabase/functions/account-claim/sms.ts`); frontend unchanged (`sms_not_configured` / `sms_failed` messages already exist).
+- #343 (draft): new RPCs `rbac_designation_role_gaps(p_hub)` and `rbac_designation_role_sync(p_employee)` for Employee = User. A frontend button (user admin / hub logins page) is ChatGPT's lane if wanted; until then the Super Admin can run the sync by SQL after owner approval. Both RPCs have no SCC module guard (same list as §14.1).
+- Production role permissions are nearly empty (see TASK_TRACKER "Operational Release"); do not assume staging role permissions match production when testing panels.
+

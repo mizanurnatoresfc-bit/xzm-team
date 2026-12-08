@@ -72,6 +72,64 @@
 
 ## 4. Task Records
 
+### RA-FINAL-01 — Rider Accounts: own-line edit & withdraw until manager accepts (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Rider Accounts: `/app/accounts` rider card, `da_rider_edit`, `da_rider_withdraw`, `da_rider_open_managers`; frontend `RiderQuick.tsx`, `lib/dailyAccounts.ts` |
+| Category | AC · Rider self-service · Backend + frontend |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" — finish remaining work of PR #328: rider can edit or take back own sent lines until the manager accepts; after accept / khata close / sheet submit, the line is locked. Core accounts rule unchanged. |
+| Business Objective | A rider correcting their own mistake no longer needs the manager to send the line back — fewer manager interruptions, faster evening close. |
+| Priority | P0 |
+| Assigned AI | Claude (backend + frontend); ChatGPT Work (independent audit + Final Verification) |
+| Dependencies | PR #328 code already written; needs SQL test run, staging migration apply, five-role DEMO Hub verify. Must not disturb HK-FINAL-02 (#317) rider workflow. |
+| Current Status | **DRAFT PR #328 open — code ready, no SQL/migration applied anywhere, no DEMO Hub test yet.** |
+| Acceptance Criteria | (1) Rider can edit (pickup/delivery/amount/paid-at-office) and withdraw own line while status = pending. (2) After manager accepts OR khata closes OR sheet submits: line locked (edit + withdraw refused). (3) Rider cannot touch another rider's line (SQL test proves RLS/guard). (4) `da.rider_times` (default 3 sends/day) unchanged. (5) Five DEMO roles on `staging.xzmteam.com` DEMO Hub (web + Android): rider edits, withdraws, manager accepts, rider sees lock. (6) Backend contract published in `RPC_CONTRACTS.md`. (7) Rollback plan in migration file. |
+| Test Sequence (owner-fixed 2026-12-03) | **Strict order, each step blocks the next:** (1) **Isolated DB migration** — apply `20261202110000_rider_own_lines_edit_withdraw.sql` on a throwaway branch / isolated Supabase branch, verify `up` and `down` clean. (2) **SQL Test** — run `supabase/tests/99zzzzzzzzzzzz_rider_own_lines.sql` on that isolated DB; must pass (edit, withdraw, other-rider refused, locked after accept, locked after khata close). (3) **Staging Migration** — only after SQL test green, apply the migration on `xzm-team-staging` (`mbpjvqeizwjjsvnbjerb`); re-run the SQL test on staging for parity. (4) **DEMO Test** — five DEMO roles on staging DEMO Hub (web + Android), scripted + manual steps, screenshot evidence. No step may be skipped or reordered. |
+| Test Evidence | ⏳ TEST_REPORT "RA-FINAL-01" (to be written step-by-step; each test-sequence step gets its own evidence block). |
+| Owner Approval | ⏳ pending: (a) staging migration apply, (b) merge of PR #328, (c) production migration apply. Each requires its own approval. |
+| Commit / PR Link | PR #328 (branch `claude/busy-ramanujan-ipqdrh`) |
+| Deployment Status | Staging: not applied. Production: not applied. |
+| Blockers | Staging apply needs owner's Supabase confirmation. No real Android device for Maestro run. |
+| Next Action | Owner approves next small step → Claude runs the 4-step Test Sequence above in order, posting evidence after each step. No production apply without owner approval. |
+
+### RP-FINAL-01 — Route Panel Release 01: parcel PDF import, address match, count check (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Route Panel: `RouteParcelPdfs.tsx`, `lib/routeAddress.ts`, `scripts/role-demo/route_pdf_staging_web.mjs`, browser-local address list (no central dictionary this batch) |
+| Category | COP · Route Panel · Frontend + release tests |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" — finish remaining work of PR #315: fix CI unstable state, run the DEMO Hub route PDF staging test (Zonal Manager desktop + phone, Hub Manager phone), produce evidence with the real `naldanga 3 (1).pdf` when owner supplies it; keep later batches (migrations, central alias, Smart Route Center, OCR, profile) out of scope. |
+| Business Objective | Hub & zonal managers can import a courier PDF, see declared vs read vs new/old/unmatched counts, flag header mismatches, and learn village-name aliases one correction at a time — no SQL risk. |
+| Priority | P0 |
+| Assigned AI | Claude (code + CI + staging test); ChatGPT Work (Frontend polish + UI/UX + Final Verification) |
+| Dependencies | PR #315 code already on branch `claude/rp-super-02-r01`; main `ef6330b` sync done. No SQL/migration in this batch. |
+| Current Status | **PR #315 open, mergeable `unstable` — CI has at least one failing/pending check; DEMO run uses fixture, not real PDF.** |
+| Acceptance Criteria | (1) Every GitHub Actions check green (website, lint, typecheck, release gate). (2) `routepdf` DEMO test runs clean on `staging.xzmteam.com` for Zonal Manager (desktop + phone) and Hub Manager (phone); writes nothing to DB. (3) Real `naldanga 3 (1).pdf` (owner supplies) produces declared/read/new/old/unmatched counts matching manual check. (4) Same PDF under another name refused. (5) Backend contract: unchanged (no RPC in this batch — stated in PR body). (6) Rollback plan: revert PR; no DB rollback needed. |
+| Test Evidence | ⏳ TEST_REPORT "RP-FINAL-01" with CI run links + DEMO test screenshots + fixture + real PDF diffs. |
+| Owner Approval | ⏳ pending: (a) real `naldanga 3 (1).pdf` upload, (b) merge of PR #315. |
+| Commit / PR Link | PR #315 (branch `claude/rp-super-02-r01`) |
+| Deployment Status | Staging: fixture-only test done per PR body. Production: not applied. |
+| Blockers | Real PDF not supplied; CI unstable check to diagnose. |
+| Next Action | Owner approves next small step → Claude diagnoses the unstable CI check, pushes fix on same branch, re-runs DEMO staging test, requests real PDF, posts evidence. |
+
+### REF-FINAL-01 — Manpower & Referral: finalize on existing staff + request module (2026-12-03, Asia/Dhaka)
+| Field | Value |
+|---|---|
+| Module | Manpower & Referral, on the existing Employee Management architecture: `/app/staff/list` (StaffList), `/app/zonal/requests` (ZonalRequests), employee lifecycle archive (within Employee Management, not a separate HR dept). Base confirmed by owner 2026-12-03 — no new referral module, no separate HR department, no new HR role. |
+| Category | HM · Manpower & Referral · Final verification |
+| Requirement | Owner brief 2026-12-03 "FIVE MODULE FINAL RELEASE" + 2026-12-03 Independent Audit + 2026-12-03 Re-Audit follow-up — treat the existing staff + request module within Employee Management as REF-FINAL base and finalize the full Manpower & Referral surface: (a) **Pre-assigned zone-wise manpower** — each zone's eligible manpower pool pre-listed; hub requests pull from the owning zone's pool only. (b) **Referral tracking** — each referral records referrer, referee, zone, date, state (invited / account-created / profile-complete / active); referrer sees own list and current points. (c) **Employee = User** — one employee record equals one site user; no parallel user table; profile edits and role/permission state live on the same record. **The existing Auth Architecture is NOT changed** — Employee=User is enforced on the current auth surface, not by rewriting it. (d) **Account creation flow** — the referrer looks up the referee by **Employee ID / User ID**; once found, the flow sets the referee's **phone number and password**. Initial credential issuance follows the existing auth-create path; the referee is scoped to the referring zone. (e) **Profile completion** — the required field list is **not hard-coded here**; it is read from the existing **Dynamic Employee Profile Settings**. Completion % is shown on the employee card; only a 100% profile unlocks full duty assignment. (f) **Two-step points** — referrer earns Step-1 points on account creation, Step-2 points on profile completion; points are additive and auditable. **No cash reward.** **Probation-based point cancellation is NOT in scope** — it needs separate owner approval before any entry in a later PR. (g) **Leaderboard** — **top 10 referrers only**, zone-wise. **Company-wide leaderboard is NOT in scope** — it needs separate owner approval. Tie-break rule: on equal points, the **older Employee/User ID wins**. Read-only, cache-backed. All of the above must use the Employee Management permission model — **no separate HR department, no new HR role**; existing roles (super_admin, zonal_manager, manager, staff, rider) and Employee Management permissions are the only governance surface. |
+| Business Objective | A hub needs people → zonal picks from the pre-assigned zone pool or opens a referral; existing staff bring in trusted candidates and get rewarded in two verifiable steps; the whole thing lives in Employee Management, not a bolt-on HR silo. |
+| Priority | P0 |
+| Assigned AI | Claude (audit, backend design, evidence); ChatGPT Work (Frontend polish + UI/UX + Independent Final Verification) |
+| Dependencies | Already-shipped PRs: staff merge (StaffList), HR page cleanup (`/app/hr/applications` + `/app/hr/leave` + `/app/hr` removed with redirects to Employee Management surfaces), EM-04 / EM-04B / EM-05 Employee Management rework. No open PR yet for REF-FINAL. Must not reintroduce an HR dept or HR role. |
+| Current Status | **AUDIT NOT STARTED — baseline confirmed as existing staff + request module inside Employee Management; expanded requirements recorded per Independent Audit 2026-12-03.** |
+| Acceptance Criteria | (1) Audit report covering all seven requirement areas above, mapped to existing Employee Management pages and the `/app/zonal/requests` flow. (2) Zone-wise manpower pool verified read-only on DEMO Hub for each of the three DEMO hubs across two zones; hub request restricted to owning zone. (3) Referral tracking table design proposed with append-only history, same audit pattern as `da_*` and employee lifecycle tables; no schema applied in this entry. (4) Employee=User invariant proven on DEMO data (one profile ↔ one auth user, no duplicates) **on the existing Auth Architecture — zero auth-surface change**. (5) Account creation via Employee/User ID lookup → phone + password set, flow traced through existing auth-create path; profile completion % sourced from Dynamic Employee Profile Settings (not hard-coded); two-step points reward logic specified (no cash). (6) Top-10 zone-wise leaderboard mock verified on DEMO Hub for zonal_manager, manager, staff views; tie-break by older Employee/User ID proven on two equal-point mock rows; no PII leak across zones; no company-wide leaderboard in this entry. (7) Five DEMO roles on DEMO Hub (web + Android) exercised — all behaviour tested within existing roles; no HR role added. (8) Backend contract draft prepared for later code PR (if gaps found), published in `RPC_CONTRACTS.md`. (9) Permission test: approvals only by zonal_manager; referral points read-only for staff; leaderboard respects zone scope for zonal_manager. (10) Rollback plan: audit is docs-only; any later code PR carries its own rollback. **Explicit out-of-scope (needs separate owner approval before any later entry): probation-based point cancellation; company-wide leaderboard; any cash reward; any change to the existing Auth Architecture.** |
+| Test Evidence | ⏳ TEST_REPORT "REF-FINAL-01" after audit. |
+| Owner Approval | ⏳ pending approval to start the audit. |
+| Commit / PR Link | TBA (this entry is the baseline docs-only PR). |
+| Deployment Status | N/A (audit). |
+| Blockers | Owner's go-ahead to spend the audit cycle. |
+| Next Action | Owner approves next small step → Claude runs the read-only audit against the seven requirement areas, posts findings to TEST_REPORT REF-FINAL-01, lists gaps as small follow-up PR candidates. No HR department, no new HR role, no schema change in this entry. |
+
 ### HK-FINAL-02 — Final testing & release preparation of PR #317 (2026-12-02, Asia/Dhaka)
 | Field | Value |
 |---|---|
@@ -1261,6 +1319,65 @@
 | Master Module Control Center | #226 | **HELD — release gates open** | PR states its own open gates (no staging app tables for DEMO acceptance, backend mapping incomplete, Android device run outstanding); 12 migrations, guards 8 Nodi/route-plan RPCs and route-plan RLS in production. Docs conflicts only (`BUG_REGISTER`, `DEPLOYMENT_LOG`). |
 | Employee Management EM-01..04B | #241–#246 | PENDING | stacked draft PRs, backend WIP; EM-02 (#242) is the base |
 | System Control Center #204 | #204 | docs only | not release work |
+
+### Claude Backend Lead — 2026-12-06 (owner priority order)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| Release follow-ups (advisory staging E2E for browser-only PRs) | #338 | **READY — awaiting owner merge** | conflict already resolved in `93d6457` (0 behind main, GitHub `clean`); latest Release tests run 47516800795 = Release Gate success, Web E2E success, Android E2E success; Tests run 47516789354 `database` success. Gate still blocks on backend (`supabase/`) PRs, Release Candidates and manual runs (plan.mjs checked locally, 4 cases). |
+| HK-Expense-01 backend fix | #330 ← fix PR from `ccr-21812d0c-0faa7r` | **FIX READY** | `database` CI failed on #330 (4 files: `20_rbac_escalation`, `99_user_admin`, `99v_staff_logins_rollout`, `99zzz…advanced_permissions`). Cause: `hk.expense.*` given to hub/zonal/staff/rider roles but not to `admin`, so `private.can_assign_role` stopped the Administrator assigning those roles. Fix: migration `20261206120000_hk_expense_admin_grants.sql`; staff-permission tests list `hk.expense.view`; new SQL test file for the expense RPCs (submit/decide/switch/vouchers/limits/cross-hub). Frontend files untouched (ChatGPT scope). |
+| Staging Web E2E red on #325 #333 #334 #337 | — | **INFRA, not code** | logs: "staging still busy after 1200s", "staging is not healthy (rpc/branding … 5 s)", roles `waitForURL` timeout. Re-run needed once staging is idle; #338 makes these advisory for browser-only PRs. |
+| Already in main (close candidates) | #212 #243 #244 #246 #296 | **OWNER: close** | `compare main...head` ahead_by = 0 for #212/#243/#244/#246; #296 merge into main is a no-op tree. |
+
+### Claude Backend Lead — Phase 02 (2026-12-06)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| #338 final check | #338 | **VERIFIED — owner merge** | head `297d939`: Tests `database` ✅, Release tests as Release Candidate: Web E2E 5/5 modules ✅ (roles, security, hk04, hkfinal, routepdf), Android APK ✅, Android E2E ✅, Release Gate ✅. Skipped steps are cache-only (Chromium install, emulator snapshot). `297d939` makes every planned check blocking (stricter). Cosmetic: Web E2E row dropped from the gate summary table. |
+| HK-04 staging drift | #326 (merged) | **FIXED on staging** | staging lacked `20261202210300` part B (`private.hk_day_rows` counted pickup+return twins → approved/waiting doubled) and `20261202210400` (`private.hk4_summary` totals per kind). Applied only these two private functions (public.hk4_save on staging is an SCC guard wrapper, kept). Staging bodies now equal main (md5 `629aa16c…`, `b7a079df…`); DEMO data: 6 rows → 3 people, approved 3. |
+| HK-Expense admin grant | #330 / #340 | **FIXED on staging + PR** | staging `admin` had no `hk.expense.*` → could not assign Hub Manager/Rider/Staff. Applied `20261206120000_hk_expense_admin_grants` on staging. |
+| #328 #335 REF-01c #315 backend | merged | **VERIFIED = main** | staging function bodies equal main for `da_rider_*`, `mp_pool_*`, `hr_*profile*`, `profile_field_*`, `route_plan_*` (comment-insensitive md5). Remaining staging-only differences are SCC guards (#323) and `push_kick` (staging push isolation). |
+| REF-01a invite + claim | #333 / #334 | **MAIN MERGED, CI running** | merged main into #333 (`c1db605`) and #333 into #334 (`e904ee6`), no conflicts. Local: invite 42/42, claim 37/37, rbac 16/16, user_admin 44/44. Security review: claim RPCs service_role only, OTP hashed, 5 tries / 5 sends, no takeover of an existing login. Note: SQL comment says the edge function deletes a half-made user; it deactivates it. |
+| SCC migration order + rollback | #323 | **FIXED, CI running** | with main merged, 5 HK-04 RPCs lost their release guard (`release_guard_gaps()`); new `20261206130000_module_release_reguard_after_main.sql` re-wraps them → gaps `{}`, 6 release-control test files + HK-04 test pass. Rollback deleted schema_migrations `20261202090000` (= main's hk_final02, on production) — fixed; rollback tested on a throwaway DB. Commit `23e7c46`. |
+| HK-Expense owner decision | #340 | **DECIDED** | Owner (2026-12-06): **Admin keeps `hk.expense.view/approve/configure`** so Admin can still assign Hub Manager / Rider / Staff / Zonal Manager. ChatGPT's `c34bd7a` (opposite approach) merged into #340 as `7b358dd`: kept its staff exact-array test and category validation (`20261206121500`, also applied on staging), dropped only the "admin cannot assign" assertions. #330 is fully contained in #340 (ancestor). |
+
+| Staging security audit | — | **CLEAN** | Supabase security advisor on staging: anon can execute only `public.branding()` (login page, by design); anon table read only `system_settings` rows with `is_public` (branding, language, timezone); 52 `private` tables with RLS on and no policy = deny-all by design; every `security definer` function has a fixed `search_path`; no public view without `security_invoker` readable by `authenticated`. The 12 public definer RPCs without an explicit `auth.uid()`/`has_permission` call all scope through `private.my_employee_id()`, `private.office_can()` or a permission-checking RPC (`vehicle_log_decide`, `vehicle_request_update`, `vehicle_overview`). Open (owner/settings): leaked-password protection is off in Auth; `pg_net` lives in `public`. |
+| REF-01a staging = PR | #333 / #334 | **VERIFIED** | the 7 `hr_account_invite_*` function bodies on staging equal #334 (md5, comments ignored); edge function `account-claim` v1 on staging equals the branch source. |
+
+### Claude Backend Lead — Operational Release (2026-12-06, evening)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| #340 (+#330) CI | #340 | **GREEN — owner merge** | head `57d6116`: `database` ✅, Web E2E ✅, Release Gate ✅, website ✅. #330's own Release Gate is red only because its Web E2E run was *cancelled* (concurrency), not failed; #330 ⊂ #340 → close #330 as duplicate after #340 merges. |
+| #338 Release Gate | #338 | **VERIFIED — owner merge** | head `297d939`: Release Gate, Web E2E, Android APK, Android E2E, `database` all ✅; GitHub `clean`. |
+| REF-01a SMS later-setup option | #334 | **DONE** | `fe79473`: `account-claim/sms.ts` adapter — provider set later by Edge Function secrets only (`SMS_FORMAT` json/form/get, field names, API key, sender ID, number style, success text); https only; no gateway = claim stays closed (503). 7 Node tests (`sms.test.mjs`) run in CI `database` job. CI at `fe79473`: `database` ✅, Web E2E ✅, Release Gate ✅. Setup guide: `audits/REF-01a_SMS_GATEWAY_SETUP.md` §2. |
+| Employee = User / designation role | #343 | **REVIEW (draft)** | Production read-only: 18 Commission Rider logins hold only `staff` (no `rider`), 20 Sorting + Loader logins only `staff` (no `loader`). `20261206150000_designation_role_parity.sql`: `rbac_designation_role_gaps` (read-only, scoped) + `rbac_designation_role_sync` (add-only via `user_admin_assign_role`). 17/17 SQL assertions locally; applied to **staging only** (DEMO: 0 gaps, anon no execute, sync no-op). |
+| Production roles nearly empty | — | **OWNER DECISION** | production `manager` 6 perms, `zonal_manager` 7, `rider`/`staff`/`data_entry` 1, `loader`/`driver`/`helper` 0 (staging/test seed: `hub_manager` 122, `zonal_manager` 162). Posts Data Entry / Driver / Helper default to `staff` though `data_entry`/`driver`/`helper` roles exist. Permission sets per role = business decision; not changed. |
+| Staging API errors (last 24 h) | — | **EXPLAINED, no bug** | `hk4_save` 500 ×11 = HK-04 E2E step 7, module switched off → guard `55000` (PostgREST maps to 500; test expects the code); 403s = security E2E refusals (expected); `roles`/`positions` 401 = anon refusals; 7× 502 `my_permissions` = staging gateway under E2E load. |
+| Duplicates among new PRs | #341 #342 | **no overlap** | ChatGPT frontend (staff reminder, sorting dispatch); no backend files. |
+
+#### Priority 03 — open PR triage (2026-12-06, measured against `origin/main`)
+
+**Closed 2026-12-06 with owner approval** (reason commented on each, branches kept): #296 #298 #244 #246 #212 #243 #153 #283 #150 #204 #225 #245 #310 #306 #282 #325. REF-01a claim migration comment fixed on #334 (`05cd7f4`: the edge function switches a half-made login off, it does not delete it).
+
+Method: GitHub PR file list per PR; files byte-identical in main; PR's added lines (≥12 chars) found in main; `git merge-tree` for conflicts; RPC names of PR migrations searched in main migrations. **No PR was closed or merged** — closing needs owner OK.
+
+| Group | PRs | Finding | Recommendation |
+|---|---|---|---|
+| Release candidates now | #338 | all checks ✅ at `297d939` | owner merge |
+| | #340 (+#330) | backend + 32 SQL tests; #330 ⊂ #340 | merge #340, close #330 as duplicate |
+| | #333 → #334 | REF-01a invite then claim, CI re-running | merge in order #333, #334 |
+| | #323 | SCC, guards re-wrapped; Web E2E ✅, Android E2E running | owner merge after Android |
+| | #295 | docs-only role audits, clean | merge or close (docs) |
+| Already in main (close) | #296, #298, #244, #246, #212, #243, #153 | 100% / 99% / 100% / 99.6% / 90% / 88% (33/55 files identical) / 82% of added lines already in main | close |
+| Superseded (close) | #283 | DE-R02 merchant-count check exists in main (`20261130180000` line 732, DE-S02) | close |
+| | #150 | its RPC is in main | close |
+| | #204, #225, #245 | SCC docs → #323; hub registers → HK-A02/HK-04; Data Entry batch → DE-S01/S02 | close |
+| | #310, #306, #282 | old release-record docs, conflict with current DEPLOYMENT_LOG | close (records already on main) |
+| Expired | #325 | launch countdown until 3 Dec 2026 17:15 BDT | close |
+| Old feature, not in main (143 behind, conflicts) | #253 list-tools config, #209 office auto/garage, #210 manager hub register submit, #197 pending-review fixes, #151 morning attendance (3 fns), #220 problem center, #223/#224 duty phase 2 | RPCs missing in main | owner decides: revive = recreate on a fresh branch from main (no rebase of 500+ commits), else close |
+| Old frontend/CI (ChatGPT / owner lane) | #134 #136 #137 #138 #142 #145 #147 #156 #171 #175 #178 #194 | 143 behind, conflicts | ChatGPT triage; most likely close |
+| Active, other lane | #337 fleet (5 behind, no conflict), #339 RT-01A (conflict), #314/#308 Android release tests (9 behind, no conflict; #308 now a 1-line delta) | — | owner of each PR |
 
 ## 6. GitHub Issues Coordination
 
