@@ -221,6 +221,7 @@ try {
         return j({ access_token: token, refresh_token: 'second-fixture-refresh' })
       }
       if (u.includes('/functions/v1/admin-users')) { const b = r.request().postDataJSON(); if (b?.action === 'change_password') { pwChanged.push(b); return j({ ok: true }) } }
+      if (u.includes('rpc/hub_register_switches')) return j({ delivery_cash: true, pickup_return: true, pending_return: true, attendance: true, hub_expense: true })
       // employee_mgmt_access (EM-02): what the employee pages and the menu rows may do, taken from the same grants the test sets
       if (u.includes('rpc/employee_mgmt_access')) {
         const gs = scopedGrants ?? (permsNow ? permsNow.map(c => ({ permission_code: c })) : plainStaff ? [] : [{ permission_code: '*', is_super: true }])
