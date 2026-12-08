@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { addDays, todayDhaka } from '../../lib/dailyAccounts'
+import { expensePath, expensePermission } from '../../lib/hubExpense'
 import { usePrefs } from '../../lib/prefs'
 import { BOOKS, DAY_STATES, STATE_META, bookOf, bookPath, bookStatus, groupByYear, notFinalDays, parseArchiveAt,
   type Book, type BookKind, type DayState, type Overview } from '../../lib/registerBooks'
@@ -32,6 +33,10 @@ export function RegisterArchive() {
 
   return <AppShell title={title} subtitle={hub?.name}>
     <WritingNote />
+    {book?.kind === 'hub_expense' && hub && can(expensePermission) &&
+      <Link className="reg-open" to={expensePath + '?' + new URLSearchParams(at.date ? { hub: hub.id, d: at.date } : { hub: hub.id })}>
+        {L('হাবের খরচের খাতা খুলুন', 'Open the hub expense register')}
+      </Link>}
     {!books.length ? <p className="notice" role="status">{L('এই পাতা দেখার অনুমতি আপনার রোলে নেই।', 'Your role may not open this page.')}</p>
       : hubs.error ? <p className="da-error" role="alert">{wfFriendly(hubs.error)}</p>
       : hubs.loading ? <Loading />

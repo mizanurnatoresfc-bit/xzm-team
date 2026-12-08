@@ -1320,6 +1320,65 @@
 | Employee Management EM-01..04B | #241–#246 | PENDING | stacked draft PRs, backend WIP; EM-02 (#242) is the base |
 | System Control Center #204 | #204 | docs only | not release work |
 
+### Claude Backend Lead — 2026-12-06 (owner priority order)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| Release follow-ups (advisory staging E2E for browser-only PRs) | #338 | **READY — awaiting owner merge** | conflict already resolved in `93d6457` (0 behind main, GitHub `clean`); latest Release tests run 47516800795 = Release Gate success, Web E2E success, Android E2E success; Tests run 47516789354 `database` success. Gate still blocks on backend (`supabase/`) PRs, Release Candidates and manual runs (plan.mjs checked locally, 4 cases). |
+| HK-Expense-01 backend fix | #330 ← fix PR from `ccr-21812d0c-0faa7r` | **FIX READY** | `database` CI failed on #330 (4 files: `20_rbac_escalation`, `99_user_admin`, `99v_staff_logins_rollout`, `99zzz…advanced_permissions`). Cause: `hk.expense.*` given to hub/zonal/staff/rider roles but not to `admin`, so `private.can_assign_role` stopped the Administrator assigning those roles. Fix: migration `20261206120000_hk_expense_admin_grants.sql`; staff-permission tests list `hk.expense.view`; new SQL test file for the expense RPCs (submit/decide/switch/vouchers/limits/cross-hub). Frontend files untouched (ChatGPT scope). |
+| Staging Web E2E red on #325 #333 #334 #337 | — | **INFRA, not code** | logs: "staging still busy after 1200s", "staging is not healthy (rpc/branding … 5 s)", roles `waitForURL` timeout. Re-run needed once staging is idle; #338 makes these advisory for browser-only PRs. |
+| Already in main (close candidates) | #212 #243 #244 #246 #296 | **OWNER: close** | `compare main...head` ahead_by = 0 for #212/#243/#244/#246; #296 merge into main is a no-op tree. |
+
+### Claude Backend Lead — Phase 02 (2026-12-06)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| #338 final check | #338 | **VERIFIED — owner merge** | head `297d939`: Tests `database` ✅, Release tests as Release Candidate: Web E2E 5/5 modules ✅ (roles, security, hk04, hkfinal, routepdf), Android APK ✅, Android E2E ✅, Release Gate ✅. Skipped steps are cache-only (Chromium install, emulator snapshot). `297d939` makes every planned check blocking (stricter). Cosmetic: Web E2E row dropped from the gate summary table. |
+| HK-04 staging drift | #326 (merged) | **FIXED on staging** | staging lacked `20261202210300` part B (`private.hk_day_rows` counted pickup+return twins → approved/waiting doubled) and `20261202210400` (`private.hk4_summary` totals per kind). Applied only these two private functions (public.hk4_save on staging is an SCC guard wrapper, kept). Staging bodies now equal main (md5 `629aa16c…`, `b7a079df…`); DEMO data: 6 rows → 3 people, approved 3. |
+| HK-Expense admin grant | #330 / #340 | **FIXED on staging + PR** | staging `admin` had no `hk.expense.*` → could not assign Hub Manager/Rider/Staff. Applied `20261206120000_hk_expense_admin_grants` on staging. |
+| #328 #335 REF-01c #315 backend | merged | **VERIFIED = main** | staging function bodies equal main for `da_rider_*`, `mp_pool_*`, `hr_*profile*`, `profile_field_*`, `route_plan_*` (comment-insensitive md5). Remaining staging-only differences are SCC guards (#323) and `push_kick` (staging push isolation). |
+| REF-01a invite + claim | #333 / #334 | **MAIN MERGED, CI running** | merged main into #333 (`c1db605`) and #333 into #334 (`e904ee6`), no conflicts. Local: invite 42/42, claim 37/37, rbac 16/16, user_admin 44/44. Security review: claim RPCs service_role only, OTP hashed, 5 tries / 5 sends, no takeover of an existing login. Note: SQL comment says the edge function deletes a half-made user; it deactivates it. |
+| SCC migration order + rollback | #323 | **FIXED, CI running** | with main merged, 5 HK-04 RPCs lost their release guard (`release_guard_gaps()`); new `20261206130000_module_release_reguard_after_main.sql` re-wraps them → gaps `{}`, 6 release-control test files + HK-04 test pass. Rollback deleted schema_migrations `20261202090000` (= main's hk_final02, on production) — fixed; rollback tested on a throwaway DB. Commit `23e7c46`. |
+| HK-Expense owner decision | #340 | **DECIDED** | Owner (2026-12-06): **Admin keeps `hk.expense.view/approve/configure`** so Admin can still assign Hub Manager / Rider / Staff / Zonal Manager. ChatGPT's `c34bd7a` (opposite approach) merged into #340 as `7b358dd`: kept its staff exact-array test and category validation (`20261206121500`, also applied on staging), dropped only the "admin cannot assign" assertions. #330 is fully contained in #340 (ancestor). |
+
+| Staging security audit | — | **CLEAN** | Supabase security advisor on staging: anon can execute only `public.branding()` (login page, by design); anon table read only `system_settings` rows with `is_public` (branding, language, timezone); 52 `private` tables with RLS on and no policy = deny-all by design; every `security definer` function has a fixed `search_path`; no public view without `security_invoker` readable by `authenticated`. The 12 public definer RPCs without an explicit `auth.uid()`/`has_permission` call all scope through `private.my_employee_id()`, `private.office_can()` or a permission-checking RPC (`vehicle_log_decide`, `vehicle_request_update`, `vehicle_overview`). Open (owner/settings): leaked-password protection is off in Auth; `pg_net` lives in `public`. |
+| REF-01a staging = PR | #333 / #334 | **VERIFIED** | the 7 `hr_account_invite_*` function bodies on staging equal #334 (md5, comments ignored); edge function `account-claim` v1 on staging equals the branch source. |
+
+### Claude Backend Lead — Operational Release (2026-12-06, evening)
+
+| Item | PR | Status | Evidence |
+|---|---|---|---|
+| #340 (+#330) CI | #340 | **GREEN — owner merge** | head `57d6116`: `database` ✅, Web E2E ✅, Release Gate ✅, website ✅. #330's own Release Gate is red only because its Web E2E run was *cancelled* (concurrency), not failed; #330 ⊂ #340 → close #330 as duplicate after #340 merges. |
+| #338 Release Gate | #338 | **VERIFIED — owner merge** | head `297d939`: Release Gate, Web E2E, Android APK, Android E2E, `database` all ✅; GitHub `clean`. |
+| REF-01a SMS later-setup option | #334 | **DONE** | `fe79473`: `account-claim/sms.ts` adapter — provider set later by Edge Function secrets only (`SMS_FORMAT` json/form/get, field names, API key, sender ID, number style, success text); https only; no gateway = claim stays closed (503). 7 Node tests (`sms.test.mjs`) run in CI `database` job. CI at `fe79473`: `database` ✅, Web E2E ✅, Release Gate ✅. Setup guide: `audits/REF-01a_SMS_GATEWAY_SETUP.md` §2. |
+| Employee = User / designation role | #343 | **REVIEW (draft)** | Production read-only: 18 Commission Rider logins hold only `staff` (no `rider`), 20 Sorting + Loader logins only `staff` (no `loader`). `20261206150000_designation_role_parity.sql`: `rbac_designation_role_gaps` (read-only, scoped) + `rbac_designation_role_sync` (add-only via `user_admin_assign_role`). 17/17 SQL assertions locally; applied to **staging only** (DEMO: 0 gaps, anon no execute, sync no-op). |
+| Production roles nearly empty | — | **OWNER DECISION** | production `manager` 6 perms, `zonal_manager` 7, `rider`/`staff`/`data_entry` 1, `loader`/`driver`/`helper` 0 (staging/test seed: `hub_manager` 122, `zonal_manager` 162). Posts Data Entry / Driver / Helper default to `staff` though `data_entry`/`driver`/`helper` roles exist. Permission sets per role = business decision; not changed. |
+| Staging API errors (last 24 h) | — | **EXPLAINED, no bug** | `hk4_save` 500 ×11 = HK-04 E2E step 7, module switched off → guard `55000` (PostgREST maps to 500; test expects the code); 403s = security E2E refusals (expected); `roles`/`positions` 401 = anon refusals; 7× 502 `my_permissions` = staging gateway under E2E load. |
+| Duplicates among new PRs | #341 #342 | **no overlap** | ChatGPT frontend (staff reminder, sorting dispatch); no backend files. |
+
+#### Priority 03 — open PR triage (2026-12-06, measured against `origin/main`)
+
+**Closed 2026-12-06 with owner approval** (reason commented on each, branches kept): #296 #298 #244 #246 #212 #243 #153 #283 #150 #204 #225 #245 #310 #306 #282 #325. REF-01a claim migration comment fixed on #334 (`05cd7f4`: the edge function switches a half-made login off, it does not delete it).
+
+Method: GitHub PR file list per PR; files byte-identical in main; PR's added lines (≥12 chars) found in main; `git merge-tree` for conflicts; RPC names of PR migrations searched in main migrations. **No PR was closed or merged** — closing needs owner OK.
+
+| Group | PRs | Finding | Recommendation |
+|---|---|---|---|
+| Release candidates now | #338 | all checks ✅ at `297d939` | owner merge |
+| | #340 (+#330) | backend + 32 SQL tests; #330 ⊂ #340 | merge #340, close #330 as duplicate |
+| | #333 → #334 | REF-01a invite then claim, CI re-running | merge in order #333, #334 |
+| | #323 | SCC, guards re-wrapped; Web E2E ✅, Android E2E running | owner merge after Android |
+| | #295 | docs-only role audits, clean | merge or close (docs) |
+| Already in main (close) | #296, #298, #244, #246, #212, #243, #153 | 100% / 99% / 100% / 99.6% / 90% / 88% (33/55 files identical) / 82% of added lines already in main | close |
+| Superseded (close) | #283 | DE-R02 merchant-count check exists in main (`20261130180000` line 732, DE-S02) | close |
+| | #150 | its RPC is in main | close |
+| | #204, #225, #245 | SCC docs → #323; hub registers → HK-A02/HK-04; Data Entry batch → DE-S01/S02 | close |
+| | #310, #306, #282 | old release-record docs, conflict with current DEPLOYMENT_LOG | close (records already on main) |
+| Expired | #325 | launch countdown until 3 Dec 2026 17:15 BDT | close |
+| Old feature, not in main (143 behind, conflicts) | #253 list-tools config, #209 office auto/garage, #210 manager hub register submit, #197 pending-review fixes, #151 morning attendance (3 fns), #220 problem center, #223/#224 duty phase 2 | RPCs missing in main | owner decides: revive = recreate on a fresh branch from main (no rebase of 500+ commits), else close |
+| Old frontend/CI (ChatGPT / owner lane) | #134 #136 #137 #138 #142 #145 #147 #156 #171 #175 #178 #194 | 143 behind, conflicts | ChatGPT triage; most likely close |
+| Active, other lane | #337 fleet (5 behind, no conflict), #339 RT-01A (conflict), #314/#308 Android release tests (9 behind, no conflict; #308 now a 1-line delta) | — | owner of each PR |
+
 ## 6. GitHub Issues Coordination
 
 - **Live board:** https://github.com/mizanurnatoresfc-bit/xzm-team/issues
