@@ -1,6 +1,6 @@
 # Opens "My sorting duty" (/app/fleet/mine) after sign-in and waits for the duty card's load line.
 # Way 1: the staff home has a row "আমার সর্টিং ডিউটি — <center>" (may be below the fold).
-# Way 2 (a home without that row, e.g. a manager's): the "আরও" drawer → "আমার গাড়ি (ড্রাইভার / হেল্পার)".
+# Way 2 (a home without that row, e.g. a manager's): the "আরও" drawer → "আমার সর্টিং ডিউটি" (shown to anyone on sorting duty).
 # Texts are matched as "contains" ([\s\S]*…[\s\S]*): the WebView often joins neighbouring texts into one node,
 # and the "আরও" tab reads "আরও , ২টি অপেক্ষায়" when something waits (run 48084171315).
 appId: com.xzmteam.erp.staging
@@ -27,11 +27,11 @@ appId: com.xzmteam.erp.staging
       - takeScreenshot: ${ROLE}-00-home-no-duty-row
       - tapOn: '(আরও|More)( ?, [\s\S]*)?'
       - scrollUntilVisible:
-          element: '[\s\S]*(ড্রাইভার / হেল্পার|My vehicle \(crew\))[\s\S]*'
+          element: '[\s\S]*(আমার সর্টিং ডিউটি|My sorting duty)[\s\S]*'
           direction: DOWN
           timeout: 40000
           centerElement: true
-      - tapOn: '[\s\S]*(ড্রাইভার / হেল্পার|My vehicle \(crew\))[\s\S]*'
+      - tapOn: '[\s\S]*(আমার সর্টিং ডিউটি|My sorting duty)[\s\S]*'
 - scrollUntilVisible:
     element: '[\s\S]*(আজকের লোড:|আজ পাঠানোর মতো লোড নেই)[\s\S]*'
     direction: DOWN
