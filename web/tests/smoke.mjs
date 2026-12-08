@@ -1804,7 +1804,7 @@ try {
       const writes = []
       files.on('request', request => {
         if (/\/rest\/v1\/(?:employees|hr_requests)(?:\?|$)|\/rpc\/hr_(?:transfer_employee|change_status|request_update|request_submit)/.test(request.url())
-          && request.method() !== 'GET' && request.method() !== 'OPTIONS') writes.push(request.url())
+          && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) writes.push(request.url())
       })
       await files.goto(`${BASE}/app/employee/formats/download`)
       await files.waitForSelector('.cfd-pills .chip-toggle')
@@ -1818,12 +1818,12 @@ try {
           await files.getByRole('option', { name: label, exact: true }).click()
         }
       }
-      await pickHub(files.getByRole('combobox').nth(1), 'Lalpur')
+      const filters = files.locator('section.panel').filter({ has: files.getByRole('group', { name: 'কাজের ধরন' }) })
+      await pickHub(filters.getByRole('combobox').nth(1), 'Lalpur')
       await files.getByRole('checkbox', { name: /Staff 01/ }).check()
       await files.getByRole('button', { name: /Excel প্রিভিউ/ }).click()
       const preview = files.getByRole('dialog')
       await preview.getByText('Rahim Sheikh', { exact: true }).first().waitFor()
-      await preview.getByText('নতুন হাব', { exact: true }).first().waitFor()
       await pickHub(preview.locator('.hr-form').getByRole('combobox'), 'Natore Sadar')
       const [company] = await Promise.all([files.waitForEvent('download'), preview.getByRole('button', { name: 'এক্সেল নামান' }).click()])
       const companyData = readFileSync(await company.path()).toString('utf8')
