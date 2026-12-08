@@ -147,4 +147,21 @@ select tests.logout();
 
 select tests.ok((select review_level from private.hk_expenses where amount = 150) = 'zonal', 'an amount above the zone''s manager limit goes to the zonal manager');
 select tests.ok((select count(*) from private.hk_expense_events) >= 7, 'every action is written to the event log');
+
+-- Exercise the production role code with the same hub-scoped manager assignments.
+update public.roles set code = 'manager' where code = 'hub_manager';
+delete from public.role_permissions rp using public.roles r, public.permissions p
+where rp.role_id = r.id and rp.permission_id = p.id and r.code = 'manager' and p.code like 'hk.expense.%';
+\ir ../migrations/20261208160500_hk_expense_manager_role.sql
+select tests.login(tests.id('hub_mgr'));
+select tests.ok((public.hk_expense_book(tests.id('hub_a1'), (select t from td)) ->> 'review')::boolean,
+  'the production manager can review their own hub expense register');
+select tests.ok(exists (
+  select 1 from jsonb_array_elements(public.hk_expense_book(tests.id('hub_a1'), (select t from td)) -> 'categories') c
+  where c ->> 'code' = 'internet' and (c ->> 'allowed')::boolean
+), 'the production manager can submit standard manager categories');
+select tests.throws(format($$select public.hk_expense_book(%L, (select t from td))$$, tests.id('hub_b1')),
+  'the production manager cannot open another hub expense register', '42501');
+select tests.logout();
+
 rollback;
