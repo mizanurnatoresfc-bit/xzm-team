@@ -185,6 +185,7 @@ export const routeModules: Readonly<Record<string, string>> = Object.freeze({
   '/app/hub-registers/duties': 'hub-registers.duties',
   '/app/hub-registers/attendance': 'hub-registers.attendance',
   '/app/hub-registers/pickup-return': 'hub-registers.pickup-return',
+  '/app/hub-registers/expense': 'hub-registers.expense',   // HK-Expense-01 (#330): registered ahead of the page so it is never closed for everyone
   '/app/registers': 'registers',
 })
 
@@ -348,6 +349,7 @@ export const moduleRegistry: Readonly<Record<string, string | null>> = Object.fr
   'hub-registers.duties': 'hub-registers',
   'hub-registers.attendance': 'hub-registers',
   'hub-registers.pickup-return': 'hub-registers',
+  'hub-registers.expense': 'hub-registers',
   'registers': null,
   'routes.tab-pdfs': 'routes',
   'hr.formats': 'hr',

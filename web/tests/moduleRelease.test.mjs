@@ -69,6 +69,7 @@ test('pages main shipped after the first control-center release resolve to a mod
   assert.equal(moduleForAddress('/app/data-entry/live'), 'data-entry.live')
   assert.equal(moduleForAddress('/app/data-entry/targets'), 'data-entry.team')
   assert.equal(moduleForAddress('/app/hub-registers/pickup-return'), 'hub-registers.pickup-return')
+  assert.equal(moduleForAddress('/app/hub-registers/expense'), 'hub-registers.expense')
   assert.equal(moduleForAddress('/app/registers?book=attendance'), 'registers')
   assert.equal(moduleForAddress('/app/routes?tab=pdfs'), 'routes.tab-pdfs')
   assert.equal(moduleForAddress('/app/routes/parcel-pdfs'), 'routes.tab-pdfs')
