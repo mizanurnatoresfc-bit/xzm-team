@@ -6,7 +6,7 @@
 --                   with one line for Pilot Rider 2 (the existing da_start_session / da_save_rider_line). Rider 1 can then
 --                   send (da_rider_submit) and take back (da_rider_withdraw); the manager sees it on the sheet.
 --   2. Driver/Helper — truck PILOT-V1 at PILOT-HUB, driver and helper assigned (vehicle_assignments); each sees it in fleet_mine.
---   3. Sorting    — sorting center PILOT-SC, sorter + loader on duty (sorting_staff), sorting route PILOT-SR1 → PILOT-HUB
+--   3. Sorting    — sorting center PILOT-SC, sorter + loader + a second loader who may start the trip on duty (sorting_staff), sorting route PILOT-SR1 → PILOT-HUB
 --                   with PILOT-V1 and its driver, and today's sample load: 12 parcels / 2 bags sent to PILOT-HUB.
 --                   Flow: sorter starts dispatch → driver arrives → Pilot Hub Manager receives → helper finishes.
 --
@@ -29,7 +29,7 @@ declare
   v1 uuid := md5('xzm-demo-pilot/vehicle')::uuid;
   rt uuid := md5('xzm-demo-pilot/hub-route')::uuid;
   sr uuid := md5('xzm-demo-pilot/sorting-route')::uuid;
-  r_mgr uuid; r_rider uuid; r_staff uuid;
+  r_mgr uuid; r_rider uuid; r_staff uuid; r_zonal uuid;
   p record; v_sess uuid; v_lines int; v_msg text; v_out jsonb := '{}'::jsonb;
 begin
   -- ---------- 0. where are we ----------
@@ -50,6 +50,7 @@ begin
   if r_mgr is null then select id into r_mgr from public.roles where code = 'manager' and archived_at is null; end if;
   select id into r_rider from public.roles where code = 'rider' and archived_at is null;
   select id into r_staff from public.roles where code = 'staff' and archived_at is null;
+  select id into r_zonal from public.roles where code = 'zonal_manager' and archived_at is null;
   if r_mgr is null or r_rider is null or r_staff is null then raise exception 'pilot seed: hub manager / rider / staff role missing'; end if;
 
   -- ---------- 1. zone and hub ----------
@@ -68,7 +69,8 @@ begin
     ('driver',  'Pilot Driver',      '990704', r_staff),
     ('helper',  'Pilot Helper',      '990705', r_staff),
     ('sorter',  'Pilot Sorter',      '990706', r_staff),
-    ('loader',  'Pilot Loader',      '990707', r_staff);
+    ('loader',  'Pilot Loader',      '990707', r_staff),
+    ('loader-perm', 'Pilot Loader (trip start)', '990708', r_staff);   -- a Loader who may start the trip: see 5b
   -- an existing hub position for each (none is created: positions are shared). The staff lists group people by the
   -- position's category, so a pilot without one shows in no staff list. Left empty where no such position exists.
   alter table pilot_people add column if not exists pos uuid;
@@ -77,7 +79,7 @@ begin
       and (po.code::text = x.key or po.code::text ilike '%-' || x.key)
     order by (po.code::text = x.key) desc, po.code limit 1)
   from (values ('manager', 'hub_manager'), ('rider1', 'rider'), ('rider2', 'rider'), ('driver', 'staff'), ('helper', 'staff'),
-               ('sorter', 'staff'), ('loader', 'staff')) x(k, key)
+               ('sorter', 'staff'), ('loader', 'staff'), ('loader-perm', 'staff')) x(k, key)
   where pp.k = x.k;
   for p in select * from pilot_people loop
     insert into auth.users (id, email, raw_user_meta_data)
@@ -120,6 +122,15 @@ begin
                  email_confirmed_at = coalesce(email_confirmed_at, now()), aud = coalesce(aud, 'authenticated'), role = coalesce(role, 'authenticated')
                where email like 'pilot-%@pilot.xzmteam.invalid'$q$ using pw;
   end if;
+  -- a pilot login added after the others were given a password takes the same one (the stored hash of Pilot Loader is
+  -- copied; nobody has to type or see the password), so a re-run without xzm.pilot_password still leaves it able to sign in
+  if env = 'staging' then
+    execute $q$update auth.users u set encrypted_password = s.encrypted_password, email_confirmed_at = coalesce(u.email_confirmed_at, now())
+               from auth.users s
+               where s.id = $1 and coalesce(s.encrypted_password, '') <> ''
+                 and u.email like 'pilot-%@pilot.xzmteam.invalid' and coalesce(u.encrypted_password, '') = ''$q$
+      using md5('xzm-demo-pilot/user/loader')::uuid;
+  end if;
 
   -- ---------- 3. Rider: route + today's open khata ----------
   insert into public.hub_routes (id, hub_id, zone_id, code, name, areas)
@@ -159,10 +170,18 @@ begin
   insert into public.sorting_centers (id, code, name, zone_id) values (sc, 'PILOT-SC', 'Pilot sorting center (test only)', z)
   on conflict (id) do nothing;
   insert into public.sorting_staff (center_id, zone_id, employee_id, role, effective_from)
-  select sc, z, md5('xzm-demo-pilot/employee/' || k)::uuid, k, v_today - 30
-  from (values ('sorter'), ('loader')) x(k)
+  select sc, z, md5('xzm-demo-pilot/employee/' || k)::uuid, x.duty, v_today - 30
+  from (values ('sorter', 'sorter'), ('loader', 'loader'), ('loader-perm', 'loader')) x(k, duty)
   where not exists (select 1 from public.sorting_staff s where s.center_id = sc
                       and s.employee_id = md5('xzm-demo-pilot/employee/' || x.k)::uuid and s.effective_to is null);
+  -- 5b. "Pilot Loader (trip start)": the same Loader duty, plus the existing permission that lets a Loader start the trip
+  --     (sorting.parcel.create in the route's zone). No such permission exists on its own, so it comes from the existing
+  --     zonal_manager role, at the pilot zone only. Pilot Loader keeps `staff` alone and stays view-only.
+  if r_zonal is null then raise exception 'pilot seed: zonal_manager role missing'; end if;
+  insert into public.user_roles (user_id, role_id, scope_type, zone_id)
+  select md5('xzm-demo-pilot/user/loader-perm')::uuid, r_zonal, 'zone', z
+  where not exists (select 1 from public.user_roles ur where ur.user_id = md5('xzm-demo-pilot/user/loader-perm')::uuid
+                      and ur.role_id = r_zonal and ur.zone_id = z and ur.revoked_at is null);
   insert into public.sorting_routes (id, center_id, zone_id, code, name, vehicle_id, driver_id)
   values (sr, sc, z, 'PILOT-SR1', 'Pilot sorting route 1', v1, md5('xzm-demo-pilot/employee/driver')::uuid)
   on conflict (id) do nothing;

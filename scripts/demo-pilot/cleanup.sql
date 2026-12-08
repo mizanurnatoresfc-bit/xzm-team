@@ -1,6 +1,6 @@
 -- XZM TEAM — DEMO Pilot cleanup: removes ONLY what scripts/demo-pilot/seed.sql built and what the pilot logins did.
 --
--- How it finds the pilot's rows: it starts from the pilot zone (PILOT-DEMO) and the 7 pilot logins (fixed ids), then
+-- How it finds the pilot's rows: it starts from the pilot zone (PILOT-DEMO) and the 8 pilot logins (fixed ids), then
 -- follows every foreign key, in every schema, to the rows that point at them (hub → routes → khata → lines → events …,
 -- login → roles, notifications, auth sessions …), until nothing new is found. A row outside that set that points at a
 -- pilot row through an ON DELETE SET NULL / SET DEFAULT key would have to be changed, so cleanup refuses instead.
@@ -23,9 +23,9 @@ declare
   dry boolean := coalesce(current_setting('xzm.pilot_dry', true), '') = 'on';
   z uuid := md5('xzm-demo-pilot/zone')::uuid;
   p_users uuid[] := array(select md5('xzm-demo-pilot/user/' || k)::uuid
-                          from unnest(array['manager','rider1','rider2','driver','helper','sorter','loader']) k);
+                          from unnest(array['manager','rider1','rider2','driver','helper','sorter','loader','loader-perm']) k);
   p_emps  uuid[] := array(select md5('xzm-demo-pilot/employee/' || k)::uuid
-                          from unnest(array['manager','rider1','rider2','driver','helper','sorter','loader']) k);
+                          from unnest(array['manager','rider1','rider2','driver','helper','sorter','loader','loader-perm']) k);
   fk record; v_rel regclass; trg record; v_trg text[] := '{}'; v_pass int := 0; v_done boolean; n bigint; added bigint; round int := 0; cond text; v_bad text; v_report jsonb := '{}'::jsonb;
   col record; ids uuid[]; v_left jsonb := '{}'::jsonb;
 begin

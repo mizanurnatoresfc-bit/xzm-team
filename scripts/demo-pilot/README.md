@@ -13,9 +13,13 @@ real staff and their roles, DEMO-HUB and the Release Gate are not touched: every
 ## What the seed builds
 
 - Zone **PILOT-DEMO** and hub **PILOT-HUB** (own GPS 24.41, 88.99), inside the oldest organization.
-- 7 pilot logins `pilot-<k>@pilot.xzmteam.invalid` with staff records 990701–990707, all scoped to PILOT-HUB:
+- 8 pilot logins `pilot-<k>@pilot.xzmteam.invalid` with staff records 990701–990708, all scoped to PILOT-HUB:
   manager (`hub_manager`, or `manager` where that is the hub role), rider1 and rider2 (`rider`), and driver, helper, sorter
   and loader (`staff`; their duty comes from the vehicle crew and sorting staff tables, not from a role).
+- `pilot-loader-perm` (990708, "Pilot Loader (trip start)") is a second Loader on the same duty who may start the
+  trip. That needs the existing `sorting.parcel.create` permission in the route's zone, which no role carries on its
+  own, so this login also holds `zonal_manager` at the pilot zone only. `pilot-loader` keeps `staff` alone and is
+  view-only. On staging a login added after the others takes their password (the stored hash is copied).
 - **Rider:** route PILOT-R1 is given to rider1. The pilot manager opens today's khata, and their part starts with one line
   for rider2. Rider1 can then send and take back lines (`da_rider_submit` / `da_rider_withdraw`), and the manager sees them
   on `da_sheet`.
@@ -37,7 +41,7 @@ Set exactly one target before running:
 - `set xzm.pilot_env = 'staging'` runs only on a database named `postgres` that has `DEMO-HUB`, which is staging.
 - Production has no DEMO-HUB, so it fails both checks. Nothing set means the script refuses.
 
-Cleanup builds the set to delete from the pilot zone and the 7 pilot logins. It follows every foreign key, in every
+Cleanup builds the set to delete from the pilot zone and the 8 pilot logins. It follows every foreign key, in every
 schema, and also includes the pilot logins' own notifications, which have no foreign key. It **stops and changes
 nothing** if that set would reach any of these:
 
@@ -90,7 +94,7 @@ reset xzm.pilot_dry;       \i scripts/demo-pilot/cleanup.sql   -- when the pilot
 
 Check these before the first staging run:
 
-- **No clash:** no staging rows already use employee codes 990701–990707, or the codes PILOT-DEMO, PILOT-HUB, PILOT-R1,
+- **No clash:** no staging rows already use employee codes 990701–990708, or the codes PILOT-DEMO, PILOT-HUB, PILOT-R1,
   PILOT-V1, PILOT-SC or PILOT-SR1.
 - **Signing in:** the seed writes `auth.users` directly, so on real Supabase Auth it also fills the columns GoTrue
   reads: `instance_id`, `created_at`/`updated_at`, the token columns (`''`) and the `email` identity. Without them,
