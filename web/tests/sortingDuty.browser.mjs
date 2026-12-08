@@ -41,7 +41,7 @@ async function open(browser, { mine, refuse = false }) {
     if (u.includes('rpc/my_menu')) return j(MENU)
     if (u.includes('rpc/my_employee_id')) return j('e7')
     if (u.includes('/rest/v1/employees')) return j([{ id: 'e7', employee_code: '7007', full_name: 'DEMO Loader', mobile: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p1', status: 'active' }])
-    if (u.includes('rpc/sorting_my_routes')) return j(trip ? [{ ...mine, trip_id: trip, departed_at: '2026-12-08T04:30:00Z' }] : [mine])
+    if (u.includes('rpc/sorting_my_routes')) return j(!mine ? [] : trip ? [{ ...mine, trip_id: trip, departed_at: '2026-12-08T04:30:00Z' }] : [mine])
     if (u.includes('rpc/sorting_dispatch_start')) {
       starts.push(r.request().postDataJSON())
       if (refuse) return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: '42501', message: 'এই রুট ছাড়ার অনুমতি নেই', details: null, hint: null }) })
@@ -57,7 +57,8 @@ async function open(browser, { mine, refuse = false }) {
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(`${BASE}/app/fleet/mine`)
   const card = page.locator('section.sort-mine')
-  await card.waitFor({ timeout: 15000 })
+  if (mine) await card.waitFor({ timeout: 15000 })
+  else await page.locator('.side-user').waitFor({ state: 'attached', timeout: 15000 })
   return { ctx, page, card, errors, starts }
 }
 
@@ -131,5 +132,17 @@ try {
     await startButton(card).waitFor({ timeout: 10000 })
     await ctx.close()
     ok('sorter still gets the start button') }
+
+  { // 7. the menu: "আমার সর্টিং ডিউটি" is there for a person on sorting duty (any home, e.g. a manager's), and only for them
+    const duty = 'a.nl[href="/app/fleet/mine"]'
+    const on = await open(browser, { mine: route({ can_dispatch: true }) })
+    await on.page.locator(duty).waitFor({ state: 'attached', timeout: 10000 })
+    assert.match(await on.page.locator(duty).textContent(), /আমার সর্টিং ডিউটি/)
+    await on.ctx.close()
+    const off = await open(browser, { mine: null })
+    await off.page.waitForTimeout(1500)
+    assert.equal(await off.page.locator(duty).count(), 0, 'no duty, no menu row')
+    await off.ctx.close()
+    ok('menu shows the sorting duty link only to a person on sorting duty') }
 } finally { await browser.close(); srv.kill() }
 console.log(`\n${passed} passed`)
