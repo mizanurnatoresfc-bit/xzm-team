@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ANON_KEY, ACCOUNTS, PASSWORD, STAGING_REF, PRODUCTION_REF, SUPABASE_URL, HUB_CODES, apiLogin, select } from '../release-tests/lib.mjs'
 
@@ -31,7 +32,9 @@ async function prepare() {
   })
   const js = readdirSync(new URL('assets/', dist)).filter(f => f.endsWith('.js')).map(f => readFileSync(new URL('assets/' + f, dist), 'utf8')).join('')
   assert(js.includes(STAGING_REF) && !js.includes(PRODUCTION_REF), 'Expected a staging-only build')
-  server = spawn('npx', ['vite', 'preview', '--outDir', 'dist-expense-demo', '--host', '127.0.0.1', '--port', '4301', '--strictPort'], { cwd: web })
+  // Launch Vite directly so killing this child also stops the preview listener.
+  const vite = fileURLToPath(new URL('node_modules/vite/bin/vite.js', web))
+  server = spawn(process.execPath, [vite, 'preview', '--outDir', 'dist-expense-demo', '--host', '127.0.0.1', '--port', '4301', '--strictPort'], { cwd: web })
   for (let attempt = 0; attempt < 40; attempt += 1) {
     if (await fetch(LOCAL).then(r => r.ok, () => false)) return
     await sleep(250)
@@ -138,7 +141,7 @@ try {
   await shot(zone, 'HK-Expense-DEMO-Month')
   console.log('PASS DEMO Hub: real file upload and retrieval, mandatory voucher, manager return, staff correction, manager approval, zonal approval and monthly register')
 } finally {
+  server?.kill()
   await Promise.all(contexts.map(context => context.close()))
   await browser?.close()
-  server?.kill()
 }
