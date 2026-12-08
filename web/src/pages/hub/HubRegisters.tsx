@@ -28,6 +28,7 @@ export function HubRegisters() {
   const [showQueue, setShowQueue] = useState(false)
   const [showPending, setShowPending] = useState(false)
   const [showMonth, setShowMonth] = useState(false)
+  const [retrying, setRetrying] = useState(false)
   const sw = useRegisterSwitches()
   const zone = ATTENDANCE_ZONE.some(access.can)
   const hub = ATTENDANCE_HUB.some(access.can)
@@ -78,16 +79,33 @@ export function HubRegisters() {
   const books: ReadonlyArray<Book> = baseBooks.map(book => sw.switches[book.kind] ? book
     : { ...book, status: 'coming' as const, links: [], pending: false })
   const switchOn = (book: Book) => sw.switches[book.kind]
+  const accessUnavailable = !!access.session && !access.loading && !access.grants.length
+  const switchesUnavailable = sw.ready && !sw.available
+
+  async function retryAccess() {
+    setRetrying(true)
+    await Promise.allSettled([access.refreshGrants(), sw.reload()])
+    setRetrying(false)
+  }
 
   return <AppShell title={L('খাতা লেখা', 'Write registers')}>
     {canManage && <RegisterProgressStrip />}
     {access.can('system.settings.configure') && <RegisterSwitchPanel switches={sw.switches} available={sw.available} onChange={sw.apply} />}
+    {(accessUnavailable || switchesUnavailable) && <section className="panel">
+      <p role="status">{accessUnavailable
+        ? L('খাতার জন্য আপনার রোলের অনুমতি পাওয়া যায়নি।', 'Register permissions for your role could not be found.')
+        : L('খাতার বর্তমান চালু বা বন্ধ অবস্থা লোড হয়নি।', 'The current register settings could not be loaded.')}</p>
+      <button type="button" className="secondary" disabled={retrying} onClick={() => void retryAccess()}>
+        {retrying ? L('লোড হচ্ছে…', 'Loading…') : L('আবার লোড করুন', 'Reload register access')}
+      </button>
+    </section>}
     {!sw.ready ? <p role="status" className="muted">{L('লোড হচ্ছে…', 'Loading…')}</p> : <div className="hub-register-grid">
       {[...books].sort((a, b) => Number(a.status === 'coming') - Number(b.status === 'coming')).map(book => {
         const links = book.links.filter(([to]) => linkAllowed(to, access))
         // A book that has links but none this person may open is hidden. A book with no links at all (off, or no writing page yet) stays visible.
         if (book.links.length > 0 && !links.length) return null
-        const statusLabel = book.status === 'live' ? L('চালু', 'Live')
+        const statusLabel = switchesUnavailable ? L('অবস্থা অজানা', 'Status unavailable')
+          : book.status === 'live' ? L('চালু', 'Live')
           : book.status === 'coming' ? L('শীঘ্রই', 'Soon')
           : L('চালু', 'Live')
         return <section key={book.key} className={`panel hub-register-card hub-reg-${book.status}`}>
@@ -112,7 +130,7 @@ export function HubRegisters() {
               {showQueue && <ManagerPendingCard />}
             </>}
           </>}
-          {book.status === 'coming' && <ComingSoonNote />}
+          {!switchesUnavailable && book.status === 'coming' && <ComingSoonNote />}
           {book.status !== 'coming' && 'source' in book && book.source &&
             <p className="muted hub-coming-note">{L('এই খাতার সংখ্যা হাবের দৈনিক হিসাব শীট থেকে আসে।',
               'This register is filled from the hub daily accounts sheet.')}</p>}
