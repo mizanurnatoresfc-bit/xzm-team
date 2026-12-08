@@ -54,11 +54,21 @@ async function login(role, hub) {
   await page.goto(BASE + '/staff/login')
   await page.getByLabel(/এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email/).fill(ACCOUNTS[role])
   await page.getByLabel(/^পাসওয়ার্ড$|^Password$/).fill(PASSWORD)
-  await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
-  await page.waitForURL(/\/app/, { timeout: 30000 })
-  await page.goto(BASE + '/app/hub-registers/expense?hub=' + hub)
-  await page.getByRole('button', { name: 'দৈনিক খাতা' }).waitFor({ timeout: 20000 })
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), role + ' horizontal overflow')
+  try {
+    const grants = page.waitForResponse(response => response.ok()
+      && new URL(response.url()).pathname === '/rest/v1/rpc/my_permissions', { timeout: 45000 })
+    await Promise.all([
+      grants,
+      page.waitForURL(/\/app/, { timeout: 45000 }),
+      page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click(),
+    ])
+    await page.goto(BASE + '/app/hub-registers/expense?hub=' + hub)
+    await page.getByRole('button', { name: 'দৈনিক খাতা' }).waitFor({ timeout: 30000 })
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), role + ' horizontal overflow')
+  } catch (error) {
+    await shot(page, 'HK-Expense-DEMO-' + role + '-failure').catch(() => {})
+    throw new Error(role + ' could not open the DEMO expense register at ' + new URL(page.url()).pathname, { cause: error })
+  }
   return page
 }
 

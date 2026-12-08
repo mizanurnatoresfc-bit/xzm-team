@@ -23,12 +23,23 @@ create temp table td as select private.wf_today() as t;
 grant select on td to authenticated;
 
 -- ---------- escalation guard: the Administrator still hands out every role that carries the new permissions ----------
+-- Owner decision: Admin keeps hk.expense.* (20261206120000_hk_expense_admin_grants.sql), so it can still assign these roles.
 select tests.login(tests.id('admin'));
 select tests.ok(exists (select 1 from public.user_admin_assignable_roles('hub', null, tests.id('hub_a1')) where code = 'hub_manager')
   and exists (select 1 from public.user_admin_assignable_roles('hub', null, tests.id('hub_a1')) where code = 'rider')
   and exists (select 1 from public.user_admin_assignable_roles('hub', null, tests.id('hub_a1')) where code = 'staff')
   and exists (select 1 from public.user_admin_assignable_roles('zone', tests.id('zone_a'), null) where code = 'zonal_manager'),
   'admin may still assign Hub Manager, Rider, Staff and Zonal Manager');
+select tests.logout();
+
+select tests.login(tests.id('super'));
+select tests.ok((
+    select count(distinct code) from public.user_admin_assignable_roles('hub', null, tests.id('hub_a1'))
+    where code in ('hub_manager', 'rider', 'staff')
+  ) = 3 and exists (
+    select 1 from public.user_admin_assignable_roles('zone', tests.id('zone_a'), null)
+    where code = 'zonal_manager'
+  ), 'super admin can assign all four roles at their proper scope');
 select tests.logout();
 
 -- ---------- nobody outside may call it ----------
