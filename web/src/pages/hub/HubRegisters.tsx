@@ -34,12 +34,15 @@ export function HubRegisters() {
   const canManage = access.can('ops.staff_daily.view')
   const operations = zone ? '/app/attendance?view=zone&tab=ops' :
     hub && access.can('ops.staff_daily.view') ? '/app/attendance?view=hub&tab=ops' : '/app/staff'
+  const dailyAccountsPath = '/app/accounts/daily'
+  const canWriteDelivery = access.can('da.sheet.create') && linkAllowed(dailyAccountsPath, access)
   const baseBooks: ReadonlyArray<Book> = [
     {
       key: 'delivery', kind: 'delivery_cash', icon: 'truck', title: L('ডেলিভারি ও টাকা খাতা', 'Delivery and cash register'), status: 'live',
-      // HK-FINAL-02: no writing page here — the numbers come from the hub's daily accounts sheet. Switched on, the card opens the
-      // register itself (archive + dashboard, read-only) instead of "writing page not added yet".
-      links: [[bookPath('delivery_cash'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), 'primary', 'ledger']],
+      links: [
+        ...(canWriteDelivery ? [[dailyAccountsPath, L('দৈনিক হিসাব শীটে লিখুন', 'Enter in the daily accounts sheet'), 'primary', 'edit'] as BookLink] : []),
+        [bookPath('delivery_cash'), L('খাতা দেখুন (আর্কাইভ)', 'View the register (archive)'), canWriteDelivery ? 'secondary' : 'primary', 'ledger'],
+      ],
       source: true,
     },
     {
@@ -111,8 +114,8 @@ export function HubRegisters() {
           </>}
           {book.status === 'coming' && <ComingSoonNote />}
           {book.status !== 'coming' && 'source' in book && book.source &&
-            <p className="muted hub-coming-note">{L('এই খাতার সংখ্যা হাবের দৈনিক হিসাব শীট থেকে আসে — এখানে আলাদা করে লিখতে হয় না।',
-              'This register is filled from the hub daily accounts sheet — nothing is written here.')}</p>}
+            <p className="muted hub-coming-note">{L('এই খাতার সংখ্যা হাবের দৈনিক হিসাব শীট থেকে আসে।',
+              'This register is filled from the hub daily accounts sheet.')}</p>}
           {book.status !== 'coming' && book.links.length === 0 && switchOn(book) &&
             <p className="muted hub-coming-note">{L('খাতা চালু আছে — লেখার পাতা এখনো যুক্ত হয়নি।', 'The register is on — its writing page is not added yet.')}</p>}
           <div className="hub-reg-links">
