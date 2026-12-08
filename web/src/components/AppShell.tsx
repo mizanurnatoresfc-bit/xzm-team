@@ -214,7 +214,8 @@ export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস�
       { to: '/app/employee/referrals', icon: 'users', bn: 'রেফারেন্স', en: 'Referrals', perms: ['hr.referral.view'] },
   ] },
   { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড ও ফাইল', en: 'Employee records & files', items: [
-      { to: '/app/employee/records', icon: 'xls', bn: 'কর্মী ব্যবস্থাপনা রেকর্ড', en: 'Employee records', hint: { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড (জয়েনিং / এক্সিট / ট্রান্সফার ফাইল)', en: 'Employee records (joining / exit / transfer files)' }, perms: ['hr.request.approve'] },
+      { to: '/app/employee/formats/download', icon: 'xls', bn: 'কোম্পানি ফরম্যাট সংগ্রহ', en: 'Company format download', perms: ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'] },
+      { to: '/app/employee/records', icon: 'file', bn: 'সম্পন্ন কাজের রেকর্ড', en: 'Completed employee work', perms: ['hr.request.approve'] },
       { to: '/app/zonal/files', icon: 'xls', bn: 'জোনাল ফাইল', en: 'Zonal files', hint: { bn: 'জোনাল ফাইল (বদলি / চালু / বন্ধ)', en: 'Zonal files (transfer / on / off)' }, perms: ['hr.request.create', 'hr.request.approve'] },
       { to: '/app/rollout', icon: 'key', bn: 'চালু করার অগ্রগতি (লগইন)', en: 'Launch progress (logins)', perms: ['hr.employee.view'] },
   ] },
