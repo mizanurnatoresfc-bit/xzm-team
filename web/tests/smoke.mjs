@@ -1811,15 +1811,20 @@ try {
       const actions = await files.locator('.cfd-pills .chip-toggle').allTextContents()
       check(actions.join('|') === 'আইডি খোলা|Active|Inactive|Transfer', `${size}: company download lists the four operations`)
       await files.getByRole('button', { name: 'Transfer', exact: true }).click()
-      await files.getByPlaceholder('হাব বেছে নিন').click()
-      await files.getByRole('option', { name: 'Lalpur', exact: true }).click()
+      const pickHub = async (combo, label) => {
+        if (await combo.evaluate(el => el.tagName === 'SELECT')) await combo.selectOption({ label })
+        else {
+          await combo.click()
+          await files.getByRole('option', { name: label, exact: true }).click()
+        }
+      }
+      await pickHub(files.getByRole('combobox').nth(1), 'Lalpur')
       await files.getByRole('checkbox', { name: /Staff 01/ }).check()
       await files.getByRole('button', { name: /Excel প্রিভিউ/ }).click()
       const preview = files.getByRole('dialog')
       await preview.getByText('Rahim Sheikh', { exact: true }).first().waitFor()
       await preview.getByText('নতুন হাব', { exact: true }).first().waitFor()
-      await preview.locator('.hr-form').getByRole('combobox').click()
-      await preview.getByRole('option', { name: 'Natore Sadar', exact: true }).click()
+      await pickHub(preview.locator('.hr-form').getByRole('combobox'), 'Natore Sadar')
       const [company] = await Promise.all([files.waitForEvent('download'), preview.getByRole('button', { name: 'এক্সেল নামান' }).click()])
       const companyData = readFileSync(await company.path()).toString('utf8')
       check(company.suggestedFilename().startsWith('Transfer - 02 ') && companyData.includes('New Hub Name') && companyData.includes('Natore Sadar') && writes.length === 0,
