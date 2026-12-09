@@ -100,7 +100,7 @@ export function EmployeeFiles() {
     <nav className="emp-tabs no-print" role="tablist">
       <button role="tab" aria-selected={tab === 'newid'} className={tab === 'newid' ? 'on' : ''} onClick={() => go('newid')}><Icon name="userplus" size={16} />{L('নতুন আইডির ফাইল', 'New ID files')}</button>
       <button role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => go('docs')}><Icon name="file" size={16} />{L('কর্মীর কাগজপত্র', 'Employee documents')}</button>
-      <Link role="tab" aria-selected={false} to="/app/employee/records" className="">{L('Active · Inactive · Transfer →', 'Active · Inactive · Transfer →')}</Link>
+      <Link role="tab" aria-selected={false} to="/app/employee/records" className="">{L('অন্য ফাইল →', 'Other files →')}</Link>
     </nav>
     {access.error ? <p className="da-error" role="alert">{newIdFriendly(access.error)}</p> : !access.data ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
       : tab === 'newid' ? <NewIdFiles access={access.data} toast={toast} onPapers={id => setParams({ emp: id }, { replace: true })} />

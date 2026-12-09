@@ -604,3 +604,8 @@ Format:
 - **Not run / not claimed:** staging migration (connector confirmation timed out — nothing applied); DEMO role sessions on staging; Playwright web E2E; Maestro Android; 320 / 360 / 390 px screenshots; true parallel-session concurrency (advisory lock checked by design and name only); production (needs ChatGPT independent audit + Owner approval).
 - **Outcome:** PASS for database logic and web build in CI/local; **NOT released, not on staging.**
 
+## EM-358 — Release 01: New ID wizard + Employees Files — 2026-12-09 (Asia/Dhaka)
+
+Full record: `audits/EM-358_NEW_ID_FILES_RELEASE_01.md`. Summary: 13 rule tests, 19 menu tests, a 390 px browser run of all seven
+steps with a faked database (CI, screenshots kept as the `em358-screens` artifact), and 30 checks on the staging database as the
+DEMO Staff / Hub Manager / Zonal Manager inside a rolled-back transaction. No signed-in staging run and no Android device run yet.

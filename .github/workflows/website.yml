@@ -79,7 +79,7 @@ jobs:
       - name: Chromium system packages
         run: npx playwright install-deps chromium
       - name: New ID wizard in a browser at 390px (EM-358)
-        run: mkdir -p em358-screens && SHOTS=em358-screens SHOT_LOG=1 npm run test:newid-ui
+        run: mkdir -p em358-screens && SHOTS=em358-screens npm run test:newid-ui
       - name: Keep the New ID screenshots
         if: always()
         uses: actions/upload-artifact@v4
