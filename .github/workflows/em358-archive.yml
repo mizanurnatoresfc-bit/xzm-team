@@ -1,0 +1,40 @@
+# EM-358: independent read-only staging archive check; no deploy or production changes.
+name: EM-358 Archive security
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/release-tests/em358-archive.mjs'
+      - '.github/workflows/em358-archive.yml'
+      - 'web/src/pages/zonal/HrRecords.tsx'
+      - 'web/src/pages/employee/IdFiles.tsx'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archive:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: staging-e2e-web
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Actual staging DEMO archive RLS
+        env:
+          E2E_DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
+          OUT: em358-archive-out
+        run: node scripts/release-tests/em358-archive.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: em358-archive-report
+          path: em358-archive-out/report.json
+          if-no-files-found: warn
+          retention-days: 14
