@@ -43,6 +43,13 @@ export const MATRIX = [
     hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide },
     super_admin: { expect: 'open' }, rider: { expect: 'closed' } },
 
+  // EM-358: Employee ID & Files Management. Opens with hr.application.create / hr.request.approve / hr.company_format.view
+  // (lib/navAccess.ts ID_FILES, nested pages included): Hub Manager, Zonal Manager, Super Admin. Staff and Rider hold none of them.
+  ...['/app/employee/id-files', '/app/employee/id-files/files', '/app/employee/id-files/new'].map(path => ({
+    path, note: 'EM-358 ID & Files: managers + zonal + super_admin; staff / rider closed',
+    staff: { expect: 'closed' }, rider: { expect: 'closed' },
+    hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide }, super_admin: { expect: 'open' } })),
+
   ...['/app/zonal', '/app/zonal/hub-ops', '/app/zonal/requests'].map(path => ({
     path, note: 'Zonal pages: zonal + super_admin only',
     ...all({ expect: 'closed' }), zonal: { expect: 'open' }, super_admin: { expect: 'open' } })),

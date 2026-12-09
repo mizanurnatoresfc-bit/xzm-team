@@ -121,3 +121,86 @@ the Owner's rule above: `70_zonal_management`, `99e_formats_zonal`, `…_company
 ### Rollback of part 2
 Migration: the three statements at the bottom of the file (sheet → restore the previous version; boxes → archive; grants → delete the EM-358 rows).
 Cloudflare: delete the two build variables of the non-production trigger. Staging `auth-login`: redeploy v6 (the same file without the v7 line).
+
+## 8. Final Production Release preparation (Owner's brief, 2026-12-09 18:02 Asia/Dhaka)
+
+Production: **nothing changed** (two read-only pre-flight queries, see 8.5). PR #359 stays unmerged until the Final Integration Audit.
+
+### 8.1 CI on `fbf3553` (before this section's commit)
+`website` ✅ (New ID rules 13/13, 390px browser run) · `database` ✅ (4160 assertions, 0 failing files; EM-358 file 56) ·
+`Web E2E (Playwright, staging)` ✅ (EM-358 staging run **55 passed, 0 failed**: request `EM-00013`, joining file `REC-00011`) ·
+`Release Gate` ✅ · Cloudflare `Workers Builds` ✅. Netlify checks are neutral (credits ended 27 Nov; not a gate).
+
+### 8.2 Staging database, checked as it stands (project `mbpjvqeizwjjsvnbjerb`)
+- Migration `em358_new_id_release` is in the migration list; its three effects are present: the grants of §1 on `hub_manager` and
+  `zonal_manager`, the seven boxes, the sheet at 25 columns with no `blank` source (headings letter for letter as in SQL test §2).
+- Department `DEMO-OPS` exists; the DEMO post `Rider` belongs to it.
+- **Test joining files in two different zones** — DEMO Zone / DEMO Hub: `REC-00007`, `REC-00008`, `REC-00009`, `REC-00011` (one per CI run, real approval by the
+  Zonal Manager). DEMO Security Zone / DEMO Other Zone Hub: **`REC-00010`**, made on 2026-12-09 through the same RPC path
+  (`hr_start_application` → profile, private boxes, papers, `hr_propose_compensation` → `hr_request_submit` → `hr_submit_application`
+  → `hr_request_decide`) as the Super Admin, because that zone has no DEMO Zonal Manager and only the Super Admin is outside the
+  two-person rule. Limits of this one: it was driven through the database API, not the screen, and its three paper rows have no
+  picture behind them. The made-up person was taken out with `hr_remove_wrong_entry`; the file stays.
+  PR #360's archive gate was red only for these two missing fixtures ("Existing joining-file fixture in DEMO-HUB / DEMO-HUB-3"); both exist now.
+
+### 8.3 Duplicates and approval safety (staging, same session)
+| Try | Answer |
+|---|---|
+| same phone `01790000358` again | refused 23505 |
+| the same phone written `+8801790000358`, `8801790000358`, `01790-000358`, with spaces | refused 23514 (only the canonical 11-digit form is accepted, so a second spelling cannot slip past the unique index) |
+| same NID / birth-certificate number on a second applicant | refused 23505 |
+| approval with an official ID that is in use (`990701`) | refused 23505 |
+| second approval of the same request | refused P0001 |
+| after approval | active, official ID set, no login created, joining file linked to its request |
+
+### 8.4 Cross Hub, Cross Zone, NID privacy (staging, row security as each DEMO account)
+| Account | own-zone joining file | other-zone joining file | other-zone employees | private rows of the other zone | identity papers | company sheets | company-sheet reader on an other-zone person |
+|---|---|---|---|---|---|---|---|
+| 2@ Zonal Manager (DEMO Zone) | reads | **0** | **0** | **0** | own zone only | 4 | answers `{}` (no row) |
+| 3@ Hub Manager | 0 | 0 | 0 | 0 | 0 | 0 | refused 42501 |
+| 4@ Staff | 0 | 0 | 0 | 0 | 0 | 0 | refused 42501 |
+| 5@ Rider | 0 | 0 | 0 | 0 | 0 | 0 | refused 42501 |
+| not signed in | refused 42501 | | | | | | |
+
+Each company-sheet read by the Zonal Manager wrote its audit row. Five roles on the pages: rows added to `web/tests/e2e/matrix.mjs`
+(`/app/employee/id-files`, `/files`, `/new`: Staff and Rider closed; Hub Manager, Zonal Manager, Super Admin open, other hubs not shown).
+
+### 8.5 Cloudflare preview → staging database
+Worker `xzm-team`, trigger "Deploy non-production branches" (every branch except `main`): build variables `VITE_SUPABASE_URL` =
+staging, `VITE_SUPABASE_ANON_KEY` = staging publishable key. The `main` trigger has no build variable (unchanged). Build log of
+`fbf3553` (build `08d8aea1`): `[xzm] this build talks to the database at mbpjvqeizwjjsvnbjerb.supabase.co`.
+Preview: https://claude-em-358-new-id-files-release-01-xzm-team.mizanurnatore-sfc.workers.dev
+
+### 8.6 Integration with PR #360 (`chatgpt/em358-archive-ui-safety`, head `3d499cb`)
+No file in common (#360: `HrRecords.tsx`, its own workflow and script). `main` + #359 + #360 merge without a conflict.
+#360 reads `lifecycle.record` / `downloadRecord`; #359 only adds `recordBlob` to `lib/lifecycle.ts`. Nothing of #360 was copied or changed.
+Its `archive` check should be run again now that the fixtures of 8.2 exist.
+
+### 8.7 Production pre-flight (read only, project `ndgnhvbpmtxrpplgsslz`)
+- Roles there are `manager` (11 holders) and `zonal_manager` (1); there is no `hub_manager` role — the migration's `hub_manager`
+  lines simply match nothing. All 16 permission codes the migration names exist. `manager` and `zonal_manager` hold only attendance
+  permissions today, so the flow is usable by nobody but the Super Admin until the migration runs.
+- The sheet has 26 columns and 7 `blank`; applying the migration's rule to it gives 25 columns and 0 `blank`. No profile box
+  collides with the seven headings. Sections `personal`, `job` exist. One `ID CREATE` request format. Three unique indexes
+  (phone, NID, official ID) present; no duplicate phone among live rows.
+- One Zonal Manager only: a New ID application the Zonal Manager prepares himself can be approved only by the Super Admin.
+- No zone has its own staff export layout: the joining file is written with the built-in columns.
+
+### 8.8 Release order (after the Final Integration Audit and the Owner's word)
+1. Merge #359 (and #360 if the audit passes it) → Cloudflare Pages builds `xzmteam.com`.
+2. Apply `supabase/migrations/20261209120000_em358_new_id_release.sql` to production (rows only; idempotent; ~1 s).
+3. Check: `manager` holds the six permissions of SQL test §1, `zonal_manager` its six; the sheet has 25 columns and no `blank`; seven boxes.
+4. One real application by a Manager, approved by the Zonal Manager; the joining file appears; the company Excel downloads with 25 columns.
+Until step 2 the new pages are open to the Super Admin only (the menu row follows the permission), so the order merge → migration leaves no broken page.
+
+### 8.9 Rollback
+- Frontend: revert the merge commit of #359 on `main` (Cloudflare redeploys the previous build). Drafts and approved people are ordinary records and stay.
+- Migration, in this order, each independent: (3) Format Studio → the sheet → restore the version before the "EM-358" note
+  (`select public.company_sheet_restore('<sheet id>', <version>, 'undo EM-358');`); (2) archive the seven boxes (values are kept);
+  (1) delete the five EM-358 grant kinds. The exact statements are at the bottom of the migration file.
+- Nothing in either direction deletes a person, an application, a paper or a joining file.
+
+### 8.10 Android
+`web/tests/maestro/07_em358_id_files.yaml`: Hub Manager signs in to the staging APK built from this branch, opens Employee ID & Files
+Management from the menu, sees no company-format download, opens step 1 of the wizard. View only. Result: see the Release Candidate run on the PR.
+Still not device-tested: the file picker for the three photos and the share sheet.

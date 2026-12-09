@@ -230,6 +230,18 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
   check(after?.status === 'active' && String(after?.employee_code) === String(officialId)
     && ((await select(zonalApi, 'hr_requests', `select=id&employee_id=eq.${employee}`)).body ?? []).length === 1, 'downloading the company Excel changed nothing')
   await page.locator('.da-modal').getByRole('button', { name: /^বন্ধ$|^Close$/ }).click()
+  // Share: the joining file itself leaves, never a link. First a device with no share sheet (this browser, the Android web view), then one with it.
+  const [handed] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), row.getByRole('button', { name: /শেয়ার|Share/ }).click()])
+  check(/^Joining-File-.+\.xlsx$/.test(handed.suggestedFilename()), 'Share without a share sheet: the joining file is saved to the device instead', handed.suggestedFilename())
+  await page.evaluate(() => {
+    window.__shared = null
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true })
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { window.__shared = { files: (d.files ?? []).map(f => f.name), url: d.url ?? null, text: d.text ?? null } } })
+  })
+  await row.getByRole('button', { name: /শেয়ার|Share/ }).click(); await page.waitForTimeout(1000)
+  const sheet = await page.evaluate(() => window.__shared)
+  check(!!sheet && sheet.files.length === 1 && /^Joining-File-.+\.xlsx$/.test(sheet.files[0]) && !sheet.url && !sheet.text,
+    'Share with a share sheet: one .xlsx file is handed over, with no link and no text', JSON.stringify(sheet))
 
   await page.goto(`${BASE}${HOME}/files?emp=${employee}`); await page.locator('.idf-row').first().waitFor({ timeout: 20000 })
   check(await page.locator('.idf-row').count() === 3, 'the Zonal Manager sees the three papers of the person', await page.locator('.idf-row').count())
@@ -239,7 +251,13 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
   check(/\/object\/sign\/employee-docs\/.+token=/.test(src ?? ''), 'a paper opens inside the app through a signed, expiring link (never a public one)')
   check(await noSideScroll(page), 'files page at 390px: no sideways scroll')
   check(errors.length === 0, 'Zonal Manager: no script errors', errors.join(' | '))
-  await shot(page, '09-zonal-paper'); await ctx.close()
+  await shot(page, '09-zonal-paper')
+  // Format Studio stays connected: the Zonal Manager has its card, and the studio lists the company's New ID sheet
+  await page.goto(BASE + HOME); await page.locator('a.idf-card.main').waitFor({ timeout: 20000 })
+  check(await page.locator('a.idf-card[href="/app/employee/formats"]').count() === 1, 'Zonal Manager: the Format Studio card is on the section home')
+  await page.goto(BASE + '/app/employee/formats'); await page.locator('.cs-list [role="tab"]').first().waitFor({ timeout: 20000 })
+  check(await page.locator('.cs-list [role="tab"]', { hasText: 'New Admin & Rider ID Creat Information' }).count() === 1, 'Format Studio opens and lists the New ID company sheet')
+  await shot(page, '09b-zonal-format-studio'); await ctx.close()
 })
 
 // ---------- 4. Hub Manager afterwards, and Staff ----------
