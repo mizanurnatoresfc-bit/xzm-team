@@ -72,6 +72,30 @@
 
 ## 4. Task Records
 
+### SYNC-2026-12-09 — Status snapshot (read from `main`, GitHub and both Supabase projects' migration lists)
+
+> Records below were updated in place; changed rows start with "🔄 2026-12-09 sync". Production = `ndgnhvbpmtxrpplgsslz`, staging = `mbpjvqeizwjjsvnbjerb`. `main` head: `ca4ee2f`.
+
+**Merged since the last tracker update (no tracker entry before):**
+
+| PR | Work | Database |
+|---|---|---|
+| #349 | Sorter/loader "My sorting duty" screen | `sorting_my_routes` is on production: #351's `20261208000100` replaced it with a newer body (adds `can_dispatch`). The production function body matches #351's file (md5 `b60ff271…`, checked 2026-12-09). Do **not** apply `20261207000100` on its own: it would put back the older body. |
+| #351 | Sorting: loader view-only | `20261208000100_sorting_dispatch_loader_view_only` — production ✅ |
+| #353 | Skip unchanged automatic hold updates | `20261208142000` — production ✅ |
+| #354 | Separate company-format downloads and completed employee files | `employee_system_file_history` — production ✅ |
+| #335 / #336 | REF-01b manpower pool / REF-01c profile completion | REF-01b production ✅; REF-01c no migration |
+| #326 | HK-04 pickup/return kind split | **staging only** (see HK-04) |
+
+**In `main` but not on production (needs Owner approval to apply):**
+1. HK-04 kind split `20261202210000`–`20261202210600` (#326). Production-readiness draft: #356.
+2. Staging-only extras to check: `em02a_manpower_scope_and_zonal_request_create`, `em04b_access_contract_manage_flags`.
+
+**Open PRs not yet merged (main ones):** #356 HK-04 kind-split readiness · #355 / #352 delivery & expense entry from the hub register · #330 HK-Expense-01 hub expense book (staging has `hk_expense_*`) · #323 SCC-FINAL-01 (staging has `module_release_scc_final`) · #348 backend release readiness + pilot hub · #350 sorting Android proof · #343 / #346 Employee = User role sync · #333 / #334 REF-01a account invite · #347 / #345 / #341 Data Entry, rider and staff fixes · #344 / #342 sorting dispatch · #339 RT-01A route PDF · #337 fleet driver panel · #338 release follow-ups. Older drafts (#314, #308, #295, #287, #253, #224, #223, #220, #210, #209, #197, #194, #178, #175, #171, #156, #151, #147, #145, #142, #138, #137, #136, #134) need a merge-or-close decision.
+
+**Not started / open items:** REF points + zone top-10 leaderboard; salary sheet UI; document verification UI; parcel barcode/QR scan (Owner decision); English translation of inner pages; backups (XZM-006B, Issue #216) and restore test (XZM-006I); Android signing key backup (XZM-006A); leaked-password protection and production SMTP; real Android phone checks.
+
+
 ### RA-FINAL-01 — Rider Accounts: own-line edit & withdraw until manager accepts (2026-12-03, Asia/Dhaka)
 | Field | Value |
 |---|---|
@@ -82,15 +106,15 @@
 | Priority | P0 |
 | Assigned AI | Claude (backend + frontend); ChatGPT Work (independent audit + Final Verification) |
 | Dependencies | PR #328 code already written; needs SQL test run, staging migration apply, five-role DEMO Hub verify. Must not disturb HK-FINAL-02 (#317) rider workflow. |
-| Current Status | **DRAFT PR #328 open — code ready, no SQL/migration applied anywhere, no DEMO Hub test yet.** |
+| Current Status | **🔄 2026-12-09 sync:** **MERGED + DB ON PRODUCTION.** PR #328 squash-merged 2026-12-03 (`fe858a2`). `20261202110000_rider_own_lines_edit_withdraw` is on staging (2026-12-02) and production (2026-12-03). A five-role DEMO / real-phone evidence block for RA-FINAL-01 is not yet in TEST_REPORT. Follow-up: draft PR #345 (refresh rider progress after send/withdraw). |
 | Acceptance Criteria | (1) Rider can edit (pickup/delivery/amount/paid-at-office) and withdraw own line while status = pending. (2) After manager accepts OR khata closes OR sheet submits: line locked (edit + withdraw refused). (3) Rider cannot touch another rider's line (SQL test proves RLS/guard). (4) `da.rider_times` (default 3 sends/day) unchanged. (5) Five DEMO roles on `staging.xzmteam.com` DEMO Hub (web + Android): rider edits, withdraws, manager accepts, rider sees lock. (6) Backend contract published in `RPC_CONTRACTS.md`. (7) Rollback plan in migration file. |
 | Test Sequence (owner-fixed 2026-12-03) | **Strict order, each step blocks the next:** (1) **Isolated DB migration** — apply `20261202110000_rider_own_lines_edit_withdraw.sql` on a throwaway branch / isolated Supabase branch, verify `up` and `down` clean. (2) **SQL Test** — run `supabase/tests/99zzzzzzzzzzzz_rider_own_lines.sql` on that isolated DB; must pass (edit, withdraw, other-rider refused, locked after accept, locked after khata close). (3) **Staging Migration** — only after SQL test green, apply the migration on `xzm-team-staging` (`mbpjvqeizwjjsvnbjerb`); re-run the SQL test on staging for parity. (4) **DEMO Test** — five DEMO roles on staging DEMO Hub (web + Android), scripted + manual steps, screenshot evidence. No step may be skipped or reordered. |
 | Test Evidence | ⏳ TEST_REPORT "RA-FINAL-01" (to be written step-by-step; each test-sequence step gets its own evidence block). |
 | Owner Approval | ⏳ pending: (a) staging migration apply, (b) merge of PR #328, (c) production migration apply. Each requires its own approval. |
 | Commit / PR Link | PR #328 (branch `claude/busy-ramanujan-ipqdrh`) |
-| Deployment Status | Staging: not applied. Production: not applied. |
+| Deployment Status | **🔄 2026-12-09 sync:** Staging: applied. Production: applied 2026-12-03 (Supabase migration list read 2026-12-09). |
 | Blockers | Staging apply needs owner's Supabase confirmation. No real Android device for Maestro run. |
-| Next Action | Owner approves next small step → Claude runs the 4-step Test Sequence above in order, posting evidence after each step. No production apply without owner approval. |
+| Next Action | **🔄 2026-12-09 sync:** Write the DEMO / phone evidence into TEST_REPORT, review and merge #345, then mark CLOSED. |
 
 ### RP-FINAL-01 — Route Panel Release 01: parcel PDF import, address match, count check (2026-12-03, Asia/Dhaka)
 | Field | Value |
@@ -102,14 +126,14 @@
 | Priority | P0 |
 | Assigned AI | Claude (code + CI + staging test); ChatGPT Work (Frontend polish + UI/UX + Final Verification) |
 | Dependencies | PR #315 code already on branch `claude/rp-super-02-r01`; main `ef6330b` sync done. No SQL/migration in this batch. |
-| Current Status | **PR #315 open, mergeable `unstable` — CI has at least one failing/pending check; DEMO run uses fixture, not real PDF.** |
+| Current Status | **🔄 2026-12-09 sync:** **MERGED 2026-12-03** — PR #315 (`8c7e0f5`). No migration (browser-local). Evidence for the real `naldanga 3 (1).pdf` is not yet in TEST_REPORT. Follow-up: draft PR #339 (RT-01A, safer browser-local corrections). |
 | Acceptance Criteria | (1) Every GitHub Actions check green (website, lint, typecheck, release gate). (2) `routepdf` DEMO test runs clean on `staging.xzmteam.com` for Zonal Manager (desktop + phone) and Hub Manager (phone); writes nothing to DB. (3) Real `naldanga 3 (1).pdf` (owner supplies) produces declared/read/new/old/unmatched counts matching manual check. (4) Same PDF under another name refused. (5) Backend contract: unchanged (no RPC in this batch — stated in PR body). (6) Rollback plan: revert PR; no DB rollback needed. |
 | Test Evidence | ⏳ TEST_REPORT "RP-FINAL-01" with CI run links + DEMO test screenshots + fixture + real PDF diffs. |
 | Owner Approval | ⏳ pending: (a) real `naldanga 3 (1).pdf` upload, (b) merge of PR #315. |
 | Commit / PR Link | PR #315 (branch `claude/rp-super-02-r01`) |
-| Deployment Status | Staging: fixture-only test done per PR body. Production: not applied. |
+| Deployment Status | **🔄 2026-12-09 sync:** Web: live with `main`. Database: nothing to apply. |
 | Blockers | Real PDF not supplied; CI unstable check to diagnose. |
-| Next Action | Owner approves next small step → Claude diagnoses the unstable CI check, pushes fix on same branch, re-runs DEMO staging test, requests real PDF, posts evidence. |
+| Next Action | **🔄 2026-12-09 sync:** Run the real PDF check and record it, then review #339. |
 
 ### REF-FINAL-01 — Manpower & Referral: finalize on existing staff + request module (2026-12-03, Asia/Dhaka)
 | Field | Value |
@@ -121,14 +145,14 @@
 | Priority | P0 |
 | Assigned AI | Claude (audit, backend design, evidence); ChatGPT Work (Frontend polish + UI/UX + Independent Final Verification) |
 | Dependencies | Already-shipped PRs: staff merge (StaffList), HR page cleanup (`/app/hr/applications` + `/app/hr/leave` + `/app/hr` removed with redirects to Employee Management surfaces), EM-04 / EM-04B / EM-05 Employee Management rework. No open PR yet for REF-FINAL. Must not reintroduce an HR dept or HR role. |
-| Current Status | **AUDIT NOT STARTED — baseline confirmed as existing staff + request module inside Employee Management; expanded requirements recorded per Independent Audit 2026-12-03.** |
+| Current Status | **🔄 2026-12-09 sync:** **IN_PROGRESS — split into REF-01a/b/c.** REF-01b zone-wise manpower pool: PR #335 merged 2026-12-03, migration on production. REF-01c dynamic profile completion: PR #336 merged 2026-12-03 (frontend). REF-01a account invite + claim: draft PRs #333 / #334, staging only (`ref_01a_staging_invite_and_claim`). Employee = User role sync: draft PRs #343 / #346 (`designation_role_parity` on staging only). Two-step points and the zone top-10 leaderboard are **not started**. |
 | Acceptance Criteria | (1) Audit report covering all seven requirement areas above, mapped to existing Employee Management pages and the `/app/zonal/requests` flow. (2) Zone-wise manpower pool verified read-only on DEMO Hub for each of the three DEMO hubs across two zones; hub request restricted to owning zone. (3) Referral tracking table design proposed with append-only history, same audit pattern as `da_*` and employee lifecycle tables; no schema applied in this entry. (4) Employee=User invariant proven on DEMO data (one profile ↔ one auth user, no duplicates) **on the existing Auth Architecture — zero auth-surface change**. (5) Account creation via Employee/User ID lookup → phone + password set, flow traced through existing auth-create path; profile completion % sourced from Dynamic Employee Profile Settings (not hard-coded); two-step points reward logic specified (no cash). (6) Top-10 zone-wise leaderboard mock verified on DEMO Hub for zonal_manager, manager, staff views; tie-break by older Employee/User ID proven on two equal-point mock rows; no PII leak across zones; no company-wide leaderboard in this entry. (7) Five DEMO roles on DEMO Hub (web + Android) exercised — all behaviour tested within existing roles; no HR role added. (8) Backend contract draft prepared for later code PR (if gaps found), published in `RPC_CONTRACTS.md`. (9) Permission test: approvals only by zonal_manager; referral points read-only for staff; leaderboard respects zone scope for zonal_manager. (10) Rollback plan: audit is docs-only; any later code PR carries its own rollback. **Explicit out-of-scope (needs separate owner approval before any later entry): probation-based point cancellation; company-wide leaderboard; any cash reward; any change to the existing Auth Architecture.** |
 | Test Evidence | ⏳ TEST_REPORT "REF-FINAL-01" after audit. |
 | Owner Approval | ⏳ pending approval to start the audit. |
 | Commit / PR Link | TBA (this entry is the baseline docs-only PR). |
-| Deployment Status | N/A (audit). |
+| Deployment Status | **🔄 2026-12-09 sync:** REF-01b: production. REF-01c: web live. REF-01a and Employee = User: staging only. |
 | Blockers | Owner's go-ahead to spend the audit cycle. |
-| Next Action | Owner approves next small step → Claude runs the read-only audit against the seven requirement areas, posts findings to TEST_REPORT REF-FINAL-01, lists gaps as small follow-up PR candidates. No HR department, no new HR role, no schema change in this entry. |
+| Next Action | **🔄 2026-12-09 sync:** Review and merge #333 → #334, then #343 → #346 (each production apply needs Owner approval); then design points + leaderboard. |
 
 ### HK-FINAL-02 — Final testing & release preparation of PR #317 (2026-12-02, Asia/Dhaka)
 | Field | Value |
@@ -140,14 +164,14 @@
 | Priority | P0 |
 | Assigned AI | Claude |
 | Dependencies | HK-FINAL-01 (#317), HK-A02 (#300), DE-FINAL-01 (#319, merged) |
-| Current Status | **REVIEW — on staging, not on production, not merged.** |
+| Current Status | **🔄 2026-12-09 sync:** **DEPLOYED.** PR #317 merged 2026-12-02 (`5c076d3`). `20261201150000`, `20261202090000`, `20261202100000` are on production (2026-12-02). Real Android phone check still open; whether hub managers have set the pending roster on production is not verified. |
 | Acceptance Criteria | Staging applied with parity; five-role E2E green; month by roster; Accounts-book counts right; CI + Release Gate green; rollback proven. |
 | Test Evidence | TEST_REPORT "HK-FINAL-02". |
 | Owner Approval | ⏳ (a) merge of PR #317, (b) production apply of `20261201150000`, `20261202090000`, `20261202100000` (in that order; production has no #226 wrappers, so the repo files apply unchanged). |
 | Commit / PR Link | PR #317 (branch `ccr-d4b9d0d6-ew88w5`, mirrored on `claude/hk-final-02-testing-release-3w2hso`) |
-| Deployment Status | Staging: applied 2026-12-02. Production: not applied. |
+| Deployment Status | **🔄 2026-12-09 sync:** Staging: applied 2026-12-02. Production: applied 2026-12-02. |
 | Blockers | Owner approval; real Android phone check (emulator only). |
-| Next Action | Owner review → approve merge + production apply → Claude applies, runs parity + a read-only check, then the managers set the pending roster per hub (production has 0 roster rows: until then hubs keep working but no day can be locked). |
+| Next Action | **🔄 2026-12-09 sync:** Check the production roster per hub (read-only) and get each hub manager to set it; real phone check; close Issue #316. |
 
 ### HK-A02 — Hub register foundation fix (2026-12-01, Asia/Dhaka)
 | Field | Value |
@@ -159,14 +183,14 @@
 | Priority | P0 |
 | Assigned AI | Claude |
 | Dependencies | #227, HK-01 (#254, #256), HK-02 (#266), HK-04 (#280), #288, #294. |
-| Current Status | **WEB RELEASED 2026-12-01 (`e54f1eb`, PR #300 with #301); database on staging only.** The production apply of `20261201090000` still needs the Owner's approval; until then production keeps the display-only switch and the old pickup archive source. |
+| Current Status | **🔄 2026-12-09 sync:** **RELEASED.** Web live with PR #300 (`e54f1eb`). `20261201090000_hk_a02_register_foundation` applied on staging and production on 2026-12-01. |
 | Acceptance Criteria | (1) Switch off = the database refuses every write to that register's tables (12 tables, statement trigger, errcode 55000); reading and settings keep working; the two server jobs skip it. (2) Archive, day view and dashboard of the pickup book read `hk4_entries`, approved numbers only; older dates with only `wf_daily_ops` still show (source = legacy). (3) Closed day with somebody missing = incomplete, never final; month cards count calendar days with no register. (4) No separate final submit: approval or the manager's own save puts the numbers on the register; an old day closes by its writing window; the zonal manager reopens with a reason. (5) No table created or altered, nothing deleted, draft attendance sheets and waiting marks untouched. |
 | Test Evidence | TEST_REPORT "HK-A02". |
 | Owner Approval | ⏳ pending: (a) the connector confirmation for the staging apply, (b) merge of PR #300, (c) production apply of the one migration. |
 | Commit / PR Link | PR #300; PR #298 is superseded by it (close on the Owner's word). |
-| Deployment Status | Staging: not applied. Production: not applied. |
+| Deployment Status | **🔄 2026-12-09 sync:** Staging: applied 2026-12-01. Production: applied 2026-12-01. |
 | Blockers | Staging apply needs a person to answer the Supabase confirmation prompt. Live and staging sites are not reachable from the AI's network; no real Android device. |
-| Next Action | Owner: approve the staging apply → Claude applies the four files, runs the parity check and `hk_a02_staging_e2e.sql`. Then Owner approval for merge and for the production apply of `20261201090000`. |
+| Next Action | **🔄 2026-12-09 sync:** None besides the real phone check. Mark CLOSED after it. |
 
 ### RR-01 — Immediate Release & Recovery: attendance register usable on phone (2026-12-01, Asia/Dhaka)
 | Field | Value |
@@ -183,7 +207,7 @@
 | Test Evidence | TEST_REPORT "RR-01". |
 | Owner Approval | ⏳ pending (merge of PR #300 = production web release) |
 | Commit / PR Link | PR #300, branch `claude/xzm-team-release-recovery-g8oe3d` |
-| Deployment Status | Not deployed. |
+| Deployment Status | **🔄 2026-12-09 sync:** Web live (PR #300, `e54f1eb`, 2026-12-01). |
 | Blockers | `xzmteam.com` and `staging.xzmteam.com` are blocked by this session's network policy; no DEMO passwords; no real Android device. Staging database has no HK-04 and no #227 / #288 functions, so the hub-register DEMO cannot run there (see AI_HANDOVER). |
 | Next Action | Owner: approve the merge of PR #300. After the release: one hub manager submits one day on a phone; production then shows the first `att_day_sheets.status = 'submitted'`. HK-A02 (PR #298) stays a separate decision. |
 
@@ -225,13 +249,13 @@
 | Priority | P1 |
 | Assigned AI | Claude (per Owner EM-02 instruction 2026-11-29; EM-01 had planned ChatGPT) |
 | Dependencies | EM-01 (PR #241) |
-| Current Status | **REVIEW** (draft PR; backend only, no frontend change) |
+| Current Status | **🔄 2026-12-09 sync:** **DEPLOYED.** Shipped with PR #242 (merged 2026-11-29). `em02_employee_management` is on production. |
 | Acceptance Criteria | (a) no HR table/RPC/permission removed; (b) `positions.employee_category`; (c) Staff/Manager cannot read or export company formats; (d) `employee_mgmt_access()` contract; (e) prospect `target_hub_id`; (f) full SQL suite green; (g) migration idempotent and applied to a prod-shaped rehearsal DB; (h) no production write. |
 | Test Evidence | [TEST_REPORT § EM-02](TEST_REPORT.md#em-02--hr-removal--employee-management-backend--2026-11-29); [audit](audits/EM-02_HR_REMOVAL_EMPLOYEE_MANAGEMENT_BACKEND.md). 99 files, 2,927 assertions, 0 failing (baseline 98 / 2,879). |
 | Owner Approval | ⏳ pending — migration apply to staging/production requires explicit approval |
 | Commit / PR Link | branch `claude/hr-removal-employee-restructure-1xrw3x` (draft PR) |
 | GitHub Issue # | — |
-| Deployment Status | Staging applied (see EM-02A); production NOT deployed |
+| Deployment Status | **🔄 2026-12-09 sync:** Staging and production: applied. |
 | Blockers | None for code. (Hub CC = Official confirmed 2026-11-29. Role baseline drift is addressed by EM-02A's add-only permission floor; production apply needs approval.) |
 | Next Action | Review → Owner approves staging apply → signed-in role tests → EM-03. |
 
@@ -245,13 +269,13 @@
 | Priority | P1 |
 | Assigned AI | Claude (Owner instruction 2026-11-29) |
 | Dependencies | EM-02 (PR #242) |
-| Current Status | **REVIEW** (PR #242 updated; staging applied and verified; production NOT touched) |
+| Current Status | **🔄 2026-12-09 sync:** **DEPLOYED.** PR #242 merged 2026-11-29; `em02a_employee_permissions` on production. Note: `em02a_manpower_scope_and_zonal_request_create` exists on staging only — check whether production needs it. |
 | Acceptance Criteria | (a) add-only role floor with per-permission justification; (b) fail-closed Company Format check; (c) staging migration applied; (d) DEMO Staff/Manager/Zonal tests incl. cross-hub and cross-zone denials; (e) existing module connections checked; (f) SQL suite green. |
 | Test Evidence | [Audit](audits/EM-02A_PERMISSION_FIX_STAGING_VERIFICATION.md); [TEST_REPORT § EM-02A](TEST_REPORT.md#em-02a--permission-fix--staging-verification--2026-11-29). Local 100 files / 2,971 assertions, 0 failing. Staging versions `20261129035334`, `20261129035344`. |
 | Owner Approval | Staging apply/test: instructed 2026-11-29. Production apply: ⏳ pending, explicit approval required. |
 | Commit / PR Link | PR #242 (branch `claude/hr-removal-employee-restructure-1xrw3x`) |
 | GitHub Issue # | — |
-| Deployment Status | STAGING (`xzm-team-staging`) only. Production: not deployed. |
+| Deployment Status | **🔄 2026-12-09 sync:** Staging and production: applied (see note in status). |
 | Blockers | Owner production approval. (Hub CC = Official confirmed by Owner 2026-11-29.) |
 | Next Action | Review PR #242 → Owner approval → apply both migrations to production → sign-in check → EM-03. |
 
@@ -265,12 +289,12 @@
 | Priority | P1 |
 | Assigned AI | Claude (backend + contract); frontend with ChatGPT Work (EM-03) |
 | Dependencies | PR #242 (EM-02/02A); PR #243 (frontend) |
-| Current Status | **REVIEW (WIP)** — PR #244 (draft) |
+| Current Status | **🔄 2026-12-09 sync:** **DB ON PRODUCTION.** PR #244 was closed unmerged, but `20261129000300_em04_company_format_actions.sql` is in `main` and applied on production. Follow-up #354 (separate company-format downloads) merged 2026-12-09. |
 | Acceptance Criteria | (a) no new write path for Format Only, proven by state comparison; (b) Company Format closed to Staff/Manager on RPC, RLS and direct table reads; (c) zone isolation; (d) Manager's new-staff form keeps its boxes; (e) staging apply + DEMO sessions; (f) docs and contract. |
 | Test Evidence | [Audit](audits/EM-04_COMPANY_FORMAT_ACTIONS.md); local suite 101 files / 3,027 assertions, 0 failing; CI green on PR #244. Staging not yet verified. |
 | Owner Approval | Design of the Manager page approved 2026-11-29. Staging apply/production: pending. |
 | Commit / PR Link | PR #244, branch `claude/em-04-company-format-actions` |
-| Deployment Status | Not deployed. Staging apply unconfirmed (tool timed out waiting for a confirmation). |
+| Deployment Status | **🔄 2026-12-09 sync:** Staging and production: applied. |
 | Blockers | Supabase confirmation on staging apply; company sample files for Active/Inactive layouts; frontend adoption of `hr_join_form`. |
 | Next Action | Verify staging state read-only → apply → DEMO sessions → finish docs → Owner review. |
 
@@ -283,10 +307,10 @@
 | Priority | P1 |
 | Assigned AI | Claude (backend + contract); frontend ChatGPT Work (EM-03) |
 | Dependencies | PR #242, #244 |
-| Current Status | **REVIEW** — PR #246 (draft, stacked on #244). Staging applied and verified with DEMO Staff/Manager/Zonal (Owner approved 2026-11-29). |
+| Current Status | **🔄 2026-12-09 sync:** **DB ON PRODUCTION.** PR #246 was closed unmerged, but `20261129000400_em04b_dynamic_profile_formats.sql` is in `main` and applied on production. `em04b_access_contract_manage_flags` is on staging only — check whether production needs it. |
 | Test Evidence | [Audit](audits/EM-04B_DYNAMIC_PROFILE_UNIVERSAL_FORMAT.md) §7 (29 DEMO checks, 124-check regression, Format Only state comparison) and §8 (final frontend contract); local suite 102 files / 3,082 assertions, 0 failing. |
 | Owner Approval | Staging migration approved 2026-11-29. Production: pending. |
-| Deployment Status | STAGING only (`em04`, `em04b`, `em04b_access_contract_manage_flags`). Production: not deployed. |
+| Deployment Status | **🔄 2026-12-09 sync:** Staging and production: `em04b` applied; `em04b_access_contract_manage_flags` staging only. |
 | Blockers | Frontend adoption of audit §8 (PR #243 is `dirty`, ChatGPT Work's branch); production approval. |
 | Next Action | Owner review of PR #246 → ChatGPT Work builds the UI on §8 → Owner approves production apply. |
 
@@ -323,15 +347,15 @@
 | Priority | P1 |
 | Assigned AI | ChatGPT Work |
 | Dependencies | PR #207, project-control rules, current main at `6831f29`. |
-| Current Status | **REVIEW** — DE-01 validation recorded on the existing draft. |
+| Current Status | **🔄 2026-12-09 sync:** **RELEASED.** PR #207 merged 2026-11-28; Data Entry migrations on production. |
 | Acceptance Criteria | Feature and RPC inventory, conflict check, build, regression evidence and handover. |
 | Test Evidence | [DE-01 inventory](audits/DE-01_DATA_ENTRY_INVENTORY.md) and [Test Report](TEST_REPORT.md#de-01--data-entry-integration--2026-11-28). |
 | Owner Approval | ✅ DE-01 only, 2026-11-28 (Asia/Dhaka). |
 | Commit / PR Link | [Draft PR #207](https://github.com/mizanurnatoresfc-bit/xzm-team/pull/207), tested code tree `61a7859`. |
 | GitHub Issue # | — |
-| Deployment Status | N/A |
+| Deployment Status | **🔄 2026-12-09 sync:** Production. |
 | Blockers | Hosted DEMO sign-in, staging scheduler and Android-device evidence remain release checks outside DE-01. |
-| Next Action | Keep PR #207 in draft pending separate release review. |
+| Next Action | **🔄 2026-12-09 sync:** None. Mark CLOSED. |
 
 ### XZM-001 — ChatGPT Workspace Setup (historical)
 | Field | Value |
@@ -403,7 +427,7 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | XZM-003 (partial) |
-| Current Status | **REVIEW** (Draft PR open, awaiting ChatGPT + owner review) |
+| Current Status | **🔄 2026-12-09 sync:** **MERGED** — PR #211 merged 2026-11-27. |
 | Acceptance Criteria | 14 files + README created; existing `docs/*.md` untouched; no secrets; Draft PR open |
 | Test Evidence | PR #211, commit `fae8218`, TEST_REPORT.md entry (PASS, docs-only) |
 | Owner Approval | ⏳ pending (awaiting ChatGPT independent review then owner approval) |
@@ -411,7 +435,7 @@
 | GitHub Issue # | — (PR #211 itself) |
 | Deployment Status | N/A (docs-only) |
 | Blockers | ChatGPT review not yet received |
-| Next Action | ChatGPT review → address feedback → ready-for-review → merge |
+| Next Action | **🔄 2026-12-09 sync:** None. Mark CLOSED. |
 
 ### XZM-005 — Shared Task Tracker Setup (this task)
 | Field | Value |
@@ -423,7 +447,7 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | XZM-004 (branched from `docs/project-control-init`) |
-| Current Status | **REVIEW** (this PR) |
+| Current Status | **🔄 2026-12-09 sync:** **MERGED** — tracker in `main` (with #211/#213, 2026-11-27). |
 | Acceptance Criteria | New TASK_TRACKER schema in place; XZM-001…004 recorded; AI_HANDOVER updated; Draft PR open |
 | Test Evidence | This PR + commit |
 | Owner Approval | ⏳ pending |
@@ -431,7 +455,7 @@
 | GitHub Issue # | — |
 | Deployment Status | N/A |
 | Blockers | none |
-| Next Action | Owner + ChatGPT review → merge after XZM-004 |
+| Next Action | **🔄 2026-12-09 sync:** None. Mark CLOSED. |
 
 *(XZM-006 initial PROPOSED stub consolidated into the single master record below — see "XZM-006 — Backup & Recovery Verification (UNDER_REVIEW)")*
 
@@ -837,7 +861,7 @@
 | Priority | P1 |
 | Assigned AI | ChatGPT |
 | Dependencies | XZM-007A/B-3 Finding G-3 |
-| Current Status | **REVIEW** (independent review fixes on draft #219) |
+| Current Status | **🔄 2026-12-09 sync:** **MERGED** — PR #219 merged 2026-11-28 (hub switching in the global header). |
 | Acceptance Criteria | Shared header, per-user persistence, safe switching, server-enforced access and verified web/Android module coverage |
 | Test Evidence | TEST_REPORT.md, XZM-012 |
 | Owner Approval | ✅ Development approved in the XZM-012 request |
@@ -961,7 +985,7 @@
 | Priority | P2 |
 | Assigned AI | Claude (frontend) |
 | Dependencies | — (uses existing `hub_ops_summary` + `zm_dashboard` RPCs) |
-| Current Status | **REVIEW** (PR #222 — ChatGPT independent review corrections pushed) |
+| Current Status | **🔄 2026-12-09 sync:** **SHIPPED via Quick Release** — PR #222 was closed unmerged; its content went to `main` with PR #249 (merged 2026-11-29). |
 | Acceptance Criteria | (1) Missing data shows "—", actual zero shows "০". (2) KPI and quick-link drill-downs carry `zone`, `hub`, `date` query params. (3) Every KPI tile and quick link is gated by the same permissions as its destination page. (4) "অসম্পূর্ণ কাজ" tile links to `/app/zonal?tab=tasks` (the pending-tasks list). (5) "অনুমোদনের অপেক্ষায়" tile and its drill-down both use `claims_pending + awaiting_confirmation`, destination `/app/zonal/requests`. (6) Hub filter added; picking a hub scopes KPIs to that hub. (7) Changing the zone hides stale summary (`sum.data.zone_id !== zone`) and the component is remounted via `key={zone}`. (8) `npm run test:nav`, `test:parser`, `test:routes`, `test:plan`, `test:checkin` all pass. |
 | Test Evidence | See TEST_REPORT.md section 20 (XZM-018). |
 | Owner Approval | ⏳ pending (post review-fix) |
@@ -982,15 +1006,15 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | HK-01 (#254, #256), HK-02 (#258, #263, #266), the duty list `wf_register_duty` (#227), existing permissions `ops.staff_daily.view/edit`, `hr.attendance.configure`. PR #225 (ChatGPT draft) reviewed, not reused. |
-| Current Status | **IN REVIEW — draft PR #280** (not merged; no staging or production migration applied). Built and verified locally and in a real browser; waiting for the owner's review and the decision below. |
+| Current Status | **🔄 2026-12-09 sync:** **RELEASED.** PR #280 merged 2026-11-30; the three `hk04_pickup_return_register` migrations are on production. Follow-up kind split (pickup / return): PR #326 merged 2026-12-03, but its migrations (`20261202210000`–`20261202210600`) are on **staging only**; production-readiness PR #356 (rollback + CI rehearsal) is a draft. |
 | Acceptance Criteria | (1) Four boxes; zero accepted; an empty box refused by the page and the database. (2) Merchants cannot exceed parcels and parcels need a merchant. (3) One row per person per date (duplicate = same row, revision +1; stale revision refused). (4) Manager: approve, correct, send back (reason), write for a rider; manager cannot approve his own entry. (5) Only approved / manager-written rows are on the register totals. (6) Dashboard: assigned, wrote himself, not sent, manager wrote, approved, sent back — names behind each. (7) Month: per person and per date, four totals apart, merchants summed. (8) Report time per hub (06:00–23:59, Dhaka), closes by itself, reopened only by the zonal manager with a reason, closes again when the hours end. (9) RLS: tables closed to direct access; cross-hub and cross-zone refused. (10) HK-01, HK-02, Accounts, Data Entry and `wf_daily_ops` untouched. |
 | Test Evidence | Local PostgreSQL 16: full suite 3,445 assertions, 0 failing files (144 new). Web: `test:hk04` 13, nav 17, registers 14, hk02 20, routes 24, plan 16, checkin 19, parser 11; TypeScript and build clean. Real browser workflow (`scripts/role-demo/hk04.mjs`, Rider + Hub Manager + Zonal Manager; phone, PC, Android-sized with a Capacitor stand-in): 159 checks, 0 failed. Details: TEST_REPORT “HK-04”. |
 | Owner Approval | ⏳ pending |
 | Commit / PR Link | PR #280 |
-| Deployment Status | N/A (not deployed) |
+| Deployment Status | **🔄 2026-12-09 sync:** Register: production. Kind split: staging only. |
 | Blockers | Real Android WebView and hosted staging / production runs are not possible from this environment. |
 | Design decision to confirm | HK-04 keeps its own rows (`hk4_entries`) instead of writing into `wf_daily_ops`, because the old row has no merchant counts and cannot tell "empty" from "zero", and writing through would put a false approved zero into the pending / return register. Consequence: the HK-01 archive card for this book still reads the old `wf_daily_ops` data; pointing it at HK-04 is a one-function change in HK-01 that was not made because HK-01 must stay unchanged. |
-| Next Action | Owner review of PR #280; decide the HK-01 archive hookup; apply the migration to staging, then production. |
+| Next Action | **🔄 2026-12-09 sync:** Review #356 → Owner approval → apply the kind-split migrations on production. |
 
 ### HK-02 — Attendance Register writing page (mobile-first, single-submit = final)
 | Field | Value |
@@ -1027,9 +1051,9 @@
 | Acceptance Criteria | (1) Six KPI tiles per book, Bangla labels exactly as owner spec. (2) Each tile is a button; clicking it toggles the name list. (3) Zero-count tiles are disabled, not clickable. (4) `can_view=false` books show "অনুমতি নেই" line, not KPIs. (5) RPC is `STABLE SECURITY DEFINER` and executes `private.hk_can` per book. (6) Mobile-first grid (2 columns at phone width). (7) No schema change, no touch of att_* / wf_* writing paths. (8) `npm run test:registers` and `npm run test:nav` green. |
 | Test Evidence | `web/tests/registerBooks.test.mjs` cases 12–14. See TEST_REPORT "HK-01 Dashboard" section. |
 | Owner Approval | ⏳ pending |
-| Commit / PR Link | PR (to be opened), branch `feat/hk-01-dashboard` |
+| Commit / PR Link | **🔄 2026-12-09 sync:** PR #256 (squash-merged). |
 | GitHub Issue # | — |
-| Deployment Status | Not merged. Migration not applied anywhere yet. |
+| Deployment Status | **🔄 2026-12-09 sync:** Staging and production: applied (see Current Status). |
 | Blockers | None. |
 | Next Action | ChatGPT independent review → owner approval → merge → apply migration to staging then production. |
 | Conflict check | SAFE for HK-02: `hk_` prefix reserved for HK-01; `/app/registers` route owned by HK-01; attendance tables READ only inside the RPC, never written. |
@@ -1065,7 +1089,7 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | XZM-004, XZM-005 |
-| Current Status | **REVIEW** (Draft PR) |
+| Current Status | **🔄 2026-12-09 sync:** **MERGED** — PR #213 merged 2026-11-27. |
 | Acceptance Criteria | (a) no file deleted; (b) updated central docs (TASK_TRACKER, AI_HANDOVER, CHANGELOG, DECISION_LOG, TEST_REPORT, RISK_REGISTER, PROJECT_CONNECTIONS); (c) new `audits/XZM-006`, `audits/XZM-007AB-3*`, `audits/XZM-007AB-4*` files; (d) new `RISK_REGISTER.md`; (e) no secrets; (f) zero trigger of repo-local path-scoped CI workflows (`website.yml`, `android-apk.yml`, `tests.yml` — all paths are code-dir scoped, PR touches only `docs/project-control/`); Netlify Deploy Preview + Cloudflare Workers preview builds **do** run per their respective Git integrations, producing isolated preview URLs — production domain untouched; (g) Draft PR open |
 | Test Evidence | This PR (docs-only diff) |
 | Owner Approval | ⏳ pending (ChatGPT Independent Review → Owner approval) |
@@ -1089,8 +1113,8 @@
 | Ref | Title | Status | Note |
 |---|---|---|---|
 | PR #177 | Route setup — OSM load + Draw area | MERGED | Owner-tested per memory; no formal XZM-ID |
-| PR #178 | Sidebar personal-row follows role menu | MERGED | Shipped 2026-11-26 |
-| PR #208 | Rename sorting dashboard to সর্টিং সেন্টার | CLOSED | Branding consistency |
+| PR #178 | Sidebar personal-row follows role menu | **OPEN (draft)** | Corrected 2026-12-09: the PR is not merged. |
+| PR #208 | Rename sorting dashboard to সর্টিং সেন্টার | MERGED | Branding consistency (merged 2026-11-27) |
 
 ### DE-SET-01 — Existing Data Entry simplification & mobile UX (2026-12-02)
 | Field | Value |
@@ -1100,8 +1124,8 @@
 | Requirement | Owner brief "XZM TEAM — DE-SET-01" on PR #319 base: four pages (আজকের কার্যক্রম · আমার টিম · পারফরম্যান্স · সেটিং ও মোড); employee-centric team list; compact report pop-up; dashboard without repeated numbers; inventory, screenshots, tests. |
 | Priority | P1 |
 | Assigned AI | Claude |
-| Current Status | **REVIEW — draft PR, not merged, not deployed.** Production deploy only after Final Audit + Owner approval. |
-| Commit / PR Link | branch `ccr-429b2c01-yl1msg` (draft PR). |
+| Current Status | **🔄 2026-12-09 sync:** **MERGED 2026-12-02** — PR #322 (Release Gate green on staging). No new migration. Follow-up: draft PR #347 (report form bound to its work day). |
+| Commit / PR Link | **🔄 2026-12-09 sync:** PR #322 (branch `ccr-429b2c01-yl1msg`). |
 | What changed | (1) Routes/nav: `/settings` added; `/work`, `/reports`, `/updates` → `/live`; `/targets` → `/settings`. (2) Settings and modes: hub/zone picker on top, nine folded blocks (Smart Pickup, Smart Performance, attendance source, office start, shift + departure, report count/times/reminders with normal ↔ dynamic mode, forecast + target rules, performance rules, advanced). (3) My team: name rows; a name opens hubs, level/rank, three targets, personal duties (person fixed), Head + permissions, extra duty, history, remove/re-add. (4) One report pop-up for all worker entry points; previous totals, two current totals, worked-out new entries, folded note, one Submit kept above keyboard/nav bar, no minutes box, double-tap lock. (5) Staff dashboard: hero carries avatar/progress/target/done/left/timeline; duplicate metric rows and the second checkpoint list removed; history folded. (6) Live: Smart tiles are the one set of numbers. |
 | Acceptance Criteria | See TEST_REPORT DE-SET-01. |
 | Test Evidence | [TEST_REPORT](TEST_REPORT.md) DE-SET-01; [inventory](../DE_SET_01_SETTINGS_INVENTORY.md); `docs/screenshots/de-set-01/`. |
@@ -1118,7 +1142,7 @@
 | Requirement | Owner brief "XZM TEAM — DE-FINAL-01": integrate #279/#291/#292/#299, #318 + #313, keep #302/#311/#312; recover staging (timeout, 546/503) without a compute upgrade; full functional, UI, five-role web + Android, security tests; production release after the Owner's final approval; reports. |
 | Priority | P1 |
 | Assigned AI | Claude |
-| Current Status | **VERIFIED — draft PR #319, Release Gate green (final run 46684555930 on `afa7627`). NOT merged, NOT deployed to production** (waits for the Owner's final approval). Staging `auth-login` v5 deployed on the Owner's approval (2026-12-01). |
+| Current Status | **🔄 2026-12-09 sync:** **MERGED 2026-12-02** — PR #319. |
 | Commit / PR Link | PR #319, branch `ccr-e7544b1a-2jlrkv`, head `e297650`. Contains #318 (= #302 + #311 + #312), #313 (Extra Work), #299 (DE-S03 docs). #279, #291, #292 already on `main`. |
 | What changed | (1) Integration; one CHANGELOG conflict. (2) `auth-login`: 25 s deadline → 503 busy; fail closed if the lock state cannot be read; Login page "server busy" message. (3) `wait-staging.sh`: fail instead of going on into a busy staging; health probe before any sign-in. (4) Android harness: per-failed-account screen dump + WebView console errors in the job log. (5) Data Entry: the self-opening due-report pop-up no longer focuses its number box (keyboard hid the bottom bar); Maestro sign-in closes due pop-ups as a worker would; post-Back checks wait for the page. (6) Auth: a failed or hung permission load is retried (root cause of the HK-04 desktop "manager pickup page shows the people" failure). |
 | Acceptance Criteria | See TEST_REPORT DE-FINAL-01. |
@@ -1138,12 +1162,12 @@
 | Priority | P1 |
 | Assigned AI | Claude |
 | Dependencies | PR #207 (Data Entry Phase 1 — merged) |
-| Current Status | REVIEW |
+| Current Status | **🔄 2026-12-09 sync:** **RELEASED** — the `data_entry_senior_ranks` migrations are on production; later rank work shipped as DE-UI-04 (#272). |
 | Acceptance Criteria | Migration applies cleanly; seeding creates ranks 1–8 per zone; frontend lets Zonal Manager edit name_bn/multiplier/active and assign a rank to a member; existing Phase 1 flows unchanged; `target_split` calculation NOT modified in R1. |
 | Test Evidence | Pending — draft PR, no CI run yet; `npm install` blocked by offline network in session. |
 | Owner Approval | ⏳ pending (DE-V2 full-ownership handover 2026-11-28) |
 | Commit / PR Link | branch `claude/de-v2-r1-senior-ranks` |
-| Deployment Status | N/A (draft PR) |
+| Deployment Status | **🔄 2026-12-09 sync:** Production. |
 | Blockers | none |
 | Next Action | Owner review + staging apply + prod apply per DE-V2 direct-to-prod instruction. R1.5 (apply rank multiplier to target_split) follows after R1 merges. |
 
@@ -1292,7 +1316,7 @@
 | Requirement | Owner brief "Smart Data Entry 2.0 — Part 02/03" (reference: Part 01 code, PR, contract and test report): (1) Dynamic Duty Engine; (2) Smart Pickup Forecast; (3) Smart Parcel Distribution (three separate targets, benefit counted once); (4) Live Parcel Balancing; (5) Fair Distribution & Target Protection; (6) Dynamic Report Engine; (7) Smart Live Control; (8) Testing & Release. Preserve production data; no production release without a staging test and the Owner's approval; prepare verified data and an API contract for the Part 03 Performance Engine. |
 | Priority | P1 |
 | Assigned AI | Claude |
-| Current Status | **REVIEW — draft PR #291, NOT released.** Backend, frontend, permissions and tests complete locally; CI green on the branch head. **Applied to staging and the DEMO Hub scenario run there on the Owner's instruction (35 checks; 4 script assumptions corrected and re-run 7/7; everything rolled back).** **No production step has been taken.** |
+| Current Status | **🔄 2026-12-09 sync:** **RELEASED** — PR #291 merged 2026-11-30; the eleven `de_s02_part*` migrations are on staging and production. |
 | Commit / PR Link | Draft PR #291 (branch `claude/smart-duty-parcel-report-yn5pd8`, base `main` after DE-S01 `a833e56`). |
 | What changed | Migration `20261130180000_data_entry_s02_smart_duty_parcel_report.sql` (additive; 14 private tables, 53 functions; replaces 9 Part 01 function bodies by their previous text plus small guarded changes, listed in the rollback). Per-hub **Smart Pickup switch (default off = exactly Part 01)**. Duties, forecast and real total, allocation ledger, transfers, Verification Queue, report plan / rounds / correction / return, notices, `data_entry_live_overview`, `data_entry_ops_mine`, `data_entry_performance_feed` (Part 03). Frontend inside the existing pages: `SmartLive.tsx`, `Duties.tsx`, `OwnOps.tsx`, `part2Shared.tsx`, `lib/dataEntryPart2.ts`, the timeline now draws any number of rounds (also fixes a latent crash for slot ≥ 4), Targets page shows the three targets apart, Reports page shows returned / corrected state. |
 | Acceptance Criteria | See TEST_REPORT DE-S02 (sections A–G of the SQL file map to brief items 1–8). |
