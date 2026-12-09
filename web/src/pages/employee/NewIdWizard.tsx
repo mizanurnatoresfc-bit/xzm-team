@@ -14,7 +14,7 @@ import { Combo } from '../../components/inputs'
 import { readDraft, removeDraft, writeDraft } from '../../lib/draft'
 import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { APP_STATUS, DOC_TYPE, MISSING, dmy, todayDhaka, type EmpDocument } from '../../lib/hr'
-import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, applyOcr, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
+import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, referenceLine, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, applyOcr, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
   type Errors, type NewIdForm, type OcrBox, type SecretPart, type StepCtx } from '../../lib/newId'
 import { extractNidText } from '../../lib/nidTextParser'
 import { readImage } from '../../lib/ocr'
@@ -226,7 +226,9 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   // pay is written to the database only on submit: until then the file takes it from the form (in the file only, nothing is saved)
   const payCell = (col: SheetCol): string | undefined => {
     const parts = srcParts(col.src)
-    const v = parts.some(x => x.endsWith('basic_salary')) ? f.basic : parts.some(x => x.endsWith('transport_allowance')) ? f.conveyance : parts.some(x => x.endsWith(':commission')) ? f.commission : undefined
+    // the reference is linked to the person only on approval (existing reference request): until then the file takes the typed line
+    const v = parts.some(x => x.endsWith('basic_salary')) ? f.basic : parts.some(x => x.endsWith('transport_allowance')) ? f.conveyance : parts.some(x => x.endsWith(':commission')) ? f.commission
+      : parts.includes('ref') ? referenceLine(f) : undefined
     return v?.trim() ? v.trim() : undefined
   }
 

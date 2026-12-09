@@ -93,7 +93,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       if (!zonal) return j({ code: '42501', message: 'Company-format files are available to zonal management only.' }, 403)
       const cf = Object.fromEntries(db.values.map(v => [{ cf1: 'alt_mobile', cf2: 'blood_group' }[v.field_id] ?? v.field_id, v.value]))
       const all = { ...db.emp, hub_name: 'DEMO Hub', position_name: 'Rider', ...(db.sens ?? {}), ...Object.fromEntries(Object.entries(cf).map(([k, v]) => ['cf:' + k, v])),
-        ...Object.fromEntries(db.docs.map(d => ['doc:' + d.doc_type, true])), referrer_name: 'DEMO Referrer', referrer_code: '1023' }
+        ...Object.fromEntries(db.docs.map(d => ['doc:' + d.doc_type, true])) }   // a draft has no linked referrer yet: the file takes the typed reference
       return j(Object.fromEntries(b.p_ids.map(id => [id, Object.fromEntries(b.p_fields.filter(f => f in all).map(f => [f, all[f]]))]))) }
     if (u.includes('/rpc/')) return j(null)
     // ---- tables
@@ -358,7 +358,7 @@ try {
     await dl.saveAs(file)
     const xml = execFileSync('unzip', ['-p', file], { encoding: 'utf8', maxBuffer: 1 << 24 })
     for (const [h] of heads) assert.ok(xml.includes(h.replace(/&/g, '&amp;')), `the file has the column "${h}"`)
-    for (const v of ['EM358 Zonal Draft', '9912345670', '15000', '1200', 'DEMO Hub']) assert.ok(xml.includes(v), `the file carries ${v}`)
+    for (const v of ['EM358 Zonal Draft', '9912345670', '15000', '1200', 'DEMO Hub', 'DEMO Referrer (ID: 1023)']) assert.ok(xml.includes(v), `the file carries ${v}`)
     assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [0, 0, 0], 'downloading the Excel submits nothing, proposes no salary, sends no request')
     await page.getByRole('button', { name: /^বন্ধ$/ }).click()
     assert.equal(await page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).count(), 1, 'the application is still open to submit')

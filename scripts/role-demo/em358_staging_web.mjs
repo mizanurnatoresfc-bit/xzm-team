@@ -344,7 +344,7 @@ await step('Zonal Manager: company 25-column Excel before submit', async () => {
   const xlsx = readFileSync(file).toString('utf8')
   check(xlsx.startsWith('PK') && /\.xlsx$/.test(file), 'step 6: an .xlsx file was downloaded before submit', dl.suggestedFilename())
   for (const h of ['Raferance Name &amp; ID', 'NID/ Birth Certificate Number', 'Phn bill', 'Entry Com.', 'Remarks']) check(xlsx.includes(h), `pre-submit file has the heading "${h.replace('&amp;', '&')}"`)
-  check(xlsx.includes(z.name) && xlsx.includes(z.nid) && xlsx.includes('9100') && xlsx.includes('700'), 'pre-submit file carries the person, the NID and the pay typed in step 5 (not saved yet)')
+  check(xlsx.includes(z.name) && xlsx.includes(z.nid) && xlsx.includes('9100') && xlsx.includes('700') && xlsx.includes('DEMO Referrer'), 'pre-submit file carries the person, the NID, the reference and the pay typed in step 5 (not saved yet)')
   await page.locator('.da-modal').getByRole('button', { name: /^বন্ধ$|^Close$/ }).click()
   const reqs = (await select(zonalApi, 'hr_requests', `select=id&employee_id=eq.${zonalDraft}`)).body ?? []
   const app = (await select(zonalApi, 'employee_applications', `select=status&employee_id=eq.${zonalDraft}`)).body?.[0]
