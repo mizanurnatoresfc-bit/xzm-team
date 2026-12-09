@@ -8,7 +8,7 @@ import { Combo } from '../../components/inputs'
 import { EMP_STATUS, dmy, todayDhaka, type EmployeeStatus } from '../../lib/hr'
 import { RECORD, downloadRecord, downloadRecords, lifeFriendly, lifecycle, type RecordFile, type RecordKind } from '../../lib/lifecycle'
 import { usePrefs } from '../../lib/prefs'
-import { Badge, Field, Stat, useLoad } from '../accounts/ui'
+import { Badge, Field, Modal, Stat, useLoad } from '../accounts/ui'
 import { useOrg } from '../hr/common'
 import { SystemEmployeeRecords } from './SystemEmployeeRecords'
 
@@ -19,10 +19,20 @@ export function HrRecords() {
 
 function ArchivedApprovalFiles() {
   const { L, n } = usePrefs()
+  const [params, setParams] = useSearchParams()
+  const recordId = params.get('record')
+  function openRecord(id: string | null) {
+    const next = new URLSearchParams(params)
+    if (id) next.set('record', id); else next.delete('record')
+    setParams(next)
+  }
   const o = useOrg()
   const [f, setF] = useState({ zone: '', hub: '', kind: '', status: '', from: todayDhaka().slice(0, 8) + '01', to: '' })
-  const list = useLoad(() => lifecycle.records(f), [f.zone, f.hub, f.kind, f.status, f.from, f.to])
-  const rows = list.data ?? []
+  const filterKey = JSON.stringify(f)
+  const valid = !f.from || !f.to || f.from <= f.to
+  const list = useLoad(async () => ({ key: filterKey, rows: valid ? await lifecycle.records(f) : [] }), [filterKey])
+  // useLoad deliberately retains old data on reload/error. Never offer that data as the current archive.
+  const rows = valid && !list.loading && !list.error && list.data?.key === filterKey ? list.data.rows : []
   const hubs = useMemo(() => (o.data?.hubs ?? []).filter(h => !f.zone || h.zone_id === f.zone), [o.data, f.zone])
   const hubName = (id: string | null) => (id ? o.names.hub[id] ?? '' : '')
   const where = (r: RecordFile) => (r.kind === 'transfer' ? `${hubName(r.hub_id)} → ${hubName(r.to_hub_id)}` : hubName(r.hub_id))
@@ -50,9 +60,10 @@ function ArchivedApprovalFiles() {
       <Field label={L('তারিখ থেকে', 'From')}><input type="date" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} /></Field>
       <Field label={L('তারিখ পর্যন্ত', 'To')}><input type="date" value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></Field>
     </section>
-    {list.error ? <p className="da-error">{lifeFriendly(list.error)}</p> : null}
+    {!valid && <p role="alert">{L('তারিখের সীমা ঠিক করুন।', 'Choose a valid date range.')}</p>}
+    {list.error ? <p role="alert">{lifeFriendly(list.error)} <button type="button" onClick={() => void list.reload()}>{L('আবার চেষ্টা করুন', 'Retry')}</button></p> : null}
     <section className="panel">
-      <DataTable<RecordFile> title={L('কর্মী রেকর্ড', 'Employee records')} file="hr-records" rows={list.data} rowKey={r => r.id}
+      <DataTable<RecordFile> title={L('কর্মী রেকর্ড', 'Employee records')} file="hr-records" rows={rows} rowKey={r => r.id} phoneView="card" canExport={false} canPrint={false}
         empty={<p className="muted">{list.loading ? L('লোড হচ্ছে…', 'Loading…') : L('এই বাছাইয়ে কোনো ফাইল নেই।', 'No files match this selection.')}</p>}
         cols={[
           { key: 'no', label: L('নং', 'No'), value: r => r.record_no },
@@ -63,9 +74,45 @@ function ArchivedApprovalFiles() {
           { key: 'status', label: L('অবস্থা', 'Status'), value: r => EMP_STATUS[r.employee_status as EmployeeStatus]?.[0] ?? r.employee_status },
           { key: 'date', label: L('তারিখ', 'Date'), value: r => dmy(r.action_date) },
           { key: 'reason', label: L('কারণ', 'Reason'), value: r => r.reason ?? '' },
-          { key: 'file', label: L('ফাইল', 'File'), noExport: true, render: r => <button className="sm" onClick={e => { e.stopPropagation(); downloadRecord(r) }} title={r.file_name}>
-              <Icon name="xls" size={14} />{L('এক্সেল', 'Excel')}</button> },
+          { key: 'file', label: L('ফাইল', 'File'), noExport: true, render: r => <button type="button" className="sm" onClick={e => { e.stopPropagation(); openRecord(r.id) }}>
+              {L('দেখুন / Excel', 'View / Excel')}</button> },
         ]} />
     </section>
+    {recordId && <ApprovalFilePreview key={recordId} id={recordId} onClose={() => openRecord(null)} />}
   </AppShell>
+}
+
+/** A shared link contains only the archive record ID. The recipient must sign in and pass the existing RLS policy. */
+function ApprovalFilePreview({ id, onClose }: { id: string; onClose: () => void }) {
+  const { L } = usePrefs()
+  const file = useLoad(() => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? lifecycle.record(id) : Promise.resolve(null), [id])
+  const r = !file.loading && !file.error ? file.data : null
+  const [notice, setNotice] = useState('')
+  async function shareLink() {
+    if (!r) return
+    setNotice('')
+    const url = new URL('/app/employee/records', window.location.origin)
+    url.searchParams.set('view', 'archive'); url.searchParams.set('record', r.id)
+    try {
+      if (typeof navigator.share === 'function') await navigator.share({ title: 'XZM TEAM', url: url.href })
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url.href); setNotice(L('অনুমতিনির্ভর লিংক কপি হয়েছে।', 'Access-controlled link copied.')) }
+      else setNotice(L('এই ডিভাইসে শেয়ার নেই। Excel ডাউনলোড করুন।', 'Sharing is unavailable on this device. Download the Excel instead.'))
+    } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') return
+      setNotice(L('শেয়ার করা যায়নি। আবার চেষ্টা করুন।', 'Could not share. Try again.'))
+    }
+  }
+  return <Modal wide title={L('সংরক্ষিত ফাইল', 'Archived file')} onClose={onClose} actions={<button type="button" className="secondary" onClick={onClose}>{L('বন্ধ করুন', 'Close')}</button>}>
+    {file.loading ? <p role="status">{L('ফাইল আনা হচ্ছে…', 'Loading file…')}</p> : !r ? <p role="alert">{L('ফাইলটি পাওয়া যায়নি অথবা আপনার অনুমতি নেই।', 'File unavailable or you do not have access.')}</p> : <>
+      <h3>{r.title}</h3>
+      <p className="muted">{r.file_name} · {dmy(r.action_date)}</p>
+      <dl>{r.heads.map((head, i) => <div key={i} style={{ overflowWrap: 'anywhere', marginBottom: 8 }}><dt><b>{head}</b></dt><dd style={{ margin: 0 }}>{String(r.cells[i] ?? '') || '—'}</dd></div>)}</dl>
+      <div className="row-acts">
+        <button type="button" onClick={() => downloadRecord(r)}><Icon name="xls" size={16} />{L('Excel ডাউনলোড', 'Download Excel')}</button>
+        <button type="button" className="secondary" onClick={() => void shareLink()}>{L('নিরাপদ লিংক শেয়ার', 'Share access-controlled link')}</button>
+      </div>
+      <p className="muted small">{L('শেয়ার করা লিংক শুধু অনুমতিপ্রাপ্ত লগইন করা ব্যবহারকারী খুলতে পারবেন। এটি পাবলিক ফাইল লিংক নয়।', 'Only signed-in users with permission can open the shared link. It is not a public file URL.')}</p>
+      {notice && <p role="status">{notice}</p>}
+    </>}
+  </Modal>
 }
