@@ -280,7 +280,10 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
   await page.goto(BASE + HOME); await page.locator('a.idf-card.main').waitFor({ timeout: 20000 })
   check(await page.locator('a.idf-card[href="/app/employee/formats"]').count() === 1, 'Zonal Manager: the Format Studio card is on the section home')
   await page.goto(BASE + '/app/employee/formats'); await page.locator('.cs-list [role="tab"]').first().waitFor({ timeout: 20000 })
-  check(await page.locator('.cs-list [role="tab"]', { hasText: 'New Admin & Rider ID Creat Information' }).count() === 1, 'Format Studio opens and lists the New ID company sheet')
+  // found by what it is (the Add New action, 25 columns), not by its display name: Format Studio shows the Bangla name when the company set one
+  const newIdSheet = page.locator('.cs-list [role="tab"]').filter({ hasText: 'নতুন কর্মী (Add New)' }).filter({ hasText: '25টি কলাম' })
+  check(await newIdSheet.count() === 1, 'Format Studio opens and lists the New ID company sheet (Add New, 25 columns)',
+    (await page.locator('.cs-list [role="tab"]').allInnerTexts()).map(t => t.replace(/\s+/g, ' ')).join(' | '))
   await shot(page, '09b-zonal-format-studio'); await ctx.close()
 })
 
