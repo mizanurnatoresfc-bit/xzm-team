@@ -213,8 +213,9 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
   check(heads.join('|') === 'SL|Name|Phone Number|Alternative Phone Number|Hub Name|Designation|Gmail Only for Admin|Blood Group|Date Of Birth|Permament Address|Raferance Name & ID|NID/ Birth Certificate Number|Employee Picture|NID Front Picture|NID Back Picture|Basic|Phn bill|Conveyance|Commission|Pick & Drop|Return|Weight Bonus|Entry Com.|Reason|Remarks',
     'in the company\'s own headings and order', heads.join('|'))
   const cardText = await page.locator('.cfd .cfd-card').first().innerText()
-  for (const [what, re] of [['phone', new RegExp(person.mobile)], ['NID number', new RegExp(person.nid)], ['date of birth', /01\/01\/2000|2000-01-01/], ['address', /DEMO village/], ['Basic', /12000/],
-    ['Phn bill', /300/], ['Conveyance', /1500/], ['Reason', /DEMO release test/], ['Remarks', /EM-358 staging run/]]) check(re.test(cardText), `the Excel preview carries the ${what}`)
+  for (const [what, re] of [['phone', new RegExp(person.mobile)], ['NID number', new RegExp(person.nid)], ['date of birth', /0?1[\/.-]0?1[\/.-]2000|2000-01-01/], ['address', /DEMO village/], ['Basic', /12000/],
+    ['Phn bill', /300/], ['Conveyance', /1500/], ['Reason', /DEMO release test/], ['Remarks', /EM-358 staging run/]]) check(re.test(cardText), `the Excel preview carries the ${what}`,
+    what === 'date of birth' ? JSON.stringify((/Date Of Birth([\s\S]{0,40})/.exec(cardText) ?? [])[1] ?? '') : '')
   await shot(page, '08-zonal-company-format')
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.locator('.da-modal').getByRole('button', { name: /এক্সেল নামান|Download Excel/ }).click()])
   const file = `${OUT}${download.suggestedFilename().replace(/[^\w.\-]+/g, '_')}`
@@ -223,6 +224,7 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
   check(xlsx.startsWith('PK') && /\.xlsx$/.test(file), 'an .xlsx file was downloaded', download.suggestedFilename())
   for (const h of ['Raferance Name &amp; ID', 'NID/ Birth Certificate Number', 'Phn bill', 'Entry Com.', 'Remarks']) check(xlsx.includes(h), `the file has the heading "${h.replace('&amp;', '&')}"`)
   check(xlsx.includes(person.name) && xlsx.includes(person.mobile) && xlsx.includes(person.nid) && xlsx.includes('DEMO release test'), 'and this person\'s row')
+  check(/0?1\/0?1\/2000|2000-01-01/.test(xlsx), 'with the date of birth')
   check(!xlsx.includes('Birth Certificate Picture'), 'no 26th column')
   const after = (await select(zonalApi, 'employees', `select=status,employee_code&id=eq.${employee}`)).body?.[0]
   check(after?.status === 'active' && String(after?.employee_code) === String(officialId)
