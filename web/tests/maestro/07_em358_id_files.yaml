@@ -1,5 +1,5 @@
 appId: com.xzmteam.erp.staging
-name: "EM-358 — Hub Manager (3@xzm.com): Employee ID & Files Management opens from the menu, New ID wizard step 1"
+name: "EM-358 — Hub Manager (3@xzm.com) — Employee ID & Files Management opens from the menu, New ID wizard step 1"
 tags: [hub_mgr, auth, view, em358]
 env:
   ROLE: hub_mgr
