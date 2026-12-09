@@ -4,9 +4,16 @@
 
 ---
 
+## 2026-12-09 — TASK_TRACKER status sync (docs only)
+
+- TASK_TRACKER records brought in line with `main` (`ca4ee2f`), GitHub PR states and the staging / production Supabase migration lists.
+- Records that said "open / not applied" but are merged and on production: RA-FINAL-01 (#328), RP-FINAL-01 (#315), HK-FINAL-02 (#317), HK-A02, EM-02/02A/04/04B, HK-04 (#280), DE-SET-01 (#322), DE-FINAL-01 (#319), DE-S02, DE-V2-R1, XZM-004/004R/005/012/018.
+- New snapshot section lists merged work with no entry (#349, #351, #353, #354), migrations in `main` but not on production (HK-04 kind split), open PRs and not-started items.
+- No code, migration or database change.
+
 ## 2026-12-03 — Release follow-ups
 
-- Release tests: for a pull request that changes nothing under `supabase/`, a failed or cancelled staging Web E2E is a warning, not a closed Release Gate (owner decision RP-FINAL-01, option A). Manual runs, Release Candidates and backend pull requests are unchanged.
+- Release tests: the Release Gate checks every planned part strictly — a planned Web E2E or Android check must succeed, a Release Candidate must run both, and a missing or invalid plan value closes the gate (owner's no-weaker-gate instruction; the earlier advisory-Web idea was dropped).
 - `auth-login` in the repo now keeps `https://xzm-team.pages.dev` in its allowed origins, as production v11 does, so a deploy from the repo no longer drops it.
 - Records: #317 / #319 / #321 / #322 / #324 / #327 / #329 marked as merged and live (2026-12-02), HK-FINAL and HK-A02 migrations marked as applied on production.
 

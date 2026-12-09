@@ -28,6 +28,7 @@ import { menuKeys, useDialog, usePageFocus } from '../lib/a11y'
 import { secKey, useMenuLayout, type MenuLayout } from '../lib/menuLayout'
 import { ROUTE_ANY, ROUTE_PAGE } from '../lib/routeAccess'
 import { BOOKS, REGISTER_ANY, REGISTER_PAGE, bookPath } from '../lib/registerBooks'
+import { sorting } from '../lib/sorting'
 
 type Item = { to: string; icon: string; bn: string; en: string; perms: string[] | null; count?: CountKey
   /** The longer description, shown when the mouse rests on the menu row (the row itself keeps a short name). */ hint?: { bn: string; en: string }
@@ -214,7 +215,8 @@ export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস�
       { to: '/app/employee/referrals', icon: 'users', bn: 'রেফারেন্স', en: 'Referrals', perms: ['hr.referral.view'] },
   ] },
   { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড ও ফাইল', en: 'Employee records & files', items: [
-      { to: '/app/employee/records', icon: 'xls', bn: 'কর্মী ব্যবস্থাপনা রেকর্ড', en: 'Employee records', hint: { bn: 'কর্মী ব্যবস্থাপনা রেকর্ড (জয়েনিং / এক্সিট / ট্রান্সফার ফাইল)', en: 'Employee records (joining / exit / transfer files)' }, perms: ['hr.request.approve'] },
+      { to: '/app/employee/formats/download', icon: 'xls', bn: 'কোম্পানি ফরম্যাট সংগ্রহ', en: 'Company format download', perms: ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'] },
+      { to: '/app/employee/records', icon: 'file', bn: 'সম্পন্ন কাজের রেকর্ড', en: 'Completed employee work', perms: ['hr.request.approve'] },
       { to: '/app/zonal/files', icon: 'xls', bn: 'জোনাল ফাইল', en: 'Zonal files', hint: { bn: 'জোনাল ফাইল (বদলি / চালু / বন্ধ)', en: 'Zonal files (transfer / on / off)' }, perms: ['hr.request.create', 'hr.request.approve'] },
       { to: '/app/rollout', icon: 'key', bn: 'চালু করার অগ্রগতি (লগইন)', en: 'Launch progress (logins)', perms: ['hr.employee.view'] },
   ] },
@@ -287,6 +289,18 @@ export const HIDDEN_PAGES = ['/app/hub/accounts', '/app/hr', '/app/issues?tab=or
 type MyRole = { code: string; name: string; scope_type: string; zone: string | null; hub: string | null }
 let rolesCache: { user: string; at: number; p: Promise<MyRole[]> } | null = null
 let countCache: { key: string; at: number; p: Promise<Record<CountKey, number>> } | null = null
+/** "আমার সর্টিং ডিউটি" in the main rows — only for a person who is on sorting duty today (sorting_my_routes is not empty).
+ *  The staff home already has this row; a home of another role (a manager who is also a sorter / loader) had no way to
+ *  the duty card on a phone: /app/fleet/mine is a page outside the menu (Android pilot run 48135711953). */
+const SORT_DUTY: Item = { to: '/app/fleet/mine', icon: 'box', bn: 'আমার সর্টিং ডিউটি', en: 'My sorting duty',
+  hint: { bn: 'আমার সর্টিং সেন্টারের রুট, আজকের লোড ও ট্রিপ', en: "My sorting centre's routes, today's load and the trip" }, perms: null }
+let dutyCache: { user: string; at: number; p: Promise<boolean> } | null = null
+export function onSortingDuty(user: string): Promise<boolean> {
+  if (dutyCache && dutyCache.user === user && Date.now() - dutyCache.at < 300_000) return dutyCache.p
+  const p = sorting.myRoutes().then(r => r.length > 0).catch(() => false)
+  dutyCache = { user, at: Date.now(), p }
+  return p
+}
 export function myRoles(user: string): Promise<MyRole[]> {
   if (rolesCache && rolesCache.user === user && Date.now() - rolesCache.at < 300_000) return rolesCache.p
   const p = (async () => {
@@ -423,6 +437,8 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>(() => { try { return JSON.parse(sessionStorage.getItem('xzm_ng') || '{}') } catch { return {} } })
   const popRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (user) void myRoles(user).then(setRoles) }, [user])
+  const [sortDuty, setSortDuty] = useState(false)
+  useEffect(() => { let on = true; if (user) void onSortingDuty(user).then(x => { if (on) setSortDuty(x) }); return () => { on = false } }, [user])
   useEffect(() => {
     if (!user) return
     let current = true
@@ -562,6 +578,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
         return rows.length ? <div className="ndiv ndiv-books" role="group" aria-label={L('মূল খাতা', 'Main registers')} data-page={REGISTER_PAGE}>
           <div className="ndiv-h t" aria-hidden="true">{L('মূল খাতা', 'Main registers')}</div>{rows.map(link)}</div> : null })()}
       {layoutItems(HOME, layout).filter(i => forMe(i) && hit(i)).map(link)}
+      {sortDuty && hit(SORT_DUTY) && link(SORT_DUTY)}
       {zoneRows.map(link)}
       {/* Divisions (owner, 23 Nov 2026): departments, my own panels, then system — each with a heading, so the menu reads like an org chart. */}
       {[{ key: 'dept', bn: 'বিভাগ', en: 'Departments', list: [{ g: accG, secs: accSecs }, { g: hrG, secs: hrSecs }, { g: officeG, secs: officeSecs }, { g: routesG, secs: routesSecs }, { g: sortingG, secs: sortingSecs }, { g: dataEntryG, secs: own(dataEntryG) }] },

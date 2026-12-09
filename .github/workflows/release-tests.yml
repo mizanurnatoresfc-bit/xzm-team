@@ -304,6 +304,7 @@ jobs:
             if [ ${#bad[@]} -eq 0 ]; then echo "## ✅ Release Gate OPEN"; else echo "## ❌ Release Gate CLOSED"; fi
             echo
             echo "| Part | Planned | Result |"; echo "|---|---|---|"
+            echo "| Web E2E (${MODULES:-none}) | $WEB_PLANNED | ${WEB:-skipped} |"
             echo "| Android APK + emulator | $ANDROID_PLANNED | ${APK:-skipped} / ${DROID:-skipped} |"
             echo "| Module Release Candidate | $RC | |"
             for b in "${bad[@]}"; do echo "- ❌ $b"; done
