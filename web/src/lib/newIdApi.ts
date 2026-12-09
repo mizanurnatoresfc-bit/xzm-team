@@ -31,6 +31,7 @@ async function requestOf(employee: string): Promise<HrRequest | null> {
   fail(error); return ((data ?? [])[0] ?? null) as HrRequest | null
 }
 
+export type IdRequest = Pick<HrRequest, 'id' | 'request_no' | 'status' | 'employee_id' | 'hub_id' | 'data' | 'created_at' | 'decided_at' | 'decision_note' | 'result' | 'submitted_by'>
 export type MyApplication = { application: Application; employee: Pick<Employee, 'id' | 'full_name' | 'mobile' | 'hub_id' | 'position_id' | 'employee_code' | 'status'> }
 
 export const newIdApi = {
@@ -45,6 +46,13 @@ export const newIdApi = {
     return apps.flatMap(a => { const e = by.get(a.employee_id); return e ? [{ application: a, employee: e }] : [] })
   },
 
+  /** The ID CREATE requests this person may see (own, own hub's, or the zone's to decide), newest first. */
+  requests: async (): Promise<IdRequest[]> => {
+    const { data, error } = await supabase.from('hr_requests').select('id,request_no,status,employee_id,hub_id,data,created_at,decided_at,decision_note,result,submitted_by')
+      .eq('kind', 'id_create').order('created_at', { ascending: false }).limit(200)
+    fail(error); return (data ?? []) as IdRequest[]
+  },
+
   /** One application with everything the wizard shows. Private boxes come back only to the preparer of an open draft (row security). */
   load: async (id: string, me: string | undefined, boxes: (zone: string | null) => Boxes): Promise<Loaded | null> => {
     const employee = await hr.employee(id)
@@ -57,7 +65,7 @@ export const newIdApi = {
     const salary = comps.find(c => c.status === 'pending' || c.status === 'approved') ?? null
     const ref = /^(.*?)\s*\(ID:\s*([^)]+)\)\s*$/.exec(employee.reference_info ?? '')
     const form: Partial<NewIdForm> = {
-      hub: employee.hub_id ?? '', position: employee.position_id ?? '', manager: employee.reporting_manager_id ?? '',
+      hub: employee.hub_id ?? '', position: employee.position_id ?? '', department: employee.department_id ?? '', manager: employee.reporting_manager_id ?? '',
       ...(employee.joining_date ? { joining_date: employee.joining_date } : {}),
       full_name: employee.full_name ?? '', mobile: employee.mobile ?? '', email: employee.email ?? '',
       alt_mobile: employee.emergency_contact_phone ?? val(b.alt), blood_group: val(b.blood),
@@ -108,7 +116,9 @@ export const newIdApi = {
     if (existing) return
     const b = amount(f.basic)
     if (b === null || Number.isNaN(b)) throw new HrError('Basic লিখুন (না থাকলে 0 দিন)')
-    await pay.propose(id, f.joining_date, b, amount(f.conveyance) || 0, amount(f.commission) || 0, 'New ID application')
+    // a preparer who may not read salary rows cannot see an earlier proposal: the database's "already pending" answer means it is there
+    try { await pay.propose(id, f.joining_date, b, amount(f.conveyance) || 0, amount(f.commission) || 0, 'New ID application') }
+    catch (x) { if (!/pending salary proposal/i.test(x instanceof Error ? x.message : String(x))) throw x }
   },
 
   /** Sends the ID CREATE request for a submitted application, once. Safe to call again after a dropped network. */

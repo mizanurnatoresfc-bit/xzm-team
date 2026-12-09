@@ -80,5 +80,15 @@ jobs:
         run: npx playwright install-deps chromium
       - name: Browser smoke tests
         run: npm run test:smoke
+      - name: New ID wizard in a browser at 390px (EM-358)
+        run: mkdir -p em358-screens && SKIP_BUILD=1 SHOTS=em358-screens SHOT_LOG=1 npm run test:newid-ui
+      - name: Keep the New ID screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: em358-screens
+          path: web/em358-screens
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Offline check-in in a browser
         run: npm run test:offline

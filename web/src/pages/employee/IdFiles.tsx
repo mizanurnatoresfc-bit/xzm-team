@@ -14,7 +14,8 @@ import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { APP_STATUS, DOC_TYPE, EMP_STATUS, dmy, todayDhaka, type CompanyFormatPerson, type EmpDocument, type EmployeeManagementAccess } from '../../lib/hr'
 import { lifeFriendly, lifecycle, recordBlob, type RecordFile } from '../../lib/lifecycle'
 import { pageLinkAllowed } from '../../lib/navAccess'
-import { newIdApi, newIdFriendly, type MyApplication } from '../../lib/newIdApi'
+import { STATUS } from '../../lib/hrreq'
+import { newIdApi, newIdFriendly, type IdRequest, type MyApplication } from '../../lib/newIdApi'
 import { usePrefs } from '../../lib/prefs'
 import { download } from '../../lib/xlsx'
 import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
@@ -39,23 +40,28 @@ export function IdFilesHome() {
   const { can, menu, menuUnavailable, session } = useAuth()
   const o = useOrg()
   const access = useEmployeeManagement()
-  const apps = useLoad(() => newIdApi.applications(), [])
+  // unfinished work comes from the draft applications; what was sent comes from the ID CREATE requests (a sender can always read those)
+  const apps = useLoad(() => newIdApi.applications().catch(() => [] as MyApplication[]), [])
+  const reqs = useLoad(() => newIdApi.requests(), [])
   const a = access.data
   const open = (to: string) => pageLinkAllowed(to, { can, menu, menuUnavailable })
   const me = session?.user.id
-  const all = apps.data ?? []
-  const mine = all.filter(x => x.application.created_by === me && (x.application.status === 'draft' || x.application.status === 'returned'))
-  const rest = all.filter(x => !mine.includes(x)).slice(0, 40)
-  const waiting = all.filter(x => x.application.status === 'submitted').length
+  const mine = (apps.data ?? []).filter(x => x.application.created_by === me && (x.application.status === 'draft' || x.application.status === 'returned'))
+  const rest = (reqs.data ?? []).slice(0, 40)
+  const waiting = (reqs.data ?? []).filter(x => x.status === 'submitted' || x.status === 'processing').length
 
   const card = (to: string, icon: string, bn: string, en: string, subBn: string, subEn: string, main = false) =>
     <Link key={to} to={to} className={`idf-card${main ? ' main' : ''}`}><i><Icon name={icon} size={22} /></i><span><b>{L(bn, en)}</b><span className="muted">{L(subBn, subEn)}</span></span></Link>
-  const row = (x: MyApplication, action: string) => <li key={x.application.id} className="idf-row">
+  const row = (x: MyApplication) => <li key={x.application.id} className="idf-row">
     <div><b>{x.employee.full_name}</b> <Badge tone={APP_STATUS[x.application.status][1]}>{APP_STATUS[x.application.status][0]}</Badge>
-      <div className="muted small">{x.employee.hub_id ? o.names.hub[x.employee.hub_id] ?? '' : ''}{x.employee.position_id ? ` · ${o.names.pos[x.employee.position_id] ?? ''}` : ''}
-        {x.employee.employee_code ? ` · ID ${x.employee.employee_code}` : ''} · {dmy(x.application.created_at)}</div>
-      {x.application.review_note && (x.application.status === 'returned' || x.application.status === 'rejected') && <div className="small">{L('কারণ:', 'Reason:')} {x.application.review_note}</div>}</div>
-    <span className="acts"><Link className="btn-ghost" to={`${HOME}/new/${x.employee.id}`}>{action}</Link></span></li>
+      <div className="muted small">{x.employee.hub_id ? o.names.hub[x.employee.hub_id] ?? '' : ''}{x.employee.position_id ? ` · ${o.names.pos[x.employee.position_id] ?? ''}` : ''} · {dmy(x.application.created_at)}</div>
+      {x.application.review_note && <div className="small">{L('কারণ:', 'Reason:')} {x.application.review_note}</div>}</div>
+    <span className="acts"><Link className="btn-cta" to={`${HOME}/new/${x.employee.id}`}>{L('চালিয়ে যান →', 'Continue →')}</Link></span></li>
+  const sent = (x: IdRequest) => <li key={x.id} className="idf-row">
+    <div><b>{x.data?.full_name ?? '—'}</b> <Badge tone={STATUS[x.status].tone}>{STATUS[x.status].bn}</Badge>
+      <div className="muted small">{x.request_no} · {x.hub_id ? o.names.hub[x.hub_id] ?? '' : ''}{x.data?.position ? ` · ${x.data.position}` : ''} · {dmy(x.created_at)}{x.status === 'done' && x.result ? ` · ID ${x.result}` : ''}</div>
+      {x.status === 'rejected' && x.decision_note && <div className="small">{L('কারণ:', 'Reason:')} {x.decision_note}</div>}</div>
+    {x.employee_id && <span className="acts"><Link className="btn-ghost" to={`${HOME}/new/${x.employee_id}`}>{L('দেখুন', 'Open')}</Link></span>}</li>
 
   return <AppShell title={L('কর্মী আইডি ও ফাইল ব্যবস্থাপনা', 'Employee ID & Files Management')} subtitle={L('নতুন আইডি, আবেদন ও অনুমোদন, কর্মীর ফাইল, ফরমেট স্টুডিও — এক জায়গায়', 'New ID, applications & approval, employee files, Format Studio — in one place')}>
     {access.error ? <p className="da-error" role="alert">{newIdFriendly(access.error)}</p> : !a ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p> : <>
@@ -68,13 +74,13 @@ export function IdFilesHome() {
         {a.can.company_format && open('/app/employee/formats/download') && card('/app/employee/formats/download', 'xls', 'কোম্পানি ফরম্যাট সংগ্রহ', 'Company Format Download', 'মূল কলামের Excel (শুধু জোনাল)', 'Original-column Excel (zonal only)')}
         {a.can.company_format && open('/app/employee/formats') && card('/app/employee/formats', 'form', 'ফরমেট স্টুডিও', 'Format Studio', 'টেমপ্লেট, কলাম ম্যাপিং, ভার্সন', 'Templates, column mapping, versions')}
       </div>
-      {apps.error ? <p className="da-error" role="alert">{newIdFriendly(apps.error)}</p> : null}
+      {reqs.error ? <p className="da-error" role="alert">{newIdFriendly(reqs.error)}</p> : null}
       {mine.length > 0 && <section className="panel"><h2>{L('আমার অসম্পূর্ণ আবেদন', 'My unfinished applications')} <span className="count-pill">{n(mine.length)}</span></h2>
-        <ul className="idf-list">{mine.map(x => row(x, L('চালিয়ে যান →', 'Continue →')))}</ul></section>}
-      <section className="panel"><h2>{L('সাম্প্রতিক আবেদন', 'Recent applications')}</h2>
-        {apps.loading && !apps.data ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
-          : !rest.length ? <p className="muted">{L('এখনো কোনো আবেদন নেই।', 'No applications yet.')}</p>
-          : <ul className="idf-list">{rest.map(x => row(x, L('দেখুন', 'Open')))}</ul>}</section>
+        <ul className="idf-list">{mine.map(row)}</ul></section>}
+      <section className="panel"><h2>{L('জমা দেওয়া আবেদন', 'Sent applications')}</h2>
+        {reqs.loading && !reqs.data ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+          : !rest.length ? <p className="muted">{L('এখনো কোনো আবেদন জমা হয়নি।', 'No applications sent yet.')}</p>
+          : <ul className="idf-list">{rest.map(sent)}</ul>}</section>
     </>}
   </AppShell>
 }
@@ -108,12 +114,13 @@ function NewIdFiles({ access, toast, onPapers }: { access: EmployeeManagementAcc
   const [f, setF] = useState({ hub: '', from: today.slice(0, 8) + '01', to: today })
   // the joining files the approval wrote (zonal: Company Format holders); row security returns nothing to anyone else
   const files = useLoad(() => lifecycle.records({ kind: 'joining', hub: f.hub || null, from: f.from || null, to: f.to || null }).catch(() => [] as RecordFile[]), [f.hub, f.from, f.to])
-  const apps = useLoad(() => newIdApi.applications().catch(() => []), [])
+  const reqs = useLoad(() => newIdApi.requests().catch(() => [] as IdRequest[]), [])
   const [sheet, setSheet] = useState<CompanyFormatPerson[] | null>(null)
   const [err, setErr] = useState('')
   const rows = files.data ?? []
-  const approved = useMemo(() => (apps.data ?? []).filter(x => x.application.status === 'approved' && (!f.hub || x.employee.hub_id === f.hub)
-    && !rows.some(r => r.employee_id === x.employee.id)), [apps.data, rows, f.hub])
+  // approved requests whose joining file this viewer may not read (a hub manager): the person and the papers are still reachable
+  const approved = useMemo(() => (reqs.data ?? []).filter(x => x.status === 'done' && !!x.employee_id && (!f.hub || x.hub_id === f.hub)
+    && (!f.from || (x.decided_at ?? '') >= f.from) && !rows.some(r => r.employee_id === x.employee_id)), [reqs.data, rows, f.hub, f.from])
   const hubName = (id: string | null) => (id ? o.names.hub[id] ?? '' : '')
 
   async function company(ids: string[]) {
@@ -151,12 +158,12 @@ function NewIdFiles({ access, toast, onPapers }: { access: EmployeeManagementAcc
               {access.can.company_format && <button type="button" className="sm" onClick={() => void company([r.employee_id])}><Icon name="xls" size={14} />Company Format</button>}
               <button type="button" className="secondary sm" onClick={() => onPapers(r.employee_id)}><Icon name="file" size={14} />{L('কাগজপত্র', 'Papers')}</button>
             </span></li>)}
-          {approved.map(x => <li key={x.application.id} className="idf-row">
-            <div><b>{x.employee.full_name}</b>{x.employee.employee_code && <span className="muted"> · ID {x.employee.employee_code}</span>}
-              <div className="muted small">{hubName(x.employee.hub_id)} · {dmy(x.application.reviewed_at ?? x.application.created_at)}</div></div>
+          {approved.map(x => <li key={x.id} className="idf-row">
+            <div><b>{x.data?.full_name ?? '—'}</b>{x.result && <span className="muted"> · ID {x.result}</span>}
+              <div className="muted small">{x.request_no} · {hubName(x.hub_id)} · {dmy(x.decided_at ?? x.created_at)}</div></div>
             <span className="acts">
-              <Link className="btn-ghost" to={`${HOME}/new/${x.employee.id}`}>{L('আবেদন', 'Application')}</Link>
-              <button type="button" className="secondary sm" onClick={() => onPapers(x.employee.id)}><Icon name="file" size={14} />{L('কাগজপত্র', 'Papers')}</button>
+              <Link className="btn-ghost" to={`${HOME}/new/${x.employee_id}`}>{L('আবেদন', 'Application')}</Link>
+              <button type="button" className="secondary sm" onClick={() => onPapers(x.employee_id!)}><Icon name="file" size={14} />{L('কাগজপত্র', 'Papers')}</button>
             </span></li>)}
         </ul>}
       {!access.can.company_format && <p className="muted small">{L('কোম্পানি ফরম্যাটের Excel শুধু জোনাল ম্যানেজমেন্ট নামাতে পারেন।', 'The company-format Excel is for zonal management only.')}</p>}

@@ -13,7 +13,7 @@ export const APPROVAL_STEP = 6
 
 export type IdentityKind = 'nid' | 'birth'
 export type NewIdForm = {
-  hub: string; position: string; joining_date: string; manager: string
+  hub: string; position: string; department: string; joining_date: string; manager: string
   full_name: string; mobile: string; alt_mobile: string; email: string; blood_group: string; date_of_birth: string; permanent_address: string
   ref_code: string; ref_name: string; ref_id: string; identity: IdentityKind; nid_number: string
   basic: string; conveyance: string; commission: string
@@ -22,7 +22,7 @@ export type NewIdForm = {
   reason: string; remarks: string
 }
 export const blankForm = (today = ''): NewIdForm => ({
-  hub: '', position: '', joining_date: today, manager: '',
+  hub: '', position: '', department: '', joining_date: today, manager: '',
   full_name: '', mobile: '', alt_mobile: '', email: '', blood_group: '', date_of_birth: '', permanent_address: '',
   ref_code: '', ref_name: '', ref_id: '', identity: 'nid', nid_number: '',
   basic: '', conveyance: '', commission: '', extras: {}, reason: '', remarks: '',
@@ -62,6 +62,8 @@ export type StepCtx = {
   admin: boolean
   /** Reporting managers can be chosen for this hub (the database asks for one when the zone has active staff). */
   managers: boolean
+  /** The post carries no department of its own and the company has departments to choose from. */
+  askDepartment?: boolean
   /** Paper types already uploaded for this application. */
   docs: ReadonlySet<string>
   /** Blood group is a profile box of the company. */
@@ -83,6 +85,7 @@ export function stepErrors(step: number, f: NewIdForm, c: StepCtx): Errors {
   if (step === 0) {
     if (!f.hub) e.hub = 'হাব বেছে নিন'
     if (!f.position) e.position = 'পদবি বেছে নিন'
+    if (c.askDepartment && !f.department) e.department = 'বিভাগ বেছে নিন'
     if (!f.joining_date) e.joining_date = 'যোগদানের তারিখ দিন'
     if (c.managers && !f.manager) e.manager = 'রিপোর্টিং ম্যানেজার বেছে নিন'
   } else if (step === 1) {
@@ -154,6 +157,15 @@ export const referenceLine = (f: Pick<NewIdForm, 'ref_name' | 'ref_code'>) =>
   [f.ref_name.trim(), f.ref_code.trim() ? `(ID: ${f.ref_code.trim().toUpperCase()})` : ''].filter(Boolean).join(' ')
 
 export type AppStage = 'draft' | 'returned' | 'submitted' | 'approved' | 'rejected'
+/** Where an application stands, from what the viewer is allowed to read. After sending, a hub manager may no longer read the application row itself
+ *  (only its request and the person), so the request and the person's status answer when the application does not. */
+export function stageOf(application: AppStage | null | undefined, request: string | null | undefined, employee: string): AppStage {
+  if (application) return application
+  if (request === 'done') return 'approved'
+  if (request === 'rejected' || request === 'cancelled' || employee === 'rejected') return 'rejected'
+  if (request === 'submitted' || request === 'processing') return 'submitted'
+  return employee === 'applicant' ? 'draft' : 'approved'
+}
 /** The four lines of step 7, in order, with which are done. An application number, the internal record and the company's official ID are three things. */
 export function approvalTrack(stage: AppStage, hasRequest: boolean, code: string | null): Array<{ key: string; bn: string; en: string; state: 'done' | 'now' | 'wait' | 'bad' }> {
   const sent = stage === 'submitted' || stage === 'approved' || stage === 'rejected'

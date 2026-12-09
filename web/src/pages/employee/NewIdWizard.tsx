@@ -11,7 +11,7 @@ import { Combo } from '../../components/inputs'
 import { removeDraft, writeDraft } from '../../lib/draft'
 import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { APP_STATUS, DOC_TYPE, MISSING, dmy, todayDhaka, type EmpDocument } from '../../lib/hr'
-import { APPROVAL_STEP, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, approvalTrack, cleanPhone, firstBadStep, missingStep, stepErrors,
+import { APPROVAL_STEP, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, approvalTrack, cleanPhone, firstBadStep, missingStep, stageOf, stepErrors,
   type Errors, type NewIdForm, type StepCtx } from '../../lib/newId'
 import { mergeForm, newIdApi, newIdFriendly, pickBoxes, type Boxes, type Loaded } from '../../lib/newIdApi'
 import { usePrefs } from '../../lib/prefs'
@@ -80,7 +80,9 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
   const admin = position?.employee_category === 'official'
   const managers = useLoad(() => newIdApi.managers(f.hub).catch(() => []), [f.hub])
   const dups = useLoad(async () => (/^01[3-9][0-9]{8}$/.test(cleanPhone(f.mobile)) ? (await duplicates.employeeByMobile(f.mobile)).filter(d => d.id !== id && d.status !== 'rejected') : []), [cleanPhone(f.mobile), id])
-  const ctx: StepCtx = { admin, managers: (managers.data?.length ?? 0) > 0, docs: new Set(papers.map(p => p.doc_type)), blood: !!boxes.blood, today }
+  const departments = o.data?.departments ?? []
+  const askDepartment = !!position && !position.department_id && departments.length > 0
+  const ctx: StepCtx = { admin, managers: (managers.data?.length ?? 0) > 0, askDepartment, docs: new Set(papers.map(p => p.doc_type)), blood: !!boxes.blood, today }
   const errors: Errors = { ...stepErrors(steps.step, f, ctx), ...(steps.step === 1 && dups.data?.length ? { mobile: L('এই মোবাইল নম্বরে আগে থেকেই একজন কর্মী বা আবেদন আছে', 'A person or application already uses this number') } : {}) }
   const show = tried.has(steps.step)
   const E = (k: string) => (show ? errors[k] ?? null : null)
@@ -104,7 +106,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
   useEffect(() => { body.current?.scrollIntoView({ block: 'start' }) }, [steps.step])
 
   const names = { position: position?.name ?? '', hub: (o.data?.hubs ?? []).find(h => h.id === f.hub)?.name ?? '' }
-  const department = position?.department_id ?? null
+  const department = position?.department_id || f.department || (departments.length === 1 ? departments[0].id : null)
 
   async function persist(): Promise<string | null> {
     if (id) { await newIdApi.save(id, f, department, boxes, values.current); return id }
@@ -187,6 +189,8 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
           placeholder={L('পদবি বেছে নিন', 'Choose a post')} /></Field>
         {position && <p className="nid-kind"><Badge tone={admin ? 'info' : 'ok'}>{admin ? 'Admin' : 'Rider / Staff'}</Badge>
           <span className="muted small">{admin ? L('অ্যাডমিন পদ — পরের ধাপে Gmail লাগবে', 'Admin post — Gmail is asked next') : L('রাইডার / স্টাফ পদ — Gmail লাগবে না', 'Rider / staff post — no Gmail')}</span></p>}
+        {askDepartment && <Field label={L('বিভাগ', 'Department')} required error={E('department')}><select value={f.department} onChange={e => set('department', e.target.value)}>
+          <option value="">—</option>{departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>}
         <Field label={L('যোগদানের তারিখ', 'Joining date')} required error={E('joining_date')}><input type="date" value={f.joining_date} onChange={e => set('joining_date', e.target.value)} /></Field>
         {(managers.data?.length ?? 0) > 0 && <Field label={L('রিপোর্টিং ম্যানেজার', 'Reporting manager')} required error={E('manager')}><Combo value={f.manager} onChange={v => set('manager', v)}
           options={(managers.data ?? []).map(m => ({ value: m.id, label: m.full_name, sub: m.employee_code ? `#${m.employee_code}` : undefined }))} placeholder={L('বেছে নিন', 'Choose')} /></Field>}
@@ -253,7 +257,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
             <button type="button" className="link" onClick={() => steps.go(step)}>{L('বদলান', 'Edit')}</button></div>)}
         </dl>
         {gaps.length > 0 && <div className="da-error" role="alert"><b>{L('জমা দিতে আরও লাগবে:', 'Still needed:')}</b>
-          <ul>{gaps.map(g => <li key={g}>{gapLabel(g)} <button type="button" className="link" onClick={() => steps.go(missingStep(g))}>{L(`ধাপ ${n(missingStep(g) + 1)}-এ যান`, `Go to step ${missingStep(g) + 1}`)}</button></li>)}</ul></div>}
+          <ul>{gaps.map(g => <li key={g}>{gapLabel(g)}{g === 'department' && !departments.length ? L(' — এই পদের বিভাগ ঠিক করা নেই; “প্রতিষ্ঠান” পাতায় পদবির বিভাগ বসাতে হবে', ' — this post has no department; set it on the Organisation page') : ''} <button type="button" className="link" onClick={() => steps.go(missingStep(g))}>{L(`ধাপ ${n(missingStep(g) + 1)}-এ যান`, `Go to step ${missingStep(g) + 1}`)}</button></li>)}</ul></div>}
       </>}
       {err && <p className="da-error" role="alert">{err}</p>}
     </section>
@@ -319,7 +323,7 @@ function StatusView({ data, boxes, canDecide, canFormat, onChanged }: { data: Lo
   const today = todayDhaka()
   const { employee: e, application: app, request } = data
   const f = mergeForm(today, data.form)
-  const stage = app?.status ?? (e.status === 'applicant' ? 'draft' : 'approved')
+  const stage = stageOf(app?.status, request?.status, e.status)
   const track = approvalTrack(stage, !!request, e.employee_code)
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   const blood = pickBoxes(boxes, e.zone_id).blood?.options.find(x => x.value === f.blood_group)?.label ?? f.blood_group
@@ -332,7 +336,7 @@ function StatusView({ data, boxes, canDecide, canFormat, onChanged }: { data: Lo
   return <div className="nid">
     <Stepper titles={NEW_ID_STEPS.map(s => L(s[0], s[1]))} step={APPROVAL_STEP} reached={APPROVAL_STEP} onGo={() => undefined} />
     <section className="panel nid-step">
-      <h2>{n(APPROVAL_STEP + 1)}. {L(...NEW_ID_STEPS[APPROVAL_STEP])} {app && <Badge tone={APP_STATUS[app.status][1]}>{APP_STATUS[app.status][0]}</Badge>}</h2>
+      <h2>{n(APPROVAL_STEP + 1)}. {L(...NEW_ID_STEPS[APPROVAL_STEP])} <Badge tone={APP_STATUS[stage][1]}>{APP_STATUS[stage][0]}</Badge></h2>
       <ol className="nid-track">{track.map(t => <li key={t.key} className={t.state}><i aria-hidden="true">{t.state === 'done' ? '✓' : t.state === 'bad' ? '✕' : ''}</i>{L(t.bn, t.en)}</li>)}</ol>
       <dl className="nid-sum">
         <div><dt>{L('আবেদন নম্বর', 'Application no.')}</dt><dd>{request?.request_no ?? L('এখনো ইনবক্সে যায়নি', 'not in the inbox yet')}</dd></div>

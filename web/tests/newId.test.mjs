@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ALT_MOBILE_BOX, BLOOD_BOX, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, amount, approvalTrack, blankForm, cleanPhone, findBox, firstBadStep, missingStep,
-  referenceLine, requestData, stepErrors } from '../src/lib/newId.ts'
+  referenceLine, requestData, stageOf, stepErrors } from '../src/lib/newId.ts'
 import { hasPageAccess, linkAllowed, pageNeeds, pageState } from '../src/lib/navAccess.ts'
 
 const src = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
@@ -37,6 +37,7 @@ test('step 1: hub, post, joining date; a reporting manager only when the hub has
   assert.deepEqual(keys(0, blankForm(), ctx()), ['hub', 'joining_date', 'manager', 'position'])
   assert.deepEqual(keys(0, blankForm('2026-12-09'), ctx({ managers: false })), ['hub', 'position'])
   assert.deepEqual(keys(0, full(), ctx()), [])
+  assert.deepEqual(keys(0, full(), ctx({ askDepartment: true })), ['department'], 'a post without a department: the department is asked')
 })
 
 test('step 2: Gmail only for an Admin post; the alternative number must differ; age follows the company rule', () => {
@@ -110,6 +111,9 @@ test('step 7 keeps the application number, the approval and the official ID apar
   assert.equal(s('approved', true, '1055'), 'done done done done')
   assert.equal(s('approved', true, null), 'done done done wait', 'approved is not the same as an official ID')
   assert.equal(s('rejected', true, null), 'done done bad wait')
+  // a sender who may no longer read the application row still sees the right stage, from the request
+  assert.deepEqual([stageOf('returned', 'submitted', 'applicant'), stageOf(null, 'submitted', 'applicant'), stageOf(null, 'done', 'active'), stageOf(null, 'rejected', 'rejected'),
+    stageOf(null, null, 'applicant'), stageOf(undefined, undefined, 'active')], ['returned', 'submitted', 'approved', 'rejected', 'draft', 'approved'])
 })
 
 test('the section opens for whoever may apply, decide or take the company file — and for nobody else', () => {
