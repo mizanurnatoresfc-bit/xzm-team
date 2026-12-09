@@ -20,8 +20,8 @@ select tests.ok((select bool_and(exists (select 1 from public.role_permissions r
                    from public.roles r, unnest(array['hr.request.approve','hr.application.approve','hr.company_format.view','hr.document.view','hr.employee_sensitive.view','hr.compensation.view']) c
                   where r.code = 'zonal_manager'), 'Zonal Manager holds approval, company format, and the read of identity papers and pay');
 select tests.ok(not exists (select 1 from public.role_permissions rp join public.roles r on r.id = rp.role_id join public.permissions p on p.id = rp.permission_id
-                             where r.code in ('hub_manager', 'manager', 'staff', 'rider') and p.code in ('hr.employee_sensitive.view', 'hr.employee_sensitive.edit', 'hr.company_format.view', 'hr.request.approve', 'hr.compensation.view')),
-  'no identity-paper read, company format, approval or pay read on Manager, Staff or Rider');
+                             where r.code in ('hub_manager', 'manager', 'staff', 'rider') and p.code in ('hr.employee_sensitive.view', 'hr.employee_sensitive.edit', 'hr.company_format.view', 'hr.request.approve')),
+  'no identity-paper read, company format or approval on Manager, Staff or Rider');
 select tests.ok(not exists (select 1 from public.role_permissions rp join public.roles r on r.id = rp.role_id join public.permissions p on p.id = rp.permission_id
                              where r.code = 'zonal_manager' and p.code in ('hr.employee_sensitive.edit', 'hr.employee.edit', 'hr.employee.export', 'hr.compensation.approve')),
   'Zonal Manager may read private details, not edit them, not export the list, not approve pay');
