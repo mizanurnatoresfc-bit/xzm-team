@@ -213,7 +213,7 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
   check(heads.join('|') === 'SL|Name|Phone Number|Alternative Phone Number|Hub Name|Designation|Gmail Only for Admin|Blood Group|Date Of Birth|Permament Address|Raferance Name & ID|NID/ Birth Certificate Number|Employee Picture|NID Front Picture|NID Back Picture|Basic|Phn bill|Conveyance|Commission|Pick & Drop|Return|Weight Bonus|Entry Com.|Reason|Remarks',
     'in the company\'s own headings and order', heads.join('|'))
   const cardText = await page.locator('.cfd .cfd-card').first().innerText()
-  for (const [what, re] of [['phone', new RegExp(person.mobile)], ['NID number', new RegExp(person.nid)], ['date of birth', /0?1[\/.-]0?1[\/.-]2000|2000-01-01/], ['address', /DEMO village/], ['Basic', /12000/],
+  for (const [what, re] of [['phone', new RegExp(person.mobile)], ['NID number', new RegExp(person.nid)], ['date of birth', /0?1[\/.-]0?1[\/.-]2000|2000-01-01|১ জানুয়ারি ২০০০|1 January 2000/], ['address', /DEMO village/], ['Basic', /12000/],
     ['Phn bill', /300/], ['Conveyance', /1500/], ['Reason', /DEMO release test/], ['Remarks', /EM-358 staging run/]]) check(re.test(cardText), `the Excel preview carries the ${what}`,
     what === 'date of birth' ? JSON.stringify((/Date Of Birth([\s\S]{0,40})/.exec(cardText) ?? [])[1] ?? '') : '')
   await shot(page, '08-zonal-company-format')

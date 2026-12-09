@@ -1,7 +1,8 @@
 # EM-358 — Release 01: New ID (7-step wizard) + Employees Files
 
 Issue #358 · PR #359 · branch `claude/em-358-new-id-files-release-01` · 2026-12-09 (Asia/Dhaka)
-State: **REVIEW** — frontend only, nothing applied to any database, nothing released to production.
+State: **REVIEW — staging complete, production NOT changed.** Part 2 (§7, "Final Backend Completion", Owner's brief of 2026-12-09 16:53) added one
+row-only migration, applied to STAGING after the isolated database run. Production waits for the Final Integration Audit.
 
 ## 1. What was built
 
@@ -87,3 +88,36 @@ the Excel checked against the company's original workbook file (only its Format 
 
 Frontend only: revert the PR. No data shape changed; drafts made with the wizard are ordinary draft applications and stay usable
 from the employee profile page.
+
+## 7. Final Backend Completion (Owner's brief, 2026-12-09 16:53 Asia/Dhaka)
+
+Sequence kept: isolated database (CI `database` job) → staging migration → signed-in DEMO run on staging. Production: nothing.
+
+| # | Asked | Done | Where |
+|---|---|---|---|
+| 1 | DEMO Hub department, test joining file | Staging only: department `DEMO-OPS` on the four DEMO posts (data, no migration). Each staging run of the new release test writes one joining file through the real approval (so far `REC-00007` … `REC-00009`); the made-up person is then taken out with `hr_remove_wrong_entry`, the file stays. | staging data · `scripts/role-demo/em358_staging_web.mjs` |
+| 2 | Role permissions for Manager and Zonal Manager | Add-only grants: the EM-02A set again (missing on production) + Manager `hr.application.view`, `hr.document.view`; Zonal Manager `hr.document.view`, `hr.employee_sensitive.view`, `hr.compensation.view`. | migration `20261209120000` §1 |
+| 3 | The company's 25 columns; seven blank mappings | Seven optional profile boxes; the sheet loses the 26th column added on 25 Nov and its seven "blank" columns read the boxes; a birth certificate answers "NID Front Picture". Headings and order asserted letter for letter. The sheet's previous version stays in Format Studio. The wizard saves Reason / Remarks in their boxes. | migration §2–3 · `newIdApi.ts` |
+| 4 | Limited, duty-based access to NID and private data | Zonal Manager: read only, own zone only (verification + the company Excel; every such Excel is written to the audit log by `hr_sheet_people`). Hub Manager: only the open draft he prepared; after sending, no NID, no private boxes, and the company-sheet reader refuses him (42501). Staff / Rider: nothing. No role got an edit or export right. | migration §1 · SQL test §1, 4, 5, 8 |
+| 5 | Duplicate ID, phone, NID; approval safety | Proven in the isolated database and on staging: same phone 23505; same NID 23505 (applicant or employee); official ID already used 23505; sender cannot approve 42501; other hub / Staff 42501; request before its application is sent P0001; second approval P0001; rejection keeps its reason and writes no file; approval makes no login. | SQL test §6–9 · staging run |
+| 6 | Cloudflare test preview on the staging database | The Worker's non-production build trigger now has `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` of STAGING as build variables (they win over `web/.env.production`); the production trigger is untouched. The build log prints which database the build talks to. Staging `auth-login` v7 (staging project only) lets the Worker's preview addresses sign in; source kept in `docs/EM358_staging_auth_login_v7.ts`. | Cloudflare · staging edge function · `vite.config.ts` |
+| 7 | Automatic Employees Files, Excel download | Staging, signed in: the joining file appears by itself after approval; the company Excel opens with 25 columns, is downloaded, and the file carries the person's row; reading it changes nothing. | staging run |
+| 8 | Through PR #359: fixes, migration, CI, proof | this PR | — |
+
+### Changed expectations in older SQL tests
+Four older tests stated the previous rule ("a Zonal Manager cannot read NID / birth certificate", "the sheet has 26 columns"). They now state
+the Owner's rule above: `70_zonal_management`, `99e_formats_zonal`, `…_company_sheets`, `…_em04_company_format_actions`. The Hub Manager's
+"no NID" checks are unchanged or stricter.
+
+### Still open
+- The "Raferance Name & ID" column reads the approved referrer (`referred_by_employee_id`). A reference typed by hand, or one still waiting for
+  the existing reference approval, shows empty in the Excel until it is approved.
+- Android: the same pages run in the app's web view; no device run was made. File picking and the share-sheet fallback are not device-tested.
+- The Excel was checked against the Format Studio copy of the company's sheet (its headings as first read from the company's file on 21 Nov),
+  not against the original workbook file itself.
+- Production: migration `20261209120000` not applied; frontend not merged. Order for release: merge PR → apply the migration → check
+  `role_permissions` and the sheet (25 columns, no blank) → one real application by a Manager, approved by the Zonal Manager.
+
+### Rollback of part 2
+Migration: the three statements at the bottom of the file (sheet → restore the previous version; boxes → archive; grants → delete the EM-358 rows).
+Cloudflare: delete the two build variables of the non-production trigger. Staging `auth-login`: redeploy v6 (the same file without the v7 line).
