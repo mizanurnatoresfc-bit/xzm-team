@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { refreshShellCounts } from '../../components/AppShell'
@@ -179,6 +180,7 @@ export function FormatStudio() {
   if (!access.data) return <AppShell title="কোম্পানি ফরমেট"><p role="status">লোড হচ্ছে…</p></AppShell>
   if (!access.data.can.company_format && !access.data.can.manage_formats) return <AppShell title="কোম্পানি ফরমেট"><p role="alert">এই পেজ ব্যবহারের অনুমতি নেই।</p></AppShell>
   return <AppShell title="কোম্পানি ফরমেট" subtitle="কোম্পানি যে Excel ফরমেট চায় তার নমুনা দিন — কলাম আর ঘর মিলিয়ে নিন, আর কর্মীর তথ্য নিজে বসবে। নতুন ফরমেটের জন্য কোডিং, মাইগ্রেশন বা অ্যাপ আপডেট লাগে না।">
+    <div className="da-bar"><Link className="btn-ghost" to="/app/employee/formats/download">কোম্পানি ফরম্যাট সংগ্রহ</Link></div>
     <CompanySheets />
   </AppShell>
 }
