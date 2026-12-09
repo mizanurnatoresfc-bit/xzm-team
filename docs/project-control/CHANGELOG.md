@@ -8,7 +8,7 @@
 
 - TASK_TRACKER records brought in line with `main` (`ca4ee2f`), GitHub PR states and the staging / production Supabase migration lists.
 - Records that said "open / not applied" but are merged and on production: RA-FINAL-01 (#328), RP-FINAL-01 (#315), HK-FINAL-02 (#317), HK-A02, EM-02/02A/04/04B, HK-04 (#280), DE-SET-01 (#322), DE-FINAL-01 (#319), DE-S02, DE-V2-R1, XZM-004/004R/005/012/018.
-- New snapshot section lists merged work with no entry (#349, #351, #353, #354), migrations in `main` but not on production (`sorting_my_routes`, HK-04 kind split), open PRs and not-started items.
+- New snapshot section lists merged work with no entry (#349, #351, #353, #354), migrations in `main` but not on production (HK-04 kind split), open PRs and not-started items.
 - No code, migration or database change.
 
 ## 2026-12-02 — DE-SET-01 Data Entry simplification & mobile UX (draft PR, not released)

@@ -80,7 +80,7 @@
 
 | PR | Work | Database |
 |---|---|---|
-| #349 | Sorter/loader "My sorting duty" screen | `20261207000100_sorting_my_routes` — **staging only, NOT on production** (the merged web page calls `sorting_my_routes`) |
+| #349 | Sorter/loader "My sorting duty" screen | `sorting_my_routes` is on production: #351's `20261208000100` replaced it with a newer body (adds `can_dispatch`). The production function body matches #351's file (md5 `b60ff271…`, checked 2026-12-09). Do **not** apply `20261207000100` on its own: it would put back the older body. |
 | #351 | Sorting: loader view-only | `20261208000100_sorting_dispatch_loader_view_only` — production ✅ |
 | #353 | Skip unchanged automatic hold updates | `20261208142000` — production ✅ |
 | #354 | Separate company-format downloads and completed employee files | `employee_system_file_history` — production ✅ |
@@ -88,9 +88,8 @@
 | #326 | HK-04 pickup/return kind split | **staging only** (see HK-04) |
 
 **In `main` but not on production (needs Owner approval to apply):**
-1. `20261207000100_sorting_my_routes` (#349). The "My sorting duty" screen may fail on production until this is applied.
-2. HK-04 kind split `20261202210000`–`20261202210600` (#326). Production-readiness draft: #356.
-3. Staging-only extras to check: `em02a_manpower_scope_and_zonal_request_create`, `em04b_access_contract_manage_flags`.
+1. HK-04 kind split `20261202210000`–`20261202210600` (#326). Production-readiness draft: #356.
+2. Staging-only extras to check: `em02a_manpower_scope_and_zonal_request_create`, `em04b_access_contract_manage_flags`.
 
 **Open PRs not yet merged (main ones):** #356 HK-04 kind-split readiness · #355 / #352 delivery & expense entry from the hub register · #330 HK-Expense-01 hub expense book (staging has `hk_expense_*`) · #323 SCC-FINAL-01 (staging has `module_release_scc_final`) · #348 backend release readiness + pilot hub · #350 sorting Android proof · #343 / #346 Employee = User role sync · #333 / #334 REF-01a account invite · #347 / #345 / #341 Data Entry, rider and staff fixes · #344 / #342 sorting dispatch · #339 RT-01A route PDF · #337 fleet driver panel · #338 release follow-ups. Older drafts (#314, #308, #295, #287, #253, #224, #223, #220, #210, #209, #197, #194, #178, #175, #171, #156, #151, #147, #145, #142, #138, #137, #136, #134) need a merge-or-close decision.
 
