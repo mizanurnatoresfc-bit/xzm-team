@@ -28,12 +28,13 @@ const accessOf = zonal => ({ employee_id: 'e3', view: zonal ? 'zonal' : 'manager
     change_status: zonal, transfer: zonal, delete_wrong_entry: zonal, bring_people: true, company_format: zonal, export_list: false, manage_formats: zonal } })
 
 /** One browser context with its own fake database. `seed` puts rows in before the page opens. */
-async function open(browser, path, { zonal = false, seed = {} } = {}) {
+async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka' })
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })
   await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|openstreetmap/, r => r.abort())
   const db = { emp: null, app: null, sens: null, values: [], docs: [], comp: [], reqs: [], records: [], ...seed }
-  const calls = { start: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [] }
+  const calls = { start: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [], refused: 0 }
+  let failing = failSubmitOnce
   await ctx.route(/xzmrider\.supabase\.co/, async r => {
     const req = r.request(), u = req.url(), m = req.method()
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }
@@ -62,9 +63,13 @@ async function open(browser, path, { zonal = false, seed = {} } = {}) {
       return j(NEW)
     }
     if (u.includes('rpc/hr_application_missing_fields')) return j([...(db.comp.length ? [] : ['basic_salary']), ...['photo', 'nid_front', 'nid_back'].filter(t => !db.docs.some(d => d.doc_type === t)).map(t => 'document:' + t)])
-    if (u.includes('rpc/hr_propose_compensation')) { const b = body(); calls.propose.push(b)
+    if (u.includes('rpc/hr_propose_compensation')) { const b = body()
+      if (db.comp.length) { calls.refused++; return j({ code: 'P0001', message: 'This employee already has a pending salary proposal.', details: null, hint: null }, 400) }
+      calls.propose.push(b)
       db.comp = [{ id: 'c1', effective_from: b.p_effective_from, effective_to: null, basic_salary: b.p_basic, transport_allowance: b.p_transport, commission: b.p_commission, status: 'pending', reason: b.p_reason }]; return j('c1') }
-    if (u.includes('rpc/hr_submit_application')) { calls.submit.push(body()); db.app.status = 'submitted'; return j(null) }
+    if (u.includes('rpc/hr_submit_application')) { calls.submit.push(body())
+      if (failing) { failing = false; return r.abort('internetdisconnected') }   // the network drops exactly here
+      db.app.status = 'submitted'; return j(null) }
     if (u.includes('rpc/hr_request_submit')) { const b = body(); calls.request.push(b)
       db.reqs = [{ id: 'r1', request_no: 'REQ-000358', format_id: 'f1', kind: 'id_create', employee_id: b.p_employee, zone_id: 'z1', hub_id: b.p_hub, data: b.p_data, note: b.p_note, status: 'submitted', submitted_by: 'u3',
         decided_at: null, decision_note: null, result: null, ref_name: b.p_ref_name, ref_code: b.p_ref_code, created_at: '2026-12-09T05:00:00Z' }]; return j('r1') }
@@ -155,6 +160,10 @@ try {
     assert.match(await page.locator('.nid-step').innerText(), /মূল নম্বর থেকে আলাদা/, 'the alternative number must differ')
     await box(page, 'বিকল্প ফোন').fill('01899000003')
     await narrow(page, 'step 2'); await shot(page, '2-personal')
+    await page.waitForTimeout(1100)                                  // the auto save of the device draft
+    const kept2 = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
+    assert.ok(kept2.includes('EM358 Demo Rider'), 'what is typed is saved on the device while the form is open')
+    assert.equal(/2000-01-01|DEMO village/.test(kept2), false, 'date of birth and address are not kept on the device')
     await next(page)
     await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`))
     await step(page, '৩').waitFor()
@@ -168,6 +177,9 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === 'DEMO Referrer'), null, { timeout: 10000 })
     await box(page, 'এনআইডি নম্বর').fill('9912345678')
     await narrow(page, 'step 3'); await shot(page, '3-reference-identity')
+    await page.waitForTimeout(1100)
+    const kept3 = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
+    assert.equal(/9912345678|2000-01-01|DEMO village/.test(kept3), false, 'the identity number is not kept on the device')
     await next(page)
     await step(page, '৪').waitFor()
     assert.equal(db.sens.nid_number, '9912345678'); assert.equal(db.emp.reference_info, 'DEMO Referrer (ID: 1023)')
@@ -208,6 +220,7 @@ try {
     assert.deepEqual([...new Set(calls.writes.map(w => w.split(' ')[1]).filter(t => /^(employee|hr_|company)/.test(t ?? '')))].sort(),
       ['employee_custom_field_values', 'employee_documents', 'employee_sensitive', 'employees'], 'of the employee tables, only the draft\'s own rows are written')
     assert.equal(await page.getByRole('button', { name: /আবেদন জমা দিন/ }).count(), 0, 'a sent application cannot be sent again')
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).length), 0, 'nothing of the form is left on the device after sending')
     await narrow(page, 'step 7'); assert.deepEqual(errors, [])
     await shot(page, '7-approval-status'); await ctx.close()
     ok('seven steps: draft after step 2, saved each step, three photos, sent exactly once') }
@@ -229,10 +242,37 @@ try {
     await shot(page, '8-resume-returned'); await ctx.close()
     ok('resume: a returned draft opens at the first unfinished step, with its reason and its answers') }
 
-  { // 4. Employees Files: the joining file for the zonal manager, with the company format; not for a manager
+  { // 4. the network drops while sending: pressing submit again finishes the rest and repeats nothing
+    const paper = t => ({ id: 'd-' + t, doc_type: t, title: null, storage_path: `employee/${NEW}/${t}.png`, file_name: `${t}.png`, mime_type: 'image/png', size_bytes: 68, verified_at: null, archived_at: null, created_at: '2026-12-08T04:30:00Z' })
+    const emp = { id: NEW, employee_code: null, full_name: 'EM358 Retry', full_name_bn: null, mobile: '01799000006', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
+      reporting_manager_id: 'e3', emergency_contact_phone: '01899000006', reference_info: 'DEMO Referrer (ID: 1023)', joining_date: '2026-12-09', status: 'applicant', archived_at: null, profile_id: null, created_at: '2026-12-08T04:00:00Z', updated_at: '2026-12-08T04:00:00Z' }
+    const seed = { emp, app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
+      sens: { employee_id: NEW, nid_number: '9912345679', date_of_birth: '2000-01-01', permanent_address: 'DEMO village, DEMO upazila' },
+      values: [{ field_id: 'cf1', value: '01899000006' }, { field_id: 'cf2', value: 'o_pos' }], docs: ['photo', 'nid_front', 'nid_back'].map(paper) }
+    const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { seed, failSubmitOnce: true })
+    await step(page, '৫').waitFor({ timeout: 15000 })                // everything but pay is on the server; pay is never kept on the device
+    await box(page, 'Basic').fill('12000')
+    await next(page)
+    await step(page, '৬').waitFor()
+    await box(page, 'কারণ (Reason)').fill('DEMO retry')
+    await page.getByRole('button', { name: /আবেদন জমা দিন/ }).click()
+    await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
+    await page.locator('.nid-step .da-error').waitFor({ timeout: 10000 })
+    assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [1, 1, 1], 'the first try got as far as sending the application')
+    assert.equal(await box(page, 'কারণ (Reason)').inputValue(), 'DEMO retry', 'the form is still open with what was typed')
+    await page.getByRole('button', { name: /আবেদন জমা দিন/ }).click()
+    await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
+    await step(page, '৭').waitFor({ timeout: 15000 })
+    assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [1, 1, 2], 'the retry made no second salary proposal and no second request')
+    assert.match(await page.locator('.nid-step').innerText(), /REQ-000358/)
+    assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('a dropped network while sending: the retry finishes it, with one proposal and one request') }
+
+  { // 5. Employees Files: the joining file for the zonal manager, with the company format; not for a manager
     const record = { id: 'f1', record_no: 'HRF-0001', request_id: 'r1', employee_id: NEW, kind: 'joining', employee_status: 'active', employee_name: 'EM358 Demo Rider', employee_code: '990709', zone_id: 'z1', hub_id: 'h1', to_hub_id: null,
       action_date: '2026-12-09', reason: null, title: 'Joining File', file_name: 'Joining-File-990709-20261209.xlsx', heads: ['SL', 'Employee ID', 'Name'], cells: [1, '990709', 'EM358 Demo Rider'], accounts: null, created_at: '2026-12-09T06:00:00Z' }
-    const z = await open(browser, `${HOME}/files`, { zonal: true, seed: { records: [record] } })
+    const z = await open(browser, `${HOME}/files`, { zonal: true, seed: { records: [record], reqs: [] } })
     await z.page.locator('.idf-row').first().waitFor({ timeout: 15000 })
     const row = await z.page.locator('.idf-row').first().innerText()
     assert.match(row, /EM358 Demo Rider/); assert.match(row, /Company Format/); assert.match(row, /শেয়ার/)

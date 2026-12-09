@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ALT_MOBILE_BOX, BLOOD_BOX, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, amount, approvalTrack, blankForm, cleanPhone, findBox, firstBadStep, missingStep,
-  referenceLine, requestData, stageOf, stepErrors } from '../src/lib/newId.ts'
+  referenceLine, requestData, secretOf, forDevice, stageOf, stepErrors } from '../src/lib/newId.ts'
 import { hasPageAccess, linkAllowed, pageNeeds, pageState } from '../src/lib/navAccess.ts'
 
 const src = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
@@ -103,6 +103,17 @@ test('profile boxes are found by code or label, in English or Bangla; archived b
   assert.deepEqual([by('pick_drop'), by('entry_com'), by('phn_bill'), by('return'), by('weight_bonus')], ['3', '4', undefined, undefined, undefined])
 })
 
+test('private answers never go to the device: identity, date of birth, address and pay are stripped from the local draft', () => {
+  const f = full({ extras: { weight_bonus: '500' }, conveyance: '300' })
+  const kept = JSON.stringify(forDevice(f))
+  for (const secret of ['1234567890', '2000-01-01', 'Village, Upazila', '500', '300']) assert.equal(kept.includes(secret), false, `${secret} is not kept on the device`)
+  assert.ok(kept.includes('Test Person') && kept.includes('01711000001') && kept.includes('New route'), 'what is not private is kept, so an unfinished form comes back')
+  assert.deepEqual({ ...forDevice(f), ...secretOf(f) }, f, 'the two parts make the whole form again')
+  const api = src('lib/newIdApi.ts'), page = src('pages/employee/NewIdWizard.tsx')
+  assert.equal(/writeDraft\([^)]*, f\)/.test(page), false, 'the whole form is never written to the device')
+  assert.ok(api.indexOf('await newIdApi.ensureRequest(id, f, names)') < api.indexOf('await hr.submitApplication(id)'), 'the request is made before the draft is closed, so a retry starts from the open form')
+})
+
 test('step 7 keeps the application number, the approval and the official ID apart', () => {
   const s = (...a) => approvalTrack(...a).map(x => x.state).join(' ')
   assert.equal(s('draft', false, null), 'now wait wait wait')
@@ -123,12 +134,13 @@ test('the section opens for whoever may apply, decide or take the company file â
   assert.equal(hasPageAccess(page, can('hr.application.create')), true, 'hub manager')
   assert.equal(hasPageAccess(`${page}/files`, can('hr.request.approve')), true, 'zonal manager')
   assert.equal(hasPageAccess(`${page}/new`, can('hr.employee.view', 'hr.attendance.self')), false, 'staff / rider')
-  // a role limited to a page list gets the section with the employee pages it already has, and not otherwise
-  const manager = { can: can('hr.application.create', 'hr.employee.view'), menu: ['/app/staff/list/staff'] }
+  // a role limited to a page list gets the section only when Super Admin put it on the list (like every other page)
+  const manager = { can: can('hr.application.create', 'hr.employee.view'), menu: ['/app/staff/list/staff', page] }
   assert.equal(linkAllowed(page, manager, ['hr.application.create', 'hr.request.approve', 'hr.company_format.view']), true)
   assert.equal(pageState(`${page}/new`, manager), 'open')
-  assert.equal(pageState(`${page}/new`, { ...manager, menu: ['/app/accounts/daily'] }), 'not-listed')
-  assert.equal(pageState(`${page}/files`, { can: can('hr.employee.view'), menu: ['/app/staff/list'] }), 'no-permission')
+  assert.equal(pageState(`${page}/new`, { ...manager, menu: ['/app/staff/list/staff'] }), 'not-listed')
+  assert.equal(pageState(`${page}/new`, { ...manager, menu: null }), 'open', 'no page list: the permission decides')
+  assert.equal(pageState(`${page}/files`, { can: can('hr.employee.view'), menu: [page] }), 'no-permission')
 })
 
 test('the wizard writes only through paths that existed before it; the company Excel is never a write', () => {

@@ -28,6 +28,13 @@ export const blankForm = (today = ''): NewIdForm => ({
   basic: '', conveyance: '', commission: '', extras: {}, reason: '', remarks: '',
 })
 
+/** Private answers (identity, date of birth, address, pay) are never written to the browser's storage: they live in memory until the step is saved
+ *  on the server. The draft kept on the device holds only what is not private, so a shared phone never keeps them. */
+export type SecretPart = Pick<NewIdForm, 'nid_number' | 'date_of_birth' | 'permanent_address' | 'basic' | 'conveyance' | 'commission' | 'extras'>
+export const secretOf = (f: NewIdForm): SecretPart => ({ nid_number: f.nid_number, date_of_birth: f.date_of_birth, permanent_address: f.permanent_address,
+  basic: f.basic, conveyance: f.conveyance, commission: f.commission, extras: f.extras })
+export const forDevice = (f: NewIdForm): NewIdForm => ({ ...f, nid_number: '', date_of_birth: '', permanent_address: '', basic: '', conveyance: '', commission: '', extras: {} })
+
 /** The five pay columns the profile has no fixed box for. `match` finds the profile box (Format Studio → "new profile box") that holds it, if the
  *  company made one; without a box the value still travels with the request, so nothing typed is lost. */
 export const PAY_EXTRAS: ReadonlyArray<{ key: string; head: string; bn: string; match: RegExp }> = [

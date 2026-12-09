@@ -134,12 +134,15 @@ export const newIdApi = {
     return made
   },
 
-  /** Final step of the form: salary → the database's own completeness check → application sent → request in the zonal inbox. */
+  /** Final step of the form, in an order that can always be repeated from the form itself after a dropped network:
+   *  salary proposal (skipped when one is there) → the ID CREATE request (skipped when one is open) → the application is sent (the database checks completeness).
+   *  Until the last call succeeds the draft stays open with everything typed, and pressing "submit" again finishes what is left without doing anything twice.
+   *  A request whose application was never sent cannot be approved (hr_request_decide refuses it). */
   submit: async (id: string, f: NewIdForm, names: { position: string; hub: string }, salary: Compensation | null): Promise<{ request: HrRequest; referenceAsked: boolean }> => {
     await newIdApi.proposeSalary(id, f, salary)
-    const app = await hr.applicationOf(id)
-    if (app?.status === 'draft' || app?.status === 'returned') await hr.submitApplication(id)
     const request = await newIdApi.ensureRequest(id, f, names)
+    const app = await hr.applicationOf(id)
+    if (!app || app.status === 'draft' || app.status === 'returned') await hr.submitApplication(id)
     // The person who brought the applicant: asked through the existing reference request (HR approves it); never set directly here.
     let referenceAsked = false
     if (f.ref_id) { try { await referrals.requestReference(id, f.ref_id, null, 'New ID application'); referenceAsked = true } catch { referenceAsked = false } }

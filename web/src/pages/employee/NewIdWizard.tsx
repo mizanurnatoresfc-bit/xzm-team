@@ -8,11 +8,11 @@ import { AppShell } from '../../components/AppShell'
 import { DraftBar, Stepper, focusFirstInvalid, useConfirm, useDraft, useSteps } from '../../components/forms'
 import { Icon } from '../../components/Icon'
 import { Combo } from '../../components/inputs'
-import { removeDraft, writeDraft } from '../../lib/draft'
+import { readDraft, removeDraft, writeDraft } from '../../lib/draft'
 import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { APP_STATUS, DOC_TYPE, MISSING, dmy, todayDhaka, type EmpDocument } from '../../lib/hr'
-import { APPROVAL_STEP, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, approvalTrack, cleanPhone, firstBadStep, missingStep, stageOf, stepErrors,
-  type Errors, type NewIdForm, type StepCtx } from '../../lib/newId'
+import { APPROVAL_STEP, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
+  type Errors, type NewIdForm, type SecretPart, type StepCtx } from '../../lib/newId'
 import { mergeForm, newIdApi, newIdFriendly, pickBoxes, type Boxes, type Loaded } from '../../lib/newIdApi'
 import { usePrefs } from '../../lib/prefs'
 import { shrinkImage } from '../../lib/shrinkImage'
@@ -33,7 +33,12 @@ export function NewIdWizard() {
   const access = useEmployeeManagement()
   const base = useLoad(async () => ({ boxes: await customFields(), myEmployee: await newIdApi.myEmployeeId() }), [])
   // the answer is kept with the id it belongs to, so a page opened for another application never shows the previous one
-  const got = useLoad(async () => ({ id, value: id && base.data ? await newIdApi.load(id, me, zone => pickBoxes(base.data!.boxes, zone)) : null }), [id, me, !!base.data])
+  const got = useLoad(async () => {
+    const value = id && base.data ? await newIdApi.load(id, me, zone => pickBoxes(base.data!.boxes, zone)) : null
+    // what this device kept from before the last save on the server is stale (the work may have gone on elsewhere): the server's copy wins
+    if (value && me) { const k = `${me}:${draftKey(id)}`, kept = readDraft<NewIdForm>(k); if (kept && kept.at < Date.parse(value.employee.updated_at)) removeDraft(k) }
+    return { id, value }
+  }, [id, me, !!base.data])
   const data = got.data?.id === id ? got.data?.value ?? null : null
   const title = L('নতুন আইডি খোলা', 'New ID creation')
   const shell = (body: ReactNode) => <AppShell title={title} subtitle={L('কর্মী আইডি ও ফাইল ব্যবস্থাপনা', 'Employee ID & Files Management')}
@@ -62,9 +67,13 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
   const today = todayDhaka()
   const { toast, node } = useToast()
   const confirm = useConfirm()
-  const draft = useDraft<NewIdForm>(draftKey(id), mergeForm(today, loaded?.form ?? (hubIds.length === 1 ? { hub: hubIds[0] } : {})))
-  const f = draft.value
-  const set = <K extends keyof NewIdForm>(k: K, v: NewIdForm[K]) => draft.setValue(p => ({ ...p, [k]: v }))
+  const [first] = useState(() => mergeForm(today, loaded?.form ?? (hubIds.length === 1 ? { hub: hubIds[0] } : {})))
+  // the device keeps only what is not private; identity, date of birth, address and pay stay in memory until the step is saved on the server
+  const draft = useDraft<NewIdForm>(draftKey(id), forDevice(first))
+  const [secret, setSecret] = useState<SecretPart>(() => secretOf(first))
+  const f = useMemo<NewIdForm>(() => ({ ...draft.value, ...secret }), [draft.value, secret])
+  const update = (fn: (p: NewIdForm) => NewIdForm) => { const to = fn(f); setSecret(secretOf(to)); draft.setValue(forDevice(to)) }
+  const set = <K extends keyof NewIdForm>(k: K, v: NewIdForm[K]) => update(p => ({ ...p, [k]: v }))
   const steps = useSteps(NEW_ID_STEPS.length)
   const body = useRef<HTMLDivElement>(null)
   const [tried, setTried] = useState<Set<number>>(new Set())
@@ -112,7 +121,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
     if (id) { await newIdApi.save(id, f, department, boxes, values.current); return id }
     if (steps.step < 1) return null
     const made = await newIdApi.open(f, department)
-    if (session) { writeDraft(`${session.user.id}:${draftKey(made)}`, f); removeDraft(`${session.user.id}:${draftKey()}`) }
+    if (session) { writeDraft(`${session.user.id}:${draftKey(made)}`, forDevice(f)); removeDraft(`${session.user.id}:${draftKey()}`) }
     await newIdApi.save(made, f, department, boxes, [])
     return made
   }
@@ -182,7 +191,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
       <h2>{n(steps.step + 1)}. {L(...NEW_ID_STEPS[steps.step])}</h2>
 
       {steps.step === 0 && <div className="hr-form nid-form">
-        <Field label={L('হাবের নাম', 'Hub Name')} required error={E('hub')}><Combo value={f.hub} onChange={v => draft.setValue(p => ({ ...p, hub: v, manager: '' }))}
+        <Field label={L('হাবের নাম', 'Hub Name')} required error={E('hub')}><Combo value={f.hub} onChange={v => update(p => ({ ...p, hub: v, manager: '' }))}
           options={hubs.map(h => ({ value: h.id, label: h.name }))} placeholder={L('হাব বেছে নিন', 'Choose a hub')} /></Field>
         <Field label={L('পদবি (Designation)', 'Designation')} required error={E('position')}><Combo value={f.position} onChange={v => set('position', v)}
           options={(o.data?.positions ?? []).filter(p => !p.archived_at).map(p => ({ value: p.id, label: p.name, sub: p.employee_category === 'official' ? 'Admin' : 'Rider / Staff' }))}
@@ -208,7 +217,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
       </div>}
 
       {steps.step === 2 && <div className="hr-form nid-form">
-        <RefPicker f={f} set={draft.setValue} error={E('ref_name')} />
+        <RefPicker f={f} set={update} error={E('ref_name')} />
         <div className="da-field wide"><span>{L('পরিচয়পত্র', 'Identity paper')}</span>
           <div className="nid-pills" role="group">{(['nid', 'birth'] as const).map(k => <button key={k} type="button" className={`chip-toggle${f.identity === k ? ' on' : ''}`} aria-pressed={f.identity === k}
             onClick={() => set('identity', k)}>{k === 'nid' ? 'NID' : L('জন্ম নিবন্ধন', 'Birth Certificate')}</button>)}</div></div>
@@ -232,12 +241,13 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
         {loaded?.salary && <p className="notice">{L('বেতনের প্রস্তাব আগেই সেভ হয়েছে — বদলাতে হলে অনুমোদনকারীকে জানান।', 'The salary proposal is already saved — ask the approver to change it.')}</p>}
         <div className="hr-form nid-form nid-pay">
           {money('basic', 'Basic', true)}
-          <PayExtra x={PAY_EXTRAS[0]} f={f} set={draft.setValue} error={E('extras.phn_bill')} box={!!boxes.extras.phn_bill} />
+          <PayExtra x={PAY_EXTRAS[0]} f={f} set={update} error={E('extras.phn_bill')} box={!!boxes.extras.phn_bill} />
           {money('conveyance', 'Conveyance')}
           {money('commission', 'Commission')}
-          {PAY_EXTRAS.slice(1).map(x => <PayExtra key={x.key} x={x} f={f} set={draft.setValue} error={E(`extras.${x.key}`)} box={!!boxes.extras[x.key]} />)}
+          {PAY_EXTRAS.slice(1).map(x => <PayExtra key={x.key} x={x} f={f} set={update} error={E(`extras.${x.key}`)} box={!!boxes.extras[x.key]} />)}
         </div>
-        <p className="muted small">{L('ফাঁকা = এখনো জানা নেই; 0 = নেই। পদ অনুযায়ী যেটা প্রযোজ্য সেটাই লিখুন।', 'Empty = not known yet; 0 = none. Fill what applies to the post.')}</p></>}
+        <p className="muted small">{L('ফাঁকা = এখনো জানা নেই; 0 = নেই। পদ অনুযায়ী যেটা প্রযোজ্য সেটাই লিখুন। বেতনের ঘর জমা দেওয়ার সময় সেভ হয় — মাঝপথে পাতা বন্ধ করলে এই ধাপ আবার লিখতে হবে।',
+          'Empty = not known yet; 0 = none. Pay is saved when the application is sent — if the page is closed before that, this step is typed again.')}</p></>}
 
       {steps.step === 5 && <>
         <div className="hr-form nid-form">
@@ -261,8 +271,8 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
       </>}
       {err && <p className="da-error" role="alert">{err}</p>}
     </section>
-    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setTried(new Set()); if (!id) steps.go(0) } }} />
-    {id && <p className="muted small nid-saved" role="status">{L('✓ প্রতিটি ধাপ সার্ভারে সেভ হয় — পরে বা অন্য ফোন থেকেও শেষ করা যাবে।', '✓ Each step is saved on the server — finish later or from another device.')}</p>}
+    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setTried(new Set()); if (!id) steps.go(0) } }} />
+    {id && <p className="muted small nid-saved" role="status">{L('✓ প্রতিটি ধাপ সার্ভারে সেভ হয় — পরে বা অন্য ফোন থেকেও শেষ করা যাবে। পরিচয় নম্বর, ঠিকানা ও বেতনের ঘর এই ফোনে জমা থাকে না।', '✓ Each step is saved on the server — finish later or from another device. Identity, address and pay are never kept on this phone.')}</p>}
     <div className="nid-actions">
       {steps.first ? <Link className="btn-ghost" to={HOME}>{L('বাতিল', 'Cancel')}</Link>
         : <button type="button" className="secondary" disabled={!!busy} onClick={() => void back()}>{L('← আগের ধাপ', '← Back')}</button>}

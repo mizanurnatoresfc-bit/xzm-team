@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { CompanyFormatDialog } from '../../components/CompanyFormatDialog'
 import { Icon } from '../../components/Icon'
+import { useConfirm } from '../../components/forms'
 import { Combo } from '../../components/inputs'
 import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { APP_STATUS, DOC_TYPE, EMP_STATUS, dmy, todayDhaka, type CompanyFormatPerson, type EmpDocument, type EmployeeManagementAccess } from '../../lib/hr'
@@ -26,13 +27,13 @@ const HOME = '/app/employee/id-files'
 const SENSITIVE = ['nid_front', 'nid_back', 'birth_certificate']
 
 /** Hands a file to the phone's share sheet (WhatsApp, mail…); where the device has none, the file is downloaded instead. Never a link. */
-async function shareFile(blob: Blob, name: string, title: string): Promise<'shared' | 'downloaded'> {
+async function shareFile(blob: Blob, name: string, title: string): Promise<'shared' | 'cancelled' | 'downloaded'> {
   const file = new File([blob], name, { type: blob.type || 'application/octet-stream' })
   const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean }
   if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file], title }); return 'shared' } catch (e) { if ((e as Error)?.name === 'AbortError') return 'shared' }
+    try { await nav.share({ files: [file], title }); return 'shared' } catch (e) { if ((e as Error)?.name === 'AbortError') return 'cancelled' }
   }
-  download(blob, name); return 'downloaded'
+  download(blob, name); return 'downloaded'   // no share sheet (the Android app's web view, most desktops): the file is saved instead
 }
 
 export function IdFilesHome() {
@@ -41,7 +42,7 @@ export function IdFilesHome() {
   const o = useOrg()
   const access = useEmployeeManagement()
   // unfinished work comes from the draft applications; what was sent comes from the ID CREATE requests (a sender can always read those)
-  const apps = useLoad(() => newIdApi.applications().catch(() => [] as MyApplication[]), [])
+  const apps = useLoad(() => newIdApi.applications(), [])
   const reqs = useLoad(() => newIdApi.requests(), [])
   const a = access.data
   const open = (to: string) => pageLinkAllowed(to, { can, menu, menuUnavailable })
@@ -74,7 +75,7 @@ export function IdFilesHome() {
         {a.can.company_format && open('/app/employee/formats/download') && card('/app/employee/formats/download', 'xls', 'কোম্পানি ফরম্যাট সংগ্রহ', 'Company Format Download', 'মূল কলামের Excel (শুধু জোনাল)', 'Original-column Excel (zonal only)')}
         {a.can.company_format && open('/app/employee/formats') && card('/app/employee/formats', 'form', 'ফরমেট স্টুডিও', 'Format Studio', 'টেমপ্লেট, কলাম ম্যাপিং, ভার্সন', 'Templates, column mapping, versions')}
       </div>
-      {reqs.error ? <p className="da-error" role="alert">{newIdFriendly(reqs.error)}</p> : null}
+      {apps.error || reqs.error ? <p className="da-error" role="alert">{newIdFriendly(apps.error || reqs.error)} <button type="button" onClick={() => { void apps.reload(); void reqs.reload() }}>{L('আবার চেষ্টা করুন', 'Retry')}</button></p> : null}
       {mine.length > 0 && <section className="panel"><h2>{L('আমার অসম্পূর্ণ আবেদন', 'My unfinished applications')} <span className="count-pill">{n(mine.length)}</span></h2>
         <ul className="idf-list">{mine.map(row)}</ul></section>}
       <section className="panel"><h2>{L('জমা দেওয়া আবেদন', 'Sent applications')}</h2>
@@ -112,15 +113,20 @@ function NewIdFiles({ access, toast, onPapers }: { access: EmployeeManagementAcc
   const o = useOrg()
   const today = todayDhaka()
   const [f, setF] = useState({ hub: '', from: today.slice(0, 8) + '01', to: today })
-  // the joining files the approval wrote (zonal: Company Format holders); row security returns nothing to anyone else
-  const files = useLoad(() => lifecycle.records({ kind: 'joining', hub: f.hub || null, from: f.from || null, to: f.to || null }).catch(() => [] as RecordFile[]), [f.hub, f.from, f.to])
-  const reqs = useLoad(() => newIdApi.requests().catch(() => [] as IdRequest[]), [])
+  // the joining files the approval wrote (row security: Company Format holders who may approve). Each answer is kept with the filter it belongs to,
+  // so a changed filter or a failed read never shows the previous list as if it were the new one.
+  const key = `${f.hub}|${f.from}|${f.to}`
+  const valid = !!f.from && !!f.to && f.from <= f.to
+  const files = useLoad(async () => ({ key, rows: valid ? await lifecycle.records({ kind: 'joining', hub: f.hub || null, from: f.from, to: f.to }) : [] }), [key])
+  const reqs = useLoad(() => newIdApi.requests(), [])
   const [sheet, setSheet] = useState<CompanyFormatPerson[] | null>(null)
   const [err, setErr] = useState('')
-  const rows = files.data ?? []
+  const ready = valid && !files.loading && !files.error && files.data?.key === key && !reqs.error && !!reqs.data
+  const rows = ready ? files.data!.rows : []
   // approved requests whose joining file this viewer may not read (a hub manager): the person and the papers are still reachable
-  const approved = useMemo(() => (reqs.data ?? []).filter(x => x.status === 'done' && !!x.employee_id && (!f.hub || x.hub_id === f.hub)
-    && (!f.from || (x.decided_at ?? '') >= f.from) && !rows.some(r => r.employee_id === x.employee_id)), [reqs.data, rows, f.hub, f.from])
+  const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(iso)) : '')
+  const approved = useMemo(() => (!ready ? [] : (reqs.data ?? []).filter(x => x.status === 'done' && !!x.employee_id && (!f.hub || x.hub_id === f.hub)
+    && day(x.decided_at) >= f.from && day(x.decided_at) <= f.to && !rows.some(r => r.employee_id === x.employee_id))), [ready, reqs.data, rows, f.hub, f.from, f.to])
   const hubName = (id: string | null) => (id ? o.names.hub[id] ?? '' : '')
 
   async function company(ids: string[]) {
@@ -146,7 +152,9 @@ function NewIdFiles({ access, toast, onPapers }: { access: EmployeeManagementAcc
       <div className="da-bar"><h2 style={{ margin: 0 }}>{L('অনুমোদিত নতুন আইডি', 'Approved New IDs')} <span className="count-pill">{n(rows.length + approved.length)}</span></h2>
         {access.can.company_format && rows.length > 0 && <button type="button" className="secondary" onClick={() => void company(rows.map(r => r.employee_id))}>
           <Icon name="xls" size={16} />{L('সবার Company Format Excel', 'Company Format Excel for all')}</button>}</div>
-      {files.loading && !files.data ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+      {!valid ? <p className="da-error" role="alert">{L('তারিখের সীমা ঠিক করুন।', 'Choose a valid date range.')}</p>
+        : files.error || reqs.error ? <p className="da-error" role="alert">{lifeFriendly(files.error || reqs.error)} <button type="button" onClick={() => { void files.reload(); void reqs.reload() }}>{L('আবার চেষ্টা করুন', 'Retry')}</button></p>
+        : !ready ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
         : !rows.length && !approved.length ? <p className="muted">{L('এই সময়ে কোনো অনুমোদিত নতুন আইডি নেই।', 'No approved New ID in this period.')}</p>
         : <ul className="idf-list">
           {rows.map(r => <li key={r.id} className="idf-row">
@@ -191,11 +199,18 @@ function Papers({ access, toast, first }: { access: EmployeeManagementAccess; to
     return res.blob()
   }
   const [view, setView] = useState<{ doc: EmpDocument; url: string } | null>(null)
+  const confirm = useConfirm()
   async function act(d: EmpDocument, what: 'view' | 'download' | 'share') {
     setErr(''); setBusy(d.id + what)
     try {
       // shown inside the app (a new window after a wait is blocked on phones); the link lasts two minutes
       if (what === 'view') { setView({ doc: d, url: await newIdApi.paperUrl(d.storage_path) }); return }
+      // an identity paper leaves the app only after the person says so, knowing it will sit outside the system's control
+      if (SENSITIVE.includes(d.doc_type) && !(await confirm.ask({ title: L('পরিচয়পত্রের ছবি বাইরে যাচ্ছে', 'An identity paper is leaving the app'), danger: true,
+        message: L('এটি গোপনীয় কাগজ। ডাউনলোড বা শেয়ার করলে ফাইলটি এই সিস্টেমের নিয়ন্ত্রণের বাইরে চলে যাবে। শুধু অফিসের অনুমোদিত কাজে ব্যবহার করুন।',
+          'This paper is private. Once downloaded or shared, the file is outside this system\'s control. Use it for approved office work only.'),
+        rows: [[L('কর্মী', 'Employee'), who?.full_name ?? ''], [L('কাগজ', 'Paper'), DOC_TYPE[d.doc_type] ?? d.doc_type]],
+        ok: what === 'share' ? L('হ্যাঁ, শেয়ার করুন', 'Yes, share') : L('হ্যাঁ, ডাউনলোড করুন', 'Yes, download'), cancel: L('না', 'No') }))) return
       const blob = await blobOf(d)
       const name = `${who?.employee_code ?? who?.full_name ?? 'employee'}-${d.doc_type}-${d.file_name}`.replace(/[^\w.\-]+/g, '_')
       if (what === 'download') download(blob, name)
@@ -229,6 +244,7 @@ function Papers({ access, toast, first }: { access: EmployeeManagementAccess; to
         {view.doc.mime_type.startsWith('image/') ? <img src={view.url} alt={DOC_TYPE[view.doc.doc_type] ?? ''} style={{ maxWidth: '100%', borderRadius: 12 }} />
           : <p><a href={view.url} target="_blank" rel="noopener noreferrer">{L('PDF খুলুন', 'Open the PDF')}</a></p>}
       </Modal>}
+      {confirm.node}
       <p className="muted small">{L('লিংক ২ মিনিট পর নিজে থেকেই বন্ধ হয়ে যায়; কোনো ফাইলের পাবলিক লিংক তৈরি হয় না।', 'Links stop working after 2 minutes; no public link is ever made.')}</p>
     </section>}
   </>
