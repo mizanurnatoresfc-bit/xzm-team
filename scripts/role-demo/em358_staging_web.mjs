@@ -127,7 +127,8 @@ await step('Hub Manager: New ID application, seven steps', async () => {
     await page.locator('.nid-paper input[type=file]').nth(i).setInputFiles({ name: `demo-${i}.png`, mimeType: 'image/png', buffer: await picture(page, colours[i]) })
     await page.waitForFunction(k => document.querySelectorAll('.nid-paper.has').length === k, i + 1, { timeout: 30000 })
   }
-  check(await page.locator('.nid-paper.has img').count() === 3, 'three photos uploaded to the private bucket and shown back through signed links')
+  await page.waitForFunction(() => [...document.querySelectorAll('.nid-paper.has img')].filter(i => i.complete && i.naturalWidth > 0).length === 3, null, { timeout: 30000 }).catch(() => {})
+  check(await page.locator('.nid-paper.has img').count() === 3, 'three photos uploaded to the private bucket and shown back through signed links', await page.locator('.nid-paper.has img').count())
   await shot(page, '03-step4-photos'); await next(page); await head(page, '৫').waitFor({ timeout: 15000 })
   await box(page, 'Basic').fill('12000')
   await box(page, 'Phn bill').fill('300')
