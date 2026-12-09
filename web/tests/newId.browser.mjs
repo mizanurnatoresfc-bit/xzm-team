@@ -122,7 +122,8 @@ const shot = async (page, name) => {
 }
 const narrow = async (page, where) => { const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(wide <= 1, `${where}: no sideways scroll at 390px (over by ${wide})`) }
 const step = (page, no) => page.locator('.nid-step h2', { hasText: new RegExp(`^${no}\\.`) })
-const next = (page) => page.getByRole('button', { name: /পরের ধাপ/ }).click()
+const next = (page) => page.locator('.nid-actions').getByRole('button', { name: /পরের ধাপ/ }).click()
+const send = (page) => page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).click()
 const box = (page, label) => page.locator('.nid-step label.da-field', { hasText: label }).locator('input,select,textarea').first()
 
 try {
@@ -173,7 +174,7 @@ try {
     assert.equal(db.sens.date_of_birth, '2000-01-01'); assert.equal(db.values.length, 2, 'alternative phone and blood group go to their profile boxes')
 
     await box(page, 'রেফারেন্সের আইডি').fill('1023')
-    await page.getByRole('button', { name: 'খুঁজুন' }).click()
+    await page.locator('.nid-find button').click()
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === 'DEMO Referrer'), null, { timeout: 10000 })
     await box(page, 'এনআইডি নম্বর').fill('9912345678')
     await narrow(page, 'step 3'); await shot(page, '3-reference-identity')
@@ -205,7 +206,7 @@ try {
     await box(page, 'কারণ (Reason)').fill('DEMO new route')
     await box(page, 'মন্তব্য (Remarks)').fill('DEMO remark')
     await narrow(page, 'step 6'); await shot(page, '6-summary')
-    await page.getByRole('button', { name: /আবেদন জমা দিন/ }).click()
+    await send(page)
     await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
     await step(page, '৭').waitFor({ timeout: 15000 })
     const end = await page.locator('.nid-step').innerText()
@@ -219,7 +220,7 @@ try {
     assert.equal(calls.writes.some(w => /^PUBLIC/.test(w)), false, 'no public link was asked for')
     assert.deepEqual([...new Set(calls.writes.map(w => w.split(' ')[1]).filter(t => /^(employee|hr_|company)/.test(t ?? '')))].sort(),
       ['employee_custom_field_values', 'employee_documents', 'employee_sensitive', 'employees'], 'of the employee tables, only the draft\'s own rows are written')
-    assert.equal(await page.getByRole('button', { name: /আবেদন জমা দিন/ }).count(), 0, 'a sent application cannot be sent again')
+    assert.equal(await page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).count(), 0, 'a sent application cannot be sent again')
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).length), 0, 'nothing of the form is left on the device after sending')
     await narrow(page, 'step 7'); assert.deepEqual(errors, [])
     await shot(page, '7-approval-status'); await ctx.close()
@@ -234,7 +235,7 @@ try {
     const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { seed })
     await step(page, '৪').waitFor({ timeout: 15000 })                // steps 1–3 are complete, the photos are not
     assert.match(await page.locator('.nid .notice').first().innerText(), /NID-এর ছবি অস্পষ্ট/, 'the reason it was sent back stays visible')
-    await page.getByRole('button', { name: /আগের ধাপ/ }).click()
+    await page.locator('.nid-actions').getByRole('button', { name: /আগের ধাপ/ }).click()
     await step(page, '৩').waitFor()
     assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678')
     assert.equal(calls.start.length, 0, 'coming back opens no second draft')
@@ -255,12 +256,12 @@ try {
     await next(page)
     await step(page, '৬').waitFor()
     await box(page, 'কারণ (Reason)').fill('DEMO retry')
-    await page.getByRole('button', { name: /আবেদন জমা দিন/ }).click()
+    await send(page)
     await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
     await page.locator('.nid-step .da-error').waitFor({ timeout: 10000 })
     assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [1, 1, 1], 'the first try got as far as sending the application')
     assert.equal(await box(page, 'কারণ (Reason)').inputValue(), 'DEMO retry', 'the form is still open with what was typed')
-    await page.getByRole('button', { name: /আবেদন জমা দিন/ }).click()
+    await send(page)
     await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
     await step(page, '৭').waitFor({ timeout: 15000 })
     assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [1, 1, 2], 'the retry made no second salary proposal and no second request')
