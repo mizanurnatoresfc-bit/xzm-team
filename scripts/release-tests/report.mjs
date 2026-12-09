@@ -33,7 +33,8 @@ if (existsSync(junit)) {
     const attr = k => (m[1].match(new RegExp(`${k}="([^"]*)"`)) ?? [])[1] ?? ''
     const body = m[3] ?? ''
     const fail = /<(failure|error)\b/.test(body)
-    const msg = fail ? (body.match(/<(?:failure|error)[^>]*message="([^"]*)"/) ?? [])[1] ?? 'failed' : ''
+    const msg = fail ? ((body.match(/<(?:failure|error)[^>]*message="([^"]*)"/) ?? [])[1]
+      ?? (body.match(/<(?:failure|error)[^>]*>([\s\S]*?)<\/(?:failure|error)>/) ?? [])[1]?.replace(/\s+/g, ' ').trim() ?? 'failed') : ''
     flows.push({ name: attr('name'), ok: !fail, seconds: Math.round(Number(attr('time')) || 0), message: msg.slice(0, 300) })
   }
 }
