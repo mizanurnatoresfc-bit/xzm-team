@@ -4,6 +4,7 @@
 // Read-only: no button that saves or submits is ever pressed.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { MATRIX } from './matrix.mjs'
+import { checkStaffReminder } from './staffReminder.mjs'
 import { startSite, launch, signIn, visit, bodyText, canPress } from './lib.mjs'
 
 const ROLES = (process.env.ROLES ?? 'staff,hub_mgr,zonal,super_admin,rider').split(',')
@@ -99,6 +100,17 @@ try {
         await shoot(page, role, path)
       }
     }
+    if (role === 'staff') {
+      const path = '/app/staff#wf-ops'
+      try {
+        const outcome = await checkStaffReminder(page, OUT)
+        if (outcome.skipped) results.push({ role, path, skipped: true, why: outcome.why })
+        else pass(role, path, outcome.why)
+      } catch (error) {
+        fail(role, path, error.message)
+        await shoot(page, role, path)
+      }
+    }
     await ctx.close()
   }
 } finally {
@@ -106,8 +118,9 @@ try {
   stop()
 }
 
-for (const r of results) console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.role.padEnd(8)} ${r.path.padEnd(34)} ${r.why}`)
+for (const r of results) console.log(`${r.skipped ? 'skip' : r.ok ? 'ok  ' : 'FAIL'} ${r.role.padEnd(8)} ${r.path.padEnd(34)} ${r.why}`)
 writeFileSync(`${OUT}/e2e-roles-report.json`, JSON.stringify(results, null, 2))
-const bad = results.filter(r => !r.ok).length
-console.log(`\n${results.length - bad} passed, ${bad} failed`)
+const bad = results.filter(r => r.ok === false).length
+const skipped = results.filter(r => r.skipped).length
+console.log(`\n${results.length - bad - skipped} passed, ${bad} failed${skipped ? `, ${skipped} not exercised` : ''}`)
 process.exit(bad ? 1 : 0)

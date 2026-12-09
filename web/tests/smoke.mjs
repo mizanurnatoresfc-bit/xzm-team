@@ -121,6 +121,7 @@ try {
     let asEmployee = false, withGaps = false, mineOpen = false, menuNow = null, menuFail = false, plainStaff = false, permsNow = null, homePanels = ['my_work', 'quick_links'], ownInstalled = false, staffSecs = null
     let opsDeadlines = { zone_id: 'z1', pickup: '18:00', pickup_return: null, delivery_return: '19:20', delivery: '21:00' }
     let withOpsDeadlineCard = false
+    let opsExpectedForLink = null, waitForStaffLayout = null
     let entryDemoSlots = null
     const entryDemoReports = []
     const prospects = []
@@ -165,7 +166,7 @@ try {
       rq('q2', 'HR-00002', 'e02', 'h4', 'processing', { employee_code: '5002', full_name: 'Karim Ali', from_hub: 'Boraigram', to_hub: 'h1', effective_date: '2026-11-22', reason: 'Punishment transfer', new_basic: '14000' }),
       rq('q1', 'HR-00001', 'e01', 'h4', 'submitted', { employee_code: '5001', full_name: 'Rahim Sheikh', from_hub: 'Boraigram', to_hub: 'h2', effective_date: '2026-11-20', reason: 'Lalpur service better' }, { ref_name: 'Zonal Karim', ref_code: '777' }),
       { ...rq('q3', 'HR-00003', 'e03', 'h1', 'submitted', { full_name: 'Someone Else' }), kind: 'id_active', format_id: 'f-active' }]
-    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, async r => {
+    const mockSupabase = async r => {
       const u = r.request().url()
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
       const j = d => r.fulfill({ status: 200, contentType: 'application/json', headers: { ...cors, 'content-range': '0-0/0' }, body: JSON.stringify(d) })
@@ -292,7 +293,15 @@ try {
         entryDemoSlots = entryDemoSlots?.filter(slot => slot !== request.p_values.slot) ?? null
         return j(null)
       }
-      if (u.includes('rpc/staff_panel_sections')) return j(staffSecs)
+      if (u.includes('rpc/staff_panel_sections')) {
+        if (waitForStaffLayout) await waitForStaffLayout
+        return j(staffSecs)
+      }
+      if (opsExpectedForLink !== null && u.includes('rpc/wf_pending_counts')) return j({
+        today: dhakaToday, open: false, manage: null,
+        mine: { missing_days: 0, returned_days: 0, waiting_days: 0, applications_pending: 0,
+          ops_expected: opsExpectedForLink, ops_submitted_today: false },
+      })
       if (u.includes('rpc/role_staff_sections_save')) { flowCalls.push({ fn: 'role_staff_sections_save', ...r.request().postDataJSON() }); return j(null) }
       if (u.includes('rpc/role_dashboard_save')) { flowCalls.push({ fn: 'role_dashboard_save', ...r.request().postDataJSON() }); return j(null) }
       if (u.includes('rpc/dashboard_home')) return j({ panels: homePanels, today: '2026-11-15', me: null, my_work: { tasks_open: 2, tasks_due: 0, tasks_to_check: 0, leave_pending: 0, marked_today: true },
@@ -608,12 +617,75 @@ try {
       if (u.includes('/rest/v1/office_bills')) return j(officeBills)
       if (u.includes('/rest/v1/office_assets') && r.request().method() === 'GET') return j(officeAssets.filter(a => !u.includes('property_id=eq.') || u.includes('property_id=eq.' + a.property_id)))
       return j([])
-    })
+    }
+    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, mockSupabase)
     const page = await ctx.newPage()
     const errors = []; page.on('pageerror', e => errors.push(String(e)))
     // The app asks with its own boxes (components/ask.tsx); a browser prompt / confirm / alert is a mistake.
     const nativeDialogs = []; page.on('dialog', d => { nativeDialogs.push(`${d.type()}: ${d.message().slice(0, 60)}`); void d.accept() })
     const fits = async where => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${size}: ${where} does not scroll sideways`)
+
+    // The work-count reminder must still reach the form if the role layout loads after the work data.
+    {
+      staffSecs = ['bill', 'accounts']
+      opsExpectedForLink = true; withOpsDeadlineCard = true; plainStaff = true; asEmployee = true
+      let releaseLayout
+      waitForStaffLayout = new Promise(resolve => { releaseLayout = resolve })
+      // Separate storage: visiting Staff as an employee writes the hub and self-service state.
+      const workCtx = await browser.newContext({ viewport, serviceWorkers: 'block' })
+      await workCtx.addInitScript(({ key, data }) => localStorage.setItem(key, data), { key: authStorageKey, data: JSON.stringify(session) })
+      await workCtx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net/, r => r.abort())
+      await workCtx.route(/supabase\.co|xzm-hub-test\.invalid/, mockSupabase)
+      const linkPage = await workCtx.newPage()
+      await linkPage.addInitScript(() => {
+        const scroll = Element.prototype.scrollIntoView
+        Element.prototype.scrollIntoView = function (...args) {
+          if (this.id === 'wf-ops') window.__workCountScrolled = true
+          return scroll.apply(this, args)
+        }
+      })
+      const workData = linkPage.waitForResponse(r => r.url().includes('/rpc/wf_ops_mine') && r.ok())
+      await linkPage.goto(`${BASE}/app/staff#wf-ops`)
+      await workData
+      await linkPage.locator('.wf-alert[href="/app/staff#wf-ops"]').waitFor()
+      await linkPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      check(await linkPage.locator('#wf-ops').count() === 0, `${size}: the form isn't mounted before the role layout is known`)
+      releaseLayout(); waitForStaffLayout = null
+      await linkPage.locator('#wf-ops').waitFor()
+      const moved = await linkPage.waitForFunction(() => window.__workCountScrolled === true, null, { timeout: 2000 }).then(() => true, () => false)
+      check(moved, `${size}: the work-count reminder scrolls to the form after the late role layout`)
+      // The role and work data can finish while the Data Entry wrapper is still hiding its children.
+      let releaseShift, shiftRequested
+      const shiftInFlight = new Promise(resolve => { shiftRequested = resolve })
+      const shiftBlocked = new Promise(resolve => { releaseShift = resolve })
+      await linkPage.route('**/rpc/data_entry_shift_mine', async route => {
+        shiftRequested()
+        await shiftBlocked
+        await route.fallback()
+      })
+      const ready = Promise.all(['wf_ops_mine', 'staff_panel_sections', 'wf_pending_counts'].map(rpc =>
+        linkPage.waitForResponse(r => r.url().includes('/rpc/' + rpc) && r.ok())))
+      await linkPage.reload()
+      await Promise.all([shiftInFlight, ready])
+      await linkPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      check(await linkPage.locator('#wf-ops').count() === 0, `${size}: the Data Entry loading state still hides the form`)
+      releaseShift()
+      await linkPage.locator('#wf-ops').waitFor()
+      const movedAfterShift = await linkPage.waitForFunction(() => window.__workCountScrolled === true, null, { timeout: 2000 }).then(() => true, () => false)
+      check(movedAfterShift, `${size}: the reminder reaches the form after Data Entry loads last`)
+      if (process.env.SHOTS) await linkPage.screenshot({ path: `${process.env.SHOTS}/${size}-staff-reminder.png` })
+      await linkPage.unroute('**/rpc/data_entry_shift_mine')
+
+      opsExpectedForLink = false
+      const noDuty = linkPage.waitForResponse(r => r.url().includes('/rpc/wf_pending_counts') && r.ok())
+      await linkPage.reload()
+      await noDuty
+      await linkPage.locator('.sp h2.sd-h').first().waitFor()
+      check(await linkPage.locator('#wf-ops, .wf-alert[href="/app/staff#wf-ops"]').count() === 0,
+        `${size}: the link does not reveal the hidden form to a worker with no reporting duty`)
+      await workCtx.close()
+      opsExpectedForLink = null; withOpsDeadlineCard = false; staffSecs = null; plainStaff = false; asEmployee = false
+    }
 
     await page.goto(`${BASE}/app/me/permissions`)
     {
