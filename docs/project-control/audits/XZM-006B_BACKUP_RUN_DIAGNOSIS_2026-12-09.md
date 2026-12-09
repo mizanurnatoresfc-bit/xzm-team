@@ -41,3 +41,32 @@ GitHub → repo **Settings → Environments → `production-backup`**:
 
 Then Actions → *Supabase backup verification* → Run workflow on `main`. A green run means: dump taken, encrypted,
 uploaded, downloaded again, checksum matched, decrypted and compared. Restore drill stays XZM-006I.
+
+---
+
+# Found during the same audit: production regression in `att_sheet_get` (P1)
+
+**What happened.** On 2026-12-09 between 03:12 and 03:16 UTC the twelve #226 module-release files
+`20261128062647` … `20261128103600` were applied to **production** (`ndgnhvbpmtxrpplgsslz`). #323 is not merged, and
+its three later files (`20261202120000`, `20261206130000`, `20261206140000`) were not applied. No PR, TASK_TRACKER
+or DEPLOYMENT_LOG entry records this apply.
+
+**Effect (read-only check, 2026-12-09 ~23:45 UTC).**
+- 151 modules registered, all `legacy_live`, 0 settings rows → nobody is refused by a release guard. No lockout.
+- `public.att_sheet_get` was rolled back to its 2026-11-28 body: the HK-02 attendance register no longer returns
+  `late_informed`, `auto_status` or the hub `times` block (main's `20261130100000_hk02_hub_times_month.sql`).
+  Production body md5 `883a2f0feff80deaa1f204a9e1f25d5f` = the body of a local database built in the same order.
+- Local comparison of all 569 public functions (main vs main + the twelve files applied last): 55 changed,
+  **1 with a different implementation (att_sheet_get)**; the other 54 only gained a guard
+  (5 of them as a row filter `release_api_allowed(...)`).
+- In that order main's `hk02_hub_times_month` SQL test fails (1/33).
+
+**Prepared fix — NOT applied:** `docs/PROD_HOTFIX_2026-12-09_att_sheet_get.sql` = main's exact body + the one
+guard line #226 uses. Refuses to run where #323's wrapper exists. Rehearsal `scripts/test-att-sheet-get-hotfix.sh`
+(production order rebuilt locally): **7/7 PASS** — before: body lost `late_informed`, hub-times test fails; after:
+body = main's + guard, grants unchanged (anon no, authenticated yes), second run no-op, hub-times test 33/33.
+Production has every object the body needs (`private.att_hub_time_json`, `att_day_lines.late_informed`,
+`att_day_lines.auto_status`, `module_release_require`).
+
+**Owner decision:** approve the hotfix after Final Audit, or apply #323's full set (needs the HK-04 kind split on
+production first). Also: find out who applied the twelve files, and record it in DEPLOYMENT_LOG.
