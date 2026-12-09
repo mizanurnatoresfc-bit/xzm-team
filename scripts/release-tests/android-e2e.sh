@@ -37,6 +37,18 @@ adb install -r -g "$APK" || { echo "::error::the staging APK did not install"; e
 adb shell pm list packages | grep -q "$APP_ID" || { echo "::error::the staging app is not on the emulator"; exit 1; }
 echo "installed: $(grep -E '^package:' <<< "$badging")"
 
+# Native file picker fixture for the bundled Release Candidate. Nothing is uploaded to a server.
+if [ -n "${RC_BUILD:-}" ]; then
+  fixture="$OUT/xzm-route-android.pdf"
+  node "$GITHUB_WORKSPACE/scripts/release-tests/android-route-pdf-fixture.mjs" "$fixture" ||
+    { echo "::error::Could not build the Android Route PDF fixture"; exit 1; }
+  adb shell mkdir -p /sdcard/Download &&
+    adb push "$fixture" /sdcard/Download/xzm-route-android.pdf ||
+    { echo "::error::Could not put the Route PDF fixture on the staging emulator"; exit 1; }
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE     -d file:///sdcard/Download/xzm-route-android.pdf >/dev/null 2>&1 || true
+fi
+
+
 adb logcat -c || true
 adb logcat -v time > "$OUT/logcat.txt" 2>&1 &
 logcat_pid=$!

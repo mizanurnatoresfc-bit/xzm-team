@@ -3,6 +3,7 @@
 // Checks, with an ANONYMISED delivery list (made-up parcel ids, public place names from the staging area catalog, a fake phone):
 //   declared total / read total / New / Old / unmatched addresses; a header that does not add up is flagged with the difference;
 //   Bangla and English addresses; the review queue; an area correction teaches a phrase and every waiting row it explains moves;
+//   cancel/confirm/undo and separation of DEMO accounts sharing one browser;
 //   the next PDF of the same browser is matched by the learned phrase; everything is still there after a reload;
 //   the same PDF under another name is refused as a duplicate; phone width without sideways scroll; no hub of another zone.
 // Writes nothing to the database: the import history and learned phrases stay in the test browser (this batch is browser-local).
@@ -133,7 +134,7 @@ const numbersOf = async line => {
   return { read: num(/পড়া (\d+)|Read (\d+)/), declared: num(/ঘোষিত (\d+)|Declared (\d+)/), new: num(/নতুন (\d+)|New (\d+)/), old: num(/পুরোনো (\d+)|Old (\d+)/),
     unmatched: num(/অমিল ঠিকানা (\d+)|Unmatched (\d+)/), mismatch: /গরমিল|mismatch/.test(t), diff: t.match(/\(([+−-]\d+)\)/)?.[1] ?? null }
 }
-async function correct(panel, fileName, hintPart, phrase, place) {
+async function correct(panel, fileName, hintPart, phrase, place, decision = 'accept') {
   await historyLine(panel, fileName).getByRole('button', { name: /এলাকা যাচাই|Review areas/ }).click()
   const card = panel.locator('.rt-card', { has: panel.page().locator('h4', { hasText: fileName }) })
   const parcel = card.locator('label', { hasText: /অমিল পার্সেল আইডি|Unmatched parcel ID/ }).locator('select')
@@ -144,8 +145,18 @@ async function correct(panel, fileName, hintPart, phrase, place) {
   const pick = card.locator('label', { hasText: /এলাকা বাছুন|Pick area/ }).locator('select')
   await until(async () => await pick.locator(`option[value="${place.id}"]`).count() > 0)
   await pick.selectOption(place.id)
-  await card.getByRole('button', { name: /এলাকা সেভ করুন|Save area/ }).click()
-  await panel.page().waitForTimeout(500)
+  const page = panel.page()
+  const click = card.getByRole('button', { name: /এলাকা সেভ করুন|Save area/ })
+  let proposed
+  const handleDialog = async dialog => {
+    proposed = { type: dialog.type(), message: ascii(dialog.message()) }
+    if (proposed.type === 'confirm' && decision === 'accept') await dialog.accept()
+    else await dialog.dismiss()
+  }
+  page.once('dialog', handleDialog)
+  try { await click.click() } finally { page.off('dialog', handleDialog) }
+  await page.waitForTimeout(500)
+  return proposed
 }
 const hubNamesShown = page => page.locator('section.rm-pdf h2').allInnerTexts()
 
@@ -177,7 +188,20 @@ try {
     const opts = await card.locator('label', { hasText: /অমিল পার্সেল আইডি|Unmatched parcel ID/ }).locator('option').allInnerTexts()
     check(opts.length - 1 === expect.unmatched, `1 zonal: the review queue lists the ${opts.length - 1} unmatched parcels`)
     check(!opts.some(o => /01\d{9}/.test(ascii(o))), '1 zonal: no phone number in the review queue')
-    // correction 1: a Bangla phrase; every waiting row with it moves
+    // Cancel must not learn the phrase, confirm moves six rows, and Undo restores the review queue.
+    const cancelled = await correct(panel, 'demo-delivery-list.pdf', 'ঝিলমিল', 'ঝিলমিল নতুনপাড়া', P3, 'dismiss')
+    check(cancelled?.type === 'confirm' && /(?:সম্ভাব্য মিল|Potential matches:) 6/.test(cancelled.message),
+      '1 zonal: confirmation reports six affected rows', cancelled?.message)
+    const undo = panel.getByRole('button', { name: /শেষ সংশোধন ফেরান|Undo last correction/ })
+    check((await numbersOf(line)).unmatched === expect.unmatched && await undo.count() === 0,
+      '1 zonal: cancel leaves all 11 rows unmatched and offers no undo')
+    await correct(panel, 'demo-delivery-list.pdf', 'ঝিলমিল', 'ঝিলমিল নতুনপাড়া', P3)
+    check((await numbersOf(line)).unmatched === expect.afterFirst, '1 zonal: confirmation leaves five unmatched')
+    await shot(z.page, '1-zonal-correction-confirmed')
+    await undo.click()
+    check((await numbersOf(line)).unmatched === expect.unmatched && await undo.count() === 0,
+      '1 zonal: undo restores all 11 rows and clears the undo button')
+    await shot(z.page, '1-zonal-correction-undone')
     await correct(panel, 'demo-delivery-list.pdf', 'ঝিলমিল', 'ঝিলমিল নতুনপাড়া', P3)
     const b = await numbersOf(line)
     check(b.unmatched === expect.afterFirst, `1 zonal: after a Bangla correction ${b.unmatched} unmatched remain (6 rows moved at once, expected 5)`)
@@ -258,6 +282,26 @@ try {
     check(await noSideScroll(m.page), '3 hub manager: no sideways scroll at 390 px')
     check(!m.errors.length, '3 hub manager: no page error', m.errors.join(' | '))
     await shot(m.page, '3-manager-phone')
+    // Replace only the test browser's session without globally signing out the shared DEMO account.
+    // The first account's PDF and alias data are deliberately left in the same browser storage.
+    const retained = await m.page.evaluate(authKey => {
+      const aliases = Object.keys(localStorage).filter(key => key.startsWith('xzm.route-aliases.v2:'))
+      localStorage.removeItem(authKey)
+      return aliases.length
+    }, `sb-${STAGING}-auth-token`)
+    check(retained > 0, '3 shared browser: the first account’s learned data is still present')
+    await m.page.close()
+    const next = await login(mctx, 'zonal')
+    await openPdfs(next.page, own.id)
+    const sameBrowser = panelOf(next.page, own.name)
+    check(await historyLine(sameBrowser, 'mgr-delivery-list.pdf').count() === 0,
+      '3 shared browser: the second account does not see the first account’s PDF history')
+    await upload(sameBrowser, 'zonal-after-switch.pdf', pdfA)
+    const switched = await numbersOf(historyLine(sameBrowser, 'zonal-after-switch.pdf'))
+    facts.sharedBrowserSecondAccount = switched.unmatched
+    check(switched.unmatched === expect.unmatched,
+      '3 shared browser: the second account sees all 11 unmatched, with no alias from the first account', switched.unmatched)
+    await shot(next.page, '3-same-browser-second-account')
     await mctx.close()
   })
 
