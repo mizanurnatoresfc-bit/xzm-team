@@ -76,7 +76,8 @@ try {
   for (const [size, viewport] of [['phone-390', { width: 390, height: 800 }], ['phone-320', { width: 320, height: 700 }], ['phone-360', { width: 360, height: 760 }], ['phone-430', { width: 430, height: 900 }]]) {
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: 1 })
     await ctx.addInitScript(({ key, data }) => { localStorage.setItem(key, data) }, { key: authKey, data: JSON.stringify(session) })
-    await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|tile\.openstreetmap\.org/, r => r.abort())
+    // Deny every external request by default; the later mock route handles database calls.
+    await ctx.route('**/*', r => new URL(r.request().url()).origin === BASE ? r.continue() : r.abort())
     let staff = false, planDefault = false, staffShift = mine
     await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, async r => {
       const u = r.request().url()

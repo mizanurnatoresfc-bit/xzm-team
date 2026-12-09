@@ -58,6 +58,7 @@ const beforeSplit = (menu: string[]) => !menu.some(p => (bare(p) + '/').startsWi
 /** A menu entry is shown when it is on the list. */
 export const inMenu = (menu: string[] | null, to: string): boolean => {
   if (!menu || ALWAYS.includes(bare(to)) || menu.includes(to) || withTwins(menu.map(bare)).includes(bare(to))) return true
+  if (bare(to) === '/app/employee/formats/download' && inMenu(menu, '/app/employee/formats')) return true
   if (bare(to) === ATTENDANCE && menu.some(p => ATTENDANCE_OLD.includes(bare(p)))) return true
   if (bare(to) === ROUTE_PAGE && menu.some(p => bare(p) in ROUTE_OLD_PAGES)) return true
   const path = bare(to)
@@ -160,7 +161,7 @@ const pagePermissions: Record<string, readonly string[]> = {
   ...Object.fromEntries(Object.entries(HUB_SECTION_PERMS).map(([k, v]) => [`/app/hub/${k}`, v])),
 }
 /** Pages whose own sub-pages (…/:id) need the same permission as the page. */
-const NESTED = ['/app/accounts/daily', '/app/zonal/hub-ops', '/app/users', '/app/roles', '/app/access']
+const NESTED = ['/app/employee/formats', '/app/accounts/daily', '/app/zonal/hub-ops', '/app/users', '/app/roles', '/app/access']
 
 /** Every address that has an entry in the table above (tests check each is a real route). */
 export const PAGE_PERMISSION_PATHS: readonly string[] = Object.keys(pagePermissions)

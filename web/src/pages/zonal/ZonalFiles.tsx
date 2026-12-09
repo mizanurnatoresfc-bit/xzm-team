@@ -208,7 +208,7 @@ function Files({ onToast }: { onToast: (m: string) => void }) {
           <button className="secondary sm" onClick={() => exportFile('transfer')}><Icon name="xls" size={14} />বদলির ফাইল</button>
           <button className="secondary sm" onClick={() => exportFile('status')}><Icon name="xls" size={14} />চালু/বন্ধের ফাইল</button>
           <button className="secondary sm" onClick={() => exportFile('create')}><Icon name="xls" size={14} />নতুন আইডির ফাইল</button>
-          {companyFormat && <button className="soft sm" title="কোম্পানির নিজের এক্সেল ফরম্যাটে — শিরোনাম, কলাম আর ক্রম হুবহু" onClick={() => nav('/app/employee/requests?tab=sheets')}><Icon name="xls" size={14} />কোম্পানির ফরম্যাটে</button>}
+          {companyFormat && <button className="soft sm" title="কোম্পানি ফরম্যাট সংগ্রহ" onClick={() => nav('/app/employee/formats/download')}><Icon name="xls" size={14} />কোম্পানির ফরম্যাটে</button>}
           {can('hr.request.approve') && <button className="sm" disabled={busy} onClick={() => void applyMarked()}><Icon name="check" size={14} />মার্ক করাগুলো সিস্টেমে প্রয়োগ</button>}
           {sel.size > 0 && <button className="secondary sm" onClick={() => setSel(new Set())}>বাছাই মুছুন</button>}</span></div>
       {err && <p className="da-error">{err}</p>}
