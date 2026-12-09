@@ -99,8 +99,8 @@ select tests.ok((select (s.columns -> 13) ->> 'src' = 'doc:nid_front|doc:birth_c
                    from public.company_sheets s where s.name = 'New Admin & Rider ID Creat Information'),
   'the ID Create sheet takes a birth certificate in the NID front column, with no 26th column');
 select tests.login(tests.id('hub_mgr'));
-select tests.ok((public.hr_sheet_people(array[tests.id('a1')], array['full_name', 'doc:birth_certificate']) -> tests.id('a1')::text) = '{"full_name":"Hub A1 Rider"}'::jsonb,
-  'a hub manager (no NID right) does not see the birth certificate flag (identity paper)');
+select tests.throws(format($$select public.hr_sheet_people(array[%L::uuid], array['full_name', 'doc:birth_certificate'])$$, tests.id('a1')),
+  'a hub manager cannot read the company sheet''s rows at all, so no identity-paper flag either', '42501');
 select tests.logout();
 
 select tests.login(tests.id('zonal_a'));

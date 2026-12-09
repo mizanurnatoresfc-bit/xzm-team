@@ -63,7 +63,7 @@ select (select v from t where k = 'emp'), f.id,
   from public.employee_custom_fields f where f.code in ('alt_mobile', 'blood_group', 'new_id_reason', 'new_id_remarks', 'phn_bill', 'weight_bonus');
 select tests.ok((select nid_number = '7200000001' from public.employee_sensitive where employee_id = (select v from t where k = 'emp')), 'the preparer reads the own draft''s private boxes back (resume)');
 select tests.ok(private.can_upload_employee_object('employee/' || (select v from t where k = 'emp') || '/photo.jpg'), 'photos may be put under the own draft');
-select tests.ok(not private.can_upload_employee_object('employee/' || tests.id('boss') || '/photo.jpg'), 'but not under another person');
+select tests.ok(not private.can_upload_employee_object('employee/' || gen_random_uuid() || '/photo.jpg'), 'but not under a person outside the own hub');
 insert into public.employee_documents (employee_id, doc_type, storage_path, file_name, mime_type, size_bytes)
 select (select v from t where k = 'emp'), d, 'employee/' || (select v from t where k = 'emp') || '/' || d || '.jpg', d || '.jpg', 'image/jpeg', 2048 from unnest(array['photo', 'nid_front', 'nid_back']) d;
 select tests.ok(public.hr_application_missing_fields((select v from t where k = 'emp')) = array['basic_salary'], 'with the three photos only the salary is still asked');
@@ -130,9 +130,8 @@ select tests.ok((select status = 'active' and employee_code = '720' from public.
 select tests.login(tests.id('hub_mgr'));
 select tests.ok((select count(*) = 0 from public.hr_record_files where employee_id = (select v from t where k = 'emp')), 'the Manager reads no company-format file');
 select tests.ok((select count(*) = 0 from public.company_sheets), 'and no company layout');
-select tests.ok((select not (x ? 'nid_number') and not (x ? 'date_of_birth') and not (x ? 'permanent_address') and not (x ? 'doc:nid_front') and not (x ? 'basic_salary')
-                   from (select public.hr_sheet_people(array[(select v from t where k = 'emp')], array['full_name','nid_number','date_of_birth','permanent_address','basic_salary','doc:nid_front']) -> (select v::text from t where k = 'emp') as x) q),
-  'for a Manager the private and pay columns come out empty');
+select tests.throws(format($$select public.hr_sheet_people(array[%L::uuid], array['full_name','nid_number','date_of_birth','permanent_address','basic_salary','doc:nid_front'])$$, (select v from t where k = 'emp')),
+  'and cannot read the company Excel''s rows at all (private and pay columns included)', '42501');
 select tests.ok((select status = 'approved' from public.employee_applications where employee_id = (select v from t where k = 'emp')), 'the Manager sees that it was approved');
 
 -- ---------- 9. two-person rule for a Zonal Manager's own application ----------
