@@ -1,0 +1,36 @@
+# UI_UX_ANDROID_STANDARD gate (docs/project-control/UI_UX_ANDROID_STANDARD.md §13). Checks only the lines a pull request adds
+# under web/src: no hard-coded colours (theme tokens only, light + dark), nothing wider than a 320 px phone, and the
+# "UI_UX_ANDROID_STANDARD parts that apply here" line in the PR description (§09). Pure Node: no install, ~10 s.
+name: UI standard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+    paths: ['web/src/**', 'scripts/ui-standard/**', '.github/workflows/ui-standard.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-standard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: UI_UX_ANDROID_STANDARD
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Self-test
+        run: node scripts/ui-standard/check.mjs --self-test
+      - name: Check the added lines
+        env:
+          BASE_REF: origin/${{ github.event.pull_request.base.ref }}
+        run: node scripts/ui-standard/check.mjs
