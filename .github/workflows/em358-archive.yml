@@ -17,7 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: staging-e2e-web
+      # Read-only archive checks must not displace a pending write-capable staging E2E job.
+      group: em358-archive-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
