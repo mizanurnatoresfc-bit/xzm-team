@@ -52,6 +52,9 @@ export function findBox<T extends BoxLike>(boxes: T[], match: RegExp): T | undef
 }
 export const ALT_MOBILE_BOX = /^alt(ernative)?[ _]?(mobile|phone)([ _]?number)?$|বিকল্প (মোবাইল|ফোন)/
 export const BLOOD_BOX = /^blood[ _]?group$|রক্তের গ্রুপ/
+/** Reason and Remarks of the company sheet: kept in the profile so the company Excel can show them (boxes made by migration 20261209120000). */
+export const REASON_BOX = /^(new id )?reason$|^আইডি খোলার কারণ$|^কারণ$/
+export const REMARKS_BOX = /^(new id )?remarks?$|^মন্তব্য$/
 
 const MOBILE = /^01[3-9][0-9]{8}$/
 const digits = (s: string) => s.replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/\D/g, '')

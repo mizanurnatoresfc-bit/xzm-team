@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ALT_MOBILE_BOX, BLOOD_BOX, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, amount, approvalTrack, blankForm, cleanPhone, findBox, firstBadStep, missingStep,
+import { ALT_MOBILE_BOX, BLOOD_BOX, REASON_BOX, REMARKS_BOX, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, amount, approvalTrack, blankForm, cleanPhone, findBox, firstBadStep, missingStep,
   referenceLine, requestData, secretOf, forDevice, stageOf, stepErrors } from '../src/lib/newId.ts'
 import { hasPageAccess, linkAllowed, pageNeeds, pageState } from '../src/lib/navAccess.ts'
 
@@ -101,6 +101,12 @@ test('profile boxes are found by code or label, in English or Bangla; archived b
   assert.equal(findBox(boxes, BLOOD_BOX)?.id, '2')
   const by = k => findBox(boxes, PAY_EXTRAS.find(x => x.key === k).match)?.id
   assert.deepEqual([by('pick_drop'), by('entry_com'), by('phn_bill'), by('return'), by('weight_bonus')], ['3', '4', undefined, undefined, undefined])
+  // the seven boxes of migration 20261209120000, by their own codes and labels
+  const made = [['phn_bill', 'Phn bill'], ['pick_drop', 'Pick & Drop'], ['return_com', 'Return'], ['weight_bonus', 'Weight Bonus'], ['entry_com', 'Entry Com.']]
+    .map(([code, label], i) => ({ id: 'm' + i, code, label, field_type: 'number' }))
+  assert.deepEqual(PAY_EXTRAS.map(x => findBox(made, x.match)?.code), ['phn_bill', 'pick_drop', 'return_com', 'weight_bonus', 'entry_com'])
+  const words = [{ id: 'w1', code: 'new_id_reason', label: 'Reason', field_type: 'text' }, { id: 'w2', code: 'new_id_remarks', label: 'Remarks', field_type: 'text' }]
+  assert.deepEqual([findBox(words, REASON_BOX)?.code, findBox(words, REMARKS_BOX)?.code], ['new_id_reason', 'new_id_remarks'])
 })
 
 test('private answers never go to the device: identity, date of birth, address and pay are stripped from the local draft', () => {

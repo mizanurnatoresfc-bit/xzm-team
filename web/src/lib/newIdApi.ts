@@ -7,15 +7,16 @@ import { supabase } from './supabase'
 import { HrError, docs, hr, hrFriendly, pay, type Application, type Compensation, type CompanyFormatPerson, type EmpDocument, type Employee } from './hr'
 import { fields, referrals, type CField, type FieldValue } from './extra'
 import { hrReq, type HrRequest } from './hrreq'
-import { ALT_MOBILE_BOX, BLOOD_BOX, PAY_EXTRAS, amount, blankForm, cleanPhone, findBox, referenceLine, requestData, type NewIdForm } from './newId'
+import { ALT_MOBILE_BOX, BLOOD_BOX, PAY_EXTRAS, REASON_BOX, REMARKS_BOX, amount, blankForm, cleanPhone, findBox, referenceLine, requestData, type NewIdForm } from './newId'
 
 const fail = (e: { message: string; code?: string } | null) => { if (e) throw new HrError(e.message, e.code) }
 const text = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 
-export type Boxes = { all: CField[]; alt?: CField; blood?: CField; extras: Record<string, CField | undefined> }
+export type Boxes = { all: CField[]; alt?: CField; blood?: CField; reason?: CField; remarks?: CField; extras: Record<string, CField | undefined> }
 export function pickBoxes(all: CField[], zone: string | null): Boxes {
   const mine = all.filter(f => !f.archived_at && (!f.zone_id || f.zone_id === zone))
-  return { all: mine, alt: findBox(mine, ALT_MOBILE_BOX), blood: findBox(mine, BLOOD_BOX),
+  const words = mine.filter(f => f.field_type === 'text' || f.field_type === 'textarea')
+  return { all: mine, alt: findBox(mine, ALT_MOBILE_BOX), blood: findBox(mine, BLOOD_BOX), reason: findBox(words, REASON_BOX), remarks: findBox(words, REMARKS_BOX),
     extras: Object.fromEntries(PAY_EXTRAS.map(x => [x.key, findBox(mine.filter(f => f.field_type === 'number' || f.field_type === 'text'), x.match)])) }
 }
 
@@ -76,7 +77,9 @@ export const newIdApi = {
     }
     const extras = Object.fromEntries(PAY_EXTRAS.map(x => [x.key, val(b.extras[x.key]) || text(request?.data?.[x.key])]).filter(([, v]) => v !== ''))
     if (Object.keys(extras).length) form.extras = extras
-    if (request) { form.reason = text(request.data?.reason); form.remarks = text(request.data?.remarks) }
+    const reason = text(request?.data?.reason) || val(b.reason), remarks = text(request?.data?.remarks) || val(b.remarks)
+    if (reason) form.reason = reason
+    if (remarks) form.remarks = remarks
     return { employee, application, form, documents, salary, request, values, mine: !!me && application?.created_by === me }
   },
 
@@ -105,6 +108,8 @@ export const newIdApi = {
     }
     await put(b.alt, cleanPhone(f.alt_mobile))
     await put(b.blood, f.blood_group)
+    await put(b.reason, f.reason.trim().slice(0, 500))
+    await put(b.remarks, f.remarks.trim().slice(0, 500))
     for (const x of PAY_EXTRAS) { const a = amount(f.extras[x.key]); if (a !== null && !Number.isNaN(a)) await put(b.extras[x.key], String(a)) }
   },
 
