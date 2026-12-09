@@ -135,7 +135,7 @@ Production: **nothing changed** (two read-only pre-flight queries, see 8.5). PR 
 - Migration `em358_new_id_release` is in the migration list; its three effects are present: the grants of §1 on `hub_manager` and
   `zonal_manager`, the seven boxes, the sheet at 25 columns with no `blank` source (headings letter for letter as in SQL test §2).
 - Department `DEMO-OPS` exists; the DEMO post `Rider` belongs to it.
-- **Test joining files in two different zones** — DEMO Zone / DEMO Hub: `REC-00007` … `REC-00011` (one per CI run, real approval by the
+- **Test joining files in two different zones** — DEMO Zone / DEMO Hub: `REC-00007`, `REC-00008`, `REC-00009`, `REC-00011` (one per CI run, real approval by the
   Zonal Manager). DEMO Security Zone / DEMO Other Zone Hub: **`REC-00010`**, made on 2026-12-09 through the same RPC path
   (`hr_start_application` → profile, private boxes, papers, `hr_propose_compensation` → `hr_request_submit` → `hr_submit_application`
   → `hr_request_decide`) as the Super Admin, because that zone has no DEMO Zonal Manager and only the Super Admin is outside the
