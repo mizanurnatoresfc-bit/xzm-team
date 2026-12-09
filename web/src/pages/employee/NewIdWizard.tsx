@@ -1,6 +1,9 @@
-// EM-358 — New ID Creation: the company's "New Admin & Rider ID" sheet asked in seven short steps, phone first.
-// Steps 1–2 are kept on this device while typed; when step 2 is done the application is opened on the server (the existing
-// draft application), and from then every step is saved there, so it can be finished later or on another device.
+// EM-358 — New ID Creation, owner's final seven steps (Release 01), phone first:
+//   1 NID front & back (or birth certificate) → OCR on this device fills name, NID number, date of birth, address (nidTextParser, PR #362)
+//   2 employee photo → 3 personal information (check / correct OCR, fill the rest) → 4 employment (hub, post, Admin/Rider, joining date, reference)
+//   5 salary & commission → 6 preview, edit, company 25-column Excel download (permitted users; does NOT submit) and submit → 7 approval & official ID.
+// Until step 4 is saved nothing leaves the phone: card and photo images stay in this page's memory, and private answers are never written to
+// the browser's storage. Step 4 opens the existing draft application on the server and uploads the photos to the private bucket.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
@@ -11,8 +14,13 @@ import { Combo } from '../../components/inputs'
 import { readDraft, removeDraft, writeDraft } from '../../lib/draft'
 import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { APP_STATUS, DOC_TYPE, MISSING, dmy, todayDhaka, type EmpDocument } from '../../lib/hr'
-import { APPROVAL_STEP, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
-  type Errors, type NewIdForm, type SecretPart, type StepCtx } from '../../lib/newId'
+import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, referenceLine, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, applyOcr, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
+  type Errors, type NewIdForm, type OcrBox, type SecretPart, type StepCtx } from '../../lib/newId'
+import { extractNidText } from '../../lib/nidTextParser'
+import { readImage } from '../../lib/ocr'
+import { CompanyFormatDialog } from '../../components/CompanyFormatDialog'
+import { srcParts, type SheetCol } from '../../lib/companySheet'
+import type { CompanyFormatPerson, EmployeeManagementAccess } from '../../lib/hr'
 import { mergeForm, newIdApi, newIdFriendly, pickBoxes, type Boxes, type Loaded } from '../../lib/newIdApi'
 import { usePrefs } from '../../lib/prefs'
 import { shrinkImage } from '../../lib/shrinkImage'
@@ -54,11 +62,12 @@ export function NewIdWizard() {
     onChanged={() => void got.reload()} />)
   if (!access.data.can.request_new) return shell(<p className="da-error" role="alert">{L('নতুন আইডির আবেদন করার অনুমতি আপনার নেই।', 'You may not open a New ID application.')}</p>)
   return shell(<WizardForm key={id ?? 'new'} id={id} loaded={data} allBoxes={base.data.boxes} myEmployee={base.data.myEmployee}
-    hubIds={access.data.scope.hubs.map(h => h.id)} onSent={() => void got.reload()} />)
+    access={access.data} hubIds={access.data.scope.hubs.map(h => h.id)} onSent={() => void got.reload()} />)
 }
 
-function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?: string; loaded: Loaded | null; allBoxes: Awaited<ReturnType<typeof customFields>>
-  myEmployee: string | null; hubIds: string[]; onSent: () => void }) {
+
+function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }: { id?: string; loaded: Loaded | null; allBoxes: Awaited<ReturnType<typeof customFields>>
+  myEmployee: string | null; access: EmployeeManagementAccess; hubIds: string[]; onSent: () => void }) {
   const { L, n } = usePrefs()
   const { session } = useAuth()
   const nav = useNavigate()
@@ -72,7 +81,9 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
   const draft = useDraft<NewIdForm>(draftKey(id), forDevice(first))
   const [secret, setSecret] = useState<SecretPart>(() => secretOf(first))
   const f = useMemo<NewIdForm>(() => ({ ...draft.value, ...secret }), [draft.value, secret])
-  const update = (fn: (p: NewIdForm) => NewIdForm) => { const to = fn(f); setSecret(secretOf(to)); draft.setValue(forDevice(to)) }
+  const latest = useRef(f); latest.current = f
+  const put = (to: NewIdForm) => { latest.current = to; setSecret(secretOf(to)); draft.setValue(forDevice(to)) }
+  const update = (fn: (p: NewIdForm) => NewIdForm) => put(fn(latest.current))
   const set = <K extends keyof NewIdForm>(k: K, v: NewIdForm[K]) => update(p => ({ ...p, [k]: v }))
   const steps = useSteps(NEW_ID_STEPS.length)
   const body = useRef<HTMLDivElement>(null)
@@ -80,7 +91,17 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
   const [busy, setBusy] = useState(''); const [err, setErr] = useState('')
   const [gaps, setGaps] = useState<string[]>([])
   const [papers, setPapers] = useState<EmpDocument[]>(loaded?.documents ?? [])
+  // before the draft exists, chosen pictures are held here (memory only) and uploaded when step 4 opens the draft
+  const [pending, setPending] = useState<Record<string, File>>({})
   const values = useRef(loaded?.values ?? [])
+  // OCR: the recognized text of each side lives only in this ref (never state, storage or logs); only the parsed suggestions reach the form
+  const ocrText = useRef<{ front: string; back: string }>({ front: '', back: '' })
+  const [auto, setAutoState] = useState<Set<OcrBox>>(new Set())
+  const autoRef = useRef(auto)
+  const setAuto = (fn: Set<OcrBox> | ((a: Set<OcrBox>) => Set<OcrBox>)) => { const to = typeof fn === 'function' ? fn(autoRef.current) : fn; autoRef.current = to; setAutoState(to) }
+  const [ocr, setOcr] = useState<{ side: string; p: number } | null>(null)
+  const [ocrNote, setOcrNote] = useState('')
+  const [excel, setExcel] = useState<CompanyFormatPerson | null>(null)
 
   const hubs = (o.data?.hubs ?? []).filter(h => hubIds.includes(h.id))
   const zone = hubs.find(h => h.id === f.hub)?.zone_id ?? null
@@ -88,11 +109,12 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
   const position = o.data?.positions.find(p => p.id === f.position)
   const admin = position?.employee_category === 'official'
   const managers = useLoad(() => newIdApi.managers(f.hub).catch(() => []), [f.hub])
-  const dups = useLoad(async () => (/^01[3-9][0-9]{8}$/.test(cleanPhone(f.mobile)) ? (await duplicates.employeeByMobile(f.mobile)).filter(d => d.id !== id && d.status !== 'rejected') : []), [cleanPhone(f.mobile), id])
+  const dups = useLoad(async () => (MOBILE.test(cleanPhone(f.mobile)) ? (await duplicates.employeeByMobile(f.mobile)).filter(d => d.id !== id && d.status !== 'rejected') : []), [cleanPhone(f.mobile), id])
   const departments = o.data?.departments ?? []
   const askDepartment = !!position && !position.department_id && departments.length > 0
-  const ctx: StepCtx = { admin, managers: (managers.data?.length ?? 0) > 0, askDepartment, docs: new Set(papers.map(p => p.doc_type)), blood: !!boxes.blood, today }
-  const errors: Errors = { ...stepErrors(steps.step, f, ctx), ...(steps.step === 1 && dups.data?.length ? { mobile: L('এই মোবাইল নম্বরে আগে থেকেই একজন কর্মী বা আবেদন আছে', 'A person or application already uses this number') } : {}) }
+  const docs = new Set([...papers.map(p => p.doc_type), ...Object.keys(pending)])
+  const ctx: StepCtx = { admin, managers: (managers.data?.length ?? 0) > 0, askDepartment, docs, blood: !!boxes.blood, today, ocr: auto.size > 0 }
+  const errors: Errors = { ...stepErrors(steps.step, f, ctx), ...(steps.step === STEP.personal && dups.data?.length ? { mobile: L('এই মোবাইল নম্বরে আগে থেকেই একজন কর্মী বা আবেদন আছে', 'A person or application already uses this number') } : {}) }
   const show = tried.has(steps.step)
   const E = (k: string) => (show ? errors[k] ?? null : null)
 
@@ -101,7 +123,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
     if (!f.manager && myEmployee && managers.data?.some(m => m.id === myEmployee)) set('manager', myEmployee)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [managers.data, myEmployee])
-  // coming back to an unfinished application: open it where the work stopped
+  // coming back to an unfinished application: open it where the work stopped (a new one always starts at the card: its pictures were in memory)
   const placed = useRef(false)
   useEffect(() => {
     if (placed.current || !o.data) return
@@ -109,20 +131,34 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
     const asked = Number(params.get('step'))
     const bad = firstBadStep(f, ctx)
     const to = asked >= 1 && asked <= LAST_FORM_STEP + 1 ? asked - 1 : id ? (bad < 0 ? LAST_FORM_STEP : bad) : 0
-    for (let i = 0; i <= Math.min(to, id ? LAST_FORM_STEP : 1); i++) steps.go(i)
+    for (let i = 0; i <= (id ? to : 0); i++) steps.go(i)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [o.data])
   useEffect(() => { body.current?.scrollIntoView({ block: 'start' }) }, [steps.step])
+  // nothing read from a card outlives the page
+  useEffect(() => () => { ocrText.current = { front: '', back: '' } }, [])
 
   const names = { position: position?.name ?? '', hub: (o.data?.hubs ?? []).find(h => h.id === f.hub)?.name ?? '' }
   const department = position?.department_id || f.department || (departments.length === 1 ? departments[0].id : null)
 
+  /** Uploads what was held in memory; returns the paper types that could not be sent. */
+  async function sendPending(to: string): Promise<string[]> {
+    const left: string[] = []
+    for (const [type, file] of Object.entries(pending)) {
+      try { await newIdApi.uploadPaper(to, type, file) } catch { left.push(type) }
+    }
+    return left
+  }
+
   async function persist(): Promise<string | null> {
     if (id) { await newIdApi.save(id, f, department, boxes, values.current); return id }
-    if (steps.step < 1) return null
+    if (steps.step < OPEN_AFTER_STEP) return null
     const made = await newIdApi.open(f, department)
     if (session) { writeDraft(`${session.user.id}:${draftKey(made)}`, forDevice(f)); removeDraft(`${session.user.id}:${draftKey()}`) }
     await newIdApi.save(made, f, department, boxes, [])
+    const left = await sendPending(made)
+    setPending({})
+    if (left.length) { nav(`${HOME}/new/${made}?step=${(left.includes('photo') && left.length === 1 ? STEP.photo : STEP.identity) + 1}`, { replace: true }); return null }
     return made
   }
 
@@ -133,6 +169,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
     try {
       const saved = await persist()
       if (saved && !id) { draft.clear(); nav(`${HOME}/new/${saved}?step=${steps.step + 2}`, { replace: true }); return }
+      if (!saved && !id && steps.step >= OPEN_AFTER_STEP) return
       steps.next()
     } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
   }
@@ -142,14 +179,57 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
     steps.back()
   }
 
+  /** Reads a card side on this phone (Tesseract, Bangla + English) and lays the parsed suggestions over the form. Never sent anywhere. */
+  async function readCard(side: 'front' | 'back', file: File) {
+    if (!file.type.startsWith('image/')) return
+    setOcr({ side, p: 0 }); setOcrNote('')
+    try {
+      const { text } = await readImage(file, 'ben+eng', p => setOcr({ side, p }))
+      ocrText.current = { ...ocrText.current, [side]: text }
+      const got = extractNidText(ocrText.current.front, ocrText.current.back, today)
+      // laid over the newest form (the person may have typed while the card was read); a typed box is never overwritten
+      const { form, filled } = applyOcr(latest.current, got.suggestions, autoRef.current)
+      put(form); setAuto(filled)
+      const found = Object.keys(got.suggestions).length
+      const clash = got.conflicts.length ? L(` · মেলেনি: ${got.conflicts.join(', ')} — হাতে লিখুন`, ` · did not match: ${got.conflicts.join(', ')} — type it`) : ''
+      setOcrNote(found ? L(`কার্ড থেকে ${n(found)}টি তথ্য বসানো হয়েছে — পরের ধাপে মিলিয়ে দেখুন${clash}`, `${found} details filled from the card — check them${clash}`)
+        : L(`কার্ড থেকে পড়া যায়নি — তথ্য হাতে লিখুন${clash}`, `Could not read the card — type the details${clash}`))
+    } catch (x) {
+      setOcrNote(L('এই ফোনে কার্ড পড়া গেল না — তথ্য হাতে লিখুন। ', 'Could not read the card on this phone — type the details. ') + (x instanceof Error ? x.message : ''))
+    } finally { setOcr(null) }
+  }
+
   async function upload(type: string, file: File | undefined) {
-    if (!file || !id) return
+    if (!file) return
     setErr(''); setBusy(type)
     try {
-      await newIdApi.uploadPaper(id, type, await shrinkImage(file))
-      setPapers(await newIdApi.papers(id))
-      toast(L(`${DOC_TYPE[type] ?? type} সেভ হয়েছে`, 'Saved'))
+      const small = await shrinkImage(file)
+      if (id) {
+        await newIdApi.uploadPaper(id, type, small)
+        setPapers(await newIdApi.papers(id))
+        toast(L(`${DOC_TYPE[type] ?? type} সেভ হয়েছে`, 'Saved'))
+      } else setPending(p => ({ ...p, [type]: small }))
     } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
+    if ((type === 'nid_front' || type === 'nid_back') && f.identity === 'nid') void readCard(type === 'nid_front' ? 'front' : 'back', file)
+  }
+
+  async function openExcel() {
+    if (!id) return
+    setErr(''); setBusy('excel')
+    try {
+      await newIdApi.save(id, f, department, boxes, values.current)
+      const person = await newIdApi.person(id)
+      if (!person) throw new Error(L('আবেদনটি পাওয়া যায়নি', 'Application not found'))
+      setExcel(person)
+    } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
+  }
+  // pay is written to the database only on submit: until then the file takes it from the form (in the file only, nothing is saved)
+  const payCell = (col: SheetCol): string | undefined => {
+    const parts = srcParts(col.src)
+    // the reference is linked to the person only on approval (existing reference request): until then the file takes the typed line
+    const v = parts.some(x => x.endsWith('basic_salary')) ? f.basic : parts.some(x => x.endsWith('transport_allowance')) ? f.conveyance : parts.some(x => x.endsWith(':commission')) ? f.commission
+      : parts.includes('ref') ? referenceLine(f) : undefined
+    return v?.trim() ? v.trim() : undefined
   }
 
   async function submit() {
@@ -177,67 +257,83 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
 
   const gapLabel = (x: string) => (x.startsWith('document:') ? DOC_TYPE[x.slice(9)] ?? x : x === 'reporting_manager' ? 'রিপোর্টিং ম্যানেজার' : MISSING[x] ?? x.replace(/^field:/, ''))
   const paper = (type: string) => papers.find(p => p.doc_type === type)
+  const tile = (type: string, label: string) => <PaperTile type={type} label={label} doc={paper(type)} local={pending[type]} busy={busy === type || ocr?.side === (type === 'nid_front' ? 'front' : type === 'nid_back' ? 'back' : '')}
+    error={E(type)} onPick={x => void upload(type, x)} />
   const money = (k: 'basic' | 'conveyance' | 'commission', label: string, required = false) =>
     <Field label={label} required={required} error={E(k)} hint={required ? L('জানা না থাকলে ফাঁকা নয় — 0 লিখুন', 'Type 0 when there is none') : L('জানা না থাকলে ফাঁকা রাখুন', 'Leave empty when not known')}>
       <input inputMode="decimal" value={f[k]} disabled={!!loaded?.salary} onChange={e => set(k, e.target.value)} placeholder="0" /></Field>
   const returned = loaded?.application?.status === 'returned' ? loaded.application.review_note : null
+  const fromCard = (k: OcrBox) => (auto.has(k) ? L('(কার্ড থেকে — মিলিয়ে দেখুন)', '(from the card — check it)') : undefined)
+  const typed = (k: OcrBox, v: string) => { setAuto(a => { if (!a.has(k)) return a; const x = new Set(a); x.delete(k); return x }); set(k, v) }
+  const stepNames = NEW_ID_STEPS.map(s => L(s[0], s[1]))
 
   return <div className="nid">
     {node}
     {returned && <p className="notice" role="status"><b>{L('সংশোধনের জন্য ফেরত এসেছে:', 'Sent back for correction:')}</b> {returned}</p>}
-    <Stepper titles={NEW_ID_STEPS.map(s => L(s[0], s[1]))} step={steps.step} reached={Math.min(steps.reached, LAST_FORM_STEP)}
+    <Stepper titles={stepNames} step={steps.step} reached={Math.min(steps.reached, LAST_FORM_STEP)}
       onGo={i => { if (i < steps.step) steps.go(i) }} />
     <section className="panel nid-step" ref={body} key={steps.step}>
-      <h2>{n(steps.step + 1)}. {L(...NEW_ID_STEPS[steps.step])}</h2>
+      <h2>{n(steps.step + 1)}. {stepNames[steps.step]}</h2>
 
-      {steps.step === 0 && <div className="hr-form nid-form">
+      {steps.step === STEP.identity && <>
+        <div className="da-field wide"><span>{L('পরিচয়পত্র', 'Identity paper')}</span>
+          <div className="nid-pills" role="group">{(['nid', 'birth'] as const).map(k => <button key={k} type="button" className={`chip-toggle${f.identity === k ? ' on' : ''}`} aria-pressed={f.identity === k}
+            onClick={() => set('identity', k)}>{k === 'nid' ? 'NID' : L('জন্ম নিবন্ধন (বিকল্প)', 'Birth Certificate (alternative)')}</button>)}</div></div>
+        <p className="muted small">{f.identity === 'nid'
+          ? L('কার্ডের সামনে ও পেছনের ছবি তুলুন বা গ্যালারি থেকে দিন। এই ফোনেই বাংলা ও ইংরেজি লেখা পড়ে নাম, এনআইডি নম্বর, জন্মতারিখ ও ঠিকানা বসানো হবে — ছবি বা লেখা কোথাও পাঠানো হয় না।',
+            'Take or choose both sides. Bangla and English text is read on this phone to fill name, NID number, date of birth and address — nothing is sent anywhere.')
+          : L('জন্ম নিবন্ধনের ছবি দিন এবং তথ্য হাতে লিখুন।', 'Add the birth certificate picture and type the details.')}</p>
+        <div className="nid-papers">
+          {f.identity === 'nid' ? <>{tile('nid_front', L('এনআইডি — সামনে', 'NID Front Picture'))}{tile('nid_back', L('এনআইডি — পেছনে', 'NID Back Picture'))}</>
+            : tile('birth_certificate', L('জন্ম নিবন্ধনের ছবি', 'Birth Certificate Picture'))}
+        </div>
+        {ocr && <p className="muted small" role="status">{L('কার্ড পড়া হচ্ছে…', 'Reading the card…')} {Math.round(ocr.p * 100)}%</p>}
+        {ocrNote && !ocr && <p className="notice small" role="status">{ocrNote}</p>}
+        <div className="hr-form nid-form">
+          <Field label={f.identity === 'nid' ? L('এনআইডি নম্বর', 'NID Number') : L('জন্ম নিবন্ধন নম্বর', 'Birth Certificate Number')} required error={E('nid_number')} note={fromCard('nid_number')}
+            hint={L('একই নম্বরে আরেকটি আবেদন বা কর্মী থাকলে সেভ হবে না', 'A number that is already on file is refused')}>
+            <input inputMode="numeric" autoComplete="off" value={f.nid_number} onChange={e => typed('nid_number', e.target.value.replace(/[^0-9০-৯]/g, ''))} /></Field>
+        </div></>}
+
+      {steps.step === STEP.photo && <>
+        <p className="muted small">{L('ছবিগুলো ব্যক্তিগত ভান্ডারে থাকে; অনুমতি থাকা ব্যক্তিই অল্প সময়ের লিংকে দেখতে পারেন।', 'Photos stay in private storage; only allowed people open them, through short-lived links.')}</p>
+        <div className="nid-papers">{tile('photo', L('কর্মীর ছবি', 'Employee Picture'))}</div></>}
+
+      {steps.step === STEP.personal && <div className="hr-form nid-form">
+        {auto.size > 0 && <p className="notice small wide">{L('“কার্ড থেকে” লেখা ঘরগুলো কার্ড পড়ে বসানো — কার্ডের সাথে মিলিয়ে ভুল থাকলে ঠিক করুন।', 'Boxes marked "from the card" were filled by OCR — check them against the card and correct any mistake.')}</p>}
+        <Field label={L('নাম (ইংরেজি)', 'Name')} required error={E('full_name')} note={fromCard('full_name')}><input autoComplete="off" value={f.full_name} onChange={e => typed('full_name', e.target.value)} placeholder="Md. Rahim Uddin" /></Field>
+        <Field label={L('নাম (বাংলা)', 'Name (Bangla)')} note={fromCard('full_name_bn')}><input autoComplete="off" value={f.full_name_bn} onChange={e => typed('full_name_bn', e.target.value)} /></Field>
+        <Field label={L('ফোন নম্বর', 'Phone Number')} required error={E('mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.mobile} onChange={e => set('mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
+        <Field label={L('বিকল্প ফোন নম্বর', 'Alternative Phone Number')} required error={E('alt_mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.alt_mobile} onChange={e => set('alt_mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
+        {boxes.blood && <Field label={L('রক্তের গ্রুপ', 'Blood Group')} required error={E('blood_group')}><select value={f.blood_group} onChange={e => set('blood_group', e.target.value)}>
+          <option value="">—</option>{boxes.blood.options.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>}
+        <Field label={L('জন্মতারিখ', 'Date Of Birth')} required error={E('date_of_birth')} note={fromCard('date_of_birth')}><input type="date" max={today} value={f.date_of_birth} onChange={e => typed('date_of_birth', e.target.value)} /></Field>
+        <Field wide label={L('স্থায়ী ঠিকানা', 'Permanent Address')} required error={E('permanent_address')} note={fromCard('permanent_address')}><textarea rows={3} value={f.permanent_address} onChange={e => typed('permanent_address', e.target.value)} /></Field>
+        {auto.size > 0 && <label className={`nid-check wide${E('verified') ? ' bad' : ''}`}><input type="checkbox" checked={f.verified} aria-invalid={!!E('verified')} onChange={e => set('verified', e.target.checked)} />
+          {L('কার্ড থেকে বসানো তথ্য আমি কার্ডের সাথে মিলিয়ে দেখেছি', 'I have checked the details filled from the card against the card')}
+          {E('verified') && <small className="field-err" role="alert">{E('verified')}</small>}</label>}
+      </div>}
+
+      {steps.step === STEP.employment && <div className="hr-form nid-form">
         <Field label={L('হাবের নাম', 'Hub Name')} required error={E('hub')}><Combo value={f.hub} onChange={v => update(p => ({ ...p, hub: v, manager: '' }))}
           options={hubs.map(h => ({ value: h.id, label: h.name }))} placeholder={L('হাব বেছে নিন', 'Choose a hub')} /></Field>
         <Field label={L('পদবি (Designation)', 'Designation')} required error={E('position')}><Combo value={f.position} onChange={v => set('position', v)}
           options={(o.data?.positions ?? []).filter(p => !p.archived_at).map(p => ({ value: p.id, label: p.name, sub: p.employee_category === 'official' ? 'Admin' : 'Rider / Staff' }))}
           placeholder={L('পদবি বেছে নিন', 'Choose a post')} /></Field>
         {position && <p className="nid-kind"><Badge tone={admin ? 'info' : 'ok'}>{admin ? 'Admin' : 'Rider / Staff'}</Badge>
-          <span className="muted small">{admin ? L('অ্যাডমিন পদ — পরের ধাপে Gmail লাগবে', 'Admin post — Gmail is asked next') : L('রাইডার / স্টাফ পদ — Gmail লাগবে না', 'Rider / staff post — no Gmail')}</span></p>}
+          <span className="muted small">{admin ? L('অ্যাডমিন পদ — Gmail লাগবে', 'Admin post — Gmail is needed') : L('রাইডার / স্টাফ পদ — Gmail লাগবে না', 'Rider / staff post — no Gmail')}</span></p>}
+        {(admin || f.email) && <Field label="Gmail (Only for Admin)" required={admin} error={E('email')}><input type="email" inputMode="email" autoComplete="off" value={f.email} onChange={e => set('email', e.target.value)} placeholder="name@gmail.com" /></Field>}
         {askDepartment && <Field label={L('বিভাগ', 'Department')} required error={E('department')}><select value={f.department} onChange={e => set('department', e.target.value)}>
           <option value="">—</option>{departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>}
         <Field label={L('যোগদানের তারিখ', 'Joining date')} required error={E('joining_date')}><input type="date" value={f.joining_date} onChange={e => set('joining_date', e.target.value)} /></Field>
         {(managers.data?.length ?? 0) > 0 && <Field label={L('রিপোর্টিং ম্যানেজার', 'Reporting manager')} required error={E('manager')}><Combo value={f.manager} onChange={v => set('manager', v)}
           options={(managers.data ?? []).map(m => ({ value: m.id, label: m.full_name, sub: m.employee_code ? `#${m.employee_code}` : undefined }))} placeholder={L('বেছে নিন', 'Choose')} /></Field>}
-      </div>}
-
-      {steps.step === 1 && <div className="hr-form nid-form">
-        <Field label={L('নাম (Name)', 'Name')} required error={E('full_name')}><input autoComplete="off" value={f.full_name} onChange={e => set('full_name', e.target.value)} placeholder="Md. Rahim Uddin" /></Field>
-        <Field label={L('ফোন নম্বর', 'Phone Number')} required error={E('mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.mobile} onChange={e => set('mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
-        <Field label={L('বিকল্প ফোন নম্বর', 'Alternative Phone Number')} required error={E('alt_mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.alt_mobile} onChange={e => set('alt_mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
-        {(admin || f.email) && <Field label="Gmail (Only for Admin)" required={admin} error={E('email')}><input type="email" inputMode="email" autoComplete="off" value={f.email} onChange={e => set('email', e.target.value)} placeholder="name@gmail.com" /></Field>}
-        {boxes.blood && <Field label={L('রক্তের গ্রুপ', 'Blood Group')} required error={E('blood_group')}><select value={f.blood_group} onChange={e => set('blood_group', e.target.value)}>
-          <option value="">—</option>{boxes.blood.options.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>}
-        <Field label={L('জন্মতারিখ', 'Date Of Birth')} required error={E('date_of_birth')}><input type="date" max={today} value={f.date_of_birth} onChange={e => set('date_of_birth', e.target.value)} /></Field>
-        <Field wide label={L('স্থায়ী ঠিকানা', 'Permanent Address')} required error={E('permanent_address')}><textarea rows={3} value={f.permanent_address} onChange={e => set('permanent_address', e.target.value)} /></Field>
-      </div>}
-
-      {steps.step === 2 && <div className="hr-form nid-form">
         <RefPicker f={f} set={update} error={E('ref_name')} />
-        <div className="da-field wide"><span>{L('পরিচয়পত্র', 'Identity paper')}</span>
-          <div className="nid-pills" role="group">{(['nid', 'birth'] as const).map(k => <button key={k} type="button" className={`chip-toggle${f.identity === k ? ' on' : ''}`} aria-pressed={f.identity === k}
-            onClick={() => set('identity', k)}>{k === 'nid' ? 'NID' : L('জন্ম নিবন্ধন', 'Birth Certificate')}</button>)}</div></div>
-        <Field label={f.identity === 'nid' ? L('এনআইডি নম্বর', 'NID Number') : L('জন্ম নিবন্ধন নম্বর', 'Birth Certificate Number')} required error={E('nid_number')}
-          hint={L('একই নম্বরে আরেকটি আবেদন থাকলে সেভ হবে না', 'A number that is already on file is refused')}>
-          <input inputMode="numeric" autoComplete="off" value={f.nid_number} onChange={e => set('nid_number', e.target.value.replace(/[^0-9০-৯]/g, ''))} /></Field>
+        {!id && <p className="muted small wide">{L('“সেভ করে পরের ধাপ” চাপলে আবেদনটি সার্ভারে খোলা হবে এবং ছবিগুলো ব্যক্তিগত ভান্ডারে যাবে — তারপর পরে বা অন্য ফোন থেকেও শেষ করা যাবে।',
+          'Save & next opens the application on the server and puts the pictures in private storage — after that it can be finished later or on another device.')}</p>}
       </div>}
 
-      {steps.step === 3 && <>
-        <p className="muted small">{L('ছবিগুলো ব্যক্তিগত ভান্ডারে থাকে; অনুমতি থাকা ব্যক্তিই অল্প সময়ের লিংকে দেখতে পারেন।', 'Photos stay in private storage; only allowed people open them, through short-lived links.')}</p>
-        <div className="nid-papers">
-          <PaperTile type="photo" label={L('কর্মীর ছবি', 'Employee Picture')} doc={paper('photo')} busy={busy === 'photo'} error={E('photo')} onPick={x => void upload('photo', x)} />
-          {f.identity === 'nid' ? <>
-            <PaperTile type="nid_front" label={L('এনআইডি — সামনে', 'NID Front Picture')} doc={paper('nid_front')} busy={busy === 'nid_front'} error={E('nid_front')} onPick={x => void upload('nid_front', x)} />
-            <PaperTile type="nid_back" label={L('এনআইডি — পেছনে', 'NID Back Picture')} doc={paper('nid_back')} busy={busy === 'nid_back'} error={E('nid_back')} onPick={x => void upload('nid_back', x)} />
-          </> : <PaperTile type="birth_certificate" label={L('জন্ম নিবন্ধনের ছবি', 'Birth Certificate Picture')} doc={paper('birth_certificate')} busy={busy === 'birth_certificate'}
-            error={E('birth_certificate')} onPick={x => void upload('birth_certificate', x)} />}
-        </div></>}
-
-      {steps.step === 4 && <>
+      {steps.step === STEP.pay && <>
         {loaded?.salary && <p className="notice">{L('বেতনের প্রস্তাব আগেই সেভ হয়েছে — বদলাতে হলে অনুমোদনকারীকে জানান।', 'The salary proposal is already saved — ask the approver to change it.')}</p>}
         <div className="hr-form nid-form nid-pay">
           {money('basic', 'Basic', true)}
@@ -246,41 +342,49 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, hubIds, onSent }: { id?:
           {money('commission', 'Commission')}
           {PAY_EXTRAS.slice(1).map(x => <PayExtra key={x.key} x={x} f={f} set={update} error={E(`extras.${x.key}`)} box={!!boxes.extras[x.key]} />)}
         </div>
-        <p className="muted small">{L('ফাঁকা = এখনো জানা নেই; 0 = নেই। পদ অনুযায়ী যেটা প্রযোজ্য সেটাই লিখুন। বেতনের ঘর জমা দেওয়ার সময় সেভ হয় — মাঝপথে পাতা বন্ধ করলে এই ধাপ আবার লিখতে হবে।',
-          'Empty = not known yet; 0 = none. Pay is saved when the application is sent — if the page is closed before that, this step is typed again.')}</p></>}
+        <p className="muted small">{L('কোম্পানির ফরমেটের ঘর: Basic, Phn bill, Conveyance, Commission, Pick & Drop, Return, Weight Bonus, Entry Com.। ফাঁকা = এখনো জানা নেই; 0 = নেই। বেতনের প্রস্তাব জমা দেওয়ার সময় সেভ হয় — মাঝপথে পাতা বন্ধ করলে এই ধাপ আবার লিখতে হবে।',
+          'Company format boxes. Empty = not known yet; 0 = none. The salary proposal is saved on submit — if the page is closed before that, this step is typed again.')}</p></>}
 
-      {steps.step === 5 && <>
-        <div className="hr-form nid-form">
-          <Field wide label={L('কারণ (Reason)', 'Reason')} required error={E('reason')}><textarea rows={2} value={f.reason} onChange={e => set('reason', e.target.value)} placeholder={L('যেমন: নতুন রুটে রাইডার দরকার', 'e.g. a rider is needed for a new route')} /></Field>
-          <Field wide label={L('মন্তব্য (Remarks)', 'Remarks')}><textarea rows={2} value={f.remarks} onChange={e => set('remarks', e.target.value)} /></Field>
-        </div>
-        <h3>{L('সারসংক্ষেপ', 'Summary')}</h3>
+      {steps.step === STEP.preview && <>
+        <h3>{L('সম্পূর্ণ তথ্য', 'Everything at a glance')}</h3>
         <dl className="nid-sum">
-          {([[0, L('হাব ও পদবি', 'Hub & post'), `${names.hub} · ${names.position}${position ? ` (${admin ? 'Admin' : 'Rider / Staff'})` : ''}`],
-            [1, L('ব্যক্তি', 'Person'), `${f.full_name} · ${cleanPhone(f.mobile)} · ${cleanPhone(f.alt_mobile)}${f.email ? ` · ${f.email}` : ''} · ${dmy(f.date_of_birth)}`],
-            [1, L('ঠিকানা', 'Address'), f.permanent_address],
-            [2, L('রেফারেন্স ও পরিচয়', 'Reference & identity'), `${f.ref_name}${f.ref_code ? ` (ID: ${f.ref_code})` : ''} · ${f.identity === 'nid' ? 'NID' : 'Birth Certificate'} ${f.nid_number}`],
-            [3, L('ছবি ও কাগজ', 'Photos'), papers.length ? [...new Set(papers.map(p => DOC_TYPE[p.doc_type] ?? p.doc_type))].join(', ') : '—'],
-            [4, L('বেতন', 'Pay'), [`Basic ${f.basic || '—'}`, `Conveyance ${f.conveyance || '—'}`, `Commission ${f.commission || '—'}`,
+          {([[STEP.identity, L('পরিচয়পত্র', 'Identity'), `${f.identity === 'nid' ? 'NID' : 'Birth Certificate'} ${f.nid_number}`],
+            [STEP.photo, L('ছবি ও কাগজ', 'Pictures'), docs.size ? [...docs].map(t => DOC_TYPE[t] ?? t).join(', ') : '—'],
+            [STEP.personal, L('ব্যক্তি', 'Person'), `${f.full_name}${f.full_name_bn ? ` (${f.full_name_bn})` : ''} · ${cleanPhone(f.mobile)} · ${cleanPhone(f.alt_mobile)} · ${dmy(f.date_of_birth)}${f.blood_group ? ` · ${boxes.blood?.options.find(x => x.value === f.blood_group)?.label ?? f.blood_group}` : ''}`],
+            [STEP.personal, L('ঠিকানা', 'Address'), f.permanent_address],
+            [STEP.employment, L('হাব ও পদবি', 'Hub & post'), `${names.hub} · ${names.position}${position ? ` (${admin ? 'Admin' : 'Rider / Staff'})` : ''} · ${L('যোগদান', 'joins')} ${dmy(f.joining_date)}${f.email ? ` · ${f.email}` : ''}`],
+            [STEP.employment, L('রেফারেন্স', 'Reference'), `${f.ref_name}${f.ref_code ? ` (ID: ${f.ref_code})` : ''}`],
+            [STEP.pay, L('বেতন ও কমিশন', 'Salary & commission'), [`Basic ${f.basic || '—'}`, `Conveyance ${f.conveyance || '—'}`, `Commission ${f.commission || '—'}`,
               ...PAY_EXTRAS.map(x => `${x.head} ${f.extras[x.key] || '—'}`)].join(' · ')],
           ] as Array<[number, string, string]>).map(([step, k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd>
             <button type="button" className="link" onClick={() => steps.go(step)}>{L('বদলান', 'Edit')}</button></div>)}
         </dl>
+        <div className="hr-form nid-form">
+          <Field wide label={L('কারণ (Reason)', 'Reason')} required error={E('reason')}><textarea rows={2} value={f.reason} onChange={e => set('reason', e.target.value)} placeholder={L('যেমন: নতুন রুটে রাইডার দরকার', 'e.g. a rider is needed for a new route')} /></Field>
+          <Field wide label={L('মন্তব্য (Remarks)', 'Remarks')}><textarea rows={2} value={f.remarks} onChange={e => set('remarks', e.target.value)} /></Field>
+        </div>
+        {access.can.company_format && id && <div className="nid-excel">
+          <button type="button" className="secondary" disabled={!!busy} onClick={() => void openExcel()}><Icon name="xls" size={16} />{busy === 'excel' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('কোম্পানির ২৫ কলামের Excel ডাউনলোড', 'Download company 25-column Excel')}</button>
+          <span className="muted small">{L('শুধু ডাউনলোড — এতে আবেদন জমা হয় না।', 'Download only — this does not submit the application.')}</span></div>}
         {gaps.length > 0 && <div className="da-error" role="alert"><b>{L('জমা দিতে আরও লাগবে:', 'Still needed:')}</b>
           <ul>{gaps.map(g => <li key={g}>{gapLabel(g)}{g === 'department' && !departments.length ? L(' — এই পদের বিভাগ ঠিক করা নেই; “প্রতিষ্ঠান” পাতায় পদবির বিভাগ বসাতে হবে', ' — this post has no department; set it on the Organisation page') : ''} <button type="button" className="link" onClick={() => steps.go(missingStep(g))}>{L(`ধাপ ${n(missingStep(g) + 1)}-এ যান`, `Go to step ${missingStep(g) + 1}`)}</button></li>)}</ul></div>}
       </>}
       {err && <p className="da-error" role="alert">{err}</p>}
     </section>
-    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setTried(new Set()); if (!id) steps.go(0) } }} />
-    {id && <p className="muted small nid-saved" role="status">{L('✓ প্রতিটি ধাপ সার্ভারে সেভ হয় — পরে বা অন্য ফোন থেকেও শেষ করা যাবে। পরিচয় নম্বর, ঠিকানা ও বেতনের ঘর এই ফোনে জমা থাকে না।', '✓ Each step is saved on the server — finish later or from another device. Identity, address and pay are never kept on this phone.')}</p>}
+    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setPending({}); setAuto(new Set()); ocrText.current = { front: '', back: '' }; setTried(new Set()); if (!id) steps.go(0) } }} />
+    <p className="muted small nid-saved" role="status">{id ? L('✓ প্রতিটি ধাপ সার্ভারে সেভ হয় — পরে বা অন্য ফোন থেকেও শেষ করা যাবে। পরিচয় নম্বর, ঠিকানা ও বেতনের ঘর এই ফোনে জমা থাকে না।', '✓ Each step is saved on the server — finish later or from another device. Identity, address and pay are never kept on this phone.')
+      : L('ধাপ ৪ সেভ না হওয়া পর্যন্ত ছবি ও পরিচয়ের তথ্য শুধু এই পাতায় থাকে — পাতা বন্ধ করলে আবার দিতে হবে।', 'Until step 4 is saved, pictures and identity details stay on this page only — closing it means adding them again.')}</p>
     <div className="nid-actions">
       {steps.first ? <Link className="btn-ghost" to={HOME}>{L('বাতিল', 'Cancel')}</Link>
         : <button type="button" className="secondary" disabled={!!busy} onClick={() => void back()}>{L('← আগের ধাপ', '← Back')}</button>}
       {steps.step < LAST_FORM_STEP
-        ? <button type="button" disabled={!!busy} onClick={() => void next()}>{busy === 'save' ? L('সেভ হচ্ছে…', 'Saving…') : L('সেভ করে পরের ধাপ →', 'Save & next →')}</button>
+        ? <button type="button" disabled={!!busy || !!ocr} onClick={() => void next()}>{busy === 'save' ? L('সেভ হচ্ছে…', 'Saving…') : L('সেভ করে পরের ধাপ →', 'Save & next →')}</button>
         : <button type="button" disabled={!!busy} onClick={() => void submit()}><Icon name="check" size={16} />{busy === 'submit' ? L('জমা হচ্ছে…', 'Sending…') : L('আবেদন জমা দিন', 'Submit application')}</button>}
     </div>
     {confirm.node}
+    {excel && <CompanyFormatDialog people={[excel]} action="add_new" downloadOnly access={access} fill={payCell}
+      title={L('নতুন আইডি — কোম্পানি ফরমেট (জমার আগে)', 'New ID — company format (before submit)')} onClose={() => setExcel(null)}
+      onDownloaded={() => toast(L('Excel নামানো হয়েছে — আবেদন এখনো জমা হয়নি', 'Excel downloaded — the application is not submitted yet'))} />}
   </div>
 }
 
@@ -311,17 +415,29 @@ function PayExtra({ x, f, set, error, box }: { x: (typeof PAY_EXTRAS)[number]; f
     <input inputMode="decimal" value={f.extras[x.key] ?? ''} onChange={e => { const v = e.target.value; set(p => ({ ...p, extras: { ...p.extras, [x.key]: v } })) }} placeholder="0" /></Field>
 }
 
-/** One paper: a private preview (a link that lasts two minutes, asked only when the tile is shown) and a button to take or change the photo. */
-function PaperTile({ type, label, doc, busy, error, onPick }: { type: string; label: string; doc?: EmpDocument; busy?: boolean; error?: string | null; onPick?: (f: File | undefined) => void }) {
+/** One paper: a private preview (a link that lasts two minutes, asked only when the tile is shown, or the picture still in memory) and two
+ *  buttons — camera (Android opens the back camera) and gallery / files. */
+function PaperTile({ type, label, doc, local, busy, error, onPick }: { type: string; label: string; doc?: EmpDocument; local?: File; busy?: boolean; error?: string | null; onPick?: (f: File | undefined) => void }) {
   const { L } = usePrefs()
-  const url = useLoad(async () => (doc && doc.mime_type.startsWith('image/') ? newIdApi.paperUrl(doc.storage_path).catch(() => null) : null), [doc?.storage_path])
-  return <div className={`nid-paper${error ? ' bad' : ''}${doc ? ' has' : ''}`}>
-    <div className="nid-paper-img">{url.data ? <img src={url.data} alt={label} /> : doc ? <Icon name="file" size={28} /> : <Icon name={type === 'photo' ? 'user' : 'file'} size={28} />}</div>
+  const url = useLoad(async () => (!local && doc && doc.mime_type.startsWith('image/') ? newIdApi.paperUrl(doc.storage_path).catch(() => null) : null), [doc?.storage_path, !!local])
+  const [mem, setMem] = useState<string | null>(null)
+  useEffect(() => {
+    if (!local || !local.type.startsWith('image/')) { setMem(null); return }
+    const u = URL.createObjectURL(local); setMem(u)
+    return () => URL.revokeObjectURL(u)
+  }, [local])
+  const src = mem ?? url.data
+  const has = !!doc || !!local
+  const pick = (camera: boolean) => <label className={`btn-file${busy ? ' busy' : ''}${camera ? '' : ' ghost'}`}>
+    <input type="file" accept={camera ? 'image/*' : 'image/jpeg,image/png,image/webp,application/pdf'} {...(camera ? { capture: 'environment' as const } : {})} disabled={busy}
+      onChange={e => { onPick?.(e.target.files?.[0]); e.target.value = '' }} aria-label={`${label} — ${camera ? 'camera' : 'gallery'}`} />
+    <Icon name={camera ? 'camera' : 'upload'} size={16} />{camera ? L('ক্যামেরা', 'Camera') : L('গ্যালারি', 'Gallery')}</label>
+  return <div className={`nid-paper${error ? ' bad' : ''}${has ? ' has' : ''}`} data-doc={type}>
+    <div className="nid-paper-img">{src ? <img src={src} alt={label} /> : has ? <Icon name="file" size={28} /> : <Icon name={type === 'photo' ? 'user' : 'file'} size={28} />}</div>
     <b>{label}</b>
-    {doc ? <span className="small ok-text">✓ {L('জমা আছে', 'On file')}</span> : <span className="small muted">{L('এখনো দেওয়া হয়নি', 'Not given yet')}</span>}
-    {onPick && <label className={`btn-file${busy ? ' busy' : ''}`}>
-      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy} onChange={e => { onPick(e.target.files?.[0]); e.target.value = '' }} />
-      <Icon name="upload" size={16} />{busy ? L('আপলোড হচ্ছে…', 'Uploading…') : doc ? L('বদলান', 'Change') : L('ছবি তুলুন / বাছুন', 'Take / choose photo')}</label>}
+    {doc ? <span className="small ok-text">✓ {L('জমা আছে', 'On file')}</span> : local ? <span className="small ok-text">✓ {L('নেওয়া হয়েছে (ধাপ ৪-এ সেভ হবে)', 'Taken (saved at step 4)')}</span>
+      : <span className="small muted">{L('এখনো দেওয়া হয়নি', 'Not given yet')}</span>}
+    {onPick && (busy ? <span className="small muted" role="status">{L('কাজ চলছে…', 'Working…')}</span> : <span className="nid-paper-btns">{pick(true)}{pick(false)}</span>)}
     {error && <small className="field-err" role="alert">{error}</small>}
   </div>
 }

@@ -1,11 +1,16 @@
 // EM-358 — the seven-step New ID application in a real browser at phone width (390px), with the database answers faked.
-// A hub manager walks all steps: the draft is opened on the server after step 2, each step is saved, three photos go to the
-// private bucket, the application is sent once, and the request reaches the inbox once. Then: coming back to an unfinished
-// application opens it where the work stopped; the Employees Files page gives the company-format Excel to a zonal manager only.
+// Owner's final order: 1 NID front & back (OCR fills name, NID number, date of birth, address) · 2 photo · 3 personal (check / correct)
+// · 4 employment (the draft is opened on the server here and the pictures held in memory go to the private bucket) · 5 salary & commission
+// · 6 preview, company 25-column Excel (zonal only; does not submit) and submit · 7 approval. OCR is faked (window.Tesseract) with synthetic text.
+// Then: coming back to an unfinished application opens it where the work stopped; the Employees Files page gives the company-format Excel to a zonal manager only.
 // Run:  npm run test:newid-ui   (SKIP_BUILD=1 reuses node_modules/.rider-dist; SHOTS=dir keeps screenshots)
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
 const PORT = 4193, BASE = `http://localhost:${PORT}`, KEY = 'sb-xzmrider-auth-token'
@@ -31,8 +36,18 @@ const accessOf = zonal => ({ employee_id: 'e3', view: zonal ? 'zonal' : 'manager
 async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka' })
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })
+  // OCR on the phone, faked: synthetic card text by side (no real person). Records which languages were asked.
+  await ctx.addInitScript(() => {
+    window.__ocr = []
+    window.Tesseract = { recognize: async (file, lang, opts) => {
+      window.__ocr.push(lang); opts?.logger?.({ status: 'recognizing text', progress: 0.5 })
+      const text = /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
+        : /back/.test(file.name) ? 'ঠিকানা: নমুনা গ্রাম, নাটোর সদর, নাটোর\nরক্তের গ্রুপ: B+' : ''
+      return { data: { text, confidence: 80 } }
+    } }
+  })
   await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|openstreetmap/, r => r.abort())
-  const db = { emp: null, app: null, sens: null, values: [], docs: [], comp: [], reqs: [], records: [], ...seed }
+  const db = { emp: null, app: null, sens: null, values: [], docs: [], comp: [], reqs: [], records: [], sheets: [], ...seed }
   const calls = { start: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [], refused: 0 }
   let failing = failSubmitOnce
   await ctx.route(/xzmrider\.supabase\.co/, async r => {
@@ -74,6 +89,12 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       db.reqs = [{ id: 'r1', request_no: 'REQ-000358', format_id: 'f1', kind: 'id_create', employee_id: b.p_employee, zone_id: 'z1', hub_id: b.p_hub, data: b.p_data, note: b.p_note, status: 'submitted', submitted_by: 'u3',
         decided_at: null, decision_note: null, result: null, ref_name: b.p_ref_name, ref_code: b.p_ref_code, created_at: '2026-12-09T05:00:00Z' }]; return j('r1') }
     if (u.includes('rpc/hr_reference_request')) return j('rr1')
+    if (u.includes('rpc/hr_sheet_people')) { const b = body(); calls.sheet = (calls.sheet ?? 0) + 1
+      if (!zonal) return j({ code: '42501', message: 'Company-format files are available to zonal management only.' }, 403)
+      const cf = Object.fromEntries(db.values.map(v => [{ cf1: 'alt_mobile', cf2: 'blood_group' }[v.field_id] ?? v.field_id, v.value]))
+      const all = { ...db.emp, hub_name: 'DEMO Hub', position_name: 'Rider', ...(db.sens ?? {}), ...Object.fromEntries(Object.entries(cf).map(([k, v]) => ['cf:' + k, v])),
+        ...Object.fromEntries(db.docs.map(d => ['doc:' + d.doc_type, true])) }   // a draft has no linked referrer yet: the file takes the typed reference
+      return j(Object.fromEntries(b.p_ids.map(id => [id, Object.fromEntries(b.p_fields.filter(f => f in all).map(f => [f, all[f]]))]))) }
     if (u.includes('/rpc/')) return j(null)
     // ---- tables
     const table = /\/rest\/v1\/([a-z_]+)/.exec(u)?.[1]
@@ -99,7 +120,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (table === 'employee_applications') return j(db.app ? [db.app] : [])
     if (table === 'hr_requests') return j(db.reqs)
     if (table === 'hr_record_files') return j(db.records)
-    if (table === 'company_sheets') return j([])
+    if (table === 'company_sheets') return j(db.sheets)
     return j([])
   })
   const page = await ctx.newPage()
@@ -138,63 +159,69 @@ try {
     await shot(page, '0-home-manager'); await ctx.close()
     ok('home: a manager sees New ID and the files, not the zonal tools; the menu has the section') }
 
-  { // 2. all seven steps
+  { // 2. all seven steps in the owner's order
     const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new`)
     await step(page, '১').waitFor({ timeout: 15000 })
-    await next(page)                                                 // nothing chosen yet
-    assert.match(await page.locator('.nid-step').innerText(), /পদবি বেছে নিন/, 'step 1 names what is missing')
-    await box(page, 'পদবি').selectOption('p-rider')
-    assert.match(await page.locator('.nid-kind').innerText(), /Rider \/ Staff/)
-    await page.waitForFunction(() => [...document.querySelectorAll('.nid-step select')].some(s => s.value === 'e3'), null, { timeout: 10000 })   // reports to the preparer by default
-    await narrow(page, 'step 1'); await shot(page, '1-hub-post')
+    await next(page)                                                 // nothing given yet
+    const t1 = await page.locator('.nid-step').innerText()
+    assert.match(t1, /এনআইডির সামনের ছবি দিন/); assert.match(t1, /এনআইডি নম্বর ১০, ১৩ বা ১৭ অঙ্কের হবে/)
+    assert.equal(await page.locator('.nid-paper[data-doc=nid_front] input[capture=environment]').count(), 1, 'camera button (Android back camera)')
+    assert.equal(await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').count(), 1, 'gallery button')
+    await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'nid-front.png', mimeType: 'image/png', buffer: PNG })
+    await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === '1234567890'), null, { timeout: 15000 })
+    await page.locator('.nid-paper[data-doc=nid_back] input[capture=environment]').setInputFiles({ name: 'nid-back.png', mimeType: 'image/png', buffer: PNG })
+    await page.waitForFunction(() => /৫টি তথ্য/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 15000 })
+    assert.deepEqual(await page.evaluate(() => window.__ocr), ['ben+eng', 'ben+eng'], 'Bangla + English, read on the phone')
+    assert.equal(calls.upload.length + calls.start.length, 0, 'nothing leaves the phone before step 4')
+    await narrow(page, 'step 1'); await shot(page, '1-nid-ocr')
     await next(page)
     await step(page, '২').waitFor()
-    assert.equal(calls.start.length, 0, 'nothing is opened on the server before step 2 is done')
-    assert.equal(await page.locator('.nid-step label.da-field', { hasText: 'Gmail' }).count(), 0, 'no Gmail box for a rider post')
-    await box(page, 'নাম (Name)').fill('EM358 Demo Rider')
+    await next(page)
+    assert.match(await page.locator('.nid-papers').innerText(), /কর্মীর ছবি দিন/, 'the photo is required')
+    await page.locator('.nid-paper[data-doc=photo] input[type=file]:not([capture])').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: PNG })
+    await page.locator('.nid-paper[data-doc=photo].has').waitFor()
+    await narrow(page, 'step 2'); await shot(page, '2-photo')
+    await next(page)
+    await step(page, '৩').waitFor()
+    assert.equal(await box(page, 'নাম (ইংরেজি)').inputValue(), 'Sample Rider', 'English name from the card')
+    assert.equal(await box(page, 'নাম (বাংলা)').inputValue(), 'নমুনা ব্যক্তি', 'Bangla name from the card')
+    assert.equal(await box(page, 'জন্মতারিখ').inputValue(), '1997-01-02')
+    assert.equal(await box(page, 'স্থায়ী ঠিকানা').inputValue(), 'নমুনা গ্রাম, নাটোর সদর, নাটোর', 'address from the back')
+    await box(page, 'নাম (ইংরেজি)').fill('Sample Rider Uddin')     // a manual correction
     await box(page, /^ফোন নম্বর/).fill('01799000003')
     await box(page, 'বিকল্প ফোন').fill('01799000003')
     await box(page, 'রক্তের গ্রুপ').selectOption('a_pos')
-    await box(page, 'জন্মতারিখ').fill('2000-01-01')
-    await box(page, 'স্থায়ী ঠিকানা').fill('DEMO village, DEMO upazila')
     await next(page)
-    assert.match(await page.locator('.nid-step').innerText(), /মূল নম্বর থেকে আলাদা/, 'the alternative number must differ')
+    const t3 = await page.locator('.nid-step').innerText()
+    assert.match(t3, /মূল নম্বর থেকে আলাদা/, 'the alternative number must differ')
+    assert.match(t3, /কার্ডের সাথে মিলিয়ে দেখে টিক দিন/, 'OCR values must be confirmed by a person')
     await box(page, 'বিকল্প ফোন').fill('01899000003')
-    await narrow(page, 'step 2'); await shot(page, '2-personal')
+    await page.locator('.nid-check input').check()
+    await narrow(page, 'step 3'); await shot(page, '3-personal-verified')
     await page.waitForTimeout(1100)                                  // the auto save of the device draft
-    const kept2 = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
-    assert.ok(kept2.includes('EM358 Demo Rider'), 'what is typed is saved on the device while the form is open')
-    assert.equal(/2000-01-01|DEMO village/.test(kept2), false, 'date of birth and address are not kept on the device')
+    const kept = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
+    assert.ok(kept.includes('Sample Rider Uddin'), 'what is not private is saved on the device while the form is open')
+    assert.equal(/1234567890|1997-01-02|নমুনা গ্রাম|গণপ্রজাতন্ত্রী/.test(kept), false, 'NID number, date of birth, address and card text are not kept on the device')
     await next(page)
-    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`))
-    await step(page, '৩').waitFor()
-    assert.equal(calls.start.length, 1, 'the draft is opened once')
-    assert.deepEqual([calls.start[0].p_full_name, calls.start[0].p_mobile, calls.start[0].p_hub, calls.start[0].p_position, calls.start[0].p_department], ['EM358 Demo Rider', '01799000003', 'h1', 'p-rider', 'd1'])
-    assert.equal(db.emp.emergency_contact_phone, '01899000003'); assert.equal(db.emp.reporting_manager_id, 'e3')
-    assert.equal(db.sens.date_of_birth, '2000-01-01'); assert.equal(db.values.length, 2, 'alternative phone and blood group go to their profile boxes')
-
+    await step(page, '৪').waitFor()
+    assert.equal(calls.start.length, 0, 'nothing is opened on the server before step 4 is done')
+    await box(page, 'পদবি').selectOption('p-rider')
+    assert.match(await page.locator('.nid-kind').innerText(), /Rider \/ Staff/)
+    assert.equal(await page.locator('.nid-step label.da-field', { hasText: 'Gmail' }).count(), 0, 'no Gmail box for a rider post')
+    await page.waitForFunction(() => [...document.querySelectorAll('.nid-step select')].some(s => s.value === 'e3'), null, { timeout: 10000 })
     await box(page, 'রেফারেন্সের আইডি').fill('1023')
     await page.locator('.nid-find button').click()
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === 'DEMO Referrer'), null, { timeout: 10000 })
-    await box(page, 'এনআইডি নম্বর').fill('9912345678')
-    await narrow(page, 'step 3'); await shot(page, '3-reference-identity')
-    await page.waitForTimeout(1100)
-    const kept3 = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
-    assert.equal(/9912345678|2000-01-01|DEMO village/.test(kept3), false, 'the identity number is not kept on the device')
+    await narrow(page, 'step 4'); await shot(page, '4-employment')
     await next(page)
-    await step(page, '৪').waitFor()
-    assert.equal(db.sens.nid_number, '9912345678'); assert.equal(db.emp.reference_info, 'DEMO Referrer (ID: 1023)')
-    await next(page)
-    assert.match(await page.locator('.nid-papers').innerText(), /কর্মীর ছবি দিন/, 'step 4 cannot be left without the photos')
-    for (let i = 0; i < 3; i++) {
-      await page.locator('.nid-paper input[type=file]').nth(i).setInputFiles({ name: `paper${i}.png`, mimeType: 'image/png', buffer: PNG })
-      await page.waitForFunction(k => document.querySelectorAll('.nid-paper.has').length === k, i + 1, { timeout: 10000 })
-    }
-    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'])
-    assert.ok(calls.upload.every(p => p.startsWith(`employee-docs/employee/${NEW}/`)), 'photos go to the private bucket, under the applicant')
-    await narrow(page, 'step 4'); await shot(page, '4-photos')
-    await next(page)
-    await step(page, '৫').waitFor()
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`))
+    await step(page, '৫').waitFor({ timeout: 15000 })
+    assert.equal(calls.start.length, 1, 'the draft is opened once')
+    assert.deepEqual([calls.start[0].p_full_name, calls.start[0].p_mobile, calls.start[0].p_hub, calls.start[0].p_position, calls.start[0].p_department], ['Sample Rider Uddin', '01799000003', 'h1', 'p-rider', 'd1'])
+    assert.deepEqual([db.emp.full_name_bn, db.emp.emergency_contact_phone, db.emp.reporting_manager_id, db.emp.reference_info], ['নমুনা ব্যক্তি', '01899000003', 'e3', 'DEMO Referrer (ID: 1023)'])
+    assert.deepEqual([db.sens.nid_number, db.sens.date_of_birth, db.sens.permanent_address], ['1234567890', '1997-01-02', 'নমুনা গ্রাম, নাটোর সদর, নাটোর'])
+    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'], 'the three pictures held in memory went up when the draft was opened')
+    assert.ok(calls.upload.every(p => p.startsWith(`employee-docs/employee/${NEW}/`)), 'pictures go to the private bucket, under the applicant')
     await next(page)
     assert.match(await page.locator('.nid-step').innerText(), /Basic লিখুন/, 'Basic must be answered (0 is an answer)')
     await box(page, 'Basic').fill('0')
@@ -203,9 +230,17 @@ try {
     await next(page)
     await step(page, '৬').waitFor()
     assert.equal(calls.propose.length, 0, 'the salary proposal is not written while the form is open')
+    const t6 = await page.locator('.nid-step').innerText()
+    assert.match(t6, /Sample Rider Uddin/); assert.match(t6, /1234567890/); assert.match(t6, /Weight Bonus 500/)
+    assert.equal(await page.locator('.nid-excel').count(), 0, 'no company Excel for a hub manager (zonal permission)')
+    await page.locator('.nid-sum button', { hasText: 'বদলান' }).nth(4).click()   // Edit: back to step 4 from the preview
+    await step(page, '৪').waitFor()
+    await page.locator('.nid-stepper, .stepper').first().waitFor()
+    for (let i = 0; i < 2; i++) await next(page)
+    await step(page, '৬').waitFor()
     await box(page, 'কারণ (Reason)').fill('DEMO new route')
     await box(page, 'মন্তব্য (Remarks)').fill('DEMO remark')
-    await narrow(page, 'step 6'); await shot(page, '6-summary')
+    await narrow(page, 'step 6'); await shot(page, '6-preview')
     await send(page)
     await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
     await step(page, '৭').waitFor({ timeout: 15000 })
@@ -215,7 +250,7 @@ try {
     assert.equal(calls.propose[0].p_basic, 0, 'a typed zero is sent as zero')
     const sent = calls.request[0]
     assert.deepEqual([sent.p_employee, sent.p_hub, sent.p_data.full_name, sent.p_data.reason, sent.p_data.remarks, sent.p_data.weight_bonus, sent.p_ref_name, sent.p_ref_code],
-      [NEW, 'h1', 'EM358 Demo Rider', 'DEMO new route', 'DEMO remark', '500', 'DEMO Referrer', '1023'])
+      [NEW, 'h1', 'Sample Rider Uddin', 'DEMO new route', 'DEMO remark', '500', 'DEMO Referrer', '1023'])
     assert.equal('phn_bill' in sent.p_data, false, 'a box left empty is not sent as 0')
     assert.equal(calls.writes.some(w => /^PUBLIC/.test(w)), false, 'no public link was asked for')
     assert.deepEqual([...new Set(calls.writes.map(w => w.split(' ')[1]).filter(t => /^(employee|hr_|company)/.test(t ?? '')))].sort(),
@@ -224,7 +259,7 @@ try {
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).length), 0, 'nothing of the form is left on the device after sending')
     await narrow(page, 'step 7'); assert.deepEqual(errors, [])
     await shot(page, '7-approval-status'); await ctx.close()
-    ok('seven steps: draft after step 2, saved each step, three photos, sent exactly once') }
+    ok('seven steps: OCR fills from the card, manual correction, draft opened at step 4 with the pictures, sent exactly once') }
 
   { // 3. an unfinished application opens where the work stopped, with what was typed
     const emp = { id: NEW, employee_code: null, full_name: 'EM358 Half Done', full_name_bn: null, mobile: '01799000005', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
@@ -233,11 +268,13 @@ try {
       sens: { employee_id: NEW, nid_number: '9912345678', date_of_birth: '2000-01-01', permanent_address: 'DEMO village, DEMO upazila' },
       values: [{ field_id: 'cf1', value: '01899000005' }, { field_id: 'cf2', value: 'o_pos' }] }
     const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { seed })
-    await step(page, '৪').waitFor({ timeout: 15000 })                // steps 1–3 are complete, the photos are not
+    await step(page, '১').waitFor({ timeout: 15000 })                // the card pictures are missing: it opens at step 1
     assert.match(await page.locator('.nid .notice').first().innerText(), /NID-এর ছবি অস্পষ্ট/, 'the reason it was sent back stays visible')
-    await page.locator('.nid-actions').getByRole('button', { name: /আগের ধাপ/ }).click()
-    await step(page, '৩').waitFor()
-    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678', 'the saved number comes back from the server')
+    await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'nid-front.png', mimeType: 'image/png', buffer: PNG })
+    await page.locator('.nid-paper[data-doc=nid_front].has').waitFor()
+    assert.equal(calls.upload.length, 1, 'an open draft uploads the picture at once')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678', 'OCR never overwrites a number already on file')
     assert.equal(calls.start.length, 0, 'coming back opens no second draft')
     assert.deepEqual(errors, [])
     await shot(page, '8-resume-returned'); await ctx.close()
@@ -289,5 +326,44 @@ try {
     assert.match(text, /শুধু জোনাল ম্যানেজমেন্ট/)
     await shot(mgr.page, '10-files-manager'); await mgr.ctx.close()
     ok('files: joining file + company format for zonal; a manager sees the approved ID and papers, no company format') }
+
+  { // 6. step 6 for a zonal manager: the company's 25-column Excel before submit — downloading does not submit
+    const heads = [['SL', 'sl'], ['Hub Name', 'emp:hub_name'], ['Designation', 'emp:position_name'], ['Name', 'emp:full_name'], ['Phone Number', 'emp:mobile'],
+      ['Alternative Phone Number', 'emp:cf:alt_mobile'], ['Gmail Only for Admin', 'emp:email'], ['Blood Group', 'emp:cf:blood_group'], ['Date Of Birth', 'emp:date_of_birth'],
+      ['Permament Address', 'emp:permanent_address'], ['Raferance Name & ID', 'ref'], ['NID/ Birth Certificate Number', 'emp:nid_number'], ['Employee Picture', 'doc:photo'],
+      ['NID Front Picture', 'doc:nid_front|doc:birth_certificate'], ['NID Back Picture', 'doc:nid_back'], ['Basic', 'emp:basic_salary'], ['Phn bill', 'emp:cf:phn_bill'],
+      ['Conveyance', 'emp:transport_allowance'], ['Commission', 'emp:commission'], ['Pick & Drop', 'emp:cf:pick_drop'], ['Return', 'emp:cf:return_com'], ['Weight Bonus', 'emp:cf:weight_bonus'],
+      ['Entry Com.', 'emp:cf:entry_com'], ['Reason', 'emp:cf:new_id_reason'], ['Remarks', 'emp:cf:new_id_remarks']]
+    assert.equal(heads.length, 25)
+    const sheet = { id: 's1', name: 'New Admin & Rider ID Creat Information', name_bn: null, source: 'staff', kind: null, format_id: null, title: null, title_at: null,
+      columns: heads.map(([head, src]) => ({ head, src })), file_name: 'New ID.xlsx', sort_order: 1, archived_at: null, zone_id: null, action: 'add_new', is_default: true, version: 3 }
+    const paper = t => ({ id: 'd-' + t, doc_type: t, title: null, storage_path: `employee/${NEW}/${t}.png`, file_name: `${t}.png`, mime_type: 'image/png', size_bytes: 68, verified_at: null, archived_at: null, created_at: '2026-12-08T04:30:00Z' })
+    const emp = { id: NEW, employee_code: null, full_name: 'EM358 Zonal Draft', full_name_bn: null, mobile: '01799000007', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
+      reporting_manager_id: 'e3', emergency_contact_phone: '01899000007', reference_info: 'DEMO Referrer (ID: 1023)', joining_date: '2026-12-09', status: 'applicant', archived_at: null, profile_id: null, created_at: '2026-12-08T04:00:00Z', updated_at: '2026-12-08T04:00:00Z' }
+    const seed = { emp, sheets: [sheet], app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
+      sens: { employee_id: NEW, nid_number: '9912345670', date_of_birth: '2000-01-01', permanent_address: 'DEMO village, DEMO upazila' },
+      values: [{ field_id: 'cf1', value: '01899000007' }, { field_id: 'cf2', value: 'o_pos' }], docs: ['photo', 'nid_front', 'nid_back'].map(paper) }
+    const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { zonal: true, seed })
+    await step(page, '৫').waitFor({ timeout: 15000 })
+    await box(page, 'Basic').fill('15000'); await box(page, 'Conveyance').fill('1200')
+    await next(page)
+    await step(page, '৬').waitFor()
+    await box(page, 'কারণ (Reason)').fill('DEMO zonal opening')
+    await page.locator('.nid-excel button').click()
+    await page.getByRole('button', { name: /এক্সেল নামান/ }).waitFor({ timeout: 15000 })
+    await page.waitForFunction(() => !document.querySelector('.cfd')?.innerText.includes('তথ্য আনা হচ্ছে'), null, { timeout: 15000 })
+    await shot(page, '11-excel-before-submit')
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /এক্সেল নামান/ }).click()])
+    const dir = mkdtempSync(join(tmpdir(), 'em358-')), file = join(dir, 'new-id.xlsx')
+    await dl.saveAs(file)
+    const xml = execFileSync('unzip', ['-p', file], { encoding: 'utf8', maxBuffer: 1 << 24 })
+    for (const [h] of heads) assert.ok(xml.includes(h.replace(/&/g, '&amp;')), `the file has the column "${h}"`)
+    for (const v of ['EM358 Zonal Draft', '9912345670', '15000', '1200', 'DEMO Hub', 'DEMO Referrer (ID: 1023)']) assert.ok(xml.includes(v), `the file carries ${v}`)
+    assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [0, 0, 0], 'downloading the Excel submits nothing, proposes no salary, sends no request')
+    await page.getByRole('button', { name: /^বন্ধ$/ }).click()
+    assert.equal(await page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).count(), 1, 'the application is still open to submit')
+    writeFileSync(join(dir, 'ok'), '1'); assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('step 6: a zonal manager downloads the company 25-column Excel before submit; nothing is submitted') }
 } finally { await browser.close(); srv.kill() }
 console.log(`\n${passed} passed`)

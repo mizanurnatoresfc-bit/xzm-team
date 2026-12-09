@@ -68,7 +68,7 @@ export const newIdApi = {
     const form: Partial<NewIdForm> = {
       hub: employee.hub_id ?? '', position: employee.position_id ?? '', department: employee.department_id ?? '', manager: employee.reporting_manager_id ?? '',
       ...(employee.joining_date ? { joining_date: employee.joining_date } : {}),
-      full_name: employee.full_name ?? '', mobile: employee.mobile ?? '', email: employee.email ?? '',
+      full_name: employee.full_name ?? '', full_name_bn: employee.full_name_bn ?? '', mobile: employee.mobile ?? '', email: employee.email ?? '',
       alt_mobile: employee.emergency_contact_phone ?? val(b.alt), blood_group: val(b.blood),
       ref_name: ref ? ref[1] : employee.reference_info ?? '', ref_code: ref ? ref[2] : '',
       ...(sens ? { date_of_birth: sens.date_of_birth ?? '', permanent_address: sens.permanent_address ?? '', nid_number: sens.nid_number ?? '' } : {}),
@@ -83,7 +83,7 @@ export const newIdApi = {
     return { employee, application, form, documents, salary, request, values, mine: !!me && application?.created_by === me }
   },
 
-  /** Step 2 is done: the draft is opened on the server (an applicant + a draft application), so photos can be attached and the work can go on from any device. */
+  /** The employment step is done: the draft is opened on the server (an applicant + a draft application), so photos can be attached and the work can go on from any device. */
   open: (f: NewIdForm, department: string | null) =>
     hr.startApplication({ name: f.full_name.trim(), mobile: cleanPhone(f.mobile), hub: f.hub, department, position: f.position }),
 
@@ -91,7 +91,7 @@ export const newIdApi = {
   save: async (id: string, f: NewIdForm, department: string | null, b: Boxes, values: FieldValue[]) => {
     const n = (s: string) => s.trim() || null
     await hr.updateEmployee(id, {
-      full_name: f.full_name.trim(), mobile: cleanPhone(f.mobile), email: n(f.email), hub_id: f.hub, position_id: f.position, department_id: department,
+      full_name: f.full_name.trim(), full_name_bn: n(f.full_name_bn), mobile: cleanPhone(f.mobile), email: n(f.email), hub_id: f.hub, position_id: f.position, department_id: department,
       joining_date: n(f.joining_date), reporting_manager_id: n(f.manager),
       emergency_contact_phone: n(cleanPhone(f.alt_mobile)), reference_info: n(referenceLine(f)) })
     if (f.date_of_birth || f.permanent_address.trim() || f.nid_number.trim()) {
