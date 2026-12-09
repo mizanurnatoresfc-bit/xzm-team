@@ -102,7 +102,7 @@ function ApprovalFilePreview({ id, onClose }: { id: string; onClose: () => void 
       setNotice(L('শেয়ার করা যায়নি। আবার চেষ্টা করুন।', 'Could not share. Try again.'))
     }
   }
-  return <Modal wide title={L('সংরক্ষিত ফাইল', 'Archived file')} onClose={onClose}>
+  return <Modal wide title={L('সংরক্ষিত ফাইল', 'Archived file')} onClose={onClose} actions={<button type="button" className="secondary" onClick={onClose}>{L('বন্ধ করুন', 'Close')}</button>}>
     {file.loading ? <p role="status">{L('ফাইল আনা হচ্ছে…', 'Loading file…')}</p> : !r ? <p role="alert">{L('ফাইলটি পাওয়া যায়নি অথবা আপনার অনুমতি নেই।', 'File unavailable or you do not have access.')}</p> : <>
       <h3>{r.title}</h3>
       <p className="muted">{r.file_name} · {dmy(r.action_date)}</p>
