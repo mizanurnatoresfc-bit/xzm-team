@@ -50,6 +50,7 @@ export type Employee = {
   department_id: string | null; position_id: string | null; zone_id: string | null; hub_id: string | null; reporting_manager_id: string | null
   joining_date: string | null; work_focus?: string | null; status: EmployeeStatus; status_since: string | null; archived_at: string | null; profile_id: string | null; created_at: string; updated_at: string
 }
+export type CompanyFormatPerson = Pick<Employee, 'id' | 'employee_code' | 'full_name' | 'full_name_bn' | 'mobile' | 'hub_id' | 'zone_id' | 'status'>
 export type Application = { id: string; employee_id: string; status: 'draft' | 'submitted' | 'returned' | 'approved' | 'rejected'
   submitted_at: string | null; reviewed_at: string | null; review_note: string | null; created_at: string; created_by: string | null }
 export type Assignment = { id: string; change_type: string; department_id: string | null; position_id: string | null; zone_id: string | null; hub_id: string | null
@@ -152,6 +153,19 @@ export const hr = {
       if (s) q = q.or(`full_name.ilike.%${s}%,employee_code.ilike.%${s}%,mobile.ilike.%${s}%`)
     }
     const { data, error } = await q; fail(error); return (data ?? []) as unknown as Employee[]
+  },
+  formatPeople: async (hub: string, statuses: readonly EmployeeStatus[]): Promise<CompanyFormatPerson[]> => {
+    const people: CompanyFormatPerson[] = []
+    const size = 250
+    for (let start = 0; ; start += size) {
+      const { data, error } = await supabase.from('employees').select('id,employee_code,full_name,full_name_bn,mobile,hub_id,zone_id,status')
+        .eq('hub_id', hub).in('status', [...statuses]).is('archived_at', null)
+        .order('full_name').order('id').range(start, start + size - 1)
+      fail(error)
+      const page = (data ?? []) as CompanyFormatPerson[]
+      people.push(...page)
+      if (page.length < size) return people
+    }
   },
   employee: async (id: string) => {
     const { data, error } = await supabase.from('employees').select('*').eq('id', id).maybeSingle(); fail(error); return data as Employee | null

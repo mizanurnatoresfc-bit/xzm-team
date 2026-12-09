@@ -220,14 +220,14 @@ function FullStaffView({ category, access }: ManagementProps) {
     actions={<>
       {access.can.decide_requests && <Link to="/app/manpower?new=1" className="btn-ghost em-touch">লোক সেট</Link>}
       {access.can.decide_requests && <Link to="/app/zonal/requests" className="btn-ghost em-touch">আবেদন ও অনুমোদন</Link>}
-      {access.can.company_format && <button className="secondary em-touch" onClick={() => setFmt({ people: rows, action: 'employee_list' })}>Company Format</button>}
+      {access.can.company_format && <Link className="btn-ghost em-touch" to="/app/employee/formats/download">কোম্পানি ফরম্যাট সংগ্রহ</Link>}
       {canMove && <button className="secondary" onClick={() => setQuick(true)}><Icon name="swap" size={16} />হাব বদলি</button>}
       {(access.can.request_new || access.can.add_new_direct) && <button className="nv-wide-only em-touch" onClick={() => setNewApp(true)}><Icon name="plus" size={16} />নতুন কর্মী</button>}
       <span className="hr-more no-print"><RowMenu label="আরও কাজ" items={moreMenu} /></span></>}>
     {node}
     <details className="em-tools"><summary>তথ্য সংগ্রহ ও ইতিহাস</summary>
       <Link to="/app/employee/profile-gaps">অসম্পূর্ণ প্রোফাইল</Link>
-      {access.can.decide_requests && <><Link to="/app/employee/records">কর্মীর রেকর্ড</Link><Link to="/app/zonal/files">পরিবর্তনের ইতিহাস</Link></>}
+      {access.can.decide_requests && <><Link to="/app/employee/records">সম্পন্ন কাজের রেকর্ড</Link><Link to="/app/zonal/files">পরিবর্তনের ইতিহাস</Link></>}
     </details>
     {showMatrix && <HubPostMatrix zone={zone || null} onHub={id => setHubF(id)} />}
 
@@ -276,11 +276,11 @@ function FullStaffView({ category, access }: ManagementProps) {
         ]} />
     </section>
     {(access.can.request_new || access.can.add_new_direct) && <button type="button" className="nv-fab no-print" onClick={() => setNewApp(true)}><Icon name="plus" size={22} /> নতুন কর্মী</button>}
-    {act?.kind === 'transfer' && <TransferAction list={act.list} hubs={access.scope.hubs} onClose={() => setAct(null)} onDone={done} onFormat={access.can.company_format ? ps => { setAct(null); setFmt({ people: ps, action: 'transfer' }) } : undefined} />}
-    {act?.kind === 'status' && <StatusAction list={act.list} onClose={() => setAct(null)} onDone={done} onFormat={access.can.company_format ? (ps, a) => { setAct(null); setFmt({ people: ps, action: a }) } : undefined} />}
+    {act?.kind === 'transfer' && <TransferAction list={act.list} hubs={access.scope.hubs} onClose={() => setAct(null)} onDone={done} />}
+    {act?.kind === 'status' && <StatusAction list={act.list} onClose={() => setAct(null)} onDone={done} />}
     {act?.kind === 'ids' && <GiveIdsAction list={act.list} onClose={() => setAct(null)} onDone={done} />}
     {act?.kind === 'wrong' && <RemoveWrong list={act.list} onClose={() => setAct(null)} onDone={done} />}
-    {fmt && access.can.company_format && <CompanyFormatDialog people={fmt.people} action={fmt.action} access={access} title={`Company Format — ${categoryTitle(category)}`} onClose={() => setFmt(null)} onDone={m => { toast(m); void list.reload() }} />}
+    {fmt && access.can.company_format && <CompanyFormatDialog people={fmt.people} action={fmt.action} access={access} title={`Company Format — ${categoryTitle(category)}`} onClose={() => setFmt(null)} />}
     {quick && <QuickTransfer category={category} hubs={access.scope.hubs} onClose={() => setQuick(false)} onDone={m => { setQuick(false); toast(m); void list.reload() }} />}
     {newApp && <NewApplication category={category} initialHub={hubF || (access.scope.hubs.length === 1 ? access.scope.hubs[0].id : undefined)} hubIds={access.scope.hubs.map(h => h.id)} onClose={() => setNewApp(false)} onDone={id => { toast('আবেদন খোলা হয়েছে — বাকি তথ্য দিয়ে সাবমিট করুন'); nav(`/app/employee/profile/${id}`) }} />}
   </AppShell>
@@ -413,8 +413,7 @@ export function TransferAction({ list, hubs, onClose, onDone, onFormat }: { list
     <p><b>{moved.msg}</b> → {hubName(hub)}</p>
     <Names list={moved.people} />
     {moved.bad.length > 0 && <p className="da-error">{moved.bad.join(' · ')}</p>}
-    <p className="muted small">{L('কোম্পানির ফরমেটের ফাইল নিতে “কোম্পানি ফরমেটে ফাইল” চাপুন। পরে লাগলে “জোনাল ফাইল” পাতায় তারিখ ধরে আবার পাওয়া যাবে।',
-      'Use “Company-format file” for the company layout. Later it is also on the "Zonal files" page by date.')}</p>
+    <Link to="/app/employee/records">{L('সম্পন্ন কাজের রেকর্ড দেখুন', 'View completed work')}</Link>
   </Modal>
   return <Modal title={L('অন্য হাবে বদলি', 'Transfer to another hub')} onClose={onClose}
     actions={<><button className="secondary" onClick={onClose}>{L('বাতিল', 'Cancel')}</button>
@@ -427,8 +426,8 @@ export function TransferAction({ list, hubs, onClose, onDone, onFormat }: { list
       <Field label={L('যেদিন থেকে', 'From')}><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
       <Field wide label={L('কারণ', 'Reason')}><input value={reason} onChange={e => setReason(e.target.value)} placeholder={L('যেমন: নতুন হাবে জনবল দরকার', 'e.g. the new hub needs staff')} /></Field>
     </div>
-    <p className="muted small">{L('পদবি আর বিভাগ আগের মতোই থাকবে। বদলির হিসাব প্রোফাইলের ইতিহাসে থেকে যাবে। বদলির পর কোম্পানির ফরম্যাটে এক্সেল ফাইল নামানো যাবে।',
-      'Position and department stay the same. The move is kept in the profile history. After the transfer you can download the Excel file in the company layout.')}</p>
+    <p className="muted small">{L('বদলির পর “সম্পন্ন কাজের রেকর্ড” পেজ থেকে সিস্টেম Excel নামাতে পারবেন।',
+      'After the transfer, the system Excel is available on the completed work page.')}</p>
     {err && <p className="da-error">{err}</p>}
   </Modal>
 }
