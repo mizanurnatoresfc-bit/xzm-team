@@ -33,4 +33,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.67.1
-      - run: bash scripts/backup-supabase.sh
+      - name: Preflight self-test (offline, no secrets)
+        run: bash scripts/test-backup-preflight.sh
+      - name: Encrypted backup, upload and read-back verification
+        run: bash scripts/backup-supabase.sh

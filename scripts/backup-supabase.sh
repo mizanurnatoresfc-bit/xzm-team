@@ -2,8 +2,28 @@
 set -euo pipefail
 umask 077
 
-: "${SUPABASE_DB_URL:?}" "${SUPABASE_S3_ACCESS_KEY_ID:?}" "${SUPABASE_S3_SECRET_ACCESS_KEY:?}"
-: "${R2_ENDPOINT:?}" "${R2_ACCESS_KEY_ID:?}" "${R2_SECRET_ACCESS_KEY:?}" "${BACKUP_PASSPHRASE:?}"
+# Preflight: name every missing setting at once (never its value), instead of stopping at the first one.
+# Secrets and the R2_ENDPOINT variable live in GitHub → Settings → Environments → production-backup.
+missing=()
+for name in SUPABASE_DB_URL SUPABASE_S3_ACCESS_KEY_ID SUPABASE_S3_SECRET_ACCESS_KEY \
+            R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY BACKUP_PASSPHRASE; do
+  [[ -n "${!name:-}" ]] || missing+=("$name")
+done
+if (( ${#missing[@]} )); then
+  for name in "${missing[@]}"; do
+    kind=secret; [[ $name == R2_ENDPOINT ]] && kind=variable
+    echo "::error title=Backup not configured::$name is empty — add it as an environment $kind of 'production-backup'"
+  done
+  echo "Backup preflight failed: ${#missing[@]} of 7 settings missing. Nothing was read or uploaded." >&2
+  exit 2
+fi
+if (( ${#BACKUP_PASSPHRASE} < 20 )); then
+  echo "::error title=Backup not configured::BACKUP_PASSPHRASE is shorter than 20 characters" >&2
+  exit 2
+fi
+for tool in supabase aws gpg tar python3 sha256sum; do
+  command -v "$tool" >/dev/null || { echo "::error::required tool not found: $tool" >&2; exit 2; }
+done
 
 project_ref=ndgnhvbpmtxrpplgsslz
 bucket=xzm-team-supabase-backups
