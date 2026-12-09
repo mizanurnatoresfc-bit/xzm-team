@@ -106,8 +106,9 @@ select tests.logout();
 select tests.login(tests.id('zonal_a'));
 select tests.ok((public.hr_sheet_people(array[tests.id('a1'), tests.id('b1')], array['full_name', 'nid_number', 'doc:nid_front']) ? tests.id('b1')::text) is false,
   'a zonal manager gets nobody from another zone');
-select tests.ok((public.hr_sheet_people(array[tests.id('a1')], array['full_name', 'nid_number', 'doc:nid_front']) -> tests.id('a1')::text) = '{"full_name":"Hub A1 Rider"}'::jsonb,
-  'and no NID or NID picture flag without the NID right');
+-- EM-358 (owner, 2026-12-09): the Zonal Manager role holds the NID right for the own zone.
+select tests.ok((public.hr_sheet_people(array[tests.id('a1')], array['full_name', 'nid_number', 'doc:nid_front']) -> tests.id('a1')::text) @> '{"full_name":"Hub A1 Rider","nid_number":"8010101010"}'::jsonb,
+  'and the NID of the own zone''s person, with the NID right (EM-358)');
 select tests.throws($$select public.hr_sheet_people((select array_agg(gen_random_uuid()) from generate_series(1, 5001)), array['full_name'])$$, 'more than 5000 people is refused', '22023');
 select tests.logout();
 
