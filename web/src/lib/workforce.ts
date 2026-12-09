@@ -250,6 +250,7 @@ export type PendingToday = {
 export type OutsideLeaveRow = { employee_id: string; name: string; leave_applied_on: IsoDate; work_date: IsoDate }
 
 export const wf = {
+  myEmployeeId: () => rpc<string | null>('my_employee_id'),
   pendingMonth: (hub: string, month: IsoDate) =>
     rpc<PendingMonthDay[]>('wf_pending_month', { p_hub: hub, p_month: month }),
   pendingHubToday: (hub: string) => rpc<{ date: IsoDate; can_edit: boolean; rows: PendingHubRow[] }>(

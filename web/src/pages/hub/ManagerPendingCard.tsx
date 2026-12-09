@@ -34,7 +34,7 @@ export function ManagerPendingCard() {
         {monthly ? L('আজকের যাচাই তালিকা', 'Today’s review queue') : L('মাসিক পেন্ডিং রিপোর্ট', 'Monthly pending report')}
       </button>
       {monthly ? <PendingMonthReport key={hub} hub={hub} archive={can('zonal.dashboard.view')} />
-        : <PendingQueue key={hub} hub={hub} canUnlock={can('zonal.dashboard.view')} />}
+        : <PendingQueue key={`${hub}:${session?.user.id ?? ''}`} hub={hub} canUnlock={can('zonal.dashboard.view')} />}
     </>}
   </div>
 }
@@ -43,6 +43,7 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
   const { L, n } = usePrefs()
   const query = useLiveLoad(() => wf.pendingHubToday(hub), [hub])
   const summary = useLiveLoad(() => wf.pendingQueueSummary(hub), [hub])
+  const reviewer = useLiveLoad(async () => ({ employeeId: await wf.myEmployeeId() }), [])
   const [proxy, setProxy] = useState<string | null>(null)
   const [returning, setReturning] = useState<string | null>(null)
   const [unlocking, setUnlocking] = useState<string | null>(null)
@@ -54,11 +55,13 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
   const [checkedBulk, setCheckedBulk] = useState<Record<string, boolean>>({})
   const data = query.data
   const sumRow = summary.data
+  const reviewerReady = reviewer.data !== null && !reviewer.error
+  const reviewerEmployeeId = reviewer.data?.employeeId
 
   function resetForm() { setProxy(null); setReturning(null); setUnlocking(null); setReason(''); setCount('') }
 
   async function save(row: PendingHubRow, mode: 'approve' | 'return' | 'proxy' | 'unlock') {
-    if (!data || busy) return
+    if (!data || busy || !reviewerReady || row.employee_id === reviewerEmployeeId) return
     if (mode === 'proxy' && (count === '' || Number(count) > 100000 || !reason.trim())) return
     if ((mode === 'return' || mode === 'unlock') && !reason.trim()) return
     setBusy(true)
@@ -78,8 +81,8 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
   }
 
   async function bulkOnLeave() {
-    if (!data || busy) return
-    const ids = Object.entries(checkedBulk).filter(([, v]) => v).map(([k]) => k)
+    if (!data || busy || !reviewerReady) return
+    const ids = Object.keys(checkedBulk).filter(id => checkedBulk[id] && id !== reviewerEmployeeId)
     if (!ids.length) return
     setBusy(true); setError('')
     try {
@@ -123,7 +126,7 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
   if (query.error) return <p role="alert">{wfFriendly(query.error)}</p>
   if (!data) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
 
-  const anyChecked = Object.values(checkedBulk).some(Boolean)
+  const anyChecked = Object.keys(checkedBulk).some(id => checkedBulk[id] && id !== reviewerEmployeeId)
   const roles = new Map((sumRow?.roles ?? []).map(r => [r.id, r]))
   const rosterSet = sumRow?.roster_set !== false
   // HK-FINAL-01: with a duty roster in place, only roster people are listed; others show only if they already wrote today
@@ -133,7 +136,7 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
     {sumRow && <PendingSummary sum={sumRow} />}
 
     {data.can_edit && !sumRow?.locked && <div className="hub-pending-actions">
-      <button type="button" disabled={busy || !anyChecked} onClick={() => void bulkOnLeave()}>
+      <button type="button" disabled={busy || !reviewerReady || !anyChecked} onClick={() => void bulkOnLeave()}>
         {L('নির্বাচিতদের ছুটি/অনুপস্থিত হিসেবে ০ জমা দিন', 'Submit selected as 0 (on leave/absent)')}
       </button>
       <button type="button" className="secondary" disabled={busy || sumRow?.roster_set === false || (sumRow?.not_submitted_count ?? 1) + (sumRow?.review_pending ?? 1) + (sumRow?.returned ?? 1) > 0}
@@ -145,10 +148,16 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
       </Field>
       <button type="submit" disabled={busy || !lockReason.trim()}>{L('খাতা আনলক করুন', 'Unlock day')}</button>
     </form>}
+    {data.can_edit && Boolean(reviewer.error) && <p role="alert">
+      {L('যাচাইকারীর পরিচয় লোড হয়নি।', 'Could not load the reviewer’s employee record.')}{' '}
+      <button type="button" className="secondary" onClick={() => void reviewer.reloadLoud()}>{L('আবার চেষ্টা করুন', 'Retry')}</button>
+    </p>}
     {error && <p role="alert">{error}</p>}
 
     <ul className="hub-pending-rows">
       {rows.map(row => {
+        const ownRow = row.employee_id === reviewerEmployeeId
+        const canEditRow = data.can_edit && !sumRow?.locked && reviewerReady && !ownRow
         const absent = row.leave_applied_on || ABSENT_STATES.has(row.attendance)
         const state = row.count === null ? 'none' : row.approved ? 'approved' : row.return_reason ? 'returned' : 'review'
         return <li key={row.employee_id} className={`hub-pending-row st-${state}${absent ? ' absent' : ''}`}>
@@ -164,7 +173,8 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
                                  : row.return_reason ? L('ফেরত দেওয়া হয়েছে', 'Returned') : L('যাচাই বাকি', 'Review due')}`}</p>
           {row.proxy_reason && <p>{L('পক্ষে/ব্যাকআপ জমা', 'Proxy / backup entry')} · {row.proxy_reason}</p>}
           {row.return_reason && <p>{L('ফেরতের কারণ', 'Return reason')} · {row.return_reason}</p>}
-          {data.can_edit && !sumRow?.locked && <div className="hub-pending-row-actions">
+          {ownRow && data.can_edit && <p className="muted">{L('আপনার এন্ট্রি অন্য একজন যাচাই করবেন।', 'Another reviewer will review your entry.')}</p>}
+          {canEditRow && <div className="hub-pending-row-actions">
             {row.return_reason && rosterSet && roles.get(row.employee_id)?.role !== 'outside' &&
               <button type="button" className="secondary" disabled={busy}
                 onClick={() => { resetForm(); setProxy(row.employee_id) }}>{L('পক্ষে নতুন করে লিখুন', 'Rewrite on behalf')}</button>}
@@ -184,21 +194,21 @@ function PendingQueue({ hub, canUnlock }: { hub: string; canUnlock: boolean }) {
             {row.snapshot && row.approved && <button type="button" className="secondary" disabled={busy}
               onClick={() => { resetForm(); setUnlocking(row.employee_id); setReason('') }}>{L('আনলক / পুনরায় খুলুন', 'Reopen')}</button>}
           </div>}
-          {returning === row.employee_id && row.snapshot && !row.return_reason && !row.approved &&
+          {canEditRow && returning === row.employee_id && row.snapshot && !row.return_reason && !row.approved &&
             <form onSubmit={event => { event.preventDefault(); void save(row, 'return') }}>
               <Field label={L('ফেরতের কারণ', 'Return reason')}>
                 <input maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
               </Field>
               <button type="submit" disabled={busy || !reason.trim()}>{L('কারণসহ ফেরত দিন', 'Return with reason')}</button>
             </form>}
-          {unlocking === row.employee_id && row.snapshot && row.approved &&
+          {canEditRow && unlocking === row.employee_id && row.snapshot && row.approved &&
             <form onSubmit={event => { event.preventDefault(); void save(row, 'unlock') }}>
               <Field label={L('পুনরায় খোলার কারণ', 'Reopen reason')}>
                 <input maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
               </Field>
               <button type="submit" disabled={busy || !reason.trim()}>{L('পুনরায় খুলুন', 'Reopen')}</button>
             </form>}
-          {proxy === row.employee_id && (row.snapshot === null || row.return_reason) && <form onSubmit={event => { event.preventDefault(); void save(row, 'proxy') }}>
+          {canEditRow && proxy === row.employee_id && (row.snapshot === null || row.return_reason) && <form onSubmit={event => { event.preventDefault(); void save(row, 'proxy') }}>
             <Field label={L('পেন্ডিং সংখ্যা', 'Pending count')}>
               <input inputMode="numeric" value={count}
                 onChange={event => setCount(toLatinDigits(event.target.value).replace(/\D/g, '').slice(0, 6))} />
