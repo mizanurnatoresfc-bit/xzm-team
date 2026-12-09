@@ -1,0 +1,228 @@
+// EM-358 — Employee ID & Files Management: the one nested section inside Employment Management.
+//   IdFilesHome   — what a person may do here (new ID, applications, approval, files, Format Studio) and their own applications
+//   EmployeeFiles — the archive: New ID files written on approval, every employee's papers, and the company-format Excel (zonal only)
+// Nothing is copied: the lists are views of hr_record_files, employee_documents and employee_applications. Active / Inactive / Transfer
+// keep their existing pages (their own improvements are a later release).
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../../auth/AuthProvider'
+import { AppShell } from '../../components/AppShell'
+import { CompanyFormatDialog } from '../../components/CompanyFormatDialog'
+import { Icon } from '../../components/Icon'
+import { Combo } from '../../components/inputs'
+import { useEmployeeManagement } from '../../lib/employeeManagement'
+import { APP_STATUS, DOC_TYPE, EMP_STATUS, dmy, todayDhaka, type CompanyFormatPerson, type EmpDocument, type EmployeeManagementAccess } from '../../lib/hr'
+import { lifeFriendly, lifecycle, recordBlob, type RecordFile } from '../../lib/lifecycle'
+import { pageLinkAllowed } from '../../lib/navAccess'
+import { newIdApi, newIdFriendly, type MyApplication } from '../../lib/newIdApi'
+import { usePrefs } from '../../lib/prefs'
+import { download } from '../../lib/xlsx'
+import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
+import { useOrg } from '../hr/common'
+import './id-files.css'
+
+const HOME = '/app/employee/id-files'
+const SENSITIVE = ['nid_front', 'nid_back', 'birth_certificate']
+
+/** Hands a file to the phone's share sheet (WhatsApp, mail…); where the device has none, the file is downloaded instead. Never a link. */
+async function shareFile(blob: Blob, name: string, title: string): Promise<'shared' | 'downloaded'> {
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' })
+  const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean }
+  if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
+    try { await nav.share({ files: [file], title }); return 'shared' } catch (e) { if ((e as Error)?.name === 'AbortError') return 'shared' }
+  }
+  download(blob, name); return 'downloaded'
+}
+
+export function IdFilesHome() {
+  const { L, n } = usePrefs()
+  const { can, menu, menuUnavailable, session } = useAuth()
+  const o = useOrg()
+  const access = useEmployeeManagement()
+  const apps = useLoad(() => newIdApi.applications(), [])
+  const a = access.data
+  const open = (to: string) => pageLinkAllowed(to, { can, menu, menuUnavailable })
+  const me = session?.user.id
+  const all = apps.data ?? []
+  const mine = all.filter(x => x.application.created_by === me && (x.application.status === 'draft' || x.application.status === 'returned'))
+  const rest = all.filter(x => !mine.includes(x)).slice(0, 40)
+  const waiting = all.filter(x => x.application.status === 'submitted').length
+
+  const card = (to: string, icon: string, bn: string, en: string, subBn: string, subEn: string, main = false) =>
+    <Link key={to} to={to} className={`idf-card${main ? ' main' : ''}`}><i><Icon name={icon} size={22} /></i><span><b>{L(bn, en)}</b><span className="muted">{L(subBn, subEn)}</span></span></Link>
+  const row = (x: MyApplication, action: string) => <li key={x.application.id} className="idf-row">
+    <div><b>{x.employee.full_name}</b> <Badge tone={APP_STATUS[x.application.status][1]}>{APP_STATUS[x.application.status][0]}</Badge>
+      <div className="muted small">{x.employee.hub_id ? o.names.hub[x.employee.hub_id] ?? '' : ''}{x.employee.position_id ? ` · ${o.names.pos[x.employee.position_id] ?? ''}` : ''}
+        {x.employee.employee_code ? ` · ID ${x.employee.employee_code}` : ''} · {dmy(x.application.created_at)}</div>
+      {x.application.review_note && (x.application.status === 'returned' || x.application.status === 'rejected') && <div className="small">{L('কারণ:', 'Reason:')} {x.application.review_note}</div>}</div>
+    <span className="acts"><Link className="btn-ghost" to={`${HOME}/new/${x.employee.id}`}>{action}</Link></span></li>
+
+  return <AppShell title={L('কর্মী আইডি ও ফাইল ব্যবস্থাপনা', 'Employee ID & Files Management')} subtitle={L('নতুন আইডি, আবেদন ও অনুমোদন, কর্মীর ফাইল, ফরমেট স্টুডিও — এক জায়গায়', 'New ID, applications & approval, employee files, Format Studio — in one place')}>
+    {access.error ? <p className="da-error" role="alert">{newIdFriendly(access.error)}</p> : !a ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p> : <>
+      <div className="idf-grid">
+        {a.can.request_new && card(`${HOME}/new`, 'userplus', 'নতুন আইডি খুলুন', 'New ID Creation', '৭ ধাপের আবেদন · অটো সেভ', '7-step application · auto save', true)}
+        {open('/app/zonal/requests') && card('/app/zonal/requests', 'check', 'আবেদন যাচাই ও অনুমোদন', 'Applications & approval', waiting ? `${n(waiting)}টি অপেক্ষমাণ` : 'জোনাল ইনবক্স', waiting ? `${waiting} waiting` : 'Zonal inbox')}
+        {card(`${HOME}/files`, 'file', 'কর্মীর ফাইল', 'Employees Files', 'নতুন আইডির ফাইল, ছবি, NID — দেখা · ডাউনলোড · শেয়ার', 'New ID files, photos, NID — view · download · share')}
+        {open('/app/staff/list') && card('/app/staff/list', 'users', 'Active · Inactive · Transfer', 'Active · Inactive · Transfer', 'বিদ্যমান কর্মী তালিকা থেকে', 'From the existing staff list')}
+        {open('/app/employee/records') && card('/app/employee/records', 'log', 'সম্পন্ন কাজের রেকর্ড', 'Completed work', 'Active / Inactive / Transfer-এর ফাইল', 'Active / Inactive / Transfer files')}
+        {a.can.company_format && open('/app/employee/formats/download') && card('/app/employee/formats/download', 'xls', 'কোম্পানি ফরম্যাট সংগ্রহ', 'Company Format Download', 'মূল কলামের Excel (শুধু জোনাল)', 'Original-column Excel (zonal only)')}
+        {a.can.company_format && open('/app/employee/formats') && card('/app/employee/formats', 'form', 'ফরমেট স্টুডিও', 'Format Studio', 'টেমপ্লেট, কলাম ম্যাপিং, ভার্সন', 'Templates, column mapping, versions')}
+      </div>
+      {apps.error ? <p className="da-error" role="alert">{newIdFriendly(apps.error)}</p> : null}
+      {mine.length > 0 && <section className="panel"><h2>{L('আমার অসম্পূর্ণ আবেদন', 'My unfinished applications')} <span className="count-pill">{n(mine.length)}</span></h2>
+        <ul className="idf-list">{mine.map(x => row(x, L('চালিয়ে যান →', 'Continue →')))}</ul></section>}
+      <section className="panel"><h2>{L('সাম্প্রতিক আবেদন', 'Recent applications')}</h2>
+        {apps.loading && !apps.data ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+          : !rest.length ? <p className="muted">{L('এখনো কোনো আবেদন নেই।', 'No applications yet.')}</p>
+          : <ul className="idf-list">{rest.map(x => row(x, L('দেখুন', 'Open')))}</ul>}</section>
+    </>}
+  </AppShell>
+}
+
+type Tab = 'newid' | 'docs'
+export function EmployeeFiles() {
+  const { L } = usePrefs()
+  const [params, setParams] = useSearchParams()
+  const access = useEmployeeManagement()
+  const tab: Tab = params.get('tab') === 'docs' || params.get('emp') ? 'docs' : 'newid'
+  const go = (t: Tab) => setParams(t === 'docs' ? { tab: 'docs' } : {}, { replace: true })
+  const { toast, node } = useToast()
+  return <AppShell title={L('কর্মীর ফাইল', 'Employees Files')} subtitle={L('অনুমোদনের সময় ফাইল নিজে থেকেই এখানে জমা হয় — আলাদা করে আপলোড করতে হয় না', 'Files arrive here by themselves on approval — nothing is uploaded twice')}
+    actions={<Link className="btn-ghost" to={HOME}>{L('← ফিরে যান', '← Back')}</Link>}>
+    {node}
+    <nav className="emp-tabs no-print" role="tablist">
+      <button role="tab" aria-selected={tab === 'newid'} className={tab === 'newid' ? 'on' : ''} onClick={() => go('newid')}><Icon name="userplus" size={16} />{L('নতুন আইডির ফাইল', 'New ID files')}</button>
+      <button role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => go('docs')}><Icon name="file" size={16} />{L('কর্মীর কাগজপত্র', 'Employee documents')}</button>
+      <Link role="tab" aria-selected={false} to="/app/employee/records" className="">{L('Active · Inactive · Transfer →', 'Active · Inactive · Transfer →')}</Link>
+    </nav>
+    {access.error ? <p className="da-error" role="alert">{newIdFriendly(access.error)}</p> : !access.data ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+      : tab === 'newid' ? <NewIdFiles access={access.data} toast={toast} onPapers={id => setParams({ emp: id }, { replace: true })} />
+      : <Papers access={access.data} toast={toast} first={params.get('emp')} />}
+  </AppShell>
+}
+
+function NewIdFiles({ access, toast, onPapers }: { access: EmployeeManagementAccess; toast: (m: string) => void; onPapers: (id: string) => void }) {
+  const { L, n } = usePrefs()
+  const o = useOrg()
+  const today = todayDhaka()
+  const [f, setF] = useState({ hub: '', from: today.slice(0, 8) + '01', to: today })
+  // the joining files the approval wrote (zonal: Company Format holders); row security returns nothing to anyone else
+  const files = useLoad(() => lifecycle.records({ kind: 'joining', hub: f.hub || null, from: f.from || null, to: f.to || null }).catch(() => [] as RecordFile[]), [f.hub, f.from, f.to])
+  const apps = useLoad(() => newIdApi.applications().catch(() => []), [])
+  const [sheet, setSheet] = useState<CompanyFormatPerson[] | null>(null)
+  const [err, setErr] = useState('')
+  const rows = files.data ?? []
+  const approved = useMemo(() => (apps.data ?? []).filter(x => x.application.status === 'approved' && (!f.hub || x.employee.hub_id === f.hub)
+    && !rows.some(r => r.employee_id === x.employee.id)), [apps.data, rows, f.hub])
+  const hubName = (id: string | null) => (id ? o.names.hub[id] ?? '' : '')
+
+  async function company(ids: string[]) {
+    setErr('')
+    try {
+      const people = (await Promise.all(ids.map(id => newIdApi.person(id)))).filter((p): p is CompanyFormatPerson => !!p)
+      if (!people.length) throw new Error(L('কর্মীর তথ্য পাওয়া যায়নি', 'Employee not found'))
+      setSheet(people)
+    } catch (x) { setErr(lifeFriendly(x)) }
+  }
+  async function share(r: RecordFile) {
+    const how = await shareFile(recordBlob(r), r.file_name, r.title)
+    if (how === 'downloaded') toast(L('এই ডিভাইসে শেয়ার নেই — ফাইলটি ডাউনলোড হয়েছে', 'No share sheet here — the file was downloaded'))
+  }
+  return <>
+    <section className="da-filters panel">
+      <Field label={L('হাব', 'Hub')}><Combo value={f.hub} onChange={hub => setF({ ...f, hub })} options={access.scope.hubs.map(h => ({ value: h.id, label: o.names.hub[h.id] ?? h.name }))} placeholder={L('সব হাব', 'All hubs')} /></Field>
+      <Field label={L('তারিখ থেকে', 'From')}><input type="date" value={f.from} max={f.to || today} onChange={e => setF({ ...f, from: e.target.value })} /></Field>
+      <Field label={L('তারিখ পর্যন্ত', 'To')}><input type="date" value={f.to} min={f.from} max={today} onChange={e => setF({ ...f, to: e.target.value })} /></Field>
+    </section>
+    {err && <p className="da-error" role="alert">{err}</p>}
+    <section className="panel">
+      <div className="da-bar"><h2 style={{ margin: 0 }}>{L('অনুমোদিত নতুন আইডি', 'Approved New IDs')} <span className="count-pill">{n(rows.length + approved.length)}</span></h2>
+        {access.can.company_format && rows.length > 0 && <button type="button" className="secondary" onClick={() => void company(rows.map(r => r.employee_id))}>
+          <Icon name="xls" size={16} />{L('সবার Company Format Excel', 'Company Format Excel for all')}</button>}</div>
+      {files.loading && !files.data ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+        : !rows.length && !approved.length ? <p className="muted">{L('এই সময়ে কোনো অনুমোদিত নতুন আইডি নেই।', 'No approved New ID in this period.')}</p>
+        : <ul className="idf-list">
+          {rows.map(r => <li key={r.id} className="idf-row">
+            <div><b>{r.employee_name}</b>{r.employee_code && <span className="muted"> · ID {r.employee_code}</span>}
+              <div className="muted small">{r.record_no} · {hubName(r.hub_id)} · {dmy(r.action_date)} · {L('অবস্থা:', 'Status:')} {EMP_STATUS[r.employee_status as keyof typeof EMP_STATUS]?.[0] ?? r.employee_status}</div></div>
+            <span className="acts">
+              <button type="button" className="secondary sm" onClick={() => download(recordBlob(r), r.file_name)}><Icon name="save" size={14} />{L('ফাইল', 'File')}</button>
+              <button type="button" className="secondary sm" onClick={() => void share(r)}><Icon name="out" size={14} />{L('শেয়ার', 'Share')}</button>
+              {access.can.company_format && <button type="button" className="sm" onClick={() => void company([r.employee_id])}><Icon name="xls" size={14} />Company Format</button>}
+              <button type="button" className="secondary sm" onClick={() => onPapers(r.employee_id)}><Icon name="file" size={14} />{L('কাগজপত্র', 'Papers')}</button>
+            </span></li>)}
+          {approved.map(x => <li key={x.application.id} className="idf-row">
+            <div><b>{x.employee.full_name}</b>{x.employee.employee_code && <span className="muted"> · ID {x.employee.employee_code}</span>}
+              <div className="muted small">{hubName(x.employee.hub_id)} · {dmy(x.application.reviewed_at ?? x.application.created_at)}</div></div>
+            <span className="acts">
+              <Link className="btn-ghost" to={`${HOME}/new/${x.employee.id}`}>{L('আবেদন', 'Application')}</Link>
+              <button type="button" className="secondary sm" onClick={() => onPapers(x.employee.id)}><Icon name="file" size={14} />{L('কাগজপত্র', 'Papers')}</button>
+            </span></li>)}
+        </ul>}
+      {!access.can.company_format && <p className="muted small">{L('কোম্পানি ফরম্যাটের Excel শুধু জোনাল ম্যানেজমেন্ট নামাতে পারেন।', 'The company-format Excel is for zonal management only.')}</p>}
+    </section>
+    {sheet && <CompanyFormatDialog people={sheet} action="add_new" title={L('নতুন আইডি — Company Format Excel', 'New ID — Company Format Excel')} access={access} onClose={() => setSheet(null)} downloadOnly />}
+  </>
+}
+
+function Papers({ access, toast, first }: { access: EmployeeManagementAccess; toast: (m: string) => void; first: string | null }) {
+  const { L } = usePrefs()
+  const o = useOrg()
+  const [hub, setHub] = useState(access.scope.hubs.length === 1 ? access.scope.hubs[0].id : '')
+  const [emp, setEmp] = useState(first ?? '')
+  const [busy, setBusy] = useState(''); const [err, setErr] = useState('')
+  const one = useLoad(async () => (first ? newIdApi.person(first) : null), [first])
+  useEffect(() => { if (one.data?.hub_id) { setHub(one.data.hub_id); setEmp(one.data.id) } }, [one.data])
+  const people = useLoad(() => (hub ? newIdApi.hubPeople(hub) : Promise.resolve([] as CompanyFormatPerson[])), [hub])
+  const papers = useLoad(async () => ({ emp, list: emp ? await newIdApi.papers(emp) : [] as EmpDocument[] }), [emp])
+  const list = papers.data?.emp === emp ? papers.data.list : []
+  const who = (people.data ?? []).find(p => p.id === emp) ?? (one.data?.id === emp ? one.data : null)
+
+  async function blobOf(d: EmpDocument): Promise<Blob> {
+    const res = await fetch(await newIdApi.paperUrl(d.storage_path))
+    if (!res.ok) throw new Error(L('ফাইলটি খোলা গেল না', 'Could not open the file'))
+    return res.blob()
+  }
+  const [view, setView] = useState<{ doc: EmpDocument; url: string } | null>(null)
+  async function act(d: EmpDocument, what: 'view' | 'download' | 'share') {
+    setErr(''); setBusy(d.id + what)
+    try {
+      // shown inside the app (a new window after a wait is blocked on phones); the link lasts two minutes
+      if (what === 'view') { setView({ doc: d, url: await newIdApi.paperUrl(d.storage_path) }); return }
+      const blob = await blobOf(d)
+      const name = `${who?.employee_code ?? who?.full_name ?? 'employee'}-${d.doc_type}-${d.file_name}`.replace(/[^\w.\-]+/g, '_')
+      if (what === 'download') download(blob, name)
+      else if (await shareFile(blob, name, DOC_TYPE[d.doc_type] ?? d.doc_type) === 'downloaded') toast(L('এই ডিভাইসে শেয়ার নেই — ফাইলটি ডাউনলোড হয়েছে', 'No share sheet here — the file was downloaded'))
+    } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
+  }
+  return <>
+    <section className="da-filters panel">
+      <Field label={L('হাব', 'Hub')}><Combo value={hub} onChange={v => { setHub(v); setEmp('') }} options={access.scope.hubs.map(h => ({ value: h.id, label: o.names.hub[h.id] ?? h.name }))} placeholder={L('হাব বেছে নিন', 'Choose a hub')} /></Field>
+      <Field label={L('কর্মী', 'Employee')}><Combo value={emp} onChange={setEmp} placeholder={hub ? L('নাম, আইডি বা মোবাইল', 'Name, ID or phone') : L('আগে হাব বাছুন', 'Choose a hub first')}
+        options={(people.data ?? []).map(p => ({ value: p.id, label: p.full_name, sub: [p.employee_code ? `#${p.employee_code}` : '', EMP_STATUS[p.status]?.[0] ?? ''].filter(Boolean).join(' · '), keywords: p.mobile ?? '' }))} /></Field>
+    </section>
+    {err && <p className="da-error" role="alert">{err}</p>}
+    {emp && <section className="panel">
+      <div className="da-bar"><h2 style={{ margin: 0 }}>{who?.full_name ?? ''} {who?.employee_code && <span className="muted">· ID {who.employee_code}</span>}</h2>
+        <Link className="btn-ghost" to={`/app/employee/profile/${emp}`}>{L('প্রোফাইল', 'Profile')}</Link></div>
+      {papers.loading ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+        : papers.error ? <p className="da-error" role="alert">{newIdFriendly(papers.error)}</p>
+        : !list.length ? <p className="muted">{L('এই কর্মীর কোনো কাগজ নেই, অথবা দেখার অনুমতি নেই (পরিচয়পত্রের ছবি দেখতে আলাদা অনুমতি লাগে)।', 'No papers for this person, or none you may open (identity photos need their own permission).')}</p>
+        : <ul className="idf-list">{list.map((d, i) => { const older = list.slice(0, i).some(x => x.doc_type === d.doc_type)
+          return <li key={d.id} className="idf-row">
+            <div><b>{DOC_TYPE[d.doc_type] ?? d.doc_type}</b> {SENSITIVE.includes(d.doc_type) && <Badge tone="warn">{L('গোপনীয়', 'Private')}</Badge>} {older && <Badge tone="neutral">{L('আগের সংস্করণ', 'Older version')}</Badge>}
+              <div className="muted small">{d.file_name} · {dmy(d.created_at)} · {Math.max(1, Math.round(d.size_bytes / 1024))} KB</div></div>
+            <span className="acts">
+              <button type="button" className="secondary sm" disabled={!!busy} onClick={() => void act(d, 'view')}><Icon name="eye" size={14} />{L('দেখুন', 'View')}</button>
+              <button type="button" className="secondary sm" disabled={!!busy} onClick={() => void act(d, 'download')}><Icon name="save" size={14} />{L('ডাউনলোড', 'Download')}</button>
+              <button type="button" className="secondary sm" disabled={!!busy} onClick={() => void act(d, 'share')}><Icon name="out" size={14} />{L('শেয়ার', 'Share')}</button>
+            </span></li> })}</ul>}
+      {view && <Modal title={DOC_TYPE[view.doc.doc_type] ?? view.doc.doc_type} onClose={() => setView(null)} wide
+        actions={<button type="button" className="secondary" onClick={() => setView(null)}>{L('বন্ধ করুন', 'Close')}</button>}>
+        {view.doc.mime_type.startsWith('image/') ? <img src={view.url} alt={DOC_TYPE[view.doc.doc_type] ?? ''} style={{ maxWidth: '100%', borderRadius: 12 }} />
+          : <p><a href={view.url} target="_blank" rel="noopener noreferrer">{L('PDF খুলুন', 'Open the PDF')}</a></p>}
+      </Modal>}
+      <p className="muted small">{L('লিংক ২ মিনিট পর নিজে থেকেই বন্ধ হয়ে যায়; কোনো ফাইলের পাবলিক লিংক তৈরি হয় না।', 'Links stop working after 2 minutes; no public link is ever made.')}</p>
+    </section>}
+  </>
+}

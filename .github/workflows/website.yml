@@ -54,6 +54,8 @@ jobs:
         run: npm run test:switch
       - name: Menu and page access rules
         run: npm run test:nav
+      - name: New ID wizard rules (EM-358)
+        run: npm run test:newid
       - name: Main register books and archive
         run: npm run test:registers
       - name: Attendance register rules (HK-02)

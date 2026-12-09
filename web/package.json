@@ -13,6 +13,7 @@
     "test:smoke": "node tests/smoke.mjs && node tests/riderToday.browser.mjs && SKIP_BUILD=1 node tests/sortingDuty.browser.mjs && SKIP_BUILD=1 node tests/authGrants.browser.mjs",
     "test:sorting-duty": "node tests/sortingDuty.browser.mjs",
     "test:parser": "node --experimental-strip-types --test tests/reportParser.test.mjs",
+    "test:newid": "node --experimental-strip-types --test tests/newId.test.mjs",
     "test:nav": "node --experimental-strip-types --test tests/navAccess.test.mjs",
     "test:routes": "node --experimental-strip-types --test tests/routeModule.test.mjs tests/routeAddress.test.mjs",
     "test:plan": "node --experimental-strip-types --test tests/routePlan.test.mjs",

@@ -1,0 +1,139 @@
+// EM-358 — rules of the seven-step New ID application (src/lib/newId.ts) and its place in the menu. Run:  npm run test:newid
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { ALT_MOBILE_BOX, BLOOD_BOX, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, amount, approvalTrack, blankForm, cleanPhone, findBox, firstBadStep, missingStep,
+  referenceLine, requestData, stepErrors } from '../src/lib/newId.ts'
+import { hasPageAccess, linkAllowed, pageNeeds, pageState } from '../src/lib/navAccess.ts'
+
+const src = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
+const ctx = (over = {}) => ({ admin: false, managers: true, docs: new Set(), blood: true, today: '2026-12-09', minAge: 18, ...over })
+const full = (over = {}) => ({ ...blankForm('2026-12-09'), hub: 'h1', position: 'p1', manager: 'm1',
+  full_name: 'Test Person', mobile: '01711000001', alt_mobile: '01811000002', blood_group: 'a_pos', date_of_birth: '2000-01-01', permanent_address: 'Village, Upazila',
+  ref_name: 'Referrer', ref_code: '1023', nid_number: '1234567890', basic: '0', reason: 'New route', ...over })
+const allDocs = new Set(['photo', 'nid_front', 'nid_back'])
+const keys = (step, f, c) => Object.keys(stepErrors(step, f, c)).sort()
+
+test('seven steps, the last one is approval and is not a form step', () => {
+  assert.equal(NEW_ID_STEPS.length, 7)
+  assert.equal(LAST_FORM_STEP, 5)
+})
+
+test('the wizard covers every column of the company sheet except SL (25 columns, SL is written by the Excel)', () => {
+  // the original "New Admin & Rider ID Creat" headings, in the issue's step order (#358)
+  const covered = { 1: ['Hub Name', 'Designation'], 2: ['Name', 'Phone Number', 'Alternative Phone Number', 'Gmail Only for Admin', 'Blood Group', 'Date Of Birth', 'Permament Address'],
+    3: ['Raferance Name & ID', 'NID/ Birth Certificate Number'], 4: ['Employee Picture', 'NID Front Picture', 'NID Back Picture'],
+    5: ['Basic', 'Phn bill', 'Conveyance', 'Commission', 'Pick & Drop', 'Return', 'Weight Bonus', 'Entry Com.'], 6: ['Reason', 'Remarks'] }
+  assert.equal(Object.values(covered).flat().length + 1, 25)
+  assert.deepEqual(PAY_EXTRAS.map(x => x.head), ['Phn bill', 'Pick & Drop', 'Return', 'Weight Bonus', 'Entry Com.'])
+  const page = src('pages/employee/NewIdWizard.tsx')
+  for (const word of ['Hub Name', 'Designation', 'Phone Number', 'Alternative Phone Number', 'Gmail (Only for Admin)', 'Blood Group', 'Date Of Birth', 'Permanent Address',
+    'Reference Name', 'NID Number', 'Birth Certificate Number', 'Employee Picture', 'NID Front Picture', 'NID Back Picture', "'Basic'", "'Conveyance'", "'Commission'", 'Reason', 'Remarks']) {
+    assert.ok(page.includes(word), `the form asks for ${word}`)
+  }
+})
+
+test('step 1: hub, post, joining date; a reporting manager only when the hub has people to choose', () => {
+  assert.deepEqual(keys(0, blankForm(), ctx()), ['hub', 'joining_date', 'manager', 'position'])
+  assert.deepEqual(keys(0, blankForm('2026-12-09'), ctx({ managers: false })), ['hub', 'position'])
+  assert.deepEqual(keys(0, full(), ctx()), [])
+})
+
+test('step 2: Gmail only for an Admin post; the alternative number must differ; age follows the company rule', () => {
+  assert.deepEqual(keys(1, full(), ctx()), [])
+  assert.deepEqual(keys(1, full(), ctx({ admin: true })), ['email'])
+  assert.deepEqual(keys(1, full({ email: 'someone@yahoo.com' }), ctx({ admin: true })), ['email'])
+  assert.deepEqual(keys(1, full({ email: 'someone@gmail.com' }), ctx({ admin: true })), [])
+  assert.deepEqual(keys(1, full({ alt_mobile: '01711000001' }), ctx()), ['alt_mobile'])
+  assert.deepEqual(keys(1, full({ date_of_birth: '2012-01-01' }), ctx()), ['date_of_birth'])
+  assert.deepEqual(keys(1, full({ date_of_birth: '2027-01-01' }), ctx()), ['date_of_birth'])
+  assert.deepEqual(keys(1, full({ blood_group: '' }), ctx({ blood: false })), [], 'no blood-group box in the profile: not asked')
+  assert.equal(cleanPhone('+880 1711-000001'), '01711000001')
+  assert.equal(cleanPhone('০১৭১১০০০০০১'), '01711000001')
+})
+
+test('step 3: a found reference or a typed name; NID is 10/13/17 digits, a birth certificate 17', () => {
+  assert.deepEqual(keys(2, full({ ref_name: '', ref_id: '' }), ctx()), ['ref_name'])
+  assert.deepEqual(keys(2, full({ ref_name: '', ref_id: 'e9' }), ctx()), [])
+  assert.deepEqual(keys(2, full({ nid_number: '12345' }), ctx()), ['nid_number'])
+  assert.deepEqual(keys(2, full({ identity: 'birth', nid_number: '1234567890' }), ctx()), ['nid_number'])
+  assert.deepEqual(keys(2, full({ identity: 'birth', nid_number: '12345678901234567' }), ctx()), [])
+  assert.equal(referenceLine({ ref_name: 'Karim', ref_code: 'sfc-12' }), 'Karim (ID: SFC-12)')
+})
+
+test('step 4: photo always; NID front + back, or a birth certificate in their place', () => {
+  assert.deepEqual(keys(3, full(), ctx()), ['nid_back', 'nid_front', 'photo'])
+  assert.deepEqual(keys(3, full(), ctx({ docs: allDocs })), [])
+  assert.deepEqual(keys(3, full(), ctx({ docs: new Set(['photo', 'birth_certificate']) })), [], 'a birth certificate on file stands in for the NID photos')
+  assert.deepEqual(keys(3, full({ identity: 'birth' }), ctx({ docs: allDocs })), ['birth_certificate'])
+})
+
+test('step 5: zero is an answer, empty is "not known"; Basic must be answered', () => {
+  assert.equal(amount(''), null)
+  assert.equal(amount('0'), 0)
+  assert.equal(amount('১২,৫০০'), 12500)
+  assert.ok(Number.isNaN(amount('12k')))
+  assert.deepEqual(keys(4, full({ basic: '' }), ctx()), ['basic'])
+  assert.deepEqual(keys(4, full({ basic: '0' }), ctx()), [])
+  assert.deepEqual(keys(4, full({ commission: 'x', extras: { return: 'abc' } }), ctx()), ['commission', 'extras.return'])
+  const data = requestData(full({ extras: { phn_bill: '0', pick_drop: '', weight_bonus: '500' }, remarks: 'ok' }), { position: 'Rider', hub: 'DEMO-HUB' })
+  assert.equal(data.phn_bill, '0', 'a typed zero travels with the request')
+  assert.equal('pick_drop' in data, false, 'an empty box is left out, not turned into 0')
+  assert.equal(data.weight_bonus, '500')
+  assert.deepEqual([data.full_name, data.mobile, data.position, data.reason, data.remarks], ['Test Person', '01711000001', 'Rider', 'New route', 'ok'])
+})
+
+test('step 6 and the whole form: the first unfinished step is found; the database\'s gaps point to their step', () => {
+  assert.deepEqual(keys(5, full({ reason: '' }), ctx()), ['reason'])
+  assert.equal(firstBadStep(full(), ctx({ docs: allDocs })), -1)
+  assert.equal(firstBadStep(full(), ctx()), 3)
+  assert.equal(firstBadStep(full({ nid_number: '' }), ctx({ docs: allDocs })), 2)
+  assert.deepEqual(['hub', 'reporting_manager', 'email', 'field:blood_group', 'emergency_contact', 'reference', 'nid_number', 'document:nid_back', 'basic_salary'].map(missingStep),
+    [0, 0, 1, 1, 1, 2, 2, 3, 4])
+})
+
+test('profile boxes are found by code or label, in English or Bangla; archived boxes are not used', () => {
+  const boxes = [{ id: '1', code: 'alt_mobile', label: 'Alternative phone number', field_type: 'text' }, { id: '2', code: 'blood_group', label: 'Blood group', field_type: 'dropdown' },
+    { id: '3', code: 'x1', label: 'Pick & Drop', field_type: 'number' }, { id: '4', code: 'entry_com', label: 'এন্ট্রি', field_type: 'number' },
+    { id: '5', code: 'phone_bill', label: 'Phn bill', field_type: 'number', archived_at: '2026-01-01' }, { id: '6', code: 'return_policy', label: 'Return policy read', field_type: 'checkbox' }]
+  assert.equal(findBox(boxes, ALT_MOBILE_BOX)?.id, '1')
+  assert.equal(findBox(boxes, BLOOD_BOX)?.id, '2')
+  const by = k => findBox(boxes, PAY_EXTRAS.find(x => x.key === k).match)?.id
+  assert.deepEqual([by('pick_drop'), by('entry_com'), by('phn_bill'), by('return'), by('weight_bonus')], ['3', '4', undefined, undefined, undefined])
+})
+
+test('step 7 keeps the application number, the approval and the official ID apart', () => {
+  const s = (...a) => approvalTrack(...a).map(x => x.state).join(' ')
+  assert.equal(s('draft', false, null), 'now wait wait wait')
+  assert.equal(s('submitted', false, null), 'done now wait wait', 'sent, but not yet in the inbox')
+  assert.equal(s('submitted', true, null), 'done done now wait')
+  assert.equal(s('approved', true, '1055'), 'done done done done')
+  assert.equal(s('approved', true, null), 'done done done wait', 'approved is not the same as an official ID')
+  assert.equal(s('rejected', true, null), 'done done bad wait')
+})
+
+test('the section opens for whoever may apply, decide or take the company file — and for nobody else', () => {
+  const can = (...p) => x => p.includes(x)
+  const page = '/app/employee/id-files'
+  assert.deepEqual(pageNeeds(page), pageNeeds(`${page}/new/123e4567-e89b-12d3-a456-426614174000`))
+  assert.equal(hasPageAccess(page, can('hr.application.create')), true, 'hub manager')
+  assert.equal(hasPageAccess(`${page}/files`, can('hr.request.approve')), true, 'zonal manager')
+  assert.equal(hasPageAccess(`${page}/new`, can('hr.employee.view', 'hr.attendance.self')), false, 'staff / rider')
+  // a role limited to a page list gets the section with the employee pages it already has, and not otherwise
+  const manager = { can: can('hr.application.create', 'hr.employee.view'), menu: ['/app/staff/list/staff'] }
+  assert.equal(linkAllowed(page, manager, ['hr.application.create', 'hr.request.approve', 'hr.company_format.view']), true)
+  assert.equal(pageState(`${page}/new`, manager), 'open')
+  assert.equal(pageState(`${page}/new`, { ...manager, menu: ['/app/accounts/daily'] }), 'not-listed')
+  assert.equal(pageState(`${page}/files`, { can: can('hr.employee.view'), menu: ['/app/staff/list'] }), 'no-permission')
+})
+
+test('the wizard writes only through paths that existed before it; the company Excel is never a write', () => {
+  const api = src('lib/newIdApi.ts')
+  const rpcs = [...api.matchAll(/\.rpc\('([^']+)'/g)].map(m => m[1])
+  assert.deepEqual(rpcs, [], 'no database function is called directly: every call goes through the existing hr / hrReq / docs / pay / fields helpers')
+  const writes = [...api.matchAll(/from\('([^']+)'\)\s*\.(insert|update|upsert|delete)/g)].map(m => m[1])
+  assert.deepEqual(writes, [], 'no table is written directly')
+  const files = src('pages/employee/IdFiles.tsx')
+  assert.ok(/<CompanyFormatDialog [^\n]*action="add_new"[^\n]*downloadOnly \/>/.test(files), 'the company format opens for the New ID action, in download-only mode')
+  assert.equal(/getPublicUrl/.test(api + files + src('pages/employee/NewIdWizard.tsx')), false, 'no public link to a paper is ever made')
+})

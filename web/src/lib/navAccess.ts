@@ -35,6 +35,12 @@ const WITH: Record<string, string[]> = {
 const TWIN: Record<string, string> = { '/app/roles': '/app/access', '/app/access': '/app/roles' }
 export const withTwins = (menu: string[]) => [...new Set([...menu, ...menu.map(p => TWIN[p.split('?')[0]]).filter(Boolean)])]
 const EMPLOYEE_LIST = '/app/staff/list'
+/** EM-358: Employee ID & Files Management (new ID wizard + files archive) is a part of Employment Management, not a page a role is ticked for:
+ *  a page list that has the employee list, the request inbox or Format Studio has it too. What a person may do inside follows their permissions. */
+export const ID_FILES = '/app/employee/id-files'
+const ID_FILES_WITH = ['/app/staff/list', '/app/zonal/requests', '/app/employee/formats', '/app/employee/records']
+const underIdFiles = (p: string) => p === ID_FILES || p.startsWith(ID_FILES + '/')
+const idFilesListed = (menu: string[]) => menu.some(entry => { const p = employeePath(bare(entry)); return underIdFiles(p) || ID_FILES_WITH.some(w => p === w || p.startsWith(w + '/')) })
 const EMPLOYEE_LIST_ALIASES = ['/app/hr', '/app/hr/employees', '/app/hub/team', '/app/zonal/staff', '/app/manager/staff', '/manager/staff']
 const EMPLOYEE_MOVES: Record<string, string> = {
   '/app/hr/requests': '/app/employee/requests',
@@ -59,6 +65,7 @@ const beforeSplit = (menu: string[]) => !menu.some(p => (bare(p) + '/').startsWi
 export const inMenu = (menu: string[] | null, to: string): boolean => {
   if (!menu || ALWAYS.includes(bare(to)) || menu.includes(to) || withTwins(menu.map(bare)).includes(bare(to))) return true
   if (bare(to) === '/app/employee/formats/download' && inMenu(menu, '/app/employee/formats')) return true
+  if (underIdFiles(bare(to)) && idFilesListed(menu)) return true
   if (bare(to) === ATTENDANCE && menu.some(p => ATTENDANCE_OLD.includes(bare(p)))) return true
   if (bare(to) === ROUTE_PAGE && menu.some(p => bare(p) in ROUTE_OLD_PAGES)) return true
   const path = bare(to)
@@ -74,6 +81,7 @@ export function pageAllowed(menu: string[] | null, pathname: string): boolean {
   const raw = bare(pathname)
   const here = raw.startsWith('/app/hr/employees/') ? raw.replace('/app/hr/employees/', '/app/employee/profile/') : employeePath(raw)
   if (ALWAYS.includes(here) || here === ATTENDANCE) return true
+  if (underIdFiles(here) && idFilesListed(menu)) return true
   const twin = beforeSplit(menu) ? officeTwin(here) : null; if (twin && pageAllowed(menu, twin)) return true
   const open = menu.map(p => employeePath(bare(p))).flatMap(p => [
     p, ...(WITH[p] ?? []),
@@ -128,6 +136,8 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/employee/import': ['hr.import.create'],
   '/app/employee/formats': ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'],
   '/app/employee/profile-gaps': ['hr.employee.view'],
+  // EM-358: whoever may open an application, decide one, or take the company file
+  [ID_FILES]: ['hr.application.create', 'hr.request.approve', 'hr.company_format.view'],
   '/app/employee/referrals': ['hr.referral.view'],
   '/app/manpower': ['hr.employee.view', 'hr.request.create', 'hr.request.approve'],
   '/app/nodi': ['nodi.settings.configure'],
@@ -161,7 +171,7 @@ const pagePermissions: Record<string, readonly string[]> = {
   ...Object.fromEntries(Object.entries(HUB_SECTION_PERMS).map(([k, v]) => [`/app/hub/${k}`, v])),
 }
 /** Pages whose own sub-pages (…/:id) need the same permission as the page. */
-const NESTED = ['/app/employee/formats', '/app/accounts/daily', '/app/zonal/hub-ops', '/app/users', '/app/roles', '/app/access']
+const NESTED = [ID_FILES, '/app/employee/formats', '/app/accounts/daily', '/app/zonal/hub-ops', '/app/users', '/app/roles', '/app/access']
 
 /** Every address that has an entry in the table above (tests check each is a real route). */
 export const PAGE_PERMISSION_PATHS: readonly string[] = Object.keys(pagePermissions)
