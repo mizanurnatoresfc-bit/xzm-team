@@ -204,3 +204,24 @@ Until step 2 the new pages are open to the Super Admin only (the menu row follow
 `web/tests/maestro/07_em358_id_files.yaml`: Hub Manager signs in to the staging APK built from this branch, opens Employee ID & Files
 Management from the menu, sees no company-format download, opens step 1 of the wizard. View only. Result: see the Release Candidate run on the PR.
 Still not device-tested: the file picker for the three photos and the share sheet.
+
+---
+
+## Final 7-step order (owner request, 2026-12-09) — branch `claude/new-id-creation-final-elspez`
+
+Built on #359 (`claude/em-358-new-id-files-release-01` @ d3438dd) + #362 (`chatgpt/em358-nid-text-parser` @ 844a152, merged with its history; parser not copied or rewritten) + `main` @ c52df3b.
+**No new table, function, policy, bucket or migration.** The only database change of the release stays `20261209120000` (already on staging, not on production).
+
+| # | Step | What changed |
+|---|------|--------------|
+| 1 | NID front & back (or birth certificate) | Camera (`capture=environment`, Android back camera) + Gallery per side. OCR on the phone with the existing Tesseract helper (`lib/ocr.ts`, `ben+eng`); text goes only to `extractNidText` (#362). NID number filled; editable. |
+| 2 | Employee photo | Camera + Gallery. |
+| 3 | Personal information | Name (English), Name (Bangla → `full_name_bn`), DOB, address come from OCR marked "from the card"; a person must tick "checked against the card" when OCR filled anything. OCR never overwrites a typed or server value. |
+| 4 | Employment information | Hub, Designation, Admin/Rider badge, Gmail (Admin only), department, joining date, reporting manager, Reference. **The server draft is opened here** (the hub is needed) and the pictures held in memory go to the private `employee-docs` bucket. |
+| 5 | Salary & commission | Unchanged: Basic, Phn bill, Conveyance, Commission, Pick & Drop, Return, Weight Bonus, Entry Com. |
+| 6 | Preview, download & submit | Full summary with Edit per block; Reason/Remarks; **company 25-column Excel before submit** via the existing Format Studio dialog (`CompanyFormatDialog`, action `add_new`, download-only) for users with `company_format` only. Pay not yet saved is laid into the file only (`fill`). Downloading calls no submit/proposal/request. |
+| 7 | Approval & official ID | Unchanged: zonal inbox, `hr_request_decide`, official ID, joining file written to Employees Files on approval. |
+
+Security: until step 4 nothing leaves the phone; card text lives only in a ref (never state, storage, logs); NID number, DOB, address, pay never in browser storage; duplicate NID (23505 unique), mobile (`employees_mobile_uniq` + pre-check) and official ID (23505) are enforced by the database (SQL test `…em358_new_id_release.sql` §6).
+
+Evidence (local, this branch): `npm run typecheck` clean; `npm run test:newid` 27/27 (incl. #362 parser 12/12) + `test:nav`; `npm run test:newid-ui` 6/6 at 390px (OCR fill + manual correction, draft at step 4, three uploads, sent once; resume; retry; files; **zonal pre-submit 25-column Excel, nothing submitted**). Staging script and Maestro flow updated to the new order (run in CI with secrets).

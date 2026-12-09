@@ -1,8 +1,9 @@
 // EM-358 — rules of the seven-step New ID application (src/lib/newId.ts) and its place in the menu. Run:  npm run test:newid
+// Owner's final order: 1 NID front & back (OCR) · 2 photo · 3 personal · 4 employment · 5 salary & commission · 6 preview/download/submit · 7 approval.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ALT_MOBILE_BOX, BLOOD_BOX, REASON_BOX, REMARKS_BOX, LAST_FORM_STEP, NEW_ID_STEPS, PAY_EXTRAS, amount, approvalTrack, blankForm, cleanPhone, findBox, firstBadStep, missingStep,
+import { ALT_MOBILE_BOX, BLOOD_BOX, REASON_BOX, REMARKS_BOX, LAST_FORM_STEP, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, amount, applyOcr, approvalTrack, blankForm, cleanPhone, findBox, firstBadStep, missingStep,
   referenceLine, requestData, secretOf, forDevice, stageOf, stepErrors } from '../src/lib/newId.ts'
 import { hasPageAccess, linkAllowed, pageNeeds, pageState } from '../src/lib/navAccess.ts'
 
@@ -17,12 +18,16 @@ const keys = (step, f, c) => Object.keys(stepErrors(step, f, c)).sort()
 test('seven steps, the last one is approval and is not a form step', () => {
   assert.equal(NEW_ID_STEPS.length, 7)
   assert.equal(LAST_FORM_STEP, 5)
+  assert.deepEqual(NEW_ID_STEPS.map(x => x[1]), ['NID front & back', 'Employee photo', 'Personal information', 'Employment information', 'Salary & commission',
+    'Preview, download & submit', 'Approval & official ID'])
+  assert.equal(OPEN_AFTER_STEP, STEP.employment, 'the server draft opens when the hub is known (step 4)')
 })
 
 test('the wizard covers every column of the company sheet except SL (25 columns, SL is written by the Excel)', () => {
   // the original "New Admin & Rider ID Creat" headings, in the issue's step order (#358)
-  const covered = { 1: ['Hub Name', 'Designation'], 2: ['Name', 'Phone Number', 'Alternative Phone Number', 'Gmail Only for Admin', 'Blood Group', 'Date Of Birth', 'Permament Address'],
-    3: ['Raferance Name & ID', 'NID/ Birth Certificate Number'], 4: ['Employee Picture', 'NID Front Picture', 'NID Back Picture'],
+  const covered = { 1: ['NID Front Picture', 'NID Back Picture', 'NID/ Birth Certificate Number'], 2: ['Employee Picture'],
+    3: ['Name', 'Phone Number', 'Alternative Phone Number', 'Blood Group', 'Date Of Birth', 'Permament Address'],
+    4: ['Hub Name', 'Designation', 'Gmail Only for Admin', 'Raferance Name & ID'],
     5: ['Basic', 'Phn bill', 'Conveyance', 'Commission', 'Pick & Drop', 'Return', 'Weight Bonus', 'Entry Com.'], 6: ['Reason', 'Remarks'] }
   assert.equal(Object.values(covered).flat().length + 1, 25)
   assert.deepEqual(PAY_EXTRAS.map(x => x.head), ['Phn bill', 'Pick & Drop', 'Return', 'Weight Bonus', 'Entry Com.'])
@@ -33,40 +38,56 @@ test('the wizard covers every column of the company sheet except SL (25 columns,
   }
 })
 
-test('step 1: hub, post, joining date; a reporting manager only when the hub has people to choose', () => {
-  assert.deepEqual(keys(0, blankForm(), ctx()), ['hub', 'joining_date', 'manager', 'position'])
-  assert.deepEqual(keys(0, blankForm('2026-12-09'), ctx({ managers: false })), ['hub', 'position'])
-  assert.deepEqual(keys(0, full(), ctx()), [])
-  assert.deepEqual(keys(0, full(), ctx({ askDepartment: true })), ['department'], 'a post without a department: the department is asked')
+test('step 1: NID front + back (or a birth certificate) and a valid number', () => {
+  assert.deepEqual(keys(STEP.identity, full(), ctx()), ['nid_back', 'nid_front'])
+  assert.deepEqual(keys(STEP.identity, full(), ctx({ docs: allDocs })), [])
+  assert.deepEqual(keys(STEP.identity, full({ identity: 'birth' }), ctx({ docs: allDocs })), ['birth_certificate', 'nid_number'], 'birth certificate: its own picture, 17 digits')
+  assert.deepEqual(keys(STEP.identity, full({ identity: 'birth', nid_number: '12345678901234567' }), ctx({ docs: new Set(['birth_certificate']) })), [])
+  assert.deepEqual(keys(STEP.identity, full({ nid_number: '12345' }), ctx({ docs: allDocs })), ['nid_number'])
+  for (const n of ['1234567890', '1234567890123', '12345678901234567', '১২৩৪৫৬৭৮৯০']) assert.deepEqual(keys(STEP.identity, full({ nid_number: n }), ctx({ docs: allDocs })), [], n)
 })
 
-test('step 2: Gmail only for an Admin post; the alternative number must differ; age follows the company rule', () => {
-  assert.deepEqual(keys(1, full(), ctx()), [])
-  assert.deepEqual(keys(1, full(), ctx({ admin: true })), ['email'])
-  assert.deepEqual(keys(1, full({ email: 'someone@yahoo.com' }), ctx({ admin: true })), ['email'])
-  assert.deepEqual(keys(1, full({ email: 'someone@gmail.com' }), ctx({ admin: true })), [])
-  assert.deepEqual(keys(1, full({ alt_mobile: '01711000001' }), ctx()), ['alt_mobile'])
-  assert.deepEqual(keys(1, full({ date_of_birth: '2012-01-01' }), ctx()), ['date_of_birth'])
-  assert.deepEqual(keys(1, full({ date_of_birth: '2027-01-01' }), ctx()), ['date_of_birth'])
-  assert.deepEqual(keys(1, full({ blood_group: '' }), ctx({ blood: false })), [], 'no blood-group box in the profile: not asked')
+test('step 2: the employee photo', () => {
+  assert.deepEqual(keys(STEP.photo, full(), ctx()), ['photo'])
+  assert.deepEqual(keys(STEP.photo, full(), ctx({ docs: new Set(['photo']) })), [])
+})
+
+test('step 3: personal details; the alternative number must differ; age follows the company rule; OCR boxes must be confirmed', () => {
+  assert.deepEqual(keys(STEP.personal, full(), ctx()), [])
+  assert.deepEqual(keys(STEP.personal, full({ alt_mobile: '01711000001' }), ctx()), ['alt_mobile'])
+  assert.deepEqual(keys(STEP.personal, full({ date_of_birth: '2012-01-01' }), ctx()), ['date_of_birth'])
+  assert.deepEqual(keys(STEP.personal, full({ date_of_birth: '2027-01-01' }), ctx()), ['date_of_birth'])
+  assert.deepEqual(keys(STEP.personal, full({ blood_group: '' }), ctx({ blood: false })), [], 'no blood-group box in the profile: not asked')
+  assert.deepEqual(keys(STEP.personal, full(), ctx({ ocr: true })), ['verified'], 'OCR filled something: the preparer confirms it was checked')
+  assert.deepEqual(keys(STEP.personal, full({ verified: true }), ctx({ ocr: true })), [])
   assert.equal(cleanPhone('+880 1711-000001'), '01711000001')
   assert.equal(cleanPhone('০১৭১১০০০০০১'), '01711000001')
 })
 
-test('step 3: a found reference or a typed name; NID is 10/13/17 digits, a birth certificate 17', () => {
-  assert.deepEqual(keys(2, full({ ref_name: '', ref_id: '' }), ctx()), ['ref_name'])
-  assert.deepEqual(keys(2, full({ ref_name: '', ref_id: 'e9' }), ctx()), [])
-  assert.deepEqual(keys(2, full({ nid_number: '12345' }), ctx()), ['nid_number'])
-  assert.deepEqual(keys(2, full({ identity: 'birth', nid_number: '1234567890' }), ctx()), ['nid_number'])
-  assert.deepEqual(keys(2, full({ identity: 'birth', nid_number: '12345678901234567' }), ctx()), [])
+test('step 4: hub, post, joining date, reference; Gmail only for an Admin post; a reporting manager only when there is one to choose', () => {
+  assert.deepEqual(keys(STEP.employment, blankForm(), ctx()), ['hub', 'joining_date', 'manager', 'position', 'ref_name'])
+  assert.deepEqual(keys(STEP.employment, full(), ctx()), [])
+  assert.deepEqual(keys(STEP.employment, full(), ctx({ askDepartment: true })), ['department'])
+  assert.deepEqual(keys(STEP.employment, full({ manager: '' }), ctx({ managers: false })), [])
+  assert.deepEqual(keys(STEP.employment, full(), ctx({ admin: true })), ['email'])
+  assert.deepEqual(keys(STEP.employment, full({ email: 'someone@yahoo.com' }), ctx({ admin: true })), ['email'])
+  assert.deepEqual(keys(STEP.employment, full({ email: 'someone@gmail.com' }), ctx({ admin: true })), [])
+  assert.deepEqual(keys(STEP.employment, full({ ref_name: '', ref_id: '' }), ctx()), ['ref_name'])
+  assert.deepEqual(keys(STEP.employment, full({ ref_name: '', ref_id: 'e9' }), ctx()), [])
   assert.equal(referenceLine({ ref_name: 'Karim', ref_code: 'sfc-12' }), 'Karim (ID: SFC-12)')
 })
 
-test('step 4: photo always; NID front + back, or a birth certificate in their place', () => {
-  assert.deepEqual(keys(3, full(), ctx()), ['nid_back', 'nid_front', 'photo'])
-  assert.deepEqual(keys(3, full(), ctx({ docs: allDocs })), [])
-  assert.deepEqual(keys(3, full(), ctx({ docs: new Set(['photo', 'birth_certificate']) })), [], 'a birth certificate on file stands in for the NID photos')
-  assert.deepEqual(keys(3, full({ identity: 'birth' }), ctx({ docs: allDocs })), ['birth_certificate'])
+test('OCR suggestions fill empty boxes, refresh their own earlier guesses, and never overwrite what a person typed', () => {
+  const s = { full_name: { value: 'Sample Person' }, nid_number: { value: '1234567890' }, date_of_birth: { value: '1997-01-02' } }
+  const a = applyOcr(blankForm(), s, new Set())
+  assert.deepEqual([a.form.full_name, a.form.nid_number, a.form.date_of_birth], ['Sample Person', '1234567890', '1997-01-02'])
+  assert.deepEqual([...a.filled].sort(), ['date_of_birth', 'full_name', 'nid_number'])
+  const typed = applyOcr({ ...blankForm(), full_name: 'Typed Name', verified: true }, s, new Set())
+  assert.equal(typed.form.full_name, 'Typed Name', 'a typed name is kept')
+  assert.equal(typed.filled.has('full_name'), false)
+  assert.equal(typed.form.verified, false, 'new OCR values must be checked again')
+  const again = applyOcr(a.form, { full_name: { value: 'Sample Persen' } }, a.filled)
+  assert.equal(again.form.full_name, 'Sample Persen', 'a box OCR filled may take a newer reading')
 })
 
 test('step 5: zero is an answer, empty is "not known"; Basic must be answered', () => {
@@ -74,9 +95,9 @@ test('step 5: zero is an answer, empty is "not known"; Basic must be answered', 
   assert.equal(amount('0'), 0)
   assert.equal(amount('১২,৫০০'), 12500)
   assert.ok(Number.isNaN(amount('12k')))
-  assert.deepEqual(keys(4, full({ basic: '' }), ctx()), ['basic'])
-  assert.deepEqual(keys(4, full({ basic: '0' }), ctx()), [])
-  assert.deepEqual(keys(4, full({ commission: 'x', extras: { return: 'abc' } }), ctx()), ['commission', 'extras.return'])
+  assert.deepEqual(keys(STEP.pay, full({ basic: '' }), ctx()), ['basic'])
+  assert.deepEqual(keys(STEP.pay, full({ basic: '0' }), ctx()), [])
+  assert.deepEqual(keys(STEP.pay, full({ commission: 'x', extras: { return: 'abc' } }), ctx()), ['commission', 'extras.return'])
   const data = requestData(full({ extras: { phn_bill: '0', pick_drop: '', weight_bonus: '500' }, remarks: 'ok' }), { position: 'Rider', hub: 'DEMO-HUB' })
   assert.equal(data.phn_bill, '0', 'a typed zero travels with the request')
   assert.equal('pick_drop' in data, false, 'an empty box is left out, not turned into 0')
@@ -85,12 +106,13 @@ test('step 5: zero is an answer, empty is "not known"; Basic must be answered', 
 })
 
 test('step 6 and the whole form: the first unfinished step is found; the database\'s gaps point to their step', () => {
-  assert.deepEqual(keys(5, full({ reason: '' }), ctx()), ['reason'])
+  assert.deepEqual(keys(STEP.preview, full({ reason: '' }), ctx()), ['reason'])
   assert.equal(firstBadStep(full(), ctx({ docs: allDocs })), -1)
-  assert.equal(firstBadStep(full(), ctx()), 3)
-  assert.equal(firstBadStep(full({ nid_number: '' }), ctx({ docs: allDocs })), 2)
-  assert.deepEqual(['hub', 'reporting_manager', 'email', 'field:blood_group', 'emergency_contact', 'reference', 'nid_number', 'document:nid_back', 'basic_salary'].map(missingStep),
-    [0, 0, 1, 1, 1, 2, 2, 3, 4])
+  assert.equal(firstBadStep(full(), ctx()), STEP.identity)
+  assert.equal(firstBadStep(full(), ctx({ docs: new Set(['nid_front', 'nid_back']) })), STEP.photo)
+  assert.equal(firstBadStep(full({ hub: '' }), ctx({ docs: allDocs })), STEP.employment)
+  assert.deepEqual(['hub', 'reporting_manager', 'email', 'field:blood_group', 'emergency_contact', 'reference', 'nid_number', 'document:nid_back', 'document:photo', 'basic_salary', 'reason'].map(missingStep),
+    [3, 3, 3, 2, 2, 3, 0, 0, 1, 4, 5])
 })
 
 test('profile boxes are found by code or label, in English or Bangla; archived boxes are not used', () => {
@@ -157,5 +179,18 @@ test('the wizard writes only through paths that existed before it; the company E
   assert.deepEqual(writes, [], 'no table is written directly')
   const files = src('pages/employee/IdFiles.tsx')
   assert.ok(/<CompanyFormatDialog [^\n]*action="add_new"[^\n]*downloadOnly \/>/.test(files), 'the company format opens for the New ID action, in download-only mode')
+  const wiz = src('pages/employee/NewIdWizard.tsx')
+  assert.ok(/<CompanyFormatDialog people=\{\[excel\]\} action="add_new" downloadOnly/.test(wiz), 'step 6: the same Format Studio sheet, download only, before submit')
+  assert.ok(/access\.can\.company_format && id && <div className="nid-excel">/.test(wiz), 'the pre-submit Excel is offered only to users allowed the company format')
+  const openExcel = wiz.slice(wiz.indexOf('async function openExcel'), wiz.indexOf('const payCell'))
+  assert.equal(/\.submit\(|submitApplication|ensureRequest|proposeSalary/.test(openExcel), false, 'downloading never submits, sends a request or writes the salary')
   assert.equal(/getPublicUrl/.test(api + files + src('pages/employee/NewIdWizard.tsx')), false, 'no public link to a paper is ever made')
+})
+
+test('OCR stays on the phone: recognized text is never stored, logged or sent', () => {
+  const wiz = src('pages/employee/NewIdWizard.tsx')
+  assert.ok(wiz.includes("readImage(file, 'ben+eng'"), 'Bangla + English, on the device (existing Tesseract helper)')
+  assert.ok(wiz.includes('extractNidText(ocrText.current.front, ocrText.current.back, today)'), 'PR #362 parser is the only reader of the text')
+  assert.equal(/console\.|localStorage|sessionStorage|writeDraft\([^)]*ocr/i.test(wiz.slice(wiz.indexOf('async function readCard'), wiz.indexOf('async function upload'))), false)
+  assert.equal(/ocrText/.test(src('lib/newIdApi.ts')), false, 'nothing from the recognized text reaches the API layer')
 })
