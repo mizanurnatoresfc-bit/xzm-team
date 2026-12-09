@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { MATRIX } from './matrix.mjs'
 import { checkStaffReminder } from './staffReminder.mjs'
-import { startSite, launch, signIn, visit, bodyText, canPress } from './lib.mjs'
+import { startSite, launch, signIn, visit, bodyText, canPress, SUPABASE_URL } from './lib.mjs'
 
 const ROLES = (process.env.ROLES ?? 'staff,hub_mgr,zonal,super_admin,rider').split(',')
 // Failure evidence: a full-page phone screenshot of every failed cell (release test system, scripts/release-tests/run.mjs sets E2E_OUT)
@@ -73,6 +73,44 @@ try {
           fail(role, path, error.message)
           await shoot(page, role, path)
         }
+      }
+    }
+    if (role === 'rider') {
+      const path = '/app/staff'
+      try {
+        const ownResponse = pathname => page.waitForResponse(r => {
+          const u = new URL(r.url())
+          return u.origin === new URL(SUPABASE_URL).origin && u.pathname === pathname && r.ok()
+        }, { timeout: 20000 })
+        const [ledgerRes, routesRes, got] = await Promise.all([
+          ownResponse('/rest/v1/rpc/da_rider_open_managers'),
+          ownResponse('/rest/v1/rider_routes'),
+          visit(page, path),
+        ])
+        if (got.state !== 'open') throw new Error('Rider panel did not open')
+        const ledger = await ledgerRes.json()
+        const routeNames = (await routesRes.json()).map(r => r.hub_routes?.name).filter(Boolean)
+        if (!ledger.is_rider || !/^DEMO Hub$/i.test(ledger.hub ?? '')) throw new Error('Expected the seeded DEMO Hub Rider')
+        const summary = page.locator('.rt-sum')
+        const route = summary.locator('.rt-meta > span').first()
+        const count = page.locator('.rsend')
+        await route.waitFor({ timeout: 15000 })
+        await count.waitFor({ timeout: 15000 })
+        const shown = (await route.innerText()).trim()
+        if (routeNames.length ? shown !== routeNames.join(', ') : !/রুট দেওয়া নেই|No route/.test(shown)) {
+          throw new Error('Route summary does not match the signed-in Rider’s assigned-route response')
+        }
+        if (!ledger.session_id && !(await count.locator('.rs-note').isVisible())) {
+          throw new Error('Expected the no-open-sheet message in the count card')
+        }
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) {
+          throw new Error('Rider panel scrolls sideways at 390 px')
+        }
+        await summary.screenshot({ path: `${OUT}/screenshots/roles-rider-summary.png` })
+        pass(role, path, `DEMO Rider summary and count card: ${routeNames.length ? 'assigned route(s) match' : 'no-route state matches'}; ${ledger.session_id ? 'sheet exists' : 'no open sheet'}; no write attempted`)
+      } catch (error) {
+        fail(role, path, error.message)
+        await shoot(page, role, path)
       }
     }
     if (role === 'staff') {

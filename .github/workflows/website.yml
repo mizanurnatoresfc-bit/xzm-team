@@ -78,5 +78,8 @@ jobs:
         run: npx playwright install-deps chromium
       - name: Browser smoke tests
         run: npm run test:smoke
+      - name: Rider daily count and Manager inbox (mocked browser regression)
+        timeout-minutes: 6
+        run: npm run test:rider
       - name: Offline check-in in a browser
         run: npm run test:offline
