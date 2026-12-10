@@ -94,11 +94,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60   # includes up to 20 min waiting for staging + a health check (wait-staging.sh); fails if staging stays busy or unhealthy
-    # One run at a time on staging: the HK-04 test writes the DEMO Hub's day and flips the global register switch.
-    concurrency:
-      group: staging-e2e-web
-      cancel-in-progress: false
+    timeout-minutes: 90   # includes up to 45 min waiting in line for staging + a health check (wait-staging.sh); fails if staging stays busy or unhealthy
+    # One run at a time on staging (the HK-04 test writes the DEMO Hub's day and flips the global register switch), kept by
+    # wait-staging.sh as a first-come-first-served queue. No job-level concurrency group: GitHub keeps only ONE waiting job per
+    # group and cancels it when a third arrives, which closed the Release Gate of PRs whose tests never ran.
     defaults:
       run:
         working-directory: web
@@ -129,7 +128,7 @@ jobs:
       - name: Wait until no other release run is using staging
         env:
           GH_TOKEN: ${{ github.token }}
-          WAIT_MAX: "1200"
+          WAIT_MAX: "2700"
         run: bash ../scripts/release-tests/wait-staging.sh   # this job runs in web/
       - name: Release tests on staging
         env:
@@ -161,10 +160,7 @@ jobs:
     needs: [plan, android-apk]
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 95   # includes up to 30 min waiting for staging and this run's web tests (wait-staging.sh)
-    concurrency:
-      group: staging-e2e-android
-      cancel-in-progress: false
+    timeout-minutes: 110  # includes up to 45 min waiting in line for staging and this run's web tests (wait-staging.sh; no concurrency group, see web-e2e)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -203,7 +199,7 @@ jobs:
       - name: Wait until no other release run is using staging
         env:
           GH_TOKEN: ${{ github.token }}
-          WAIT_MAX: "1800"
+          WAIT_MAX: "2700"
           WAIT_OWN_WEB: "1"     # never sign the DEMO accounts in while this run's own web tests do
         run: bash scripts/release-tests/wait-staging.sh
       - name: Install the staging APK and run the Maestro flows

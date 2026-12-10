@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Staging has one set of DEMO accounts and one DEMO Hub. Two release runs from different pull requests (for example #308 and
 # #312) used them at the same moment: page sign-ins timed out and pages stayed on "লোড হচ্ছে…" (runs 46588569255, 46590366525).
-# The concurrency groups only keep web after web and Android after Android, so a web run could still meet another PR's Android run.
+# This script is the only lock (the jobs have no concurrency group): a web run must not meet another PR's web or Android run.
 # Before this run uses staging, wait while ANY other run of this workflow has a "Web E2E" or "Android E2E" job in progress.
 # WAIT_OWN_WEB=1 (the Android job): also wait for THIS run's own Web E2E job. Its five page sign-ins overlapped the emulator's
 # sign-ins of the same DEMO accounts and left them on "প্রবেশ করা হচ্ছে…" (run 46596461312). The web job never waits for its own
@@ -24,11 +24,21 @@ probe() {
   echo "::error::staging is not healthy (rpc/branding did not answer 200 within 5 s, 3 tries). Not starting the tests."; return 1
 }
 max="${WAIT_MAX:-2400}"; waited=0
+# A first-come-first-served queue (2026-12-10). Before, GitHub's job-level concurrency group kept one job running and ONE
+# waiting: a third run cancelled the waiting one, so busy days closed the Release Gate of PRs whose tests never ran
+# (#330 run 47652554304, #343 run 48438664993 three times). The jobs now start at once and wait here instead:
+#   another job that is USING staging (its wait step is finished)            → always wait for it;
+#   another job that is still waiting / preparing (wait step not finished)   → wait only if it is ahead in line (older run id).
+# Two waiting jobs never wait for each other, so there is no deadlock; at most one job is past its wait step at a time.
+export WAIT_STEP="Wait until no other release run is using staging"   # read by jq as env.WAIT_STEP
 while :; do
   busy="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-tests.yml/runs?status=in_progress&per_page=50" \
       --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id" 2>/dev/null | while read -r run; do
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=50" \
-          --jq '.jobs[] | select(.status == "in_progress" and ((.name | startswith("Web E2E")) or (.name | startswith("Android E2E")))) | "\(.run_id) \(.name)"' 2>/dev/null
+          --jq '.jobs[] | select(.status == "in_progress" and ((.name | startswith("Web E2E")) or (.name | startswith("Android E2E"))))
+                | ([.steps[]? | select(.name == env.WAIT_STEP and .status == "completed")] | length > 0) as $using
+                | select($using or .run_id < (env.GITHUB_RUN_ID | tonumber))
+                | "\(.run_id) \(.name) (\(if $using then "using staging" else "ahead in line" end))"' 2>/dev/null
       done)"
   if [ "${WAIT_OWN_WEB:-0}" = 1 ]; then
     own="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" \
