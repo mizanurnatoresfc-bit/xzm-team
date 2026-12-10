@@ -18,10 +18,14 @@ import './company-format.css'
 const sheetTitle = (s: Pick<CompanySheet, 'name' | 'name_bn'>) => s.name_bn?.trim() || s.name
 
 export function CompanyFormatDialog({
-  people, action: first = 'employee_list', title, access, onClose, downloadOnly,
+  people, action: first = 'employee_list', title, access, onClose, downloadOnly, fill, onDownloaded,
 }: {
   people: CompanyFormatPerson[]; action?: SheetAction; title: string; access: EmployeeManagementAccess
   onClose: () => void; downloadOnly?: boolean
+  /** A value for a cell the database left empty (e.g. pay typed in a form that is not sent yet). Goes in the file only, like a typed cell. */
+  fill?: (col: SheetCol) => string | number | undefined
+  /** Told after the Excel was made. Downloading never sends, approves or saves anything. */
+  onDownloaded?: () => void
 }) {
   const { L, n } = usePrefs()
   const o = useOrg()
@@ -64,7 +68,9 @@ export function CompanyFormatDialog({
   }
   const val = (r: { id: string; cells: Array<string | number> }, ci: number): string | number => {
     const t = typed[`${r.id}|${ci}`]; if (t !== undefined) return t
-    return r.cells[ci] !== '' ? r.cells[ci] : inputOf(r.id, ci)
+    if (r.cells[ci] !== '') return r.cells[ci]
+    const filled = fill?.(cols[ci])
+    return filled !== undefined && filled !== '' ? filled : inputOf(r.id, ci)
   }
   const need = (ci: number) => colNeed(cols[ci])
   const gap = (r: { id: string; cells: Array<string | number> }, ci: number) => (need(ci) !== 'none' && val(r, ci) === '' ? need(ci) : null)
@@ -100,6 +106,7 @@ export function CompanyFormatDialog({
     if (kind === 'excel') {
       downloadSheet(sheet, body)
       setDone(L('Excel তৈরি হয়েছে।', 'Excel file created.'))
+      onDownloaded?.()
       return
     }
     if (kind === 'text') {
