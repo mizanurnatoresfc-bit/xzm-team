@@ -13,6 +13,8 @@
 --
 -- For a database WITHOUT release-control wrappers on the hk4 functions (production, 9 Dec 2026; a fresh database).
 -- STAGING has the #226 wrappers (private.hk4_save, private.hk4_save_kind): do not run this file there.
+-- Once SCC-FINAL-01 (#323) is applied, run docs/SCC_FINAL_01_ROLLBACK.sql FIRST (it unwraps the hk4 RPCs), then
+-- this file; scripts/test-hk04-rollback.sh rehearses that order whenever the wrappers are present.
 --
 -- Rehearsed in CI by scripts/test-hk04-rollback.sh: all migrations → this file → the seven migrations again → the
 -- HK-04 SQL test.

@@ -11,6 +11,7 @@ import { Field, Stat, useLoad, useToast } from '../accounts/ui'
 import { RiderPicker } from '../zonal/RouteSettings'
 import { RouteEditor, type NewDraft } from './RouteEditor'
 import { PANE_VIEWS, type PaneCtx } from './panes'
+import { useRelease } from '../../lib/releaseAccess'
 import { usePrefs } from '../../lib/prefs'
 import { ROUTE_PAGE, ROUTE_PDFS_PAGE, ROUTE_PERMS } from '../../lib/routeAccess'
 import { runChecks } from '../../lib/routeChecks'
@@ -22,6 +23,7 @@ export function RouteModule({ standalonePdfs = false }: { standalonePdfs?: boole
   const { L, n } = usePrefs()
   const fmt = { L, n }
   const { can, menu } = useAuth()
+  const release = useRelease()
   const { toast, node } = useToast()
   const [sp, setSp] = useSearchParams()
   const openPage = useNavigate()
@@ -45,7 +47,8 @@ export function RouteModule({ standalonePdfs = false }: { standalonePdfs?: boole
 
   const zonesReady = zones.data !== null || zones.error !== null
   const hasZone = (zones.data?.length ?? 0) > 0
-  const panes = useMemo(() => panesFor({ can, menu, hasZone, visits: base ? base.can.visits : undefined }), [can, menu, hasZone, base])
+  const panes = useMemo(() => panesFor({ can, menu, hasZone, visits: base ? base.can.visits : undefined })
+    .filter(pane => release.allows('routes.tab-' + pane.id)), [can, menu, hasZone, base, release])
   const cur = zonesReady ? (standalonePdfs ? panes.find(p => p.id === 'pdfs') : pickPane(panes, want)) : undefined
   const zonePane = cur?.needs === 'zone' || (cur?.id === 'pdfs' && hasZone && ROUTE_PERMS.zone.some(can))
   // The road lines (thousands of points a route) are not in the zone data: they are fetched only while something draws or keeps them (the map, the route editor).

@@ -9,6 +9,8 @@ on:
     paths:
       - 'supabase/**'
       - 'scripts/test-db.sh'
+      - 'scripts/test-scc-rollback.sh'
+      - 'docs/SCC_FINAL_01_ROLLBACK.sql'
       - 'scripts/test-hk04-rollback.sh'
       - 'docs/HK04_KIND_ROLLBACK.sql'
       - '.github/workflows/tests.yml'
@@ -17,6 +19,8 @@ on:
     paths:
       - 'supabase/**'
       - 'scripts/test-db.sh'
+      - 'scripts/test-scc-rollback.sh'
+      - 'docs/SCC_FINAL_01_ROLLBACK.sql'
       - 'scripts/test-hk04-rollback.sh'
       - 'docs/HK04_KIND_ROLLBACK.sql'
       - '.github/workflows/tests.yml'
@@ -56,6 +60,8 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Migrations and SQL tests
         run: bash scripts/test-db.sh
+      - name: SCC-FINAL-01 rollback proof (throwaway databases)
+        run: bash scripts/test-scc-rollback.sh
       # HK-04 kind split: rollback, then the seven migrations again on the earlier shape, then the hub-register tests.
       - name: HK-04 rollback rehearsal
         run: bash scripts/test-hk04-rollback.sh

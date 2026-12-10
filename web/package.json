@@ -29,7 +29,8 @@
     "test:rider": "node tests/riderToday.browser.mjs",
     "test:grants": "node tests/authGrants.browser.mjs",
     "test:roles": "node tests/e2e/roles.mjs",
-    "test:release": "node ../scripts/release-tests/run.mjs"
+    "test:release": "node ../scripts/release-tests/run.mjs",
+    "test:module-release": "node --experimental-strip-types --test tests/moduleRelease.test.mjs tests/moduleReleaseRegistry.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
