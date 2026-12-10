@@ -94,7 +94,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60   # includes up to 20 min waiting for staging + a health check (wait-staging.sh); fails if staging stays busy or unhealthy
+    timeout-minutes: 80   # includes up to 40 min waiting for staging (one full release run is ~25 min) + a health check (wait-staging.sh); fails if staging stays busy or unhealthy
     # One run at a time on staging: the HK-04 test writes the DEMO Hub's day and flips the global register switch.
     concurrency:
       group: staging-e2e-web
@@ -129,7 +129,7 @@ jobs:
       - name: Wait until no other release run is using staging
         env:
           GH_TOKEN: ${{ github.token }}
-          WAIT_MAX: "1200"
+          WAIT_MAX: "2400"
         run: bash ../scripts/release-tests/wait-staging.sh   # this job runs in web/
       - name: Release tests on staging
         env:
@@ -161,7 +161,7 @@ jobs:
     needs: [plan, android-apk]
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 95   # includes up to 30 min waiting for staging and this run's web tests (wait-staging.sh)
+    timeout-minutes: 140  # includes up to 70 min waiting for staging and this run's web tests (its own wait up to 40 min + ~25 min of tests) (wait-staging.sh)
     concurrency:
       group: staging-e2e-android
       cancel-in-progress: false
@@ -203,7 +203,7 @@ jobs:
       - name: Wait until no other release run is using staging
         env:
           GH_TOKEN: ${{ github.token }}
-          WAIT_MAX: "1800"
+          WAIT_MAX: "4200"
           WAIT_OWN_WEB: "1"     # never sign the DEMO accounts in while this run's own web tests do
         run: bash scripts/release-tests/wait-staging.sh
       - name: Install the staging APK and run the Maestro flows
