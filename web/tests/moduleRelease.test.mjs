@@ -74,6 +74,7 @@ test('pages main shipped after the first control-center release resolve to a mod
   assert.equal(moduleForAddress('/app/routes?tab=pdfs'), 'routes.tab-pdfs')
   assert.equal(moduleForAddress('/app/routes/parcel-pdfs'), 'routes.tab-pdfs')
   assert.equal(moduleForAddress('/app/employee/profile/abc'), 'hr.employees.id')
+  assert.equal(moduleForAddress('/app/employee/formats/download'), 'hr.formats')
   assert.equal(moduleForAddress('/app/employee/requests'), moduleForAddress('/app/hr/requests'))
   // Every Route Centre pane is filtered by routes.tab-<id>; an unregistered pane would vanish for everyone.
   const panes = readFileSync(new URL('../src/lib/routeModule.ts', import.meta.url), 'utf8')

@@ -171,6 +171,7 @@ export const routeModules: Readonly<Record<string, string>> = Object.freeze({
   '/app/employee/profile/:id': 'hr.employees.id',
   '/app/employee/fields': 'hr.fields',
   '/app/employee/formats': 'hr.formats',
+  '/app/employee/formats/download': 'hr.formats',   // #354 split the company-format download off the formats page; same module
   '/app/employee/referrals': 'hr.referrals',
   '/app/employee/import': 'hr.import',
   '/app/routes/parcel-pdfs': 'routes.tab-pdfs',
