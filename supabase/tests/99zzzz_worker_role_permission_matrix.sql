@@ -38,22 +38,22 @@ select tests.ok((select count(*) = 12 from public.role_permissions rp join publi
 select tests.ok(not exists (select 1 from actual where perm ~ '\.(approve|configure|edit|archive)$' or perm like 'system.%' or perm like 'hr.%' or perm like 'da.%'),
   'no approve / configure / edit / system / HR / accounts power for a worker role');
 
--- ---------- managers can still give every worker role (can_assign_role: granter holds each permission) ----------
-select tests.login(tests.id('hub_mgr'));
-select tests.ok((select bool_and(private.can_assign_role(r.id, 'hub', null, tests.id('hub_a1'))) from public.roles r
-                  where r.code in ('staff', 'driver', 'helper', 'loader', 'data_entry')),
-  'a hub manager can give all five roles at their hub');
-select tests.ok((select not bool_or(private.can_assign_role(r.id, 'hub', null, tests.id('hub_b1'))) from public.roles r
-                  where r.code in ('staff', 'driver', 'helper', 'loader', 'data_entry')),
-  'but not at another zone''s hub');
-select tests.login(tests.id('zonal_a'));
-select tests.ok((select bool_and(private.can_assign_role(r.id, 'zone', tests.id('zone_a'), null)) from public.roles r
-                  where r.code in ('staff', 'driver', 'helper', 'loader', 'data_entry')),
-  'a zonal manager can give all five for their zone');
+-- ---------- the matrix adds no escalation barrier ----------
+-- Giving a role needs system.user_role.create (only admin holds it) AND every permission of the role
+-- (private.can_assign_role). The matrix must not add a permission the managing roles lack.
+reset role;
+select tests.ok(not exists (select 1 from actual a cross join unnest(array['admin', 'zonal_manager', 'hub_manager']) m(code)
+                             where not exists (select 1 from public.role_permissions rp join public.roles r on r.id = rp.role_id
+                                                 join public.permissions p on p.id = rp.permission_id
+                                                where r.code = m.code and p.code = a.perm)),
+  'admin, zonal manager and hub manager hold every worker-role permission (no new escalation barrier)');
 select tests.login(tests.id('admin'));
 select tests.ok((select bool_and(private.can_assign_role(r.id, 'global', null, null)) from public.roles r
                   where r.code in ('staff', 'driver', 'helper', 'loader', 'data_entry')),
   'an admin can give all five');
+select tests.ok((select bool_and(private.can_assign_role(r.id, 'hub', null, tests.id('hub_a1'))) from public.roles r
+                  where r.code in ('staff', 'driver', 'helper', 'loader', 'data_entry')),
+  'an admin can give all five at a hub');
 
 -- ---------- scope behaviour ----------
 reset role;
@@ -86,7 +86,7 @@ select tests.ok(not private.has_permission('sorting.parcel.view', tests.id('zone
             and not private.has_permission('sorting.fuel.create', tests.id('zone_a'), null),
   'helper has no sorting permission');
 
--- ---------- with the matrix, a hub manager's batch sync can now give the loader role ----------
+-- ---------- the batch sync gives the loader role with its new permissions ----------
 reset role;
 insert into public.positions (department_id, code, name, default_role_id)
 values (tests.id('dept_ops'), 'SORTLOAD', 'Sorting + Loader', (select id from public.roles where code = 'loader'));
@@ -96,7 +96,7 @@ insert into tests.ids values
 update public.employees set profile_id = tests.id('ld_usr'), position_id = (select id from public.positions where code = 'SORTLOAD')
  where id = tests.id('ld_emp');
 select tests.grant_role(tests.id('ld_usr'), 'staff', 'hub', null, tests.id('hub_a1'));
-select tests.login(tests.id('hub_mgr'));
+select tests.login(tests.id('admin'));
 select tests.ok((select outcome from public.rbac_designation_role_sync_batch(tests.id('hub_a1')) b where b.employee_id = tests.id('ld_emp')) = 'would_grant',
-  'hub manager dry run: the loader role would be given');
+  'admin dry run: the loader role (now with permissions) would be given');
 rollback;

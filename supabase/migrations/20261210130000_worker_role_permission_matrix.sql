@@ -8,14 +8,15 @@
 --      staff, driver, data_entry: hk.expense.view   — only where that permission exists (it comes with HK-Expense-01,
 --                                                      #330, which also gives it to the granting manager roles;
 --                                                      creating it here would stop hub managers from giving these roles)
---      driver: sorting.fuel.create    (the fuel RPC checks it at ZONE scope: it takes effect only when the driver role
---                                      is given for the zone; a hub-scoped driver gains nothing from it)
+--      driver: sorting.fuel.create    (zone scope: zone office path; hub scope: own slips only, see
+--                                      20261210140000_sorting_fuel_hub_driver.sql)
 --      loader: sorting.parcel.view    (hub scope: the handovers of their own hub)
 --    The three list-tool permissions every role carries are given to the four roles too.
 -- 3. A home dashboard for each of the four roles, copied from `staff` (only where the role has none yet).
 --
--- Escalation check: every permission granted here is held by admin, zonal_manager and hub_manager
--- (private.can_assign_role: the granter must hold each permission of the role), so they can still give these roles.
+-- Escalation check: giving a role needs system.user_role.create (admin only) and every permission of the role
+-- (private.can_assign_role). Every permission granted here is held by admin, zonal_manager and hub_manager,
+-- so the matrix adds no new barrier for anyone who could give these roles before.
 -- Rollback: delete the role_permissions rows listed above for these five roles; the four roles may stay
 --           (or be archived) — they are referenced by user_roles once given.
 

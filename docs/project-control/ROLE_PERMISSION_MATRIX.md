@@ -39,7 +39,7 @@ Scope column: **H** = given at the employee's hub, **Z** = zone. ✅ = proposed,
 | `ops.issue.create` | ✅ | ✅ | ✅ | ✅ | ✅ | anyone can report a problem |
 | Own vehicle, crew checklist | (own) | (own) | (own) | — | — | `vehicle_is_crew` |
 | `sorting.driver.view` / `.create` (others' trip reports) | — | — | — | — | — | own trip report already works via `driver_id = my_employee_id()`; `.create` is for the zone office |
-| `sorting.fuel.create` | — | ✅ Z | — | — | — | fuel RPC checks this permission **at zone scope only** (`has_permission(…, zone, null)`). A driver role given at a hub does not pass it; see §5.5 |
+| `sorting.fuel.create` | — | ✅ | — | — | — | zone scope: the zone office path, as before. Hub scope (owner decision 2026-12-10, §5.5 (b)): the driver writes **own** slips only, for a center whose route serves their hub, charging only their own hub |
 | `sorting.fuel.view` | — | — | — | — | — | own requests already readable (`employee_id = my_employee_id()`) |
 | `sorting.parcel.view` | — | — | — | ✅ H | — | see the hub's parcel handovers they load |
 | `sorting.parcel.create` | — | — | — | — | — | write/receive handovers stays with sorter/supervisor/hub manager; a loader starts dispatch via the shift role (tested in #344) |
@@ -47,7 +47,7 @@ Scope column: **H** = given at the employee's hub, **Z** = zone. ✅ = proposed,
 | Data-entry own work (`data_entry_*` RPCs) | — | — | — | — | (own) | `data_entry_my_member` |
 | `hr.attendance.*`, `hr.employee.view`, `da.*`, `system.*` | — | — | — | — | — | manager-only |
 
-Escalation check: every permission above is already held by `hub_manager` on staging, so a hub manager can still give these roles (`private.can_assign_role` requires the granter to hold each permission). `sorting.fuel.create` must also be on `zonal_manager`; it is.
+Escalation check: giving any role needs `system.user_role.create` (held only by `admin` on staging and in the migrations) **and** every permission of the role (`private.can_assign_role`). Every permission above is held by `admin`, `zonal_manager` and `hub_manager`, so the matrix adds no new barrier. Hub and zonal managers still cannot give these roles directly; a hub gives only `rider` / `staff`, and only while making a new login (`private.hub_login_role`). The 38-login sync is therefore a Super Admin / admin job.
 
 ## 4. Safe plan for the 18 Rider + 20 Sorting/Loader logins
 
@@ -70,6 +70,6 @@ Test evidence (local PostgreSQL 16, all migrations): `supabase/tests/99zzz_desig
 2. Post defaults: Data Entry → `data_entry`, Driver → `driver`, Helper → `helper` (today all `staff`). Fixing a post default creates new gaps; the batch tool above then fixes them the same safe way.
 3. Production apply of #343 + this branch, then the dry run → pilot hub → rest → (undo if needed). No production change has been made.
 4. Hub transfer: the gap report only checks that the role is held, not that it is held **at the employee's current hub**. A transferred rider keeps the role at the old hub. Recommend a follow-up "wrong hub" report; not changed here because removing a role at the old hub is a revoke, not add-only.
-5. **Driver fuel slips need a zone-scope driver role.** The sync tool (#343/#346) gives a post's role at the employee's **hub**; the fuel RPC checks `sorting.fuel.create` at **zone** level, so a hub-scoped driver still cannot write a fuel slip (proved in the matrix test). Options: (a) give sorting-center drivers the `driver` role for their zone by hand (then their other driver permissions — issue report, own-hub expense — also reach every hub of that zone); (b) change the fuel RPC to also accept a grant at the driver's own hub; (c) leave fuel slips with the zone office as today. Not changed without a decision.
+5. **Driver fuel slips — decided 2026-12-10: option (b).** `supabase/migrations/20261210140000_sorting_fuel_hub_driver.sql` lets `sorting_fuel_save` accept `sorting.fuel.create` held at a hub that one of the center's routes serves. With only that hub grant, a caller writes their own slip only, charges only a hub where they hold the permission, and edits only their own request; the zone path is unchanged. Approval stays zone-level (`sorting.fuel.approve`). Side effect: `hub_manager` already holds `sorting.fuel.create`, so a hub manager can now also write their **own** slip for a center serving their hub. Test: `supabase/tests/99zzzzz_sorting_fuel_hub_driver.sql`.
 6. `hk.expense.view` for staff / driver / data_entry is granted only where that permission exists (it comes with #330). If #330 is merged **after** this migration ran on a database, data_entry will lack it (#330 itself grants staff, rider, driver); re-run the grant line once.
 

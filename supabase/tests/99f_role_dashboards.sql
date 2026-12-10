@@ -11,7 +11,7 @@ select tests.grant_role(tests.id('rider_login'), 'rider', 'hub', null, tests.id(
 
 -- ---------- the catalogue and the seeded layouts ----------
 select tests.ok((select count(*) from private.dashboard_catalogue()) = 15, 'fifteen panels exist');
-select tests.ok((select count(*) from public.role_dashboards) = 15, 'every shipped role starts with a layout');
+select tests.ok((select count(*) from public.role_dashboards) = 19, 'every shipped role starts with a layout (15 + loader, driver, helper, data_entry from the worker role matrix)');
 select tests.ok((select panels from public.role_dashboards d join public.roles r on r.id = d.role_id where r.code = 'rider')
                 = '["my_day","my_requests","my_work","quick_links"]'::jsonb, 'a rider starts with their own day, requests and work');
 

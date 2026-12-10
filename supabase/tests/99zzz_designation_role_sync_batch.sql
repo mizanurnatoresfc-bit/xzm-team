@@ -4,9 +4,12 @@ begin;
 select tests.fixture();
 select tests.hr_fixture();
 
--- Roles as on production: `loader` holds no permission; `special_role` holds one the hub manager lacks.
+-- `loader` is seeded by the worker role matrix migration (made here only on an older schema);
+-- `special_role` holds one permission the hub manager lacks.
 insert into public.roles (code, name, name_bn, description, is_system, is_super) values
-  ('loader', 'Loader', 'লোডার', 'Sorting + Loader', true, false),
+  ('loader', 'Loader', 'লোডার', 'Sorting + Loader', true, false)
+on conflict (code) do nothing;
+insert into public.roles (code, name, name_bn, description, is_system, is_super) values
   ('special_role', 'Special', 'বিশেষ', 'test only', false, false);
 insert into public.role_permissions (role_id, permission_id)
 select r.id, p.id from public.roles r,
