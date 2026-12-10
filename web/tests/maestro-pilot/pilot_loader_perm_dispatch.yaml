@@ -1,0 +1,23 @@
+appId: com.xzmteam.erp.staging
+name: "Pilot Loader WITH correct-zone permission — can start the vehicle (PR #349 L2 proof)"
+tags: [pilot, sorting, loader, android, permission]
+env:
+  ROLE: pilot-loader-perm
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "pilot-loader-perm@pilot.xzmteam.invalid" }
+- runFlow:
+    file: subflows/open_sorting_duty.yaml
+    env: { ROLE: "${ROLE}" }
+- takeScreenshot: ${ROLE}-01-duty-card
+- assertVisible: '[\s\S]*Pilot sorting center[\s\S]*'
+- assertVisible: '[\s\S]*১২ পার্সেল · ২ ব্যাগ[\s\S]*'
+- assertVisible: '[\s\S]*(গাড়ি ছাড়ুন|Dispatch vehicle)'
+- takeScreenshot: ${ROLE}-02-button-visible
+- tapOn: '[\s\S]*(গাড়ি ছাড়ুন|Dispatch vehicle)'
+- extendedWaitUntil:
+    visible: '[\s\S]*ছেড়েছে[\s\S]*'
+    timeout: 30000
+- takeScreenshot: ${ROLE}-03-dispatched
+- assertNotVisible: '[\s\S]*(Something went wrong|কিছু একটা ভুল|অনুমতি নেই|সার্ভারে পৌঁছানো যায়নি)[\s\S]*'

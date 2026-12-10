@@ -1,0 +1,19 @@
+# Runs FIRST (config.yaml): today's load is there and no trip has started, so a missing button proves the rule itself.
+appId: com.xzmteam.erp.staging
+name: "Pilot Loader — view-only on sorting duty card (PR #349 Android proof)"
+tags: [pilot, sorting, loader, android]
+env:
+  ROLE: pilot-loader
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "pilot-loader@pilot.xzmteam.invalid" }
+- runFlow:
+    file: subflows/open_sorting_duty.yaml
+    env: { ROLE: "${ROLE}" }
+- takeScreenshot: ${ROLE}-01-duty-card
+- assertVisible: '[\s\S]*Pilot sorting center[\s\S]*'
+- assertVisible: '[\s\S]*(আজকের লোড:|ট্রিপ শেষ|ছেড়েছে)[\s\S]*'
+- assertNotVisible: '[\s\S]*(গাড়ি ছাড়ুন|Dispatch vehicle)'
+- takeScreenshot: ${ROLE}-02-view-only
+- assertNotVisible: '[\s\S]*(Something went wrong|কিছু একটা ভুল|অনুমতি নেই|সার্ভারে পৌঁছানো যায়নি)[\s\S]*'

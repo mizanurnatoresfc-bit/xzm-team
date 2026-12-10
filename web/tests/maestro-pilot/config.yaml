@@ -1,0 +1,28 @@
+# Isolated Maestro workspace for PR #349 Pilot Sorter / Loader Android proof.
+#
+# This is SEPARATE from the main DEMO workspace at ../maestro/. Running
+# `maestro test ../maestro/` picks up the 5 DEMO roles and never touches
+# these pilot flows. Running `maestro test .` here picks up ONLY the two
+# pilot flows explicitly listed below.
+#
+# Environment variables each pilot flow needs:
+#   PILOT_PASSWORD   — pilot-account staging password (never a DEMO secret,
+#                      never checked into git or echoed in logs)
+#   MAESTRO_* / ANDROID_SERIAL as per the Maestro CLI.
+#
+# Nothing here reads DEMO_PASSWORD. Nothing here reads a DEMO account email.
+appId: com.xzmteam.erp.staging
+flows:
+  - pilot_loader_view.yaml
+  - pilot_loader_perm_dispatch.yaml
+  - pilot_sorter_start.yaml
+executionOrder:
+  continueOnFailure: true
+  # One route has one trip a day, so the order is the proof:
+  #   1. pilot_loader_view          — load is ready, no trip yet: the plain Loader must NOT see "গাড়ি ছাড়ুন"
+  #   2. pilot_loader_perm_dispatch — the Loader with the zone permission sees the button and starts the trip
+  #   3. pilot_sorter_start         — the Sorter sees that trip as departed (or starts it when none exists)
+  flowsOrder:
+    - pilot_loader_view
+    - pilot_loader_perm_dispatch
+    - pilot_sorter_start

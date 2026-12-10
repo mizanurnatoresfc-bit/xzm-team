@@ -1,0 +1,28 @@
+# Runs LAST (config.yaml): one route has one trip a day, and the permitted Loader's flow has usually started it by now.
+# Then the Sorter must see that trip as departed. When no trip exists yet, the Sorter starts it here.
+appId: com.xzmteam.erp.staging
+name: "Pilot Sorter — see sorting duty card, start the vehicle (PR #349 Android proof)"
+tags: [pilot, sorting, sorter, android]
+env:
+  ROLE: pilot-sorter
+---
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "pilot-sorter@pilot.xzmteam.invalid" }
+- runFlow:
+    file: subflows/open_sorting_duty.yaml
+    env: { ROLE: "${ROLE}" }
+- takeScreenshot: ${ROLE}-01-duty-card
+- assertVisible: '[\s\S]*Pilot sorting center[\s\S]*'
+- assertVisible: '[\s\S]*১২ পার্সেল · ২ ব্যাগ[\s\S]*'
+- runFlow:
+    when:
+      visible: '[\s\S]*(গাড়ি ছাড়ুন|Dispatch vehicle)'
+    commands:
+      - takeScreenshot: ${ROLE}-02-ready-to-dispatch
+      - tapOn: '[\s\S]*(গাড়ি ছাড়ুন|Dispatch vehicle)'
+- extendedWaitUntil:
+    visible: '[\s\S]*ছেড়েছে[\s\S]*'
+    timeout: 30000
+- takeScreenshot: ${ROLE}-03-departed
+- assertNotVisible: '[\s\S]*(Something went wrong|কিছু একটা ভুল|অনুমতি নেই|সার্ভারে পৌঁছানো যায়নি)[\s\S]*'

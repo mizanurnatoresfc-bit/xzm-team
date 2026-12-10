@@ -1,0 +1,132 @@
+# Android proof of the Sorting Pilot rule on a GitHub Actions emulator — STAGING only, pilot accounts only.
+#   plain Loader            → sees own duty and trip, no "গাড়ি ছাড়ুন" button
+#   Loader with permission  → can start the trip
+#   Sorter                  → unchanged
+# Runs ONLY the flows in web/tests/maestro-pilot (never the DEMO flows in web/tests/maestro) and signs in ONLY the
+# pilot-*@pilot.xzmteam.invalid accounts with the PILOT_PASSWORD repository secret. It never reads a DEMO password.
+# It is NOT part of the Release Gate: it starts by hand (Actions → "Android pilot Maestro" → Run workflow), or once when this
+# file, its script or a pilot flow changes on a branch other than main (such a run uses up the day's trip, see 2).
+#
+# Before a run (staging, owner-approved steps — this workflow cannot do them, it holds no database access):
+#   1. repository secret PILOT_PASSWORD = the staging password of the pilot accounts
+#   2. PILOT-SR1 has a "sent" load for today (Asia/Dhaka) and NO trip yet — the permitted Loader's flow starts today's trip,
+#      so a second run on the same day needs a fresh load/trip state (scripts/demo-pilot)
+#   3. the site the app opens carries the Loader rule's pages (can_dispatch); staging.xzmteam.com does only after that
+#      change is on main, until then use the preview site below
+name: Android pilot Maestro
+
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Staging site the app opens (staging.xzmteam.com or a *.xzm-team-staging-web.pages.dev preview)
+        default: https://claude-sorting-loader-view-o.xzm-team-staging-web.pages.dev
+  push:
+    branches-ignore: [main]
+    paths:
+      - '.github/workflows/android-pilot-maestro.yml'
+      - 'scripts/release-tests/android-pilot-e2e.sh'
+      - 'web/tests/maestro-pilot/**'
+
+permissions:
+  contents: read
+  actions: read     # wait-staging.sh looks at the running release-test jobs
+
+jobs:
+  preflight:
+    name: Pilot password present
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Stop early when the PILOT_PASSWORD secret is not set
+        env:
+          HAS_PASSWORD: ${{ secrets.PILOT_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_PASSWORD" != "true" ]; then
+            echo "::error::Repository secret PILOT_PASSWORD is not set. Add it (Settings → Secrets and variables → Actions) and run this workflow again."
+            echo "## ⛔ Android pilot Maestro did not run — repository secret \`PILOT_PASSWORD\` is not set" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "PILOT_PASSWORD is set"
+
+  apk:
+    name: Android staging APK
+    needs: preflight
+    uses: ./.github/workflows/android-staging-apk.yml
+    with:
+      site: ${{ inputs.site || 'https://claude-sorting-loader-view-o.xzm-team-staging-web.pages.dev' }}
+      bundle: false       # the app opens the site above; that workflow refuses anything but a staging site
+
+  pilot-e2e:
+    name: Android pilot E2E (emulator + Maestro)
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    concurrency:
+      group: staging-e2e-android     # one emulator on staging at a time, shared with the release tests
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: XZM-STAGING-apk
+          path: apk
+      - name: Find the APK
+        id: apk
+        run: echo "path=$(ls "$GITHUB_WORKSPACE"/apk/XZM-STAGING-*.apk | head -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Enable KVM (hardware speed for the emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/cache@v4
+        id: avd
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-google_apis-x86_64-pixel_6
+      - name: Create the emulator snapshot (first run only)
+        if: steps.avd.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: echo "snapshot ready"
+      - name: Wait until no release run is using staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1800"
+        run: bash scripts/release-tests/wait-staging.sh
+      - name: Install the staging APK and run the pilot Maestro flows
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK: ${{ steps.apk.outputs.path }}
+          SITE: ${{ inputs.site || 'https://claude-sorting-loader-view-o.xzm-team-staging-web.pages.dev' }}
+          PILOT_PASSWORD: ${{ secrets.PILOT_PASSWORD }}
+          OUT: ${{ github.workspace }}/android-pilot-evidence
+          MAESTRO_VERSION: 2.0.10
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/release-tests/android-pilot-e2e.sh
+      - name: Pilot screenshots and failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-pilot-evidence
+          path: android-pilot-evidence
+          retention-days: 30
+          if-no-files-found: warn
