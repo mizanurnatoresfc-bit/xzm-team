@@ -40,7 +40,7 @@ while :; do
         # is only "ahead in line" for us when it already uses staging.
         export OTHER_FIFO=0
         gh api "repos/$GITHUB_REPOSITORY/contents/scripts/release-tests/wait-staging.sh?ref=$sha" -H 'Accept: application/vnd.github.raw' 2>/dev/null \
-          | grep -q 'OTHER_FIFO' && OTHER_FIFO=1
+          | grep -Eq 'OTHER_FIFO|\$2 == "holding"' && OTHER_FIFO=1   # this version, or #363's equal "holding / waiting" queue (4c5f8d9)
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=50" \
           --jq '.jobs[] | select(.status == "in_progress" and ((.name | startswith("Web E2E")) or (.name | startswith("Android E2E"))))
                 | ([.steps[]? | select(.name == env.WAIT_STEP and .status == "completed")] | length > 0) as $using
