@@ -50,7 +50,7 @@ Because Android loads the live site, RC-1 reaches Android users at the same mome
 **D. Hold — new module or large, not for today ("নতুন মডিউল বন্ধ"):**
 EM-358 New ID cluster #359 / #360 / #361 / #363 (Web E2E + Android E2E failing; handles NID personal data), #330 HK-Expense-01, #323 SCC-FINAL-01 (68 files), #337 fleet driver panel, #339 RT-01A (failing), #350 / #314 / #308 Android test tooling, #175 APK size (touches signing workflow — not on release day).
 
-**E. Close as superseded / stale (Owner confirm):**
+**E. Closed 10 Dec ~06:20 Asia/Dhaka on the Owner's instruction (22 PRs, branches kept, reopenable):**
 - #352 → superseded by #355 (same register entry feature)
 - #134 → its signer check is already on `main` (`android-apk.yml` "signer differs" guard)
 - #197, #210 → superseded by #365
@@ -74,3 +74,7 @@ EM-358 New ID cluster #359 / #360 / #361 / #363 (Web E2E + Android E2E failing; 
 | RC-1 staging 5-role E2E | runs in CI on this PR |
 | Release checks (6) | 58 % |
 | Production release | 0 % — waits for Owner Approval |
+
+## 6. CI fix in this PR
+
+`release-tests.yml`: `queue: max` on the `staging-e2e-web` and `staging-e2e-android` job groups (Owner approved 10 Dec). Before it, a group held only one waiting run, so each new PR's run cancelled the one already waiting: #366's staging E2E was cancelled twice with no test step run. `android-apk.yml` already uses `queue: max`.
