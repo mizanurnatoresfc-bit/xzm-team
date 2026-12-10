@@ -62,6 +62,8 @@ async function newContext() {
 async function login(role) {
   const ctx = await newContext()
   const page = await ctx.newPage()
+  // a busy staging answers a page's first requests in up to ~20 s (run 48492941230: Employees Files rows came at 18 s); give every wait room
+  page.setDefaultTimeout(60000)
   const errors = []; page.on('pageerror', e => errors.push(e.message))
   await page.goto(BASE + '/login'); await settle(page)
   await page.getByLabel(/এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email/).fill(ROLES[role])
@@ -109,10 +111,10 @@ let employee = null, request = null, officialId = null
 // ---------- 1. Hub Manager: the seven steps ----------
 await step('Hub Manager: New ID application, seven steps', async () => {
   const { ctx, page, errors } = await login('mgr')
-  await page.goto(BASE + HOME); await page.locator('a.idf-card.main').waitFor({ timeout: 20000 })
+  await page.goto(BASE + HOME); await page.locator('a.idf-card.main').waitFor({ timeout: 60000 })
   check(await page.locator('a.idf-card[href="/app/employee/formats"]').count() === 0, 'Manager: no Format Studio card')
   await shot(page, '01-manager-home')
-  await page.goto(BASE + HOME + '/new'); await head(page, '১').waitFor({ timeout: 20000 })
+  await page.goto(BASE + HOME + '/new'); await head(page, '১').waitFor({ timeout: 60000 })
   // 1. NID front & back: the camera / gallery inputs, OCR on the phone fills the boxes
   check(await page.locator('.nid-paper[data-doc=nid_front] input[capture=environment]').count() === 1, 'step 1: camera button (Android back camera)')
   await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'demo-front.png', mimeType: 'image/png',
@@ -150,9 +152,9 @@ await step('Hub Manager: New ID application, seven steps', async () => {
   await page.waitForTimeout(1200)
   await box(page, 'রেফারেন্সের নাম').fill('DEMO Referrer')
   await shot(page, '04-step4-employment'); await next(page)
-  await page.waitForURL(/id-files\/new\/[0-9a-f-]{36}/, { timeout: 30000 })
+  await page.waitForURL(/id-files\/new\/[0-9a-f-]{36}/, { timeout: 60000 })
   employee = /new\/([0-9a-f-]{36})/.exec(page.url())[1]
-  await head(page, '৫').waitFor({ timeout: 30000 })
+  await head(page, '৫').waitFor({ timeout: 60000 })
   check(true, 'the draft was opened on the server after step 4')
   const kept = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
   check(!/2000-01-01|DEMO village/.test(kept) && !kept.includes(person.nid), 'NID, date of birth and address are not kept in the browser storage')
@@ -170,10 +172,10 @@ await step('Hub Manager: New ID application, seven steps', async () => {
   await shot(page, '05-step6-preview')
   await page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).click()
   const gaps = page.locator('.nid-step .da-error')
-  await Promise.race([page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).waitFor({ timeout: 20000 }), gaps.waitFor({ timeout: 20000 })]).catch(() => {})
+  await Promise.race([page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).waitFor({ timeout: 60000 }), gaps.waitFor({ timeout: 60000 })]).catch(() => {})
   if (await gaps.count()) throw new Error('the database still wants: ' + (await gaps.innerText()).replace(/\s+/g, ' ').slice(0, 200))
   await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
-  await head(page, '৭').waitFor({ timeout: 30000 })
+  await head(page, '৭').waitFor({ timeout: 60000 })
   const end = await page.locator('.nid-step').innerText()
   check(/যাচাইয়ের অপেক্ষায়/.test(end), 'step 7: waiting for review')
   check(/অনুমোদনের সময় বসবে/.test(end), 'no official ID before approval')
@@ -209,17 +211,17 @@ await step('database after sending', async () => {
 await step('Zonal Manager: review, approve, Employees Files, company Excel', async () => {
   if (!request) throw new Error('no request to decide')
   const { ctx, page, errors } = await login('zonal')
-  await page.goto(`${BASE}${HOME}/new/${employee}`); await head(page, '৭').waitFor({ timeout: 20000 })
+  await page.goto(`${BASE}${HOME}/new/${employee}`); await head(page, '৭').waitFor({ timeout: 60000 })
   check(await page.locator('.nid-paper').count() === 3, 'the review page shows the three papers to the Zonal Manager')
   await shot(page, '06-zonal-review')
   await page.goto(`${BASE}/app/zonal/requests?id=${request.id}`); await settle(page)
   const card = page.locator(`#rq-${request.id}`)
-  await card.waitFor({ timeout: 20000 })
+  await card.waitFor({ timeout: 60000 })
   await card.getByRole('button', { name: /অনুমোদন|Approve/ }).first().click()
   await page.locator('.da-modal').waitFor({ timeout: 10000 })
   officialId = await page.locator('.da-modal input[inputmode=numeric]').inputValue()
   await page.locator('.da-modal').getByRole('button', { name: /অনুমোদন নিশ্চিত|Confirm/ }).click()
-  await page.locator('.da-modal').waitFor({ state: 'detached', timeout: 30000 })
+  await page.locator('.da-modal').waitFor({ state: 'detached', timeout: 60000 })
   facts.officialId = officialId
   const emp = (await select(zonalApi, 'employees', `select=status,employee_code,profile_id&id=eq.${employee}`)).body?.[0]
   check(emp?.status === 'active' && String(emp?.employee_code) === String(officialId), 'approved: active with the official ID', JSON.stringify(emp))
@@ -230,12 +232,12 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
   check(files.length === 1 && files[0].kind === 'joining', 'the joining file was written by the approval itself', JSON.stringify(files))
   facts.joiningFile = files[0]?.record_no
 
-  await page.goto(`${BASE}${HOME}/files`); await page.locator('.idf-row').first().waitFor({ timeout: 20000 })
+  await page.goto(`${BASE}${HOME}/files`); await page.locator('.idf-row').first().waitFor({ timeout: 60000 })
   const row = page.locator('.idf-row', { hasText: person.name })
   check(await row.count() === 1, 'Employees Files lists the new person without any manual upload')
   await shot(page, '07-zonal-files')
   await row.getByRole('button', { name: /Company Format/ }).click()
-  await page.locator('.cfd .cfd-card').first().waitFor({ timeout: 30000 })
+  await page.locator('.cfd .cfd-card').first().waitFor({ timeout: 60000 })
   const cols = (await page.locator('.cfd .cfd-step').first().innerText()).split('কলাম:')[1] ?? ''
   const heads = cols.split('·').map(s => s.trim()).filter(Boolean)
   check(heads.length === 25, 'the company format has 25 columns', `${heads.length}: ${heads.join(' | ')}`)
@@ -246,7 +248,7 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
     ['Phn bill', /300/], ['Conveyance', /1500/], ['Reason', /DEMO release test/], ['Remarks', /EM-358 staging run/]]) check(re.test(cardText), `the Excel preview carries the ${what}`,
     what === 'date of birth' ? JSON.stringify((/Date Of Birth([\s\S]{0,40})/.exec(cardText) ?? [])[1] ?? '') : '')
   await shot(page, '08-zonal-company-format')
-  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.locator('.da-modal').getByRole('button', { name: /এক্সেল নামান|Download Excel/ }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('.da-modal').getByRole('button', { name: /এক্সেল নামান|Download Excel/ }).click()])
   const file = `${OUT}${download.suggestedFilename().replace(/[^\w.\-]+/g, '_')}`
   await download.saveAs(file)
   const xlsx = readFileSync(file).toString('utf8')   // a stored (uncompressed) zip: the sheet's text is readable as it is
@@ -260,7 +262,7 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
     && ((await select(zonalApi, 'hr_requests', `select=id&employee_id=eq.${employee}`)).body ?? []).length === 1, 'downloading the company Excel changed nothing')
   await page.locator('.da-modal').getByRole('button', { name: /^বন্ধ$|^Close$/ }).click()
   // Share: the joining file itself leaves, never a link. First a device with no share sheet (this browser, the Android web view), then one with it.
-  const [handed] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), row.getByRole('button', { name: /শেয়ার|Share/ }).click()])
+  const [handed] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), row.getByRole('button', { name: /শেয়ার|Share/ }).click()])
   check(/^Joining-File-.+\.xlsx$/.test(handed.suggestedFilename()), 'Share without a share sheet: the joining file is saved to the device instead', handed.suggestedFilename())
   await page.evaluate(() => {
     window.__shared = null
@@ -272,19 +274,19 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
   check(!!sheet && sheet.files.length === 1 && /^Joining-File-.+\.xlsx$/.test(sheet.files[0]) && !sheet.url && !sheet.text,
     'Share with a share sheet: one .xlsx file is handed over, with no link and no text', JSON.stringify(sheet))
 
-  await page.goto(`${BASE}${HOME}/files?emp=${employee}`); await page.locator('.idf-row').first().waitFor({ timeout: 20000 })
+  await page.goto(`${BASE}${HOME}/files?emp=${employee}`); await page.locator('.idf-row').first().waitFor({ timeout: 60000 })
   check(await page.locator('.idf-row').count() === 3, 'the Zonal Manager sees the three papers of the person', await page.locator('.idf-row').count())
   await page.locator('.idf-row', { hasText: /ছবি/ }).last().getByRole('button', { name: /দেখুন|View/ }).click()
-  await page.locator('.da-modal img').waitFor({ timeout: 20000 })
+  await page.locator('.da-modal img').waitFor({ timeout: 60000 })
   const src = await page.locator('.da-modal img').getAttribute('src')
   check(/\/object\/sign\/employee-docs\/.+token=/.test(src ?? ''), 'a paper opens inside the app through a signed, expiring link (never a public one)')
   check(await noSideScroll(page), 'files page at 390px: no sideways scroll')
   check(errors.length === 0, 'Zonal Manager: no script errors', errors.join(' | '))
   await shot(page, '09-zonal-paper')
   // Format Studio stays connected: the Zonal Manager has its card, and the studio lists the company's New ID sheet
-  await page.goto(BASE + HOME); await page.locator('a.idf-card.main').waitFor({ timeout: 20000 })
+  await page.goto(BASE + HOME); await page.locator('a.idf-card.main').waitFor({ timeout: 60000 })
   check(await page.locator('a.idf-card[href="/app/employee/formats"]').count() === 1, 'Zonal Manager: the Format Studio card is on the section home')
-  await page.goto(BASE + '/app/employee/formats'); await page.locator('.cs-list [role="tab"]').first().waitFor({ timeout: 20000 })
+  await page.goto(BASE + '/app/employee/formats'); await page.locator('.cs-list [role="tab"]').first().waitFor({ timeout: 60000 })
   // found by what it is (the Add New action, 25 columns), not by its display name: Format Studio shows the Bangla name when the company set one
   const newIdSheet = page.locator('.cs-list [role="tab"]').filter({ hasText: 'নতুন কর্মী (Add New)' }).filter({ hasText: '25টি কলাম' })
   check(await newIdSheet.count() === 1, 'Format Studio opens and lists the New ID company sheet (Add New, 25 columns)',
@@ -309,7 +311,7 @@ async function choose(page, label, text) {
 await step('Zonal Manager: company 25-column Excel before submit', async () => {
   const { ctx, page, errors } = await login('zonal')
   const z = { name: `DEMO EM358 PRE ${run}`, mobile: `0178${run.slice(1)}`, alt: `0188${run.slice(1)}`, nid: `8${run}${run.slice(0, 4)}`.slice(0, 13) }
-  await page.goto(BASE + HOME + '/new'); await head(page, '১').waitFor({ timeout: 20000 })
+  await page.goto(BASE + HOME + '/new'); await head(page, '১').waitFor({ timeout: 60000 })
   await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'pre-front.png', mimeType: 'image/png', buffer: await picture(page, '#64748b') })
   await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'pre-back.png', mimeType: 'image/png', buffer: await picture(page, '#475569') })
   await page.waitForFunction(() => !/কার্ড পড়া হচ্ছে/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 120000 }).catch(() => {})
@@ -332,17 +334,17 @@ await step('Zonal Manager: company 25-column Excel before submit', async () => {
   if (await page.locator('.nid-step label.da-field', { hasText: 'রিপোর্টিং ম্যানেজার' }).count()) await choose(page, 'রিপোর্টিং ম্যানেজার')
   await box(page, 'রেফারেন্সের নাম').fill('DEMO Referrer')
   await next(page)
-  await page.waitForURL(/id-files\/new\/[0-9a-f-]{36}/, { timeout: 30000 })
+  await page.waitForURL(/id-files\/new\/[0-9a-f-]{36}/, { timeout: 60000 })
   zonalDraft = /new\/([0-9a-f-]{36})/.exec(page.url())[1]
-  await head(page, '৫').waitFor({ timeout: 30000 })
+  await head(page, '৫').waitFor({ timeout: 60000 })
   await box(page, 'Basic').fill('9100'); await box(page, 'Conveyance').fill('700')
   await next(page); await head(page, '৬').waitFor({ timeout: 15000 })
   await box(page, 'কারণ (Reason)').fill('DEMO pre-submit Excel')
   check(await page.locator('.nid-excel').count() === 1, 'step 6: the Zonal Manager is offered the company Excel before submit')
   await page.locator('.nid-excel button').click()
-  await page.locator('.cfd .cfd-card').first().waitFor({ timeout: 30000 })
+  await page.locator('.cfd .cfd-card').first().waitFor({ timeout: 60000 })
   await shot(page, '08b-zonal-excel-before-submit')
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.locator('.da-modal').getByRole('button', { name: /এক্সেল নামান|Download Excel/ }).click()])
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('.da-modal').getByRole('button', { name: /এক্সেল নামান|Download Excel/ }).click()])
   const file = `${OUT}pre-submit-${dl.suggestedFilename().replace(/[^\w.\-]+/g, '_')}`
   await dl.saveAs(file)
   const xlsx = readFileSync(file).toString('utf8')
@@ -369,7 +371,7 @@ await step('tidy up the pre-submit draft', async () => {
 await step('Hub Manager afterwards; Staff', async () => {
   if (!employee) throw new Error('no application')
   const { ctx, page } = await login('mgr')
-  await page.goto(`${BASE}${HOME}/new/${employee}`); await head(page, '৭').waitFor({ timeout: 20000 })
+  await page.goto(`${BASE}${HOME}/new/${employee}`); await head(page, '৭').waitFor({ timeout: 60000 })
   const text = await page.locator('.nid-step').innerText()
   check(/অনুমোদিত/.test(text) && (!officialId || text.includes(String(officialId))), 'the Manager sees it approved, with the official ID')
   check(await page.locator('.nid-paper').count() === 1, 'of the papers the Manager now sees the photo only', await page.locator('.nid-paper').count())
