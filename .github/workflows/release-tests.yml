@@ -98,7 +98,8 @@ jobs:
     # One run at a time on staging: the HK-04 test writes the DEMO Hub's day and flips the global register switch.
     concurrency:
       group: staging-e2e-web
-      cancel-in-progress: false
+      # queue: max keeps every waiting run in line; without it a newer PR's run cancels the one already waiting
+      queue: max
     defaults:
       run:
         working-directory: web
@@ -164,7 +165,8 @@ jobs:
     timeout-minutes: 95   # includes up to 30 min waiting for staging and this run's web tests (wait-staging.sh)
     concurrency:
       group: staging-e2e-android
-      cancel-in-progress: false
+      # queue: max keeps every waiting run in line; without it a newer PR's run cancels the one already waiting
+      queue: max
     steps:
       - uses: actions/checkout@v4
         with:
