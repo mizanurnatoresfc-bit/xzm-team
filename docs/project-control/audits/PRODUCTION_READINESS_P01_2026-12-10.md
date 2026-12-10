@@ -24,7 +24,7 @@ applied**: `docs/PROD_HOTFIX_2026-12-09_att_sheet_get.sql`; rehearsal 7/7 (test 
 
 | PR | State | What is left |
 |---|---|---|
-| #323 SCC | CI re-running on `6e47e4f` | Owner: production order = HK-04 split (#326 files) → `20261202120000` → `20261206130000` → `20261206140000` → `20261208160000`, then frontend. Staging lacks nothing from this list except what #364's hotfix note says. |
+| #323 SCC | CI re-running on `6e47e4f` | Owner: production order = HK-04 split (#326 files) → `20261202120000` → `20261206130000` → `20261206140000` → `20261208160000`, then frontend. Staging already has all five (checked 2026-12-10). Production has only the twelve earlier #226 files. |
 | #343 → #346 | on latest main, CI re-running | Owner: which permissions each production role gets; Data Entry/Driver/Helper post defaults; the rider holding `Manager`; then Super Admin runs dry run → pilot hub → rest. |
 | #333 → #334 | on latest main, CI re-running | SMS gateway secret (`SMS_WEBHOOK_URL`); staging apply; deploy `account-claim` edge function — all Owner. |
 | #338 | green, clean | Owner merge; production `auth-login` deploy still pending since 2026-12-03. |
