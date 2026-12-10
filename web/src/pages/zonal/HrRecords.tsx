@@ -1,6 +1,6 @@
 // Employee records: every joining / exit / transfer file written on approval, with filters and the Excel download.
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../../components/AppShell'
 import { DataTable } from '../../components/DataTable'
 import { Icon } from '../../components/Icon'
@@ -10,8 +10,14 @@ import { RECORD, downloadRecord, downloadRecords, lifeFriendly, lifecycle, type 
 import { usePrefs } from '../../lib/prefs'
 import { Badge, Field, Stat, useLoad } from '../accounts/ui'
 import { useOrg } from '../hr/common'
+import { SystemEmployeeRecords } from './SystemEmployeeRecords'
 
 export function HrRecords() {
+  const [params] = useSearchParams()
+  return params.get('view') === 'archive' ? <ArchivedApprovalFiles /> : <SystemEmployeeRecords />
+}
+
+function ArchivedApprovalFiles() {
   const { L, n } = usePrefs()
   const o = useOrg()
   const [f, setF] = useState({ zone: '', hub: '', kind: '', status: '', from: todayDhaka().slice(0, 8) + '01', to: '' })
@@ -24,7 +30,7 @@ export function HrRecords() {
 
   return <AppShell title={L('কর্মী রেকর্ড', 'Employee records')}
     subtitle={L('অনুমোদনের সময় তৈরি হওয়া সব ফাইল — যোগদান, বিদায় (চূড়ান্ত হিসাবসহ) ও বদলি — কোম্পানির ফরম্যাটে।', 'Every file written on approval — joining, exit (with final accounts) and transfer — in the company format.')}
-    actions={<><Link to="/app/zonal/requests" className="btn-ghost">{L('অনুরোধ ইনবক্স', 'Request inbox')}</Link>
+    actions={<><Link to="/app/employee/records" className="btn-ghost">{L('সম্পন্ন কাজের রেকর্ড', 'Completed work')}</Link>
       <button className="secondary" disabled={!rows.length} onClick={() => downloadRecords(rows, `Employee-Records-${f.from || 'all'}${f.to ? `-${f.to}` : ''}.xlsx`)}>
         <Icon name="xls" size={16} />{L('সবগুলো এক ফাইলে নামান', 'Download all in one file')}</button></>}>
     <div className="da-stats">

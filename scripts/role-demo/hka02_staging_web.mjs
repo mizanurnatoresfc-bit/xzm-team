@@ -207,11 +207,16 @@ try {
     const mc = card(p, 'DEMO Hub Manager')
     await until(async () => await mc.count() > 0 && (await mc.getByRole('button', { name: 'অনুমোদন' }).count() > 0 || /অনুমোদিত/.test(await mc.innerText())))
     if (await mc.getByRole('button', { name: 'অনুমোদন' }).count()) { await mc.getByRole('button', { name: 'অনুমোদন' }).click(); await until(async () => await mc.getByRole('button', { name: 'অনুমোদন' }).count() === 0) }
-    const own = (await rpcK(p, 'hk4_day', { p_hub: hubId, p_date: today })).body?.people?.find(x => x.name === 'DEMO Hub Manager')?.entry
+    const people = (await rpcK(p, 'hk4_day', { p_hub: hubId, p_date: today })).body?.people ?? []
+    const own = people.find(x => x.name === 'DEMO Hub Manager')?.entry
     check(own?.status === 'approved', '5 zonal: approves the hub manager\'s own entry', own?.status); await shot(p, '5-zonal-pickup')
+    // Approved entries can already exist when a staging run is repeated on the same day.
+    const approved = people.filter(x => x.entry?.status === 'approved')
+    const hasDemoEntries = ['DEMO Rider', 'DEMO Staff', 'DEMO Hub Manager'].every(name => approved.some(x => x.name === name))
+    const expected = approved.reduce((sum, x) => sum + Number(x.entry.pickup_parcels), 0)
     const day = (await rpcK(p, 'hk_register_day', { p_hub: hubId, p_kind: 'pickup_return', p_date: today })).body
-    check(day?.extra?.source === 'hk4' && Number(day?.figures?.pickup_parcels) === 12 && day?.state !== 'final',
-      '5 zonal: daily main register reads HK-04 with only approved numbers (rider 5 + staff 3 + manager 4 = 12), not final while the day is open', `${day?.figures?.pickup_parcels} ${day?.state}`)
+    check(hasDemoEntries && expected > 0 && day?.extra?.source === 'hk4' && Number(day?.figures?.pickup_parcels) === expected && day?.state !== 'final',
+      '5 zonal: the open daily register equals the sum of approved HK-04 pickup entries', `${day?.figures?.pickup_parcels} actual / ${expected} approved · ${day?.state}`)
     await go(p, `/app/registers?book=pickup_return&hub=${hubId}&d=${today}`)
     check(await until(async () => /DEMO Rider/.test(await main(p))), '5 zonal: the archive day page lists the entries by name'); await shot(p, '5-zonal-archive-day')
     await go(p, `/app/registers?book=pickup_return&hub=${hubId}&m=${today.slice(0, 7)}`)

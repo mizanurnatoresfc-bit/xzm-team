@@ -30,6 +30,7 @@ import { usePrefs } from '../../lib/prefs'
 import { supabase } from '../../lib/supabase'
 import { CONDITION, office } from '../../lib/office'
 import { fleet } from '../../lib/fleet'
+import { sorting, type MyRoute } from '../../lib/sorting'
 import { useLiveLoad, wf } from '../../lib/workforce'
 import { selfAtt, selfAttFriendly, type MyAttToday } from '../../lib/selfAtt'
 import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
@@ -61,7 +62,7 @@ export function StaffPanel() {
   const today = todayDhaka()
   const d = useLoad(async () => {
     const [home, me] = await Promise.all([quiet(dashboard.home(), null), quiet(hrReq.myEmployee(), null)])
-    const [acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm] = await Promise.all([
+    const [acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm, sort] = await Promise.all([
       quiet(da.myAccounts(addDays(today, -30), today), null),
       quiet(da.myClaims(30), [] as Claim[]),
       quiet(issues.panels(), null),
@@ -75,8 +76,9 @@ export function StaffPanel() {
       quiet(fleet.mine(), null),
       quiet(issues.zoneGroups(), [] as ZoneGroup[]),
       quiet(issues.zoneContacts(), null as ZoneContacts | null),
+      quiet(sorting.myRoutes(), [] as MyRoute[]),   // on-duty sorter / loader: their routes and today's load
     ])
-    return { home, me, acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm }
+    return { home, me, acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm, sort }
   }, [])
   const v = d.data
   const layout = useLoad(() => staffPanel.mine(), [])
@@ -252,6 +254,8 @@ export function StaffPanel() {
 
       {(v?.car?.vehicles.length ?? 0) > 0 && <div className="nv-rows">{row('/app/fleet/mine', 'o', 'truck', `${L('আমার গাড়ি', 'My vehicle')} — ${v!.car!.vehicles[0].name}`,
         L('হাব রিপোর্ট, তেল/স্লিপ, সার্ভিস রিকুইজিশন, গ্যারেজ বিল ও খরচ', 'Hub report, fuel slip, service request, garage bills and costs'))}</div>}
+      {(v?.sort.length ?? 0) > 0 && <div className="nv-rows">{row('/app/fleet/mine', 'o', 'box', `${L('আমার সর্টিং ডিউটি', 'My sorting duty')} — ${v!.sort[0].center_name}`,
+        v!.sort.some(r => r.loads > 0 && !r.trip_id) ? L('আজকের লোড তৈরি — গাড়ি ছাড়ুন', "Today's load is ready — start the trip") : L('রুট, আজকের লোড ও শুটিং ট্রিপ', "Routes, today's load and the trip"))}</div>}
     </>,
     complaint: () => <>
       {ok('/app/issues') && <>
