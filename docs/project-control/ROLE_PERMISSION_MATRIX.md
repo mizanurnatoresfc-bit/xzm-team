@@ -1,6 +1,6 @@
 # Role Permission Matrix — Driver, Helper, Loader, Data Entry, Staff
 
-Status: **proposal for the owner**. Nothing here is applied anywhere. Prepared 2026-12-06 on top of PR #343.
+Status: **§3 approved by the owner 2026-12-10**; implemented in `supabase/migrations/20261210130000_worker_role_permission_matrix.sql` (add-only), tested in `supabase/tests/99zzzz_worker_role_permission_matrix.sql`. Not applied to production. Prepared 2026-12-06 on top of PR #343.
 
 ## 1. How access actually works today (read from the code)
 
@@ -39,7 +39,7 @@ Scope column: **H** = given at the employee's hub, **Z** = zone. ✅ = proposed,
 | `ops.issue.create` | ✅ | ✅ | ✅ | ✅ | ✅ | anyone can report a problem |
 | Own vehicle, crew checklist | (own) | (own) | (own) | — | — | `vehicle_is_crew` |
 | `sorting.driver.view` / `.create` (others' trip reports) | — | — | — | — | — | own trip report already works via `driver_id = my_employee_id()`; `.create` is for the zone office |
-| `sorting.fuel.create` | — | ✅ Z | — | — | — | fuel RPC checks this permission; a driver cannot write a fuel slip today without it |
+| `sorting.fuel.create` | — | ✅ Z | — | — | — | fuel RPC checks this permission **at zone scope only** (`has_permission(…, zone, null)`). A driver role given at a hub does not pass it; see §5.5 |
 | `sorting.fuel.view` | — | — | — | — | — | own requests already readable (`employee_id = my_employee_id()`) |
 | `sorting.parcel.view` | — | — | — | ✅ H | — | see the hub's parcel handovers they load |
 | `sorting.parcel.create` | — | — | — | — | — | write/receive handovers stays with sorter/supervisor/hub manager; a loader starts dispatch via the shift role (tested in #344) |
@@ -66,7 +66,10 @@ Test evidence (local PostgreSQL 16, all migrations): `supabase/tests/99zzz_desig
 
 ## 5. Owner decisions needed (nothing done without approval)
 
-1. Approve the matrix in §3 (or change it). Then one migration seeds `loader`, `driver`, `helper`, `data_entry` with `on conflict (code) do nothing` and adds the permissions — making the hand-made production roles reproducible on staging.
+1. ~~Approve the matrix in §3~~ — approved 2026-12-10. The migration seeds `loader`, `driver`, `helper`, `data_entry` with `on conflict (code) do nothing` and adds the permissions — making the hand-made production roles reproducible on staging.
 2. Post defaults: Data Entry → `data_entry`, Driver → `driver`, Helper → `helper` (today all `staff`). Fixing a post default creates new gaps; the batch tool above then fixes them the same safe way.
 3. Production apply of #343 + this branch, then the dry run → pilot hub → rest → (undo if needed). No production change has been made.
 4. Hub transfer: the gap report only checks that the role is held, not that it is held **at the employee's current hub**. A transferred rider keeps the role at the old hub. Recommend a follow-up "wrong hub" report; not changed here because removing a role at the old hub is a revoke, not add-only.
+5. **Driver fuel slips need a zone-scope driver role.** The sync tool (#343/#346) gives a post's role at the employee's **hub**; the fuel RPC checks `sorting.fuel.create` at **zone** level, so a hub-scoped driver still cannot write a fuel slip (proved in the matrix test). Options: (a) give sorting-center drivers the `driver` role for their zone by hand (then their other driver permissions — issue report, own-hub expense — also reach every hub of that zone); (b) change the fuel RPC to also accept a grant at the driver's own hub; (c) leave fuel slips with the zone office as today. Not changed without a decision.
+6. `hk.expense.view` for staff / driver / data_entry is granted only where that permission exists (it comes with #330). If #330 is merged **after** this migration ran on a database, data_entry will lack it (#330 itself grants staff, rider, driver); re-run the grant line once.
+
