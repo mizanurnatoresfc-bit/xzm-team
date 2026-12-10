@@ -56,9 +56,13 @@ async function login(role, size = phone) {
   await page.getByLabel(/^পাসওয়ার্ড$|^Password$/).fill(PASSWORD)
   await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
   // auth-login allows 20 sign-ins per address in 10 minutes; one retry after a pause instead of failing the whole run
-  try { await page.waitForURL(/\/app/, { timeout: 20000 }) } catch {
-    await page.waitForTimeout(70000); await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
-    await page.waitForURL(/\/app/, { timeout: 20000 })
+  // a slow staging /token (20 s+) still signs in: wait for it, and press Sign in again only if the page is still the login form
+  try { await page.waitForURL(/\/app/, { timeout: 45000 }) } catch {
+    await page.waitForTimeout(70000)
+    if (!/\/app/.test(page.url())) {
+      await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
+      await page.waitForURL(/\/app/, { timeout: 45000 })
+    }
   }
   await settle(page)
   return { ctx, page, errors }
