@@ -36,6 +36,7 @@ const Hubs = lazy(() => import('./pages/org/Hubs').then(m => ({ default: m.Hubs 
 const StaffList = lazy(() => import('./pages/staff/StaffList').then(m => ({ default: m.StaffList })))
 const EmployeeProfile = lazy(() => import('./pages/hr/EmployeeProfile').then(m => ({ default: m.EmployeeProfile })))
 const ImportEmployees = lazy(() => import('./pages/hr/ImportEmployees').then(m => ({ default: m.ImportEmployees })))
+const CompanyFormatDownload = lazy(() => import('./pages/hr/CompanyFormatDownload').then(m => ({ default: m.CompanyFormatDownload })))
 const FormatStudio = lazy(() => import('./pages/hr/CompanySheets').then(m => ({ default: m.FormatStudio })))
 const FieldSettings = lazy(() => import('./pages/hr/FieldSettings').then(m => ({ default: m.FieldSettings })))
 const Referrals = lazy(() => import('./pages/hr/Referrals').then(m => ({ default: m.Referrals })))
@@ -319,6 +320,7 @@ export default function App() {
       <Route path="/app/training" element={<Training />} />
       <Route path="/app/zonal/assistant" element={<ZonalAssistant />} />
       <Route path="/app/employee/fields" element={<FieldSettings />} />
+      <Route path="/app/employee/formats/download" element={<CompanyFormatDownload />} />
       <Route path="/app/employee/formats" element={<FormatStudio />} />
       {/* হাজিরা খাতা: one page for staff, hub manager and zonal manager; what it shows follows the person's permissions.
           The old addresses (also inside saved notifications) lead here. */}

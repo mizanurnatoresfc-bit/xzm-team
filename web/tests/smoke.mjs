@@ -144,9 +144,9 @@ try {
     let sheetsOn = false
     const sc = (head, src, more = {}) => ({ head, src, ...more })
     const sheetRows = [
-      { id: 'cs1', name: 'New Admin & Rider ID Creat Information', name_bn: 'নতুন আইডি তৈরির শিট', source: 'staff', kind: null, format_id: null, title: 'New Admin & Rider ID Creat Format', title_at: null, file_name: null, sort_order: 10, archived_at: null,
+      { id: 'cs1', name: 'New Admin & Rider ID Creat Information', name_bn: 'নতুন আইডি তৈরির শিট', source: 'staff', action: 'add_new', kind: null, format_id: null, title: 'New Admin & Rider ID Creat Format', title_at: null, file_name: null, sort_order: 10, archived_at: null,
         columns: [sc('SL', 'sl'), sc('Name', 'emp:full_name'), sc('Phone Number', 'emp:mobile'), sc('Employee Picture', 'doc:photo'), sc('Basic', 'emp:basic_salary'), sc('Remarks', 'blank')] },
-      { id: 'cs3', name: 'Transfer - 02 (with salary)', name_bn: 'আইডি বদলির শিট — বেতনসহ', source: 'requests', kind: 'id_transfer', format_id: null, title: 'Admin & Rider ID Create Information', title_at: [4, 7], file_name: 'Transfer - 02.xlsx', sort_order: 30, archived_at: null,
+      { id: 'cs3', name: 'Transfer - 02 (with salary)', name_bn: 'আইডি বদলির শিট — বেতনসহ', source: 'requests', action: 'transfer', kind: 'id_transfer', format_id: null, title: 'Admin & Rider ID Create Information', title_at: [4, 7], file_name: 'Transfer - 02.xlsx', sort_order: 30, archived_at: null,
         columns: [sc('SL', 'sl'), sc('Name', 'emp:full_name|req:full_name'), sc('Phone Number', 'emp:mobile'), sc('ID', 'emp:employee_code|req:employee_code'), sc('Designation', 'emp:position_name|req:position'),
           sc('Old Hub', 'req.hub|req:from_hub'), sc('New Hub Name', 'req:to_hub'), sc('Date Of Birth', 'emp:date_of_birth'), sc('NID/ Birth Certificate Number', 'emp:nid_number'), sc('Transfer Raferance Name & ID', 'ref'),
           sc('Basic', 'emp:basic_salary', { group: 'Previous Salary System' }), sc('Fuyel/Phn Bill', 'emp:transport_allowance', { group: 'Previous Salary System' }), sc('Commision', 'emp:commission', { group: 'Previous Salary System' }),
@@ -237,6 +237,9 @@ try {
       if (u.includes('rpc/my_permissions')) return j(plainStaff ? [{ permission_code: 'hr.attendance.self', scope_type: 'global', zone_id: null, hub_id: null, is_super: false }]
         : [{ permission_code: '*', scope_type: 'global', zone_id: null, hub_id: null, is_super: true }])
       // কোম্পানি শিট: the company's own Excel layouts, two transfer requests waiting, and what the staff records say about those two people
+      if (u.includes('rpc/hr_system_file_history')) return j([{ id: 'system-transfer-1', action: 'transfer', employee_name: 'Rahim Sheikh', employee_code: '5001',
+        from_hub: 'Lalpur', to_hub: 'Natore Sadar', from_status: null, to_status: null, effective_date: dhakaToday,
+        reason: 'Transfer approved', completed_by: 'Owner', completed_at: dhakaToday + 'T05:00:00Z' }])
       if (sheetsOn && u.includes('/rest/v1/company_sheets')) { if (r.request().method() === 'GET') return j(sheetRows)
         flowCalls.push({ fn: 'company_sheets', method: r.request().method(), ...r.request().postDataJSON() }); return j(null) }
       if (sheetsOn && u.includes('/rest/v1/hr_request_formats')) { if (r.request().method() === 'GET') return j(sheetFormats)
@@ -1795,12 +1798,44 @@ try {
         && await firstRow.locator('a[href^="tel:"]').count() >= 2 && await firstRow.locator('a[href*="wa.me"]').count() === 1
       : await firstRow.getByRole('button', { name: 'দেখুন' }).count() === 1 && await firstRow.locator('.row-acts').count() === 1,
       `${size}: every row has its actions menu and a View / Edit button${scCards ? ' (three-line card)' : ''}`)
-    // Company Format: one dialog for every format — it lists the actions and the zone's formats, nothing is hard-coded in the page
-    { await page.getByRole('button', { name: 'Company Format' }).first().click(); await page.waitForSelector('.cfd', { timeout: 8000 }).catch(() => {})
-      const acts = await page.locator('.cfd-pills .chip-toggle').count()
-      check(acts === 6 && await page.locator('.cfd-pills').innerText().then(t => ['Add New', 'Active', 'Inactive', 'Transfer'].every(x => t.includes(x))),
-        `${size}: Company Format opens one dialog with Add New, Active, Inactive, Transfer, the list and other formats`)
-      await page.locator('.da-modal-acts button, .modal-actions button').first().click().catch(() => {}); await page.waitForFunction(() => !document.querySelector('.cfd'), null, { timeout: 4000 }).catch(() => {}) }
+    // Company Excel and completed-work Excel have separate pages and contents.
+    { sheetsOn = true
+      const files = await ctx.newPage()
+      const writes = []
+      files.on('request', request => {
+        if (/\/rest\/v1\/(?:employees|hr_requests)(?:\?|$)|\/rpc\/hr_(?:transfer_employee|change_status|request_update|request_submit)/.test(request.url())
+          && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) writes.push(request.url())
+      })
+      await files.goto(`${BASE}/app/employee/formats/download`)
+      await files.waitForSelector('.cfd-pills .chip-toggle')
+      const actions = await files.locator('.cfd-pills .chip-toggle').allTextContents()
+      check(actions.join('|') === 'আইডি খোলা|Active|Inactive|Transfer', `${size}: company download lists the four operations`)
+      await files.getByRole('button', { name: 'Transfer', exact: true }).click()
+      const pickHub = async (combo, label) => {
+        if (await combo.evaluate(el => el.tagName === 'SELECT')) await combo.selectOption({ label })
+        else {
+          await combo.click()
+          await files.getByRole('option', { name: label, exact: true }).click()
+        }
+      }
+      const filters = files.locator('section.panel').filter({ has: files.getByRole('group', { name: 'কাজের ধরন' }) })
+      await pickHub(filters.getByRole('combobox').nth(1), 'Lalpur')
+      await files.getByRole('checkbox', { name: /Staff 01/ }).check()
+      await files.getByRole('button', { name: /Excel প্রিভিউ/ }).click()
+      const preview = files.getByRole('dialog')
+      await preview.getByText('Rahim Sheikh', { exact: true }).first().waitFor()
+      await pickHub(preview.locator('.hr-form').getByRole('combobox'), 'Natore Sadar')
+      const [company] = await Promise.all([files.waitForEvent('download'), preview.getByRole('button', { name: 'এক্সেল নামান' }).click()])
+      const companyData = readFileSync(await company.path()).toString('utf8')
+      check(company.suggestedFilename().startsWith('Transfer - 02 ') && companyData.includes('New Hub Name') && companyData.includes('Natore Sadar') && writes.length === 0,
+        `${size}: company Excel uses the template and does not apply or submit an employee change`)
+      await files.goto(`${BASE}/app/employee/records`)
+      const [system] = await Promise.all([files.waitForEvent('download'), files.getByRole('button', { name: 'সিস্টেম Excel' }).click()])
+      const systemData = readFileSync(await system.path()).toString('utf8')
+      check(system.suggestedFilename().startsWith('System-transfer-') && ['From Hub', 'Lalpur', 'To Hub', 'Natore Sadar', 'Transfer approved'].every(x => systemData.includes(x)) && writes.length === 0,
+        `${size}: completed work downloads a distinct system Excel with the original and destination hubs`)
+      await files.close()
+      sheetsOn = false }
     await page.locator('.eb-chips .chip-toggle').last().click()
     check(await staffRowsShown() === 1, `${size}: the leave chip shows who is on leave today`)
     await page.locator('.eb-chips .chip-toggle').first().click()
