@@ -202,6 +202,9 @@ export const HR: Group = panel('hr', 'users', 'কর্মী ব্যবস�
       { to: '/app/staff/list/official', icon: 'users', bn: 'অফিসিয়াল কর্মী', en: 'Official Employee', perms: null, count: 'official' },
       { to: '/app/employee/profile-gaps', icon: 'form', bn: 'প্রোফাইল পূর্ণতা (আইডির তথ্য)', en: 'Profile completeness', perms: ['hr.employee.view'] },
   ] },
+  { bn: 'কর্মী আইডি ও ফাইল ব্যবস্থাপনা', en: 'Employee ID & Files Management', items: [
+      { to: '/app/employee/id-files', icon: 'userplus', bn: 'আইডি ও ফাইল ব্যবস্থাপনা', en: 'ID & Files Management', hint: { bn: 'নতুন আইডি (৭ ধাপ), আবেদন, কর্মীর ফাইল, ফরমেট স্টুডিও', en: 'New ID (7 steps), applications, employee files, Format Studio' }, perms: ['hr.application.create', 'hr.request.approve', 'hr.company_format.view'] },
+  ] },
   { bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', items: [
       { to: '/app/zonal/requests', icon: 'form', bn: 'কর্মী ব্যবস্থাপনা অনুরোধ', en: 'Employee requests', perms: ['hr.request.approve'], count: 'hrreq' },
   ] },
@@ -524,7 +527,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   // A staff member (level 0) gets no Employee department heading for the one or two HR pages they may open: those are plain main rows.
   const hrAll = own(hrG).map(section => ({ ...section, items: section.items.map(item => employeeAccess?.view === 'zonal' && item.to.startsWith('/app/staff/list/') ? { ...item, bn: item.bn + ' ব্যবস্থাপনা', en: item.en + ' Management' } : item) }))
   const hrSecs = level === 0 ? [] : employeeAccess?.view === 'manager'
-    ? hrAll.map(section => ({ ...section, items: section.items.filter(item => item.to.startsWith('/app/staff/list/')) })).filter(section => section.items.length)
+    ? hrAll.map(section => ({ ...section, items: section.items.filter(item => item.to.startsWith('/app/staff/list/') || item.to === '/app/employee/id-files') })).filter(section => section.items.length)
     : hrAll
   if (level === 0) zoneRows.push(...hrAll.flatMap(sc => sc.items))
   const routesSecs = own(routesG)

@@ -1,0 +1,298 @@
+// EM-358 Priority Release 01 — the New ID flow on the STAGING website, DEMO Hub, with the real DEMO accounts.
+//   Hub Manager (phone, 390px): seven steps with three real photo uploads to the private bucket → sent once.
+//   Zonal Manager: finds it in the inbox, opens the full application with all three papers, approves it with the next official ID,
+//                  finds the joining file in Employees Files by itself, opens the company-format Excel (25 columns, nothing blank
+//                  for this person) and downloads it; opens a paper inside the app.
+//   Hub Manager again: sees "approved" and the official ID; no company format; of the papers only the photo.
+//   Staff: the section does not open.
+// What it writes on staging: one DEMO applicant per run (made-up name, phone and NID — no real person), who is approved and then
+// taken out again as a wrong entry (hr_remove_wrong_entry), so the DEMO Hub's staff lists stay as they were. The joining file of the
+// run stays in the archive as the test joining file. Logs and screenshots show only the made-up person.
+//
+//   cd web && VITE_SUPABASE_URL=https://mbpjvqeizwjjsvnbjerb.supabase.co VITE_SUPABASE_ANON_KEY=<staging key> npx vite build --outDir dist-staging
+//   DEMO_PASSWORD=<staging DEMO password> STAGING_KEY=<staging key> PORT=4299 node scripts/role-demo/em358_staging_web.mjs
+import { spawn } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { HUB_CODES, apiLogin, rpc, select } from '../release-tests/lib.mjs'
+
+const WEB = new URL('../../web/', import.meta.url).pathname
+const DIST = WEB + 'dist-staging'
+const STAGING = 'mbpjvqeizwjjsvnbjerb', PRODUCTION = 'ndgnhvbpmtxrpplgsslz'
+const bundle = readdirSync(DIST + '/assets').filter(f => f.endsWith('.js')).map(f => readFileSync(`${DIST}/assets/${f}`, 'utf8')).join('')
+if (!bundle.includes(STAGING) || bundle.includes(PRODUCTION)) throw new Error('dist-staging is not a staging-only build')
+const PASSWORD = process.env.DEMO_PASSWORD
+if (!PASSWORD || !process.env.STAGING_KEY) throw new Error('set DEMO_PASSWORD and STAGING_KEY (staging publishable key)')
+const { chromium } = createRequire(WEB)('playwright')
+const OUT = process.env.OUT || WEB + 'role-demo-out/em358-staging/'
+mkdirSync(OUT, { recursive: true })
+const PORT = Number(process.env.PORT || 4299), LOCAL = `http://localhost:${PORT}`
+// the test browser answers the staging site's own address from this checkout's staging build (auth-login accepts that origin)
+const BASE = 'https://staging.xzmteam.com'
+const server = spawn('npx', ['vite', 'preview', '--outDir', DIST, '--port', String(PORT), '--strictPort'], { cwd: WEB, stdio: 'ignore' })
+process.on('exit', () => { try { server.kill() } catch { /* gone */ } })
+for (let i = 0; i < 40; i++) { try { if ((await fetch(LOCAL)).ok) break } catch { /* not up */ } await new Promise(r => setTimeout(r, 250)) }
+
+let passed = 0, failed = 0
+const results = []
+const check = (ok, what, got = '') => { ok ? passed++ : failed++; results.push({ ok: !!ok, what, got: ok ? undefined : String(got) }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${!ok && got !== '' ? `  [${got}]` : ''}`) }
+const step = async (what, fn) => { try { await fn() } catch (e) { check(false, what, String(e.message).split('\n')[0]) } }
+
+const ROLES = { zonal: '2@xzm.com', mgr: '3@xzm.com', staff: '4@xzm.com' }
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
+const proxyUrl = process.env.HTTPS_PROXY || process.env.https_proxy
+const browser = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
+  ...(proxyUrl ? { proxy: { server: proxyUrl, bypass: 'localhost,127.0.0.1' } } : {}) })
+const shot = (page, n) => page.screenshot({ path: `${OUT}${n}.png`, fullPage: true }).catch(() => {})
+const settle = async page => { await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(500) }
+const noSideScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
+
+async function newContext() {
+  const ctx = await browser.newContext({ ...phone, locale: 'bn-BD', timezoneId: 'Asia/Dhaka', acceptDownloads: true })
+  await ctx.route(/fonts\.(googleapis|gstatic)|openstreetmap\.org/, r => r.abort())
+  await ctx.route(u => u.origin === BASE, async r => {
+    const u = new URL(r.request().url())
+    const res = await fetch(LOCAL + u.pathname + u.search)
+    return r.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) })
+  })
+  return ctx
+}
+async function login(role) {
+  const ctx = await newContext()
+  const page = await ctx.newPage()
+  const errors = []; page.on('pageerror', e => errors.push(e.message))
+  await page.goto(BASE + '/login'); await settle(page)
+  await page.getByLabel(/এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email/).fill(ROLES[role])
+  await page.getByLabel(/^পাসওয়ার্ড$|^Password$/).fill(PASSWORD)
+  await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
+  try { await page.waitForURL(/\/app/, { timeout: 20000 }) } catch {
+    await page.waitForTimeout(70000); await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
+    await page.waitForURL(/\/app/, { timeout: 20000 })
+  }
+  await settle(page)
+  return { ctx, page, errors }
+}
+
+// ---------- the made-up applicant of this run ----------
+const run = String(Date.now()).slice(-8)
+const person = { name: `DEMO EM358 ${run}`, mobile: `0179${run.slice(1)}`, alt: `0189${run.slice(1)}`, nid: `9${run}${String(Math.floor(Math.random() * 90000) + 10000).slice(0, 4)}`.slice(0, 13) }
+// a real picture for the three uploads (a plain colour, 320×240) — nothing personal
+const picture = async (page, colour) => Buffer.from((await page.evaluate(c => {
+  const k = document.createElement('canvas'); k.width = 320; k.height = 240
+  const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 320, 240); g.fillStyle = '#fff'; g.font = '20px sans-serif'; g.fillText('DEMO TEST', 100, 125)
+  return k.toDataURL('image/png').split(',')[1]
+}, colour)), 'base64')
+
+const HOME = '/app/employee/id-files'
+const head = (page, no) => page.locator('.nid-step h2', { hasText: new RegExp(`^${no}\\.`) })
+const box = (page, label) => page.locator('.nid-step label.da-field', { hasText: label }).locator('input,select,textarea').first()
+const next = page => page.locator('.nid-actions').getByRole('button', { name: /পরের ধাপ/ }).click()
+const zonalApi = await apiLogin('zonal')
+const hub = (await select(zonalApi, 'hubs', `select=id,name&code=eq.${HUB_CODES.own}`)).body?.[0]
+if (!hub) throw new Error('the DEMO Hub could not be read')
+const facts = { person: person.name, hub: hub.name }
+let employee = null, request = null, officialId = null
+
+// ---------- 1. Hub Manager: the seven steps ----------
+await step('Hub Manager: New ID application, seven steps', async () => {
+  const { ctx, page, errors } = await login('mgr')
+  await page.goto(BASE + HOME); await page.locator('a.idf-card.main').waitFor({ timeout: 20000 })
+  check(await page.locator('a.idf-card[href="/app/employee/formats"]').count() === 0, 'Manager: no Format Studio card')
+  await shot(page, '01-manager-home')
+  await page.goto(BASE + HOME + '/new'); await head(page, '১').waitFor({ timeout: 20000 })
+  const post = box(page, 'পদবি')
+  const riderValue = await post.locator('option', { hasText: /Rider/ }).first().getAttribute('value')
+  await post.selectOption(riderValue)
+  await page.waitForTimeout(1200)
+  await shot(page, '02-step1'); await next(page); await head(page, '২').waitFor({ timeout: 15000 })
+  await box(page, 'নাম (Name)').fill(person.name)
+  await box(page, /^ফোন নম্বর/).fill(person.mobile)
+  await box(page, 'বিকল্প ফোন').fill(person.alt)
+  await box(page, 'রক্তের গ্রুপ').selectOption({ index: 1 })
+  await box(page, 'জন্মতারিখ').fill('2000-01-01')
+  await box(page, 'স্থায়ী ঠিকানা').fill('DEMO village, DEMO upazila')
+  check(await noSideScroll(page), 'step 2 at 390px: no sideways scroll')
+  await next(page)
+  await page.waitForURL(/id-files\/new\/[0-9a-f-]{36}/, { timeout: 20000 })
+  employee = /new\/([0-9a-f-]{36})/.exec(page.url())[1]
+  await head(page, '৩').waitFor({ timeout: 15000 })
+  check(true, 'the draft was opened on the server after step 2')
+  const kept = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
+  check(!/2000-01-01|DEMO village/.test(kept), 'date of birth and address are not kept in the browser storage')
+  await box(page, 'রেফারেন্সের নাম').fill('DEMO Referrer')
+  await box(page, 'এনআইডি নম্বর').fill(person.nid)
+  await next(page); await head(page, '৪').waitFor({ timeout: 15000 })
+  const colours = ['#16a34a', '#2563eb', '#b45309']
+  for (let i = 0; i < 3; i++) {
+    await page.locator('.nid-paper input[type=file]').nth(i).setInputFiles({ name: `demo-${i}.png`, mimeType: 'image/png', buffer: await picture(page, colours[i]) })
+    await page.waitForFunction(k => document.querySelectorAll('.nid-paper.has').length === k, i + 1, { timeout: 30000 })
+  }
+  await page.waitForFunction(() => [...document.querySelectorAll('.nid-paper.has img')].filter(i => i.complete && i.naturalWidth > 0).length === 3, null, { timeout: 30000 }).catch(() => {})
+  check(await page.locator('.nid-paper.has img').count() === 3, 'three photos uploaded to the private bucket and shown back through signed links', await page.locator('.nid-paper.has img').count())
+  await shot(page, '03-step4-photos'); await next(page); await head(page, '৫').waitFor({ timeout: 15000 })
+  await box(page, 'Basic').fill('12000')
+  await box(page, 'Phn bill').fill('300')
+  await box(page, 'Conveyance').fill('1500')
+  await box(page, 'Weight Bonus').fill('0')
+  check(await page.locator('.nid-step', { hasText: 'প্রোফাইলে এর ঘর এখনো বানানো হয়নি' }).count() === 0, 'every pay column has its profile box (migration 20261209120000)')
+  await next(page); await head(page, '৬').waitFor({ timeout: 15000 })
+  await box(page, 'কারণ (Reason)').fill('DEMO release test')
+  await box(page, 'মন্তব্য (Remarks)').fill('EM-358 staging run')
+  await shot(page, '04-step6-summary')
+  await page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).click()
+  const gaps = page.locator('.nid-step .da-error')
+  await Promise.race([page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).waitFor({ timeout: 20000 }), gaps.waitFor({ timeout: 20000 })]).catch(() => {})
+  if (await gaps.count()) throw new Error('the database still wants: ' + (await gaps.innerText()).replace(/\s+/g, ' ').slice(0, 200))
+  await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
+  await head(page, '৭').waitFor({ timeout: 30000 })
+  const end = await page.locator('.nid-step').innerText()
+  check(/যাচাইয়ের অপেক্ষায়/.test(end), 'step 7: waiting for review')
+  check(/অনুমোদনের সময় বসবে/.test(end), 'no official ID before approval')
+  check(await noSideScroll(page), 'step 7 at 390px: no sideways scroll')
+  check(errors.length === 0, 'Manager: no script errors', errors.join(' | '))
+  await shot(page, '05-step7-sent'); await ctx.close()
+})
+
+// ---------- 2. what the database holds after sending (read as the Zonal Manager: real RLS) ----------
+await step('database after sending', async () => {
+  if (!employee) throw new Error('no application was opened')
+  const reqs = (await select(zonalApi, 'hr_requests', `select=id,request_no,status,data&employee_id=eq.${employee}&kind=eq.id_create`)).body ?? []
+  check(reqs.length === 1 && reqs[0].status === 'submitted', 'exactly one ID CREATE request, waiting', JSON.stringify(reqs.map(r => r.status)))
+  request = reqs[0]; facts.request = request?.request_no
+  const app = (await select(zonalApi, 'employee_applications', `select=status&employee_id=eq.${employee}`)).body ?? []
+  check(app[0]?.status === 'submitted', 'the application is submitted', app[0]?.status)
+  const docs = (await select(zonalApi, 'employee_documents', `select=doc_type&employee_id=eq.${employee}`)).body ?? []
+  check(docs.length === 3, 'the Zonal Manager can read all three papers (identity papers included)', docs.map(d => d.doc_type).join(','))
+  const inbox = (await rpc(zonalApi, 'hr_request_inbox', { p_zone: null, p_status: 'open' })).body
+  const row = (inbox?.rows ?? []).find(r => r.id === request?.id)
+  check(!!row && (row.missing ?? []).length === 0, 'the inbox shows it complete (nothing missing)', JSON.stringify(row?.missing))
+  facts.nextCode = inbox?.next_code
+  const mgrApi = await apiLogin('hub_mgr')
+  check((await rpc(mgrApi, 'hr_request_decide', { p_id: request.id, p_approve: true, p_note: 'self', p_opts: {} })).code === '42501', 'the Manager who sent it cannot approve it (42501)')
+  const dupPhone = await rpc(mgrApi, 'hr_start_application', { p_full_name: 'DEMO Dup', p_mobile: person.mobile, p_hub: hub.id, p_department: null, p_position: null })
+  check(dupPhone.code === '23505', 'the same phone cannot open a second application (23505)', dupPhone.code)
+  const staffApi = await apiLogin('staff')
+  check(((await select(staffApi, 'employee_documents', `select=id&employee_id=eq.${employee}`)).body ?? []).length === 0, 'Staff reads none of the applicant\'s papers')
+  check((await rpc(staffApi, 'hr_request_decide', { p_id: request.id, p_approve: true, p_note: 'x', p_opts: {} })).code === '42501', 'Staff cannot approve (42501)')
+})
+
+// ---------- 3. Zonal Manager: review, approve, files, Excel ----------
+await step('Zonal Manager: review, approve, Employees Files, company Excel', async () => {
+  if (!request) throw new Error('no request to decide')
+  const { ctx, page, errors } = await login('zonal')
+  await page.goto(`${BASE}${HOME}/new/${employee}`); await head(page, '৭').waitFor({ timeout: 20000 })
+  check(await page.locator('.nid-paper').count() === 3, 'the review page shows the three papers to the Zonal Manager')
+  await shot(page, '06-zonal-review')
+  await page.goto(`${BASE}/app/zonal/requests?id=${request.id}`); await settle(page)
+  const card = page.locator(`#rq-${request.id}`)
+  await card.waitFor({ timeout: 20000 })
+  await card.getByRole('button', { name: /অনুমোদন|Approve/ }).first().click()
+  await page.locator('.da-modal').waitFor({ timeout: 10000 })
+  officialId = await page.locator('.da-modal input[inputmode=numeric]').inputValue()
+  await page.locator('.da-modal').getByRole('button', { name: /অনুমোদন নিশ্চিত|Confirm/ }).click()
+  await page.locator('.da-modal').waitFor({ state: 'detached', timeout: 30000 })
+  facts.officialId = officialId
+  const emp = (await select(zonalApi, 'employees', `select=status,employee_code,profile_id&id=eq.${employee}`)).body?.[0]
+  check(emp?.status === 'active' && String(emp?.employee_code) === String(officialId), 'approved: active with the official ID', JSON.stringify(emp))
+  check(emp?.profile_id === null, 'approval created no login')
+  const again = await rpc(zonalApi, 'hr_request_decide', { p_id: request.id, p_approve: true, p_note: 'again', p_opts: {} })
+  check(again.code === 'P0001', 'the same request cannot be approved twice (P0001)', again.code)
+  const files = (await select(zonalApi, 'hr_record_files', `select=id,record_no,kind,file_name&employee_id=eq.${employee}`)).body ?? []
+  check(files.length === 1 && files[0].kind === 'joining', 'the joining file was written by the approval itself', JSON.stringify(files))
+  facts.joiningFile = files[0]?.record_no
+
+  await page.goto(`${BASE}${HOME}/files`); await page.locator('.idf-row').first().waitFor({ timeout: 20000 })
+  const row = page.locator('.idf-row', { hasText: person.name })
+  check(await row.count() === 1, 'Employees Files lists the new person without any manual upload')
+  await shot(page, '07-zonal-files')
+  await row.getByRole('button', { name: /Company Format/ }).click()
+  await page.locator('.cfd .cfd-card').first().waitFor({ timeout: 30000 })
+  const cols = (await page.locator('.cfd .cfd-step').first().innerText()).split('কলাম:')[1] ?? ''
+  const heads = cols.split('·').map(s => s.trim()).filter(Boolean)
+  check(heads.length === 25, 'the company format has 25 columns', `${heads.length}: ${heads.join(' | ')}`)
+  check(heads.join('|') === 'SL|Name|Phone Number|Alternative Phone Number|Hub Name|Designation|Gmail Only for Admin|Blood Group|Date Of Birth|Permament Address|Raferance Name & ID|NID/ Birth Certificate Number|Employee Picture|NID Front Picture|NID Back Picture|Basic|Phn bill|Conveyance|Commission|Pick & Drop|Return|Weight Bonus|Entry Com.|Reason|Remarks',
+    'in the company\'s own headings and order', heads.join('|'))
+  const cardText = await page.locator('.cfd .cfd-card').first().innerText()
+  for (const [what, re] of [['phone', new RegExp(person.mobile)], ['NID number', new RegExp(person.nid)], ['date of birth', /0?1[\/.-]0?1[\/.-]2000|2000-01-01|১ জানুয়ারি ২০০০|1 January 2000/], ['address', /DEMO village/], ['Basic', /12000/],
+    ['Phn bill', /300/], ['Conveyance', /1500/], ['Reason', /DEMO release test/], ['Remarks', /EM-358 staging run/]]) check(re.test(cardText), `the Excel preview carries the ${what}`,
+    what === 'date of birth' ? JSON.stringify((/Date Of Birth([\s\S]{0,40})/.exec(cardText) ?? [])[1] ?? '') : '')
+  await shot(page, '08-zonal-company-format')
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.locator('.da-modal').getByRole('button', { name: /এক্সেল নামান|Download Excel/ }).click()])
+  const file = `${OUT}${download.suggestedFilename().replace(/[^\w.\-]+/g, '_')}`
+  await download.saveAs(file)
+  const xlsx = readFileSync(file).toString('utf8')   // a stored (uncompressed) zip: the sheet's text is readable as it is
+  check(xlsx.startsWith('PK') && /\.xlsx$/.test(file), 'an .xlsx file was downloaded', download.suggestedFilename())
+  for (const h of ['Raferance Name &amp; ID', 'NID/ Birth Certificate Number', 'Phn bill', 'Entry Com.', 'Remarks']) check(xlsx.includes(h), `the file has the heading "${h.replace('&amp;', '&')}"`)
+  check(xlsx.includes(person.name) && xlsx.includes(person.mobile) && xlsx.includes(person.nid) && xlsx.includes('DEMO release test'), 'and this person\'s row')
+  check(/0?1\/0?1\/2000|2000-01-01/.test(xlsx), 'with the date of birth')
+  check(!xlsx.includes('Birth Certificate Picture'), 'no 26th column')
+  const after = (await select(zonalApi, 'employees', `select=status,employee_code&id=eq.${employee}`)).body?.[0]
+  check(after?.status === 'active' && String(after?.employee_code) === String(officialId)
+    && ((await select(zonalApi, 'hr_requests', `select=id&employee_id=eq.${employee}`)).body ?? []).length === 1, 'downloading the company Excel changed nothing')
+  await page.locator('.da-modal').getByRole('button', { name: /^বন্ধ$|^Close$/ }).click()
+  // Share: the joining file itself leaves, never a link. First a device with no share sheet (this browser, the Android web view), then one with it.
+  const [handed] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), row.getByRole('button', { name: /শেয়ার|Share/ }).click()])
+  check(/^Joining-File-.+\.xlsx$/.test(handed.suggestedFilename()), 'Share without a share sheet: the joining file is saved to the device instead', handed.suggestedFilename())
+  await page.evaluate(() => {
+    window.__shared = null
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true })
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { window.__shared = { files: (d.files ?? []).map(f => f.name), url: d.url ?? null, text: d.text ?? null } } })
+  })
+  await row.getByRole('button', { name: /শেয়ার|Share/ }).click(); await page.waitForTimeout(1000)
+  const sheet = await page.evaluate(() => window.__shared)
+  check(!!sheet && sheet.files.length === 1 && /^Joining-File-.+\.xlsx$/.test(sheet.files[0]) && !sheet.url && !sheet.text,
+    'Share with a share sheet: one .xlsx file is handed over, with no link and no text', JSON.stringify(sheet))
+
+  await page.goto(`${BASE}${HOME}/files?emp=${employee}`); await page.locator('.idf-row').first().waitFor({ timeout: 20000 })
+  check(await page.locator('.idf-row').count() === 3, 'the Zonal Manager sees the three papers of the person', await page.locator('.idf-row').count())
+  await page.locator('.idf-row', { hasText: /ছবি/ }).last().getByRole('button', { name: /দেখুন|View/ }).click()
+  await page.locator('.da-modal img').waitFor({ timeout: 20000 })
+  const src = await page.locator('.da-modal img').getAttribute('src')
+  check(/\/object\/sign\/employee-docs\/.+token=/.test(src ?? ''), 'a paper opens inside the app through a signed, expiring link (never a public one)')
+  check(await noSideScroll(page), 'files page at 390px: no sideways scroll')
+  check(errors.length === 0, 'Zonal Manager: no script errors', errors.join(' | '))
+  await shot(page, '09-zonal-paper')
+  // Format Studio stays connected: the Zonal Manager has its card, and the studio lists the company's New ID sheet
+  await page.goto(BASE + HOME); await page.locator('a.idf-card.main').waitFor({ timeout: 20000 })
+  check(await page.locator('a.idf-card[href="/app/employee/formats"]').count() === 1, 'Zonal Manager: the Format Studio card is on the section home')
+  await page.goto(BASE + '/app/employee/formats'); await page.locator('.cs-list [role="tab"]').first().waitFor({ timeout: 20000 })
+  check(await page.locator('.cs-list [role="tab"]', { hasText: 'New Admin & Rider ID Creat Information' }).count() === 1, 'Format Studio opens and lists the New ID company sheet')
+  await shot(page, '09b-zonal-format-studio'); await ctx.close()
+})
+
+// ---------- 4. Hub Manager afterwards, and Staff ----------
+await step('Hub Manager afterwards; Staff', async () => {
+  if (!employee) throw new Error('no application')
+  const { ctx, page } = await login('mgr')
+  await page.goto(`${BASE}${HOME}/new/${employee}`); await head(page, '৭').waitFor({ timeout: 20000 })
+  const text = await page.locator('.nid-step').innerText()
+  check(/অনুমোদিত/.test(text) && (!officialId || text.includes(String(officialId))), 'the Manager sees it approved, with the official ID')
+  check(await page.locator('.nid-paper').count() === 1, 'of the papers the Manager now sees the photo only', await page.locator('.nid-paper').count())
+  await page.goto(`${BASE}${HOME}/files`); await settle(page); await page.waitForTimeout(1500)
+  check(await page.getByRole('button', { name: /Company Format/ }).count() === 0, 'the Manager gets no company format')
+  await shot(page, '10-manager-files'); await ctx.close()
+  const staff = await login('staff')
+  await staff.page.goto(BASE + HOME + '/new'); await settle(staff.page); await staff.page.waitForTimeout(1500)
+  check(await staff.page.locator('.nid-step').count() === 0, 'Staff: the New ID page does not open')
+  await shot(staff.page, '11-staff-refused'); await staff.ctx.close()
+})
+
+// ---------- 5. tidy up: the made-up person leaves the staff lists; the joining file stays as the test file ----------
+await step('tidy up', async () => {
+  if (!employee) return
+  const emp = (await select(zonalApi, 'employees', `select=status,archived_at&id=eq.${employee}`)).body?.[0]
+  if (!emp || emp.archived_at) return
+  if (emp.status === 'applicant') {      // the run stopped before approval: reject the request so nothing waits in the inbox
+    if (request) await rpc(zonalApi, 'hr_request_decide', { p_id: request.id, p_approve: false, p_note: 'EM-358 staging test stopped early', p_opts: {} })
+    return
+  }
+  const r = await rpc(zonalApi, 'hr_remove_wrong_entry', { p_employee: employee, p_reason: 'EM-358 staging test person (made up)' })
+  check(r.status < 300, 'the test person was taken out of the staff lists again', JSON.stringify(r.body))
+  const kept = (await select(zonalApi, 'hr_record_files', `select=id&employee_id=eq.${employee}`)).body ?? []
+  check(kept.length === 1, 'the joining file stays in the archive as the test joining file')
+})
+
+await browser.close(); server.kill()
+writeFileSync(OUT + 'report.json', JSON.stringify({ at: new Date().toISOString(), passed, failed, facts, results }, null, 2))
+console.log(`\nEM-358 staging: ${passed} passed, ${failed} failed · ${JSON.stringify(facts)}`)
+process.exit(failed ? 1 : 0)

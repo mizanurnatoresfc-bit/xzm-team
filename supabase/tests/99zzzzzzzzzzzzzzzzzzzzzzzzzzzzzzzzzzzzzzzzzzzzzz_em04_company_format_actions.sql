@@ -118,7 +118,8 @@ select tests.logout();
 
 -- ---------- 5. Sensitive data keeps its rules; the profile privacy rule holds on the company paths ----------
 select tests.login(tests.id('zonal_a'));
-select tests.ok(not (public.hr_sheet_people(array[tests.id('a1_emp')], array['full_name', 'nid_number', 'date_of_birth']) -> tests.id('a1_emp')::text) ? 'nid_number', 'NID stays out without the NID right');
+-- EM-358 (owner, 2026-12-09): the Zonal Manager role now holds the NID right in the own zone; a Manager still does not (see the em358 test).
+select tests.ok((public.hr_sheet_people(array[tests.id('a1_emp')], array['full_name', 'nid_number', 'date_of_birth']) -> tests.id('a1_emp')::text) ? 'nid_number', 'NID comes with the NID right, in the own zone (EM-358)');
 select tests.ok((select count(*) = 0 from public.employees where id = tests.id('zm2_emp')), 'precondition: another zonal manager''s profile is hidden from this zonal manager');
 select tests.ok(not (public.hr_sheet_people(array[tests.id('zm2_emp')], array['full_name']) ? tests.id('zm2_emp')::text), 'and the company file does not reveal it either');
 select tests.ok(not exists (select 1 from jsonb_array_elements(public.hr_export_rows(array['full_name'])) x where x ->> 'full_name' = 'Second Zonal A'), 'nor does the staff sheet');
