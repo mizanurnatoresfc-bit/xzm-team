@@ -40,6 +40,8 @@ const CompanyFormatDownload = lazy(() => import('./pages/hr/CompanyFormatDownloa
 const FormatStudio = lazy(() => import('./pages/hr/CompanySheets').then(m => ({ default: m.FormatStudio })))
 const FieldSettings = lazy(() => import('./pages/hr/FieldSettings').then(m => ({ default: m.FieldSettings })))
 const Referrals = lazy(() => import('./pages/hr/Referrals').then(m => ({ default: m.Referrals })))
+const AccountInvite = lazy(() => import('./pages/hr/AccountInvite').then(m => ({ default: m.AccountInvite })))
+const AccountClaim = lazy(() => import('./pages/AccountClaim').then(m => ({ default: m.AccountClaim })))
 const ZonalDashboard = lazy(() => import('./pages/zonal/ZonalDashboard').then(m => ({ default: m.ZonalDashboard })))
 const ZonalFiles = lazy(() => import('./pages/zonal/ZonalFiles').then(m => ({ default: m.ZonalFiles })))
 const Manpower = lazy(() => import('./pages/Manpower').then(m => ({ default: m.Manpower })))
@@ -224,6 +226,7 @@ export default function App() {
   useEffect(() => { const f = () => setFresh(k => k + 1); window.addEventListener('app:refresh', f); return () => window.removeEventListener('app:refresh', f) }, [])
   return <PrefsProvider><AuthProvider><BrowserRouter><Suspense fallback={<Loading />}><Routes key={fresh}>
     <Route path="/staff/login" element={<Login />} />
+    <Route path="/account/claim" element={<AccountClaim />} />
     <Route element={<ProtectedRoute />}>
       <Route path="/app" element={<HomeOrPanel />} />
       <Route path="/app/staff" element={<StaffPanel />} />
@@ -338,6 +341,7 @@ export default function App() {
       <Route path="/app/users" element={<Users />} />
       <Route path="/app/users/:id" element={<UserDetail />} />
       <Route path="/app/employee/referrals" element={<Referrals />} />
+      <Route path="/app/employee/account-invite" element={<AccountInvite />} />
       <Route path="/app/employee/import" element={<ImportEmployees />} />
       <Route path="/app/roles" element={<OldRolePage />} />
       <Route path="/app/roles/:id" element={<OldRolePage />} />

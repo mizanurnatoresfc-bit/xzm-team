@@ -9,6 +9,7 @@ on:
     paths:
       - 'supabase/**'
       - 'scripts/test-db.sh'
+      - 'scripts/test-ref01a-race.sh'
       - 'scripts/test-hk04-rollback.sh'
       - 'docs/HK04_KIND_ROLLBACK.sql'
       - '.github/workflows/tests.yml'
@@ -17,6 +18,7 @@ on:
     paths:
       - 'supabase/**'
       - 'scripts/test-db.sh'
+      - 'scripts/test-ref01a-race.sh'
       - 'scripts/test-hk04-rollback.sh'
       - 'docs/HK04_KIND_ROLLBACK.sql'
       - '.github/workflows/tests.yml'
@@ -59,3 +61,7 @@ jobs:
       # HK-04 kind split: rollback, then the seven migrations again on the earlier shape, then the hub-register tests.
       - name: HK-04 rollback rehearsal
         run: bash scripts/test-hk04-rollback.sh
+      - name: Concurrent account-claim race (REF-01a, parallel connections)
+        run: bash scripts/test-ref01a-race.sh
+      - name: account-claim SMS adapter (no network)
+        run: node --test --experimental-strip-types supabase/functions/account-claim/sms.test.mjs

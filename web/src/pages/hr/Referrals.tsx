@@ -21,6 +21,7 @@ export function Referrals() {
       <Stat icon="check" tone="ok" label={L('এনেছেন (মোট)', 'Brought in')} value={n(rows.reduce((a, r) => a + r.brought, 0))} />
       <Stat icon="user" label={L('হাতে থাকা লোক', 'People in hand')} value={n(rows.reduce((a, r) => a + r.in_hand, 0))} />
     </div>
+    <section className="panel no-print"><button type="button" onClick={() => nav('/app/employee/account-invite')}>{L('যাঁর লগইন নেই — অ্যাকাউন্ট লিংক পাঠান', 'No login yet? Send an account link')}</button></section>
     <section className="da-filters panel no-print">
       <Field label={L('এরিয়া', 'Area')}><select value={zone} onChange={e => setZone(e.target.value)}><option value="">{L('সব', 'All')}</option>{o.data?.zones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}</select></Field>
     </section>
