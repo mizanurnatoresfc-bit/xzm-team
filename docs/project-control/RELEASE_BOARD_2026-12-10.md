@@ -31,7 +31,7 @@ Browser-only fixes, **no SQL, no new module**, each already green on its own CI:
 | #347 | Data Entry: report form stays on its own work day | ✅ | merged clean |
 | #355 | Hub registers: start delivery / expense entry from the register | Release Gate red only because staging E2E was *cancelled* (queue), not a test failure | merged clean |
 
-RC-1 result: build ✅, unit 194/194 ✅, smoke — see PR. Staging 5-role E2E runs on this PR in CI.
+RC-1 result: build ✅, unit 194/194 ✅, browser smoke (smoke + rider + sorting duty + auth grants) **1073 ok, 0 fail** ✅. Staging 5-role E2E runs on this PR in CI.
 Because Android loads the live site, RC-1 reaches Android users at the same moment as web.
 
 ## 3. Decision for every open PR (48 open at reading time)
