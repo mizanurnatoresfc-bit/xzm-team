@@ -56,7 +56,7 @@ select tests.ok((select bool_and(private.can_assign_role(r.id, 'hub', null, test
   'an admin can give all five at a hub');
 
 -- ---------- scope behaviour ----------
-reset role;
+select tests.logout();
 insert into tests.ids values
   ('drv_hub',  tests.make_user('drv.hub@test.local', 'Driver Hub')),
   ('drv_zone', tests.make_user('drv.zone@test.local', 'Driver Zone')),
@@ -87,7 +87,7 @@ select tests.ok(not private.has_permission('sorting.parcel.view', tests.id('zone
   'helper has no sorting permission');
 
 -- ---------- the batch sync gives the loader role with its new permissions ----------
-reset role;
+select tests.logout();
 insert into public.positions (department_id, code, name, default_role_id)
 values (tests.id('dept_ops'), 'SORTLOAD', 'Sorting + Loader', (select id from public.roles where code = 'loader'));
 insert into tests.ids values

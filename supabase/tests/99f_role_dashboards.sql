@@ -94,7 +94,7 @@ select tests.login(tests.id('super'));
 select public.role_dashboard_save((select id from public.roles where code = 'rider'), array['my_work','ops_today','quick_links']);
 select tests.ok((select panels from public.role_dashboards d join public.roles r on r.id = d.role_id where r.code = 'rider')
                 = '["my_work","ops_today","quick_links"]'::jsonb, 'super admin sets what a role sees');
-select tests.ok((select count(*) from public.role_dashboard_list()) = 15, 'the layout list shows every role');
+select tests.ok((select count(*) from public.role_dashboard_list()) = 19, 'the layout list shows every role (15 + the four worker roles)');
 select tests.throws($$select public.role_dashboard_save((select id from public.roles where code = 'rider'), array['no_such_panel'])$$,
   'an unknown panel is refused', '22023');
 select tests.throws($$update public.role_dashboards set panels = '["my_work","my_work"]'::jsonb
