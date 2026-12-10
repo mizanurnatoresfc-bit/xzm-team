@@ -28,16 +28,23 @@ max="${WAIT_MAX:-2400}"; waited=0
 # waiting: a third run cancelled the waiting one, so busy days closed the Release Gate of PRs whose tests never ran
 # (#330 run 47652554304, #343 run 48438664993 three times). The jobs now start at once and wait here instead:
 #   another job that is USING staging (its wait step is finished)            → always wait for it;
-#   another job that is still waiting / preparing (wait step not finished)   → wait only if it is ahead in line (older run id).
+#   another job that is still waiting / preparing (wait step not finished)   → wait only if it is ahead in line (older run id)
+#                                                                              and its branch queues this way too (OTHER_FIFO).
 # Two waiting jobs never wait for each other, so there is no deadlock; at most one job is past its wait step at a time.
 export WAIT_STEP="Wait until no other release run is using staging"   # read by jq as env.WAIT_STEP
 while :; do
   busy="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-tests.yml/runs?status=in_progress&per_page=50" \
-      --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id" 2>/dev/null | while read -r run; do
+      --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | \"\\(.id) \\(.head_sha)\"" 2>/dev/null | while read -r run sha; do
+        # Does that run queue the same way? A run of a branch from before this change waits for ANY running E2E job, ours
+        # included, so waiting for it in turn would be a deadlock until one side times out (#363 run 48484908593). Such a run
+        # is only "ahead in line" for us when it already uses staging.
+        export OTHER_FIFO=0
+        gh api "repos/$GITHUB_REPOSITORY/contents/scripts/release-tests/wait-staging.sh?ref=$sha" -H 'Accept: application/vnd.github.raw' 2>/dev/null \
+          | grep -q 'OTHER_FIFO' && OTHER_FIFO=1
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=50" \
           --jq '.jobs[] | select(.status == "in_progress" and ((.name | startswith("Web E2E")) or (.name | startswith("Android E2E"))))
                 | ([.steps[]? | select(.name == env.WAIT_STEP and .status == "completed")] | length > 0) as $using
-                | select($using or .run_id < (env.GITHUB_RUN_ID | tonumber))
+                | select($using or (env.OTHER_FIFO == "1" and .run_id < (env.GITHUB_RUN_ID | tonumber)))
                 | "\(.run_id) \(.name) (\(if $using then "using staging" else "ahead in line" end))"' 2>/dev/null
       done)"
   if [ "${WAIT_OWN_WEB:-0}" = 1 ]; then
