@@ -193,8 +193,8 @@ function Papers({ access, toast, first }: { access: EmployeeManagementAccess; to
   const list = papers.data?.emp === emp ? papers.data.list : []
   const who = (people.data ?? []).find(p => p.id === emp) ?? (one.data?.id === emp ? one.data : null)
 
-  async function blobOf(d: EmpDocument): Promise<Blob> {
-    const res = await fetch(await newIdApi.paperUrl(d.storage_path))
+  async function blobOf(d: EmpDocument, what: 'download' | 'share'): Promise<Blob> {
+    const res = await fetch(await newIdApi.paperUrl(d.storage_path, what))
     if (!res.ok) throw new Error(L('ফাইলটি খোলা গেল না', 'Could not open the file'))
     return res.blob()
   }
@@ -211,7 +211,7 @@ function Papers({ access, toast, first }: { access: EmployeeManagementAccess; to
           'This paper is private. Once downloaded or shared, the file is outside this system\'s control. Use it for approved office work only.'),
         rows: [[L('কর্মী', 'Employee'), who?.full_name ?? ''], [L('কাগজ', 'Paper'), DOC_TYPE[d.doc_type] ?? d.doc_type]],
         ok: what === 'share' ? L('হ্যাঁ, শেয়ার করুন', 'Yes, share') : L('হ্যাঁ, ডাউনলোড করুন', 'Yes, download'), cancel: L('না', 'No') }))) return
-      const blob = await blobOf(d)
+      const blob = await blobOf(d, what)
       const name = `${who?.employee_code ?? who?.full_name ?? 'employee'}-${d.doc_type}-${d.file_name}`.replace(/[^\w.\-]+/g, '_')
       if (what === 'download') download(blob, name)
       else if (await shareFile(blob, name, DOC_TYPE[d.doc_type] ?? d.doc_type) === 'downloaded') toast(L('এই ডিভাইসে শেয়ার নেই — ফাইলটি ডাউনলোড হয়েছে', 'No share sheet here — the file was downloaded'))

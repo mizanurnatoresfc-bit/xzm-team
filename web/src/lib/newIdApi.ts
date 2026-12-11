@@ -4,7 +4,7 @@
 //   → hr_request_submit (the ID CREATE request the zonal inbox decides with hr_request_decide, which writes the joining file).
 // No new table, function or bucket. The company Excel comes from Format Studio (company_sheets) and never writes anything.
 import { supabase } from './supabase'
-import { HrError, docs, hr, hrFriendly, pay, type Application, type Compensation, type CompanyFormatPerson, type EmpDocument, type Employee } from './hr'
+import { HrError, docs, hr, hrFriendly, pay, type Application, type Compensation, type CompanyFormatPerson, type DocAction, type EmpDocument, type Employee } from './hr'
 import { fields, referrals, type CField, type FieldValue } from './extra'
 import { hrReq, type HrRequest } from './hrreq'
 import { ALT_MOBILE_BOX, BLOOD_BOX, PAY_EXTRAS, REASON_BOX, REMARKS_BOX, amount, blankForm, cleanPhone, findBox, referenceLine, requestData, type NewIdForm } from './newId'
@@ -159,8 +159,9 @@ export const newIdApi = {
   /** Active people of the hub, for "reporting manager". */
   managers: async (hub: string) => (hub ? (await hr.employees({ hub, status: 'active', limit: 300 })).map(e => ({ id: e.id, full_name: e.full_name, employee_code: e.employee_code })) : []),
   uploadPaper: (id: string, type: string, file: File) => docs.upload(id, type, file),
-  /** A link that works for two minutes; the bucket is private and the file is checked against the caller every time. */
-  paperUrl: (path: string) => docs.url(path),
+  /** A link that works for two minutes; the bucket is private, the file is checked against the caller every time, and opening an
+   *  identity paper is written to the audit log first (view, download or share). */
+  paperUrl: (path: string, action: DocAction = 'view') => docs.url(path, action),
   papers: (id: string) => docs.list(id),
   person: async (id: string): Promise<CompanyFormatPerson | null> => {
     const { data, error } = await supabase.from('employees').select('id,employee_code,full_name,full_name_bn,mobile,hub_id,zone_id,status').eq('id', id).maybeSingle()

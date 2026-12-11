@@ -69,6 +69,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (u.includes('rpc/my_menu')) return j(null)
     if (u.includes('rpc/my_employee_id')) return j('e3')
     if (u.includes('rpc/employee_mgmt_access')) return j(accessOf(zonal))
+    if (u.includes('rpc/hr_document_access')) { const b = body(); (calls.access ??= []).push(b?.p_action); return j(true) }
     if (u.includes('rpc/hr_lookup_employee')) return j(body()?.p_code === '1023' ? [{ id: 'e9', employee_code: '1023', full_name: 'DEMO Referrer', position_name: 'Rider', hub_name: 'DEMO Hub', status: 'active' }] : [])
     if (u.includes('rpc/hr_start_application')) {
       const b = body(); calls.start.push(b)
