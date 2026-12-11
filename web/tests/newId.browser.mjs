@@ -349,7 +349,7 @@ try {
     await next(page)
     await step(page, '৬').waitFor()
     await box(page, 'কারণ (Reason)').fill('DEMO zonal opening')
-    await page.locator('.nid-excel button').click()
+    await page.locator('.nid-excel').getByRole('button', { name: /কোম্পানির ২৫ কলামের Excel ডাউনলোড|Download company 25-column Excel/ }).click()
     await page.getByRole('button', { name: /এক্সেল নামান/ }).waitFor({ timeout: 15000 })
     await page.waitForFunction(() => !document.querySelector('.cfd')?.innerText.includes('তথ্য আনা হচ্ছে'), null, { timeout: 15000 })
     await shot(page, '11-excel-before-submit')
