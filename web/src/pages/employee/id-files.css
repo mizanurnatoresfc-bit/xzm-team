@@ -57,3 +57,10 @@
 .idf-row .acts>*{min-height:40px}
 @media (min-width:720px){.nid-form{grid-template-columns:1fr 1fr!important}.nid-pay{grid-template-columns:repeat(4,1fr)!important}.idf-grid{grid-template-columns:repeat(3,1fr)}
   .nid-actions>*{flex:0 0 auto;min-width:170px}}
+/* EM-358 Phase 2: the picture check before a paper is kept */
+.paper-check{display:flex;justify-content:center;background:var(--surface-2,#f3f4f6);border-radius:12px;padding:8px;margin:4px 0 8px}
+.paper-check img{max-width:100%;max-height:52vh;object-fit:contain;border-radius:8px}
+.paper-check.photo img{max-height:42vh;aspect-ratio:7/9}
+.paper-check-issues{margin:6px 0;padding-left:20px}
+.paper-check-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.da-modal-acts .btn-file{flex:1 1 auto}

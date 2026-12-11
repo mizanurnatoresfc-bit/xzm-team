@@ -19,6 +19,9 @@ import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, referenceLine, NEW_ID_STEPS, OPE
 import { extractNidText } from '../../lib/nidTextParser'
 import { readImage } from '../../lib/ocr'
 import { CompanyFormatDialog } from '../../components/CompanyFormatDialog'
+import { PaperCheck, type PaperCheckState } from '../../components/PaperCheck'
+import { WARN_TEXT, ocrWarnings } from '../../lib/nidCheck'
+import { forOcr, prepareCard, preparePhoto } from '../../lib/paperImage'
 import { srcParts, type SheetCol } from '../../lib/companySheet'
 import type { CompanyFormatPerson, EmployeeManagementAccess } from '../../lib/hr'
 import { mergeForm, newIdApi, newIdFriendly, pickBoxes, type Boxes, type Loaded } from '../../lib/newIdApi'
@@ -102,6 +105,8 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   const [ocr, setOcr] = useState<{ side: string; p: number } | null>(null)
   const [ocrNote, setOcrNote] = useState('')
   const [excel, setExcel] = useState<CompanyFormatPerson | null>(null)
+  // a picture just taken, shown (tidied, with its problems) before it is kept; memory only
+  const [check, setCheck] = useState<PaperCheckState | null>(null)
 
   const hubs = (o.data?.hubs ?? []).filter(h => hubIds.includes(h.id))
   const zone = hubs.find(h => h.id === f.hub)?.zone_id ?? null
@@ -184,14 +189,23 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     if (!file.type.startsWith('image/')) return
     setOcr({ side, p: 0 }); setOcrNote('')
     try {
-      const { text } = await readImage(file, 'ben+eng', p => setOcr({ side, p }))
-      ocrText.current = { ...ocrText.current, [side]: text }
-      const got = extractNidText(ocrText.current.front, ocrText.current.back, today)
+      // a grey, contrast-stretched copy reads better; it is made in memory and dropped after reading
+      let read = await readImage(await forOcr(file).catch(() => file), 'ben+eng', p => setOcr({ side, p }))
+      let got = extractNidText(side === 'front' ? read.text : ocrText.current.front, side === 'back' ? read.text : ocrText.current.back, today)
+      // a card photographed upside down gives no number: read it once more turned round, and keep the better reading
+      if (side === 'front' && !got.suggestions.nid_number) {
+        const turned = await readImage(await forOcr(file, 2).catch(() => file), 'ben+eng', p => setOcr({ side, p }))
+        const again = extractNidText(turned.text, ocrText.current.back, today)
+        if (Object.keys(again.suggestions).length > Object.keys(got.suggestions).length) { read = turned; got = again }
+      }
+      ocrText.current = { ...ocrText.current, [side]: read.text }
+      const warn = ocrWarnings(got.suggestions, { today, confidence: read.confidence, side: ocrText.current.front ? 'both' : side })
       // laid over the newest form (the person may have typed while the card was read); a typed box is never overwritten
       const { form, filled } = applyOcr(latest.current, got.suggestions, autoRef.current)
       put(form); setAuto(filled)
       const found = Object.keys(got.suggestions).length
-      const clash = got.conflicts.length ? L(` · মেলেনি: ${got.conflicts.join(', ')} — হাতে লিখুন`, ` · did not match: ${got.conflicts.join(', ')} — type it`) : ''
+      const clash = (got.conflicts.length ? L(` · মেলেনি: ${got.conflicts.join(', ')} — হাতে লিখুন`, ` · did not match: ${got.conflicts.join(', ')} — type it`) : '')
+        + warn.map(w => ` · ⚠ ${L(...WARN_TEXT[w])}`).join('')
       setOcrNote(found ? L(`কার্ড থেকে ${n(found)}টি তথ্য বসানো হয়েছে — পরের ধাপে মিলিয়ে দেখুন${clash}`, `${found} details filled from the card — check them${clash}`)
         : L(`কার্ড থেকে পড়া যায়নি — তথ্য হাতে লিখুন${clash}`, `Could not read the card — type the details${clash}`))
     } catch (x) {
@@ -199,18 +213,31 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     } finally { setOcr(null) }
   }
 
-  async function upload(type: string, file: File | undefined) {
+  const CARD_TYPES = ['nid_front', 'nid_back', 'birth_certificate']
+  /** A picture is tidied on this phone (card cut out and laid flat / passport-size photo, made small) and shown with its problems before it is kept. */
+  async function look(type: string, label: string, file: File | undefined, turns = 0, crop = true) {
     if (!file) return
+    if (!file.type.startsWith('image/') || (type !== 'photo' && !CARD_TYPES.includes(type))) { void upload(type, file); return }
     setErr(''); setBusy(type)
     try {
-      const small = await shrinkImage(file)
+      const prepared = type === 'photo' ? await preparePhoto(file, turns) : await prepareCard(file, turns, crop)
+      setCheck({ type, label, original: file, prepared, turns: prepared.turned, crop, photo: type === 'photo' })
+    } catch { void upload(type, file) } finally { setBusy('') }   // a phone that cannot tidy the picture keeps the old way
+  }
+
+  async function upload(type: string, file: File | undefined, ready = false) {
+    if (!file) return
+    setErr(''); setBusy(type)
+    let small = file
+    try {
+      small = ready ? file : await shrinkImage(file)
       if (id) {
         await newIdApi.uploadPaper(id, type, small)
         setPapers(await newIdApi.papers(id))
         toast(L(`${DOC_TYPE[type] ?? type} সেভ হয়েছে`, 'Saved'))
       } else setPending(p => ({ ...p, [type]: small }))
     } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
-    if ((type === 'nid_front' || type === 'nid_back') && f.identity === 'nid') void readCard(type === 'nid_front' ? 'front' : 'back', file)
+    if ((type === 'nid_front' || type === 'nid_back') && f.identity === 'nid') void readCard(type === 'nid_front' ? 'front' : 'back', small)
   }
 
   async function openExcel() {
@@ -258,7 +285,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   const gapLabel = (x: string) => (x.startsWith('document:') ? DOC_TYPE[x.slice(9)] ?? x : x === 'reporting_manager' ? 'রিপোর্টিং ম্যানেজার' : MISSING[x] ?? x.replace(/^field:/, ''))
   const paper = (type: string) => papers.find(p => p.doc_type === type)
   const tile = (type: string, label: string) => <PaperTile type={type} label={label} doc={paper(type)} local={pending[type]} busy={busy === type || ocr?.side === (type === 'nid_front' ? 'front' : type === 'nid_back' ? 'back' : '')}
-    error={E(type)} onPick={x => void upload(type, x)} />
+    error={E(type)} onPick={x => void look(type, label, x)} />
   const money = (k: 'basic' | 'conveyance' | 'commission', label: string, required = false) =>
     <Field label={label} required={required} error={E(k)} hint={required ? L('জানা না থাকলে ফাঁকা নয় — 0 লিখুন', 'Type 0 when there is none') : L('জানা না থাকলে ফাঁকা রাখুন', 'Leave empty when not known')}>
       <input inputMode="decimal" value={f[k]} disabled={!!loaded?.salary} onChange={e => set(k, e.target.value)} placeholder="0" /></Field>
@@ -382,6 +409,11 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
         : <button type="button" disabled={!!busy} onClick={() => void submit()}><Icon name="check" size={16} />{busy === 'submit' ? L('জমা হচ্ছে…', 'Sending…') : L('আবেদন জমা দিন', 'Submit application')}</button>}
     </div>
     {confirm.node}
+    {check && <PaperCheck s={check} busy={busy === check.type} onClose={() => setCheck(null)}
+      onUse={() => { const c = check; setCheck(null); void upload(c.type, c.prepared.file, true) }}
+      onTurn={() => void look(check.type, check.label, check.original, check.turns + 1, check.crop)}
+      onUncut={() => void look(check.type, check.label, check.original, check.turns, false)}
+      onRetake={x => { if (x) void look(check.type, check.label, x) }} />}
     {excel && <CompanyFormatDialog people={[excel]} action="add_new" downloadOnly access={access} fill={payCell}
       title={L('নতুন আইডি — কোম্পানি ফরমেট (জমার আগে)', 'New ID — company format (before submit)')} onClose={() => setExcel(null)}
       onDownloaded={() => toast(L('Excel নামানো হয়েছে — আবেদন এখনো জমা হয়নি', 'Excel downloaded — the application is not submitted yet'))} />}

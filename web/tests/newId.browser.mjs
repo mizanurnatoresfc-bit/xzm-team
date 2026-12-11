@@ -144,6 +144,8 @@ const shot = async (page, name) => {
 const narrow = async (page, where) => { const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(wide <= 1, `${where}: no sideways scroll at 390px (over by ${wide})`) }
 const step = (page, no) => page.locator('.nid-step h2', { hasText: new RegExp(`^${no}\\.`) })
 const next = (page) => page.locator('.nid-actions').getByRole('button', { name: /পরের ধাপ/ }).click()
+/** EM-358 Phase 2: a picture is shown (tidied, with its problems) before it is kept — press "use" in that dialog. */
+const keep = async (page) => { const b = page.locator('.da-modal .da-modal-acts button[data-autofocus]'); await b.waitFor({ timeout: 15000 }); await b.click(); await page.locator('.da-modal').waitFor({ state: 'detached' }) }
 const send = (page) => page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).click()
 const box = (page, label) => page.locator('.nid-step label.da-field', { hasText: label }).locator('input,select,textarea').first()
 
@@ -168,8 +170,15 @@ try {
     assert.equal(await page.locator('.nid-paper[data-doc=nid_front] input[capture=environment]').count(), 1, 'camera button (Android back camera)')
     assert.equal(await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').count(), 1, 'gallery button')
     await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'nid-front.png', mimeType: 'image/png', buffer: PNG })
+    await page.locator('.da-modal .paper-check img').waitFor({ timeout: 15000 })
+    assert.match(await page.locator('.da-modal').innerText(), /ছবি খুব ছোট/, 'a tiny picture is named before it is kept')
+    assert.equal(await page.locator('.da-modal input[capture=environment]').count(), 1, 'retake with the camera from the check')
+    assert.equal(calls.upload.length, 0, 'nothing is kept before "use"')
+    await shot(page, '1a-picture-check')
+    await keep(page)
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === '1234567890'), null, { timeout: 15000 })
     await page.locator('.nid-paper[data-doc=nid_back] input[capture=environment]').setInputFiles({ name: 'nid-back.png', mimeType: 'image/png', buffer: PNG })
+    await keep(page)
     await page.waitForFunction(() => /৫টি তথ্য/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 15000 })
     assert.deepEqual(await page.evaluate(() => window.__ocr), ['ben+eng', 'ben+eng'], 'Bangla + English, read on the phone')
     assert.equal(calls.upload.length + calls.start.length, 0, 'nothing leaves the phone before step 4')
@@ -179,6 +188,7 @@ try {
     await next(page)
     assert.match(await page.locator('.nid-papers').innerText(), /কর্মীর ছবি দিন/, 'the photo is required')
     await page.locator('.nid-paper[data-doc=photo] input[type=file]:not([capture])').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: PNG })
+    await keep(page)
     await page.locator('.nid-paper[data-doc=photo].has').waitFor()
     await narrow(page, 'step 2'); await shot(page, '2-photo')
     await next(page)
@@ -272,6 +282,7 @@ try {
     assert.match(await page.locator('.nid .notice').first().innerText(), /NID-এর ছবি অস্পষ্ট/, 'the reason it was sent back stays visible')
     assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678', 'the saved number comes back from the server')
     await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'nid-front.png', mimeType: 'image/png', buffer: PNG })
+    await keep(page)
     await page.locator('.nid-paper[data-doc=nid_front].has').waitFor()
     assert.equal(calls.upload.length, 1, 'an open draft uploads the picture at once')
     assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678', 'OCR never overwrites a number already on file')
