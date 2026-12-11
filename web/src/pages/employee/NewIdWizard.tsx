@@ -223,6 +223,22 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       setExcel(person)
     } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
   }
+  async function openPdf() {
+    if (!id || !access.can.company_format || busy) return
+    setErr(''); setBusy('pdf')
+    try {
+      const yes = await confirm.ask({ title: L('গোপনীয় PDF ডাউনলোড', 'Confidential PDF download'),
+        message: L('এই খসড়ায় ব্যক্তিগত তথ্য ও বেতন আছে। পরিচয় নম্বর আংশিক ঢাকা থাকবে। শুধু অনুমোদিত অফিসের কাজে ব্যবহার করুন। এতে আবেদন জমা হবে না।', 'This draft includes private details and pay. The identity number is masked. Use for authorized office work only. This does not submit the application.'),
+        ok: L('PDF ডাউনলোড', 'Download PDF') })
+      if (!yes) return
+      const { downloadApplicationPdf } = await import('../../lib/newIdPdf')
+      await downloadApplicationPdf(f, { ...names, department: departments.find(d => d.id === department)?.name ?? '',
+        manager: managers.data?.find(m => m.id === f.manager)?.full_name ?? '',
+        blood: boxes.blood?.options.find(x => x.value === f.blood_group)?.label ?? '',
+        category: position ? (admin ? 'Admin' : 'Rider / Staff') : '' })
+    } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
+  }
+
   // pay is written to the database only on submit: until then the file takes it from the form (in the file only, nothing is saved)
   const payCell = (col: SheetCol): string | undefined => {
     const parts = srcParts(col.src)
@@ -365,7 +381,8 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
         </div>
         {access.can.company_format && id && <div className="nid-excel">
           <button type="button" className="secondary" disabled={!!busy} onClick={() => void openExcel()}><Icon name="xls" size={16} />{busy === 'excel' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('কোম্পানির ২৫ কলামের Excel ডাউনলোড', 'Download company 25-column Excel')}</button>
-          <span className="muted small">{L('শুধু ডাউনলোড — এতে আবেদন জমা হয় না।', 'Download only — this does not submit the application.')}</span></div>}
+          <button type="button" className="secondary" disabled={!!busy || !!ocr} onClick={() => void openPdf()}><Icon name="file" size={16} />{busy === 'pdf' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('খসড়া আবেদন PDF ডাউনলোড', 'Download draft application PDF')}</button>
+          <span className="muted small">{L('শুধু ডাউনলোড — এতে আবেদন জমা হয় না। PDF-এ পরিচয় নম্বর আংশিক ঢাকা এবং মূল ছবি সংযুক্ত নয়।', 'Download only — this does not submit the application. PDF masks the identity number and excludes original images.')}</span></div>}
         {gaps.length > 0 && <div className="da-error" role="alert"><b>{L('জমা দিতে আরও লাগবে:', 'Still needed:')}</b>
           <ul>{gaps.map(g => <li key={g}>{gapLabel(g)}{g === 'department' && !departments.length ? L(' — এই পদের বিভাগ ঠিক করা নেই; “প্রতিষ্ঠান” পাতায় পদবির বিভাগ বসাতে হবে', ' — this post has no department; set it on the Organisation page') : ''} <button type="button" className="link" onClick={() => steps.go(missingStep(g))}>{L(`ধাপ ${n(missingStep(g) + 1)}-এ যান`, `Go to step ${missingStep(g) + 1}`)}</button></li>)}</ul></div>}
       </>}
