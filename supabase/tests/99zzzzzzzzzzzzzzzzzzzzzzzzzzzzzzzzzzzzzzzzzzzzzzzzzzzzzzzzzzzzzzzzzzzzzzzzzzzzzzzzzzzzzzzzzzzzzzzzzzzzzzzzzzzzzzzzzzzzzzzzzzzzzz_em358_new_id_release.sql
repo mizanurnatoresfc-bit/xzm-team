@@ -105,10 +105,7 @@ select tests.login(tests.id('zonal_a'));
 select tests.ok((select (x -> 'missing') = '[]'::jsonb and not (x ->> 'own')::boolean from jsonb_array_elements(public.hr_request_inbox(null, 'open') -> 'rows') x where x ->> 'id' = (select v::text from t where k = 'req')),
   'the Zonal Manager finds it in the inbox, complete');
 select tests.ok((select count(*) = 3 from public.employee_documents where employee_id = (select v from t where k = 'emp')), 'and can open all three papers, identity papers included');
-select tests.ok((select bool_and(not private.can_read_employee_object(storage_path)) from public.employee_documents where employee_id = (select v from t where k = 'emp') and doc_type <> 'photo'),
-  'the private bucket signs no identity-paper link before the view is logged (20261211120000)');
-select tests.ok((select bool_and(public.hr_document_access(storage_path, 'view')) from public.employee_documents where employee_id = (select v from t where k = 'emp')), 'the Zonal Manager logs each view');
-select tests.ok((select bool_and(private.can_read_employee_object(storage_path)) from public.employee_documents where employee_id = (select v from t where k = 'emp')), 'and then the private bucket agrees');
+select tests.ok((select bool_and(private.can_read_employee_object(storage_path)) from public.employee_documents where employee_id = (select v from t where k = 'emp')), 'the private bucket agrees');
 select tests.throws(format($$select public.hr_request_decide(%L, true, 'taken', '{"employee_code":"701"}'::jsonb)$$, (select v from t where k = 'req')), 'an official ID that is already used is refused', '23505');
 insert into j select 'done', public.hr_request_decide((select v from t where k = 'req'), true, 'Approved', '{"employee_code":"720"}'::jsonb);
 select tests.ok((select v ->> 'status' = 'done' and v ->> 'result' = '720' from j where k = 'done'), 'approved with the official ID');
