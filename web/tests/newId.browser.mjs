@@ -116,7 +116,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       { id: 'cf2', section_id: 's1', code: 'blood_group', label: 'Blood group', label_bn: null, field_type: 'dropdown', is_required: true, is_visible: true, options: [{ value: 'a_pos', label: 'A+' }, { value: 'o_pos', label: 'O+' }], sort_order: 2, zone_id: null, archived_at: null }])
     if (table === 'hr_request_formats') return j([{ id: 'f1', code: 'ID_CREATE', kind: 'id_create', name: 'ID CREATE', name_bn: null, fields: [], needs_employee: false, self_service: false, sort_order: 1, archived_at: null }])
     if (table === 'employees') {
-      if (m === 'PATCH') { const b = body(); calls.patch.push(b); if (db.emp) Object.assign(db.emp, b); return j([]) }
+      if (m === 'PATCH') { const b = body(); calls.patch.push(b); if (db.failNextSave) { db.failNextSave = false; return j({ code: 'P0001', message: 'DEMO save failed', details: null, hint: null }, 400) } if (db.emp) Object.assign(db.emp, b); return j([]) }
       if (/mobile=eq\./.test(u)) return j([])
       if (/status=eq\.active/.test(u)) return j([{ id: 'e3', employee_code: '3003', full_name: 'DEMO Manager', hub_id: 'h1', status: 'active' }, { id: 'e4', employee_code: '3004', full_name: 'DEMO Staff', hub_id: 'h1', status: 'active' }])
       return j(db.emp && (u.includes(NEW) || /hub_id=eq\.h1/.test(u)) ? [db.emp] : [])
@@ -294,7 +294,18 @@ try {
     const t6 = await page.locator('.nid-step').innerText()
     assert.match(t6, /Sample Rider Uddin/); assert.match(t6, /1234567890/); assert.match(t6, /Weight Bonus 500/)
     assert.equal(await page.locator('.nid-excel').count(), 0, 'no company Excel for a hub manager (zonal permission)')
-    await page.locator('.nid-sum button', { hasText: 'বদলান' }).nth(4).click()   // Edit: back to step 4 from the preview
+    // A failed save must not navigate away, whichever backward control was used.
+    const backButton = page.locator('.nid-actions').getByRole('button', { name: /আগের ধাপ/ })
+    const editButton = page.locator('.nid-sum button', { hasText: 'বদলান' }).nth(4)
+    for (const control of [backButton, editButton]) {
+      db.failNextSave = true
+      await control.click()
+      await page.locator('.nid-step .da-error').waitFor({ timeout: 10000 })
+      await step(page, '৬').waitFor()
+      assert.match(await page.locator('.nid-step').innerText(), /Sample Rider Uddin/)
+      await control.waitFor({ state: 'visible' })
+    }
+    await editButton.click()   // retry: back to step 4 from the preview
     await step(page, '৪').waitFor()
     await page.locator('.nid-stepper, .stepper').first().waitFor()
     for (let i = 0; i < 2; i++) await next(page)
