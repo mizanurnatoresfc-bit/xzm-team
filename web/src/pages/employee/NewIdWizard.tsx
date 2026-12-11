@@ -5,7 +5,7 @@
 // Until step 4 is saved nothing leaves the phone: card and photo images stay in this page's memory, and private answers are never written to
 // the browser's storage. Step 4 opens the existing draft application on the server and uploads the photos to the private bucket.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { AppShell } from '../../components/AppShell'
 import { DraftBar, Stepper, focusFirstInvalid, useConfirm, useDraft, useSteps } from '../../components/forms'
@@ -99,7 +99,9 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   const values = useRef(loaded?.values ?? [])
   // OCR: the recognized text of each side lives only in this ref (never state, storage or logs); only the parsed suggestions reach the form
   const ocrText = useRef<{ front: string; back: string }>({ front: '', back: '' })
-  const [auto, setAutoState] = useState<Set<OcrBox>>(new Set())
+  // which boxes OCR filled (names only, no values) survive the move to the server draft's address, so the person still confirms them
+  const carried = (useLocation().state as { auto?: OcrBox[] } | null)?.auto
+  const [auto, setAutoState] = useState<Set<OcrBox>>(() => new Set(carried ?? []))
   const autoRef = useRef(auto)
   const setAuto = (fn: Set<OcrBox> | ((a: Set<OcrBox>) => Set<OcrBox>)) => { const to = typeof fn === 'function' ? fn(autoRef.current) : fn; autoRef.current = to; setAutoState(to) }
   const [ocr, setOcr] = useState<{ side: string; p: number } | null>(null)
@@ -157,8 +159,12 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
 
   async function persist(): Promise<string | null> {
     if (id) { await newIdApi.save(id, f, department, boxes, values.current); return id }
-    if (steps.step < OPEN_AFTER_STEP) return null
-    const made = await newIdApi.open(f, department)
+    // one hub known from the start (a hub's own manager): the server draft is made now, so nothing typed lives only on this phone.
+    // The hub is picked later (several hubs): the draft is made when the employment step is saved, as before.
+    const early = steps.step < OPEN_AFTER_STEP
+    if (early && !f.hub) return null
+    const made = early ? await newIdApi.draft(f.hub) : await newIdApi.open(f, department)
+    if (!made) return null
     if (session) { writeDraft(`${session.user.id}:${draftKey(made)}`, forDevice(f)); removeDraft(`${session.user.id}:${draftKey()}`) }
     await newIdApi.save(made, f, department, boxes, [])
     const left = await sendPending(made)
@@ -173,7 +179,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     setBusy('save')
     try {
       const saved = await persist()
-      if (saved && !id) { draft.clear(); nav(`${HOME}/new/${saved}?step=${steps.step + 2}`, { replace: true }); return }
+      if (saved && !id) { draft.clear(); nav(`${HOME}/new/${saved}?step=${steps.step + 2}`, { replace: true, state: { auto: [...autoRef.current] } }); return }
       if (!saved && !id && steps.step >= OPEN_AFTER_STEP) return
       steps.next()
     } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }

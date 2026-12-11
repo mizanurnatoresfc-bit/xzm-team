@@ -7,7 +7,7 @@ import { supabase } from './supabase'
 import { HrError, docs, hr, hrFriendly, pay, type Application, type Compensation, type CompanyFormatPerson, type DocAction, type EmpDocument, type Employee } from './hr'
 import { fields, referrals, type CField, type FieldValue } from './extra'
 import { hrReq, type HrRequest } from './hrreq'
-import { ALT_MOBILE_BOX, BLOOD_BOX, PAY_EXTRAS, REASON_BOX, REMARKS_BOX, amount, blankForm, cleanPhone, findBox, referenceLine, requestData, type NewIdForm } from './newId'
+import { ALT_MOBILE_BOX, BLOOD_BOX, NEW_ID_PLACEHOLDER, PAY_EXTRAS, REASON_BOX, REMARKS_BOX, amount, blankForm, cleanPhone, findBox, referenceLine, requestData, type NewIdForm } from './newId'
 
 const fail = (e: { message: string; code?: string } | null) => { if (e) throw new HrError(e.message, e.code) }
 const text = (v: unknown) => (v === null || v === undefined ? '' : String(v))
@@ -68,7 +68,7 @@ export const newIdApi = {
     const form: Partial<NewIdForm> = {
       hub: employee.hub_id ?? '', position: employee.position_id ?? '', department: employee.department_id ?? '', manager: employee.reporting_manager_id ?? '',
       ...(employee.joining_date ? { joining_date: employee.joining_date } : {}),
-      full_name: employee.full_name ?? '', full_name_bn: employee.full_name_bn ?? '', mobile: employee.mobile ?? '', email: employee.email ?? '',
+      full_name: employee.full_name === NEW_ID_PLACEHOLDER ? '' : employee.full_name ?? '', full_name_bn: employee.full_name_bn ?? '', mobile: employee.mobile ?? '', email: employee.email ?? '',
       alt_mobile: employee.emergency_contact_phone ?? val(b.alt), blood_group: val(b.blood),
       ref_name: ref ? ref[1] : employee.reference_info ?? '', ref_code: ref ? ref[2] : '',
       ...(sens ? { date_of_birth: sens.date_of_birth ?? '', permanent_address: sens.permanent_address ?? '', nid_number: sens.nid_number ?? '' } : {}),
@@ -89,7 +89,12 @@ export const newIdApi = {
 
   /** Phase 2 (20261211140000): the draft opened at step 1 with only the hub, so the card pictures and number are kept on the server
    *  from the first step and nothing private waits in the browser. Opening again reuses the preparer's blank draft of that hub. */
-  draft: (hub: string): Promise<string> => hr.newIdDraft(hub),
+  /** The early server draft, or null where the server does not have it yet (a database before 20261211140000): the page then opens the draft
+   *  on the employment step, as before. */
+  draft: async (hub: string): Promise<string | null> => {
+    try { return await hr.newIdDraft(hub) }
+    catch (x) { if ((x as { code?: string }).code === 'PGRST202') return null; throw x }
+  },
 
   /** Auto save of the open draft: the same updates the application page made before the wizard. Boxes not reached yet (an early draft
    *  has no name, phone or post) are left as they are on the server instead of being written empty. */

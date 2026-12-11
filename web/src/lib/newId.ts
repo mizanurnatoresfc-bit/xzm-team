@@ -12,8 +12,11 @@ export const NEW_ID_STEPS: ReadonlyArray<readonly [string, string]> = [
 export const STEP = { identity: 0, photo: 1, personal: 2, employment: 3, pay: 4, preview: 5, approval: 6 } as const
 export const LAST_FORM_STEP = STEP.preview
 export const APPROVAL_STEP = STEP.approval
-/** The server draft needs a hub, so it is opened when the employment step is saved. Until then photos stay in this page's memory only. */
+/** The server draft needs a hub. A preparer with one hub gets it when the first step is saved (hr_new_id_draft); one who picks the hub on the
+ *  employment step gets it when that step is saved. Until then photos and answers stay in this page's memory only. */
 export const OPEN_AFTER_STEP = STEP.employment
+/** The name an early draft carries until the real one is typed (private.new_id_placeholder() on the server). It is never shown as a name. */
+export const NEW_ID_PLACEHOLDER = 'নতুন আবেদন (খসড়া)'
 
 export type IdentityKind = 'nid' | 'birth'
 export type NewIdForm = {
@@ -36,10 +39,13 @@ export const blankForm = (today = ''): NewIdForm => ({
 
 /** Private answers (identity, date of birth, address, pay) are never written to the browser's storage: they live in memory until the step is saved
  *  on the server. The draft kept on the device holds only what is not private, so a shared phone never keeps them. */
-export type SecretPart = Pick<NewIdForm, 'nid_number' | 'date_of_birth' | 'permanent_address' | 'basic' | 'conveyance' | 'commission' | 'extras'>
-export const secretOf = (f: NewIdForm): SecretPart => ({ nid_number: f.nid_number, date_of_birth: f.date_of_birth, permanent_address: f.permanent_address,
-  basic: f.basic, conveyance: f.conveyance, commission: f.commission, extras: f.extras })
-export const forDevice = (f: NewIdForm): NewIdForm => ({ ...f, nid_number: '', date_of_birth: '', permanent_address: '', basic: '', conveyance: '', commission: '', extras: {} })
+/** What never goes to browser storage: identity, date of birth, address, pay, and who the person is (name, phones, email, reference, reason, remarks).
+ *  It lives in this page's memory and in the server draft; the device keeps only the choices (hub, post, dates, …). */
+const PRIVATE_KEYS = ['nid_number', 'date_of_birth', 'permanent_address', 'basic', 'conveyance', 'commission', 'extras',
+  'full_name', 'full_name_bn', 'mobile', 'alt_mobile', 'email', 'ref_code', 'ref_name', 'ref_id', 'reason', 'remarks'] as const
+export type SecretPart = Pick<NewIdForm, typeof PRIVATE_KEYS[number]>
+export const secretOf = (f: NewIdForm): SecretPart => Object.fromEntries(PRIVATE_KEYS.map(k => [k, f[k]])) as SecretPart
+export const forDevice = (f: NewIdForm): NewIdForm => ({ ...f, ...Object.fromEntries(PRIVATE_KEYS.map(k => [k, k === 'extras' ? {} : ''])) })
 
 /** The five pay columns the profile has no fixed box for. `match` finds the profile box (Format Studio → "new profile box") that holds it, if the
  *  company made one; without a box the value still travels with the request, so nothing typed is lost. */

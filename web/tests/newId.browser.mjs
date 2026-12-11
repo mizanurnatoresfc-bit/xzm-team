@@ -48,7 +48,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
   })
   await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|openstreetmap/, r => r.abort())
   const db = { emp: null, app: null, sens: null, values: [], docs: [], comp: [], reqs: [], records: [], sheets: [], ...seed }
-  const calls = { start: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [], refused: 0 }
+  const calls = { start: [], draft: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [], refused: 0 }
   let failing = failSubmitOnce
   await ctx.route(/xzmrider\.supabase\.co/, async r => {
     const req = r.request(), u = req.url(), m = req.method()
@@ -74,6 +74,13 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (u.includes('rpc/hr_start_application')) {
       const b = body(); calls.start.push(b)
       db.emp = { id: NEW, employee_code: null, full_name: b.p_full_name, full_name_bn: null, mobile: b.p_mobile, email: null, hub_id: b.p_hub, zone_id: 'z1', position_id: b.p_position, department_id: b.p_department,
+        reporting_manager_id: null, emergency_contact_phone: null, reference_info: null, joining_date: null, status: 'applicant', status_since: null, archived_at: null, profile_id: null, created_at: '2026-12-09T04:00:00Z', updated_at: '2026-12-09T04:00:00Z' }
+      db.app = { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-09T04:00:00Z', created_by: 'u3' }
+      return j(NEW)
+    }
+    if (u.includes('rpc/hr_new_id_draft')) {   // EM-358: a one-hub preparer's server draft, made when step 1 is saved
+      const b = body(); calls.draft.push(b)
+      db.emp = { id: NEW, employee_code: null, full_name: 'নতুন আবেদন (খসড়া)', full_name_bn: null, mobile: null, email: null, hub_id: b.p_hub, zone_id: 'z1', position_id: null, department_id: null,
         reporting_manager_id: null, emergency_contact_phone: null, reference_info: null, joining_date: null, status: 'applicant', status_since: null, archived_at: null, profile_id: null, created_at: '2026-12-09T04:00:00Z', updated_at: '2026-12-09T04:00:00Z' }
       db.app = { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-09T04:00:00Z', created_by: 'u3' }
       return j(NEW)
@@ -221,10 +228,15 @@ try {
     await keep(page)
     await page.waitForFunction(() => /৫টি তথ্য/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 15000 })
     assert.deepEqual(await page.evaluate(() => window.__ocr), ['ben+eng', 'ben+eng'], 'Bangla + English, read on the phone')
-    assert.equal(calls.upload.length + calls.start.length, 0, 'nothing leaves the phone before step 4')
+    assert.equal(calls.upload.length + calls.start.length + calls.draft.length, 0, 'nothing leaves the phone before step 1 is saved')
     await narrow(page, 'step 1'); await shot(page, '1-nid-ocr')
     await next(page)
-    await step(page, '২').waitFor()
+    // a one-hub preparer: step 1 opens the server draft (secure auto save), the card pictures and what OCR read go to it
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`))
+    await step(page, '২').waitFor({ timeout: 15000 })
+    assert.deepEqual([calls.draft.length, calls.draft[0].p_hub, calls.start.length], [1, 'h1', 0], 'the draft is opened once, at step 1, for the hub')
+    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front'], 'the card pictures went up with the draft')
+    assert.deepEqual([db.sens?.nid_number, db.emp.full_name], ['1234567890', 'Sample Rider'], 'what OCR read is in the server draft, not on the phone')
     await next(page)
     assert.match(await page.locator('.nid-papers').innerText(), /কর্মীর ছবি দিন/, 'the photo is required')
     await page.locator('.nid-paper[data-doc=photo] input[type=file]:not([capture])').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: PNG })
@@ -250,11 +262,11 @@ try {
     await narrow(page, 'step 3'); await shot(page, '3-personal-verified')
     await page.waitForTimeout(1100)                                  // the auto save of the device draft
     const kept = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
-    assert.ok(kept.includes('Sample Rider Uddin'), 'what is not private is saved on the device while the form is open')
-    assert.equal(/1234567890|1997-01-02|নমুনা গ্রাম|গণপ্রজাতন্ত্রী/.test(kept), false, 'NID number, date of birth, address and card text are not kept on the device')
+    assert.ok(kept.includes('h1'), 'the choices are saved on the device while the form is open')
+    assert.equal(/Sample Rider|01799000003|01899000003|1234567890|1997-01-02|নমুনা|গণপ্রজাতন্ত্রী/.test(kept), false, 'name, phones, NID number, date of birth, address and card text are not kept on the device')
     await next(page)
     await step(page, '৪').waitFor()
-    assert.equal(calls.start.length, 0, 'nothing is opened on the server before step 4 is done')
+    assert.equal(calls.start.length + calls.draft.length, 1, 'no second draft while the form goes on')
     await box(page, 'পদবি').selectOption('p-rider')
     assert.match(await page.locator('.nid-kind').innerText(), /Rider \/ Staff/)
     assert.equal(await page.locator('.nid-step label.da-field', { hasText: 'Gmail' }).count(), 0, 'no Gmail box for a rider post')
@@ -264,13 +276,12 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === 'DEMO Referrer'), null, { timeout: 10000 })
     await narrow(page, 'step 4'); await shot(page, '4-employment')
     await next(page)
-    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`))
     await step(page, '৫').waitFor({ timeout: 15000 })
-    assert.equal(calls.start.length, 1, 'the draft is opened once')
-    assert.deepEqual([calls.start[0].p_full_name, calls.start[0].p_mobile, calls.start[0].p_hub, calls.start[0].p_position, calls.start[0].p_department], ['Sample Rider Uddin', '01799000003', 'h1', 'p-rider', 'd1'])
+    assert.deepEqual([calls.draft.length, calls.start.length], [1, 0], 'still the one draft')
+    assert.deepEqual([db.emp.full_name, db.emp.mobile, db.emp.hub_id, db.emp.position_id, db.emp.department_id], ['Sample Rider Uddin', '01799000003', 'h1', 'p-rider', 'd1'], 'the manual correction reached the draft')
     assert.deepEqual([db.emp.full_name_bn, db.emp.emergency_contact_phone, db.emp.reporting_manager_id, db.emp.reference_info], ['নমুনা ব্যক্তি', '01899000003', 'e3', 'DEMO Referrer (ID: 1023)'])
     assert.deepEqual([db.sens.nid_number, db.sens.date_of_birth, db.sens.permanent_address], ['1234567890', '1997-01-02', 'নমুনা গ্রাম, নাটোর সদর, নাটোর'])
-    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'], 'the three pictures held in memory went up when the draft was opened')
+    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'], 'the three pictures are in the draft')
     assert.ok(calls.upload.every(p => p.startsWith(`employee-docs/employee/${NEW}/`)), 'pictures go to the private bucket, under the applicant')
     await next(page)
     assert.match(await page.locator('.nid-step').innerText(), /Basic লিখুন/, 'Basic must be answered (0 is an answer)')
@@ -296,7 +307,7 @@ try {
     await step(page, '৭').waitFor({ timeout: 15000 })
     const end = await page.locator('.nid-step').innerText()
     assert.match(end, /REQ-000358/); assert.match(end, /যাচাইয়ের অপেক্ষায়/); assert.match(end, /অনুমোদনের সময় বসবে/, 'no official ID before approval')
-    assert.deepEqual([calls.start.length, calls.propose.length, calls.submit.length, calls.request.length], [1, 1, 1, 1], 'one draft, one salary proposal, one application, one request')
+    assert.deepEqual([calls.draft.length + calls.start.length, calls.propose.length, calls.submit.length, calls.request.length], [1, 1, 1, 1], 'one draft, one salary proposal, one application, one request')
     assert.equal(calls.propose[0].p_basic, 0, 'a typed zero is sent as zero')
     const sent = calls.request[0]
     assert.deepEqual([sent.p_employee, sent.p_hub, sent.p_data.full_name, sent.p_data.reason, sent.p_data.remarks, sent.p_data.weight_bonus, sent.p_ref_name, sent.p_ref_code],
@@ -309,7 +320,7 @@ try {
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).length), 0, 'nothing of the form is left on the device after sending')
     await narrow(page, 'step 7'); assert.deepEqual(errors, [])
     await shot(page, '7-approval-status'); await ctx.close()
-    ok('seven steps: OCR fills from the card, manual correction, draft opened at step 4 with the pictures, sent exactly once') }
+    ok('seven steps: OCR fills from the card, secure server draft from step 1, manual correction, nothing personal on the device, sent exactly once') }
 
   { // 3. an unfinished application opens where the work stopped, with what was typed
     const emp = { id: NEW, employee_code: null, full_name: 'EM358 Half Done', full_name_bn: null, mobile: '01799000005', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
@@ -326,7 +337,7 @@ try {
     await page.locator('.nid-paper[data-doc=nid_front].has').waitFor()
     assert.equal(calls.upload.length, 1, 'an open draft uploads the picture at once')
     assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678', 'OCR never overwrites a number already on file')
-    assert.equal(calls.start.length, 0, 'coming back opens no second draft')
+    assert.equal(calls.start.length + calls.draft.length, 0, 'coming back opens no second draft')
     assert.deepEqual(errors, [])
     await shot(page, '8-resume-returned'); await ctx.close()
     ok('resume: a returned draft opens at the first unfinished step, with its reason and its answers') }
