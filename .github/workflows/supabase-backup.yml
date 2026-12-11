@@ -33,4 +33,19 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.67.1
-      - run: bash scripts/backup-supabase.sh
+      - name: Preflight self-test (offline, no secrets)
+        run: bash scripts/test-backup-preflight.sh
+      - name: Encrypted backup, upload and read-back verification
+        id: backup
+        run: bash scripts/backup-supabase.sh
+      # Restore test: independent download from R2 → SHA-256 → decrypt → restore into a throwaway Postgres 17 on
+      # this runner (127.0.0.1 only) → row counts, storage RLS policies and file hashes must equal the manifest.
+      # Production is only read by the step above; this step never connects to it.
+      - name: Restore test (isolated throwaway database)
+        env:
+          BACKUP_KEY_PREFIX: ${{ steps.backup.outputs.key_prefix }}
+        run: |
+          RESTORE_DB_URL=$(bash scripts/restore-target.sh up) bash scripts/restore-test-supabase.sh
+      - name: Remove the throwaway database
+        if: always()
+        run: bash scripts/restore-target.sh down
