@@ -173,7 +173,8 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       steps.next()
     } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
   }
-  async function back() {
+  async function goBackTo(target: number) {
+    if (busy || ocr || target < 0 || target >= steps.step) return
     setErr('')
     if (id) {
       setBusy('save')
@@ -181,8 +182,9 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       catch (x) { setErr(newIdFriendly(x)); return }
       finally { setBusy('') }
     }
-    steps.back()
+    steps.go(target)
   }
+  const back = () => goBackTo(steps.step - 1)
 
   /** Reads a card side on this phone (Tesseract, Bangla + English) and lays the parsed suggestions over the form. Never sent anywhere. */
   async function readCard(side: 'front' | 'back', file: File) {
@@ -276,7 +278,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     {node}
     {returned && <p className="notice" role="status"><b>{L('সংশোধনের জন্য ফেরত এসেছে:', 'Sent back for correction:')}</b> {returned}</p>}
     <Stepper titles={stepNames} step={steps.step} reached={Math.min(steps.reached, LAST_FORM_STEP)}
-      onGo={i => { if (!busy && !ocr && i < steps.step) steps.go(i) }} />
+      onGo={i => { void goBackTo(i) }} />
     <section className="panel nid-step" ref={body} key={steps.step}>
       <h2>{n(steps.step + 1)}. {stepNames[steps.step]}</h2>
 
@@ -362,7 +364,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
             [STEP.pay, L('বেতন ও কমিশন', 'Salary & commission'), [`Basic ${f.basic || '—'}`, `Conveyance ${f.conveyance || '—'}`, `Commission ${f.commission || '—'}`,
               ...PAY_EXTRAS.map(x => `${x.head} ${f.extras[x.key] || '—'}`)].join(' · ')],
           ] as Array<[number, string, string]>).map(([step, k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd>
-            <button type="button" className="link" onClick={() => steps.go(step)}>{L('বদলান', 'Edit')}</button></div>)}
+            <button type="button" className="link" disabled={!!busy || !!ocr} onClick={() => void goBackTo(step)}>{L('বদলান', 'Edit')}</button></div>)}
         </dl>
         <div className="hr-form nid-form">
           <Field wide label={L('কারণ (Reason)', 'Reason')} required error={E('reason')}><textarea rows={2} value={f.reason} onChange={e => set('reason', e.target.value)} placeholder={L('যেমন: নতুন রুটে রাইডার দরকার', 'e.g. a rider is needed for a new route')} /></Field>
@@ -372,7 +374,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
           <button type="button" className="secondary" disabled={!!busy} onClick={() => void openExcel()}><Icon name="xls" size={16} />{busy === 'excel' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('কোম্পানির ২৫ কলামের Excel ডাউনলোড', 'Download company 25-column Excel')}</button>
           <span className="muted small">{L('শুধু ডাউনলোড — এতে আবেদন জমা হয় না।', 'Download only — this does not submit the application.')}</span></div>}
         {gaps.length > 0 && <div className="da-error" role="alert"><b>{L('জমা দিতে আরও লাগবে:', 'Still needed:')}</b>
-          <ul>{gaps.map(g => <li key={g}>{gapLabel(g)}{g === 'department' && !departments.length ? L(' — এই পদের বিভাগ ঠিক করা নেই; “প্রতিষ্ঠান” পাতায় পদবির বিভাগ বসাতে হবে', ' — this post has no department; set it on the Organisation page') : ''} <button type="button" className="link" onClick={() => steps.go(missingStep(g))}>{L(`ধাপ ${n(missingStep(g) + 1)}-এ যান`, `Go to step ${missingStep(g) + 1}`)}</button></li>)}</ul></div>}
+          <ul>{gaps.map(g => <li key={g}>{gapLabel(g)}{g === 'department' && !departments.length ? L(' — এই পদের বিভাগ ঠিক করা নেই; “প্রতিষ্ঠান” পাতায় পদবির বিভাগ বসাতে হবে', ' — this post has no department; set it on the Organisation page') : ''} <button type="button" className="link" disabled={!!busy || !!ocr} onClick={() => void goBackTo(missingStep(g))}>{L(`ধাপ ${n(missingStep(g) + 1)}-এ যান`, `Go to step ${missingStep(g) + 1}`)}</button></li>)}</ul></div>}
       </>}
       {err && <p className="da-error" role="alert">{err}</p>}
     </section>
