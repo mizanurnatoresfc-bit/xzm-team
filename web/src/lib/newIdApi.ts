@@ -4,10 +4,10 @@
 //   → hr_request_submit (the ID CREATE request the zonal inbox decides with hr_request_decide, which writes the joining file).
 // No new table, function or bucket. The company Excel comes from Format Studio (company_sheets) and never writes anything.
 import { supabase } from './supabase'
-import { HrError, docs, hr, hrFriendly, pay, type Application, type Compensation, type CompanyFormatPerson, type EmpDocument, type Employee } from './hr'
+import { HrError, docs, hr, hrFriendly, pay, type Application, type Compensation, type CompanyFormatPerson, type DocAction, type EmpDocument, type Employee } from './hr'
 import { fields, referrals, type CField, type FieldValue } from './extra'
 import { hrReq, type HrRequest } from './hrreq'
-import { ALT_MOBILE_BOX, BLOOD_BOX, PAY_EXTRAS, REASON_BOX, REMARKS_BOX, amount, blankForm, cleanPhone, findBox, referenceLine, requestData, type NewIdForm } from './newId'
+import { ALT_MOBILE_BOX, BLOOD_BOX, NEW_ID_PLACEHOLDER, PAY_EXTRAS, REASON_BOX, REMARKS_BOX, amount, blankForm, cleanPhone, findBox, referenceLine, requestData, type NewIdForm } from './newId'
 
 const fail = (e: { message: string; code?: string } | null) => { if (e) throw new HrError(e.message, e.code) }
 const text = (v: unknown) => (v === null || v === undefined ? '' : String(v))
@@ -68,7 +68,7 @@ export const newIdApi = {
     const form: Partial<NewIdForm> = {
       hub: employee.hub_id ?? '', position: employee.position_id ?? '', department: employee.department_id ?? '', manager: employee.reporting_manager_id ?? '',
       ...(employee.joining_date ? { joining_date: employee.joining_date } : {}),
-      full_name: employee.full_name ?? '', full_name_bn: employee.full_name_bn ?? '', mobile: employee.mobile ?? '', email: employee.email ?? '',
+      full_name: employee.full_name === NEW_ID_PLACEHOLDER ? '' : employee.full_name ?? '', full_name_bn: employee.full_name_bn ?? '', mobile: employee.mobile ?? '', email: employee.email ?? '',
       alt_mobile: employee.emergency_contact_phone ?? val(b.alt), blood_group: val(b.blood),
       ref_name: ref ? ref[1] : employee.reference_info ?? '', ref_code: ref ? ref[2] : '',
       ...(sens ? { date_of_birth: sens.date_of_birth ?? '', permanent_address: sens.permanent_address ?? '', nid_number: sens.nid_number ?? '' } : {}),
@@ -87,11 +87,23 @@ export const newIdApi = {
   open: (f: NewIdForm, department: string | null) =>
     hr.startApplication({ name: f.full_name.trim(), mobile: cleanPhone(f.mobile), hub: f.hub, department, position: f.position }),
 
-  /** Auto save of the open draft: the same updates the application page made before the wizard. */
+  /** Phase 2 (20261211140000): the draft opened at step 1 with only the hub, so the card pictures and number are kept on the server
+   *  from the first step and nothing private waits in the browser. Opening again reuses the preparer's blank draft of that hub. */
+  /** The early server draft, or null where the server does not have it yet (a database before 20261211140000): the page then opens the draft
+   *  on the employment step, as before. */
+  draft: async (hub: string): Promise<string | null> => {
+    try { return await hr.newIdDraft(hub) }
+    catch (x) { if ((x as { code?: string }).code === 'PGRST202') return null; throw x }
+  },
+
+  /** Auto save of the open draft: the same updates the application page made before the wizard. Boxes not reached yet (an early draft
+   *  has no name, phone or post) are left as they are on the server instead of being written empty. */
   save: async (id: string, f: NewIdForm, department: string | null, b: Boxes, values: FieldValue[]) => {
     const n = (s: string) => s.trim() || null
+    const given = (k: string, v: unknown) => (v === '' || v === null || v === undefined ? {} : { [k]: v })
     await hr.updateEmployee(id, {
-      full_name: f.full_name.trim(), full_name_bn: n(f.full_name_bn), mobile: cleanPhone(f.mobile), email: n(f.email), hub_id: f.hub, position_id: f.position, department_id: department,
+      ...given('full_name', f.full_name.trim().length > 1 ? f.full_name.trim() : ''), full_name_bn: n(f.full_name_bn), ...given('mobile', cleanPhone(f.mobile)), email: n(f.email),
+      ...given('hub_id', f.hub), ...given('position_id', f.position), ...given('department_id', department),
       joining_date: n(f.joining_date), reporting_manager_id: n(f.manager),
       emergency_contact_phone: n(cleanPhone(f.alt_mobile)), reference_info: n(referenceLine(f)) })
     if (f.date_of_birth || f.permanent_address.trim() || f.nid_number.trim()) {
@@ -159,8 +171,9 @@ export const newIdApi = {
   /** Active people of the hub, for "reporting manager". */
   managers: async (hub: string) => (hub ? (await hr.employees({ hub, status: 'active', limit: 300 })).map(e => ({ id: e.id, full_name: e.full_name, employee_code: e.employee_code })) : []),
   uploadPaper: (id: string, type: string, file: File) => docs.upload(id, type, file),
-  /** A link that works for two minutes; the bucket is private and the file is checked against the caller every time. */
-  paperUrl: (path: string) => docs.url(path),
+  /** A link that works for two minutes; the bucket is private, the file is checked against the caller every time, and opening an
+   *  identity paper is written to the audit log first (view, download or share). */
+  paperUrl: (path: string, action: DocAction = 'view') => docs.url(path, action),
   papers: (id: string) => docs.list(id),
   person: async (id: string): Promise<CompanyFormatPerson | null> => {
     const { data, error } = await supabase.from('employees').select('id,employee_code,full_name,full_name_bn,mobile,hub_id,zone_id,status').eq('id', id).maybeSingle()
