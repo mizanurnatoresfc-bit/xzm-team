@@ -189,8 +189,9 @@ test('the wizard writes only through paths that existed before it; the company E
 
 test('OCR stays on the phone: recognized text is never stored, logged or sent', () => {
   const wiz = src('pages/employee/NewIdWizard.tsx')
-  assert.ok(wiz.includes("readImage(file, 'ben+eng'"), 'Bangla + English, on the device (existing Tesseract helper)')
-  assert.ok(wiz.includes('extractNidText(ocrText.current.front, ocrText.current.back, today)'), 'PR #362 parser is the only reader of the text')
+  assert.ok(wiz.includes("readImage(await forOcr(file).catch(() => file), 'ben+eng'"), 'Bangla + English, on the device (existing Tesseract helper), on a tidied in-memory copy')
+  assert.ok(/extractNidText\(side === 'front' \? read\.text : ocrText\.current\.front, side === 'back' \? read\.text : ocrText\.current\.back, today\)/.test(wiz), 'PR #362 parser is the only reader of the text')
+  assert.equal(/ocrText|readImage|extractNidText/.test(src('lib/paperImage.ts') + src('lib/nidCheck.ts')), false, 'the picture and warning helpers never see the text')
   assert.equal(/console\.|localStorage|sessionStorage|writeDraft\([^)]*ocr/i.test(wiz.slice(wiz.indexOf('async function readCard'), wiz.indexOf('async function upload'))), false)
   assert.equal(/ocrText/.test(src('lib/newIdApi.ts')), false, 'nothing from the recognized text reaches the API layer')
 })
