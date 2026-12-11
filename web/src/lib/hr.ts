@@ -300,8 +300,12 @@ export const docs = {
    *  papers of someone else without that row (migration 20261211120000), so this is the only way a paper is opened. */
   url: async (path: string, action: DocAction = 'view') => {
     const ok = await supabase.rpc('hr_document_access', { p_path: path, p_action: action })
-    fail(ok.error)
-    if (ok.data !== true) throw new HrError('এই কাগজটি দেখার অনুমতি আপনার নেই', '42501')
+    // a database without 20261211120000 yet (PGRST202: no such function): sign as before — once it is applied, the bucket itself
+    // refuses an identity paper without the log row, so this cannot skip the trail; it only lets the web go out before the migration
+    if (ok.error?.code !== 'PGRST202') {
+      fail(ok.error)
+      if (ok.data !== true) throw new HrError('এই কাগজটি দেখার অনুমতি আপনার নেই', '42501')
+    }
     const { data, error } = await supabase.storage.from('employee-docs').createSignedUrl(path, 120)
     if (error) throw new HrError(error.message); return data.signedUrl
   },
