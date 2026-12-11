@@ -52,11 +52,29 @@ appId: com.xzmteam.erp.staging
       visible: ".*(সার্ভারে পৌঁছানো যায়নি|Could not reach the server|সার্ভার এখন ব্যস্ত|The server is busy).*"
     commands:
       - takeScreenshot: ${ROLE}-00-login-retry
-      - tapOn: "(সাইন ইন|Sign in)"
+      # Honor the server's explicit 30-second cooldown instead of immediately adding another request.
+      - waitForAnimationToEnd:
+          timeout: 1000
+      - extendedWaitUntil:
+          notVisible: ".*(সার্ভার এখন ব্যস্ত|The server is busy|সার্ভারে পৌঁছানো যায়নি|Could not reach the server).*"
+          timeout: 30000
+          optional: true
+      - runFlow:
+          when:
+            visible: "(সাইন ইন|Sign in)"
+          commands:
+            - tapOn: "(সাইন ইন|Sign in)"
 - extendedWaitUntil:
     notVisible: "(সাইন ইন|Sign in|প্রবেশ করা হচ্ছে…|Signing in…)"
     timeout: 60000
 - assertNotVisible: ".*(অ্যাকাউন্ট লক|locked|ভুল পাসওয়ার্ড|Wrong password).*"
+# If authentication succeeded but the real permission read failed, retry that read once.
+- runFlow:
+    when:
+      visible: ".*(পাতার অনুমতি লোড করা যায়নি|Could not load page permissions).*"
+    commands:
+      - takeScreenshot: ${ROLE}-00-permission-retry
+      - tapOn: "(আবার চেষ্টা করুন|Retry)"
 # The app shell is on screen: the bottom menu ("আরও , ১০টি অপেক্ষায়" when alerts wait) — or, for a Data Entry worker with a report due,
 # the report pop-up that opens by itself on top of it (DEMO Staff on staging; runs 46657682696 and 46662571832).
 - extendedWaitUntil:

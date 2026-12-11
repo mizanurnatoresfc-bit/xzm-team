@@ -2,7 +2,8 @@
 # Staging has one set of DEMO accounts and one DEMO Hub. Two release runs from different pull requests (for example #308 and
 # #312) used them at the same moment: page sign-ins timed out and pages stayed on "লোড হচ্ছে…" (runs 46588569255, 46590366525).
 # The concurrency groups only keep web after web and Android after Android, so a web run could still meet another PR's Android run.
-# Before this run uses staging, wait while ANY other run of this workflow has a "Web E2E" or "Android E2E" job in progress.
+# Before this run uses staging, wait while ANY other run of this workflow has a "Web E2E" or "Android E2E" job past its wait step
+# (holding staging), or an older run has one still waiting (it goes first).
 # WAIT_OWN_WEB=1 (the Android job): also wait for THIS run's own Web E2E job. Its five page sign-ins overlapped the emulator's
 # sign-ins of the same DEMO accounts and left them on "প্রবেশ করা হচ্ছে…" (run 46596461312). The web job never waits for its own
 # run's Android job, so the two cannot wait for each other.
@@ -24,15 +25,25 @@ probe() {
   echo "::error::staging is not healthy (rpc/branding did not answer 200 within 5 s, 3 tries). Not starting the tests."; return 1
 }
 max="${WAIT_MAX:-2400}"; waited=0
+# A job only USES staging once its wait step has succeeded. A job still inside this loop is only waiting: counting it as busy made
+# run A's Android job and run B's web job wait for each other until both gave up (runs 48432817062, 48484908593 on 2026-12-10).
+# Waiting jobs of other runs go in run order: the oldest run goes first, so two waiting runs never start together.
+jobs_of() { # $1 = run id → "<run_id> <holding|waiting> <name>" for its Web/Android E2E jobs that are in progress
+  gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=50" --jq '.jobs[]
+    | select(.status == "in_progress" and ((.name | startswith("Web E2E")) or (.name | startswith("Android E2E"))))
+    | (.steps // [] | map(select(.name == "Wait until no other release run is using staging")) | first) as $w
+    | if $w == null then "\(.run_id) holding \(.name)"
+      elif $w.status == "completed" and $w.conclusion == "success" then "\(.run_id) holding \(.name)"
+      elif $w.status == "in_progress" then "\(.run_id) waiting \(.name)"
+      else empty end' 2>/dev/null
+}
 while :; do
-  busy="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-tests.yml/runs?status=in_progress&per_page=50" \
-      --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id" 2>/dev/null | while read -r run; do
-        gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=50" \
-          --jq '.jobs[] | select(.status == "in_progress" and ((.name | startswith("Web E2E")) or (.name | startswith("Android E2E")))) | "\(.run_id) \(.name)"' 2>/dev/null
-      done)"
+  others="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-tests.yml/runs?status=in_progress&per_page=50" \
+      --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id" 2>/dev/null | while read -r run; do jobs_of "$run"; done)"
+  busy="$(printf '%s\n' "$others" | awk -v me="$GITHUB_RUN_ID" '$2 == "holding" || ($2 == "waiting" && $1 + 0 < me + 0)' | sed '/^$/d')"
   if [ "${WAIT_OWN_WEB:-0}" = 1 ]; then
     own="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" \
-      --jq '.jobs[] | select((.status == "in_progress" or .status == "queued") and (.name | startswith("Web E2E"))) | "\(.run_id) \(.name) (this run)"' 2>/dev/null)"
+      --jq '.jobs[] | select((.status == "in_progress" or .status == "queued") and (.name | startswith("Web E2E"))) | "\(.run_id) this-run \(.name)"' 2>/dev/null)"
     busy="$(printf '%s\n%s' "$busy" "$own" | sed '/^$/d')"
   fi
   if [ -z "$busy" ]; then echo "staging is free (waited ${waited}s)"; probe; exit $?; fi

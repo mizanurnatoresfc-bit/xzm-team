@@ -121,6 +121,8 @@ function recordSheets(recs: RecordFile[]): LaidSheet[] {
   }
   return sheets
 }
+/** The same file as a blob, for the phone's share sheet. */
+export const recordBlob = (r: RecordFile): Blob => laidXlsxBlob(recordSheets([r]))
 export function downloadRecord(r: RecordFile) { download(laidXlsxBlob(recordSheets([r])), r.file_name) }
 export function downloadRecords(recs: RecordFile[], name = 'HR-Records.xlsx') { if (recs.length) download(laidXlsxBlob(recordSheets(recs)), name) }
 

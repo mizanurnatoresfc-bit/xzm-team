@@ -12,8 +12,20 @@ const versionFile = (): Plugin => ({
   },
 })
 
+// Says in the build log which database this build talks to (the address is public). A branch preview must say the staging project:
+// Cloudflare's non-production build gets VITE_SUPABASE_URL as a build variable, which wins over .env.production.
+const databaseLine = (): Plugin => ({
+  name: 'xzm-database-line',
+  configResolved(config) {
+    if (config.command !== 'build') return
+    let host = '(not set)'
+    try { host = new URL(String(config.env.VITE_SUPABASE_URL ?? '')).host } catch { /* not set */ }
+    console.log(`[xzm] this build talks to the database at ${host}`)
+  },
+})
+
 export default defineConfig({
-  plugins: [react(), versionFile()],
+  plugins: [react(), versionFile(), databaseLine()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   server: { host: '0.0.0.0' },
   build: {
