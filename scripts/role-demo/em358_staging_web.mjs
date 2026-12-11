@@ -97,6 +97,12 @@ const picture = async (page, colour) => Buffer.from((await page.evaluate(c => {
   const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 320, 240); g.fillStyle = '#fff'; g.font = '20px sans-serif'; g.fillText('DEMO TEST', 100, 125)
   return k.toDataURL('image/png').split(',')[1]
 }, colour)), 'base64')
+// EM-358: every picture is shown in a check dialog (blur / light / size, crop and turn) before it is kept; press "use"
+const keep = async page => {
+  const use = page.locator('.da-modal .da-modal-acts button[data-autofocus]')
+  await use.waitFor({ timeout: 60000 }); await use.click()
+  await page.locator('.da-modal').waitFor({ state: 'detached', timeout: 60000 })
+}
 
 const HOME = '/app/employee/id-files'
 const head = (page, no) => page.locator('.nid-step h2', { hasText: new RegExp(`^${no}\\.`) })
@@ -119,8 +125,10 @@ await step('Hub Manager: New ID application, seven steps', async () => {
   check(await page.locator('.nid-paper[data-doc=nid_front] input[capture=environment]').count() === 1, 'step 1: camera button (Android back camera)')
   await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'demo-front.png', mimeType: 'image/png',
     buffer: await card(page, ['Name: DEMO Card Person', `NID No: ${person.nid}`, 'Date of Birth: 01 Jan 2000']) })
+  await keep(page)
   await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'demo-back.png', mimeType: 'image/png',
     buffer: await card(page, ['Address: DEMO village, DEMO upazila']) })
+  await keep(page)
   await page.locator('.nid-step .notice').waitFor({ timeout: 90000 }).catch(() => {})
   await page.waitForFunction(() => !/কার্ড পড়া হচ্ছে/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 120000 }).catch(() => {})
   const ocrNid = await box(page, 'এনআইডি নম্বর').inputValue()
@@ -131,6 +139,7 @@ await step('Hub Manager: New ID application, seven steps', async () => {
   await shot(page, '02-step1-nid-ocr'); await next(page); await head(page, '২').waitFor({ timeout: 15000 })
   // 2. photo
   await page.locator('.nid-paper[data-doc=photo] input[type=file]:not([capture])').setInputFiles({ name: 'demo-photo.png', mimeType: 'image/png', buffer: await picture(page, '#16a34a') })
+  await keep(page)
   await page.locator('.nid-paper[data-doc=photo].has').waitFor({ timeout: 15000 })
   await next(page); await head(page, '৩').waitFor({ timeout: 15000 })
   // 3. personal: check / correct what OCR filled, fill the rest
@@ -313,11 +322,14 @@ await step('Zonal Manager: company 25-column Excel before submit', async () => {
   const z = { name: `DEMO EM358 PRE ${run}`, mobile: `0178${run.slice(1)}`, alt: `0188${run.slice(1)}`, nid: `8${run}${run.slice(0, 4)}`.slice(0, 13) }
   await page.goto(BASE + HOME + '/new'); await head(page, '১').waitFor({ timeout: 60000 })
   await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'pre-front.png', mimeType: 'image/png', buffer: await picture(page, '#64748b') })
+  await keep(page)
   await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'pre-back.png', mimeType: 'image/png', buffer: await picture(page, '#475569') })
+  await keep(page)
   await page.waitForFunction(() => !/কার্ড পড়া হচ্ছে/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 120000 }).catch(() => {})
   await box(page, 'এনআইডি নম্বর').fill(z.nid)                 // a plain picture: nothing to read, the number is typed (manual path)
   await next(page); await head(page, '২').waitFor({ timeout: 15000 })
   await page.locator('.nid-paper[data-doc=photo] input[type=file]:not([capture])').setInputFiles({ name: 'pre-photo.png', mimeType: 'image/png', buffer: await picture(page, '#0f766e') })
+  await keep(page)
   await page.locator('.nid-paper[data-doc=photo].has').waitFor({ timeout: 15000 })
   await next(page); await head(page, '৩').waitFor({ timeout: 15000 })
   await box(page, 'নাম (ইংরেজি)').fill(z.name)
