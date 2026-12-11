@@ -39,6 +39,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read        # legacy staging guard also checks older PR workflows during rollout
 
 concurrency:
   group: release-tests-${{ github.event.pull_request.number || github.ref }}
@@ -125,9 +126,10 @@ jobs:
         run: npx playwright install chromium
       - name: Chromium system packages
         run: npx playwright install-deps chromium
-      - name: Check staging health (native queue already acquired)
+      - name: Wait until no other release run is using staging
         env:
-          STAGING_HEALTH_ONLY: "1"
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1200"
         run: bash ../scripts/release-tests/wait-staging.sh
       - name: Release tests on staging
         env:
@@ -199,9 +201,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: echo "snapshot ready"
-      - name: Check staging health (native queue already acquired)
+      - name: Wait until no other release run is using staging
         env:
-          STAGING_HEALTH_ONLY: "1"
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MAX: "1800"
         run: bash scripts/release-tests/wait-staging.sh
       - name: Install the staging APK and run the Maestro flows
         uses: reactivecircus/android-emulator-runner@v2
