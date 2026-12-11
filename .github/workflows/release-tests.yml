@@ -288,12 +288,20 @@ jobs:
           DROID: ${{ needs.android-e2e.result }}
         run: |
           bad=()
-          [ "$PLAN" = success ] || bad+=("plan: $PLAN")
-          if [ "$WEB_PLANNED" = true ]; then [ "$WEB" = success ] || bad+=("web E2E ($MODULES): $WEB"); fi
-          if [ "$ANDROID_PLANNED" = true ]; then
-            [ "$APK" = success ] || bad+=("Android staging APK: $APK")
-            [ "$DROID" = success ] || bad+=("Android E2E: $DROID")
-          elif [ "$RC" = true ]; then bad+=("Release Candidate without the Android test"); fi
+          [ "$PLAN" = success ] || bad+=("plan: ${PLAN:-missing}")
+          case "$WEB_PLANNED" in
+            true) [ "$WEB" = success ] || bad+=("web E2E ($MODULES): ${WEB:-missing}");;
+            false) [ "$RC" != true ] || bad+=("Release Candidate without the Web test");;
+            *) bad+=("invalid Web plan: ${WEB_PLANNED:-missing}");;
+          esac
+          case "$ANDROID_PLANNED" in
+            true)
+              [ "$APK" = success ] || bad+=("Android staging APK: ${APK:-missing}")
+              [ "$DROID" = success ] || bad+=("Android E2E: ${DROID:-missing}");;
+            false) [ "$RC" != true ] || bad+=("Release Candidate without the Android test");;
+            *) bad+=("invalid Android plan: ${ANDROID_PLANNED:-missing}");;
+          esac
+          case "$RC" in true|false) ;; *) bad+=("invalid release candidate plan: ${RC:-missing}");; esac
           {
             if [ ${#bad[@]} -eq 0 ]; then echo "## ✅ Release Gate OPEN"; else echo "## ❌ Release Gate CLOSED"; fi
             echo

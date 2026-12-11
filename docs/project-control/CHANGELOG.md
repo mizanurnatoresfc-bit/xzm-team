@@ -11,6 +11,12 @@
 - New snapshot section lists merged work with no entry (#349, #351, #353, #354), migrations in `main` but not on production (HK-04 kind split), open PRs and not-started items.
 - No code, migration or database change.
 
+## 2026-12-03 — Release follow-ups
+
+- Release tests: the Release Gate checks every planned part strictly — a planned Web E2E or Android check must succeed, a Release Candidate must run both, and a missing or invalid plan value closes the gate (owner's no-weaker-gate instruction; the earlier advisory-Web idea was dropped).
+- `auth-login` in the repo now keeps `https://xzm-team.pages.dev` in its allowed origins, as production v11 does, so a deploy from the repo no longer drops it.
+- Records: #317 / #319 / #321 / #322 / #324 / #327 / #329 marked as merged and live (2026-12-02), HK-FINAL and HK-A02 migrations marked as applied on production.
+
 ## 2026-12-02 — DE-SET-01 Data Entry simplification & mobile UX (draft PR, not released)
 
 - Data Entry pages are now **আজকের কার্যক্রম · আমার টিম · পারফরম্যান্স · সেটিং ও মোড**. Old links redirect.
