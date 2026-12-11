@@ -210,6 +210,8 @@ export const hr = {
     rpc<Array<{ leave_type: string; quota: number; used: number; pending: number; remaining: number }>>('hr_leave_balance', { p_employee: id, p_year: year }),
 
   // applications
+  /** EM-358 Phase 2: a New ID draft with only the hub (the preparer's blank draft of that hub is reused). */
+  newIdDraft: (hub: string) => rpc<string>('hr_new_id_draft', { p_hub: hub }),
   startApplication: (a: { name: string; mobile: string; hub: string; department: string | null; position: string | null }) =>
     rpc<string>('hr_start_application', { p_full_name: a.name, p_mobile: a.mobile, p_hub: a.hub, p_department: a.department, p_position: a.position }),
   applications: async (status?: string) => {

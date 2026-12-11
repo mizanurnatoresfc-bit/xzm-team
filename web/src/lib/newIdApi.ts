@@ -87,11 +87,18 @@ export const newIdApi = {
   open: (f: NewIdForm, department: string | null) =>
     hr.startApplication({ name: f.full_name.trim(), mobile: cleanPhone(f.mobile), hub: f.hub, department, position: f.position }),
 
-  /** Auto save of the open draft: the same updates the application page made before the wizard. */
+  /** Phase 2 (20261211140000): the draft opened at step 1 with only the hub, so the card pictures and number are kept on the server
+   *  from the first step and nothing private waits in the browser. Opening again reuses the preparer's blank draft of that hub. */
+  draft: (hub: string): Promise<string> => hr.newIdDraft(hub),
+
+  /** Auto save of the open draft: the same updates the application page made before the wizard. Boxes not reached yet (an early draft
+   *  has no name, phone or post) are left as they are on the server instead of being written empty. */
   save: async (id: string, f: NewIdForm, department: string | null, b: Boxes, values: FieldValue[]) => {
     const n = (s: string) => s.trim() || null
+    const given = (k: string, v: unknown) => (v === '' || v === null || v === undefined ? {} : { [k]: v })
     await hr.updateEmployee(id, {
-      full_name: f.full_name.trim(), full_name_bn: n(f.full_name_bn), mobile: cleanPhone(f.mobile), email: n(f.email), hub_id: f.hub, position_id: f.position, department_id: department,
+      ...given('full_name', f.full_name.trim().length > 1 ? f.full_name.trim() : ''), full_name_bn: n(f.full_name_bn), ...given('mobile', cleanPhone(f.mobile)), email: n(f.email),
+      ...given('hub_id', f.hub), ...given('position_id', f.position), ...given('department_id', department),
       joining_date: n(f.joining_date), reporting_manager_id: n(f.manager),
       emergency_contact_phone: n(cleanPhone(f.alt_mobile)), reference_info: n(referenceLine(f)) })
     if (f.date_of_birth || f.permanent_address.trim() || f.nid_number.trim()) {
