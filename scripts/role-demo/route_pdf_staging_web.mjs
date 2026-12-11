@@ -70,9 +70,13 @@ async function login(ctx, role) {
   await page.getByLabel(/এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email/).fill(ROLES[role])
   await page.getByLabel(/^পাসওয়ার্ড$|^Password$/).fill(PASSWORD)
   await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
-  try { await page.waitForURL(/\/app/, { timeout: 20000 }) } catch {
-    await page.waitForTimeout(70000); await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
-    await page.waitForURL(/\/app/, { timeout: 20000 })
+  // a slow staging /token (20 s+) still signs in: wait for it, and press Sign in again only if the page is still the login form
+  try { await page.waitForURL(/\/app/, { timeout: 45000 }) } catch {
+    await page.waitForTimeout(70000)
+    if (!/\/app/.test(page.url())) {
+      await page.getByRole('button', { name: /সাইন ইন|Sign in/ }).click()
+      await page.waitForURL(/\/app/, { timeout: 45000 })
+    }
   }
   await settle(page)
   return { page, errors }
