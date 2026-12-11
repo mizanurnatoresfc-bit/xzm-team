@@ -1,5 +1,5 @@
--- EM-358 Phase 2: New ID notifications (20261211130000) — a receipt for the preparer and a "waiting for approval" for the approvers of the zone
--- when the ID CREATE request is sent; "returned for correction" to the preparer; no name, phone or NID in any of them.
+-- EM-358 Phase 2: New ID notifications (20261211130000) — a receipt for the preparer when the ID CREATE request is sent (the approvers
+-- keep the one notification hr_request_submit already sends them); "returned for correction" to the preparer; no name, phone or NID in any of them.
 begin;
 select tests.fixture();
 select tests.hr_fixture();
@@ -21,16 +21,17 @@ select tests.ok((select title = 'আবেদন জমা হয়েছে ·
   'it names the request number and opens the application');
 
 select tests.login(tests.id('zonal_a'));
-select tests.ok((select count(*) = 1 and bool_and(priority = 'high' and title like 'অনুমোদনের অপেক্ষায়%' and link = '/app/zonal/requests?id=' || (select v from t where k = 'req'))
-                   from public.notifications where kind = 'new_id'), 'the Zonal Manager of the zone gets "waiting for approval", high priority, linked to the inbox');
+select tests.ok((select count(*) = 0 from public.notifications where kind = 'new_id'), 'the Zonal Manager gets no second New ID notification');
+select tests.ok((select count(*) = 1 from public.notifications where created_at >= (select created_at from public.hr_requests where id = (select v from t where k = 'req'))
+                   and (title || coalesce(link, '')) like '%' || (select request_no from public.hr_requests where id = (select v from t where k = 'req')) || '%'
+                    or link like '%' || (select v from t where k = 'req')::text || '%'),
+  'one request rings the approver once: the existing "new request" notification');
 select tests.login(tests.id('zonal_b'));
 select tests.ok((select count(*) = 0 from public.notifications where kind = 'new_id'), 'the Zonal Manager of another zone gets nothing');
 select tests.login(tests.id('hub_b_mgr'));
 select tests.ok((select count(*) = 0 from public.notifications where kind = 'new_id'), 'nor another hub''s Manager');
 
 select tests.logout();
-select tests.ok((select count(*) = 0 from public.notifications where kind = 'new_id' and profile_id = tests.id('hub_mgr') and title like 'অনুমোদনের অপেক্ষায়%'),
-  'the preparer is not asked to approve the own request');
 select tests.ok(not exists (select 1 from public.notifications where kind = 'new_id' and (title || coalesce(body, '')) ~ 'EM358N|01711000791'),
   'no notification carries the applicant''s name or phone (they go out as phone pushes)');
 
