@@ -159,6 +159,45 @@ try {
     await shot(page, '0-home-manager'); await ctx.close()
     ok('home: a manager sees New ID and the files, not the zonal tools; the menu has the section') }
 
+  { // Dashboard: visible requests are counted before filtering; filtering is read-only at phone width.
+    const req = (id, name, status) => ({ id, request_no: 'DEMO-' + id, kind: 'id_create', employee_id: null, hub_id: 'h1',
+      data: { full_name: name }, status, submitted_by: 'u3', created_at: '2026-12-09T05:00:00Z',
+      decided_at: null, decision_note: null, result: null })
+    const { ctx, page, calls, errors } = await open(browser, HOME, { seed: { reqs: [
+      req('wait', 'DEMO Waiting', 'submitted'), req('work', 'DEMO Processing', 'processing'),
+      req('done', 'DEMO Approved', 'done'), req('no', 'DEMO Rejected', 'rejected'),
+    ] } })
+    try {
+      const overview = page.getByRole('region', { name: 'আবেদনের সারসংক্ষেপ' })
+      const list = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'জমা দেওয়া আবেদন', exact: true }) })
+      await list.getByText('DEMO Waiting', { exact: true }).waitFor({ timeout: 15000 })
+      const count = label => overview.getByText(label, { exact: true }).locator('..').locator('strong').innerText()
+      assert.match(await count('অপেক্ষমাণ / চলমান'), /^(2|২)$/)
+      assert.match(await count('অনুমোদিত / সম্পন্ন'), /^(1|১)$/)
+      assert.match(await count('বাতিল (রিজেক্ট)'), /^(1|১)$/)
+      assert.equal(await list.locator('.idf-row').count(), 4)
+      const before = calls.writes.length
+      await list.locator('select').selectOption('waiting')
+      await page.waitForFunction(() => document.querySelectorAll('section.panel .idf-row').length === 2)
+      assert.match(await list.innerText(), /DEMO Waiting/)
+      assert.match(await list.innerText(), /DEMO Processing/)
+      assert.doesNotMatch(await list.innerText(), /DEMO Approved|DEMO Rejected/)
+      await list.locator('select').selectOption('done')
+      await list.getByText('DEMO Approved', { exact: true }).waitFor()
+      assert.equal(await list.locator('.idf-row').count(), 1)
+      await list.locator('select').selectOption('rejected')
+      await list.getByText('DEMO Rejected', { exact: true }).waitFor()
+      assert.equal(await list.locator('.idf-row').count(), 1)
+      await list.locator('select').selectOption('all')
+      await list.getByText('DEMO Waiting', { exact: true }).waitFor()
+      assert.equal(await list.locator('.idf-row').count(), 4)
+      assert.equal(calls.writes.length, before, 'changing the dashboard filter does not write data')
+      await narrow(page, 'status dashboard'); assert.deepEqual(errors, [])
+      await shot(page, '0b-dashboard-status')
+      ok('dashboard: scoped counts, waiting/done/rejected/all filters and no writes')
+    } finally { await ctx.close() }
+  }
+
   { // 2. all seven steps in the owner's order
     const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new`)
     await step(page, '১').waitFor({ timeout: 15000 })
