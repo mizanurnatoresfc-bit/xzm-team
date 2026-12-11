@@ -57,7 +57,7 @@ r2 s3api create-bucket --bucket xzm-team-supabase-backups >/dev/null && pass "R2
 export SUPABASE_DB_URL=$SRC_URL SUPABASE_S3_ACCESS_KEY_ID=rehearsal-src SUPABASE_S3_SECRET_ACCESS_KEY=rehearsal-src-secret-not-real
 export BACKUP_PASSPHRASE=rehearsal-passphrase-not-for-production-0123
 export XZM_BACKUP_REHEARSAL=1 REHEARSAL_STORAGE_ENDPOINT=http://127.0.0.1:$S3_PORT/s3
-export GITHUB_RUN_ID=rehearsal-$(date -u +%Y%m%d%H%M%S) GITHUB_RUN_ATTEMPT=1 BACKUP_KEY_PREFIX_FILE=$TMP/prefix
+export GITHUB_RUN_ID=rehearsal-$(date -u +%Y%m%d%H%M%S) GITHUB_RUN_ATTEMPT=1 BACKUP_TIER=daily BACKUP_KEY_PREFIX_FILE=$TMP/prefix
 unset GITHUB_ACTIONS GITHUB_STEP_SUMMARY GITHUB_OUTPUT
 
 echo "== backup: dump → encrypt → SHA-256 → upload → download → verify → decrypt"
@@ -65,6 +65,9 @@ if bash "$ROOT/scripts/backup-supabase.sh" >"$TMP/backup.log" 2>&1; then
   pass "backup-supabase.sh completed"; sed -n '/^### Backup/,$p' "$TMP/backup.log"
 else bad "backup-supabase.sh"; tail -20 "$TMP/backup.log"; exit 1; fi
 export BACKUP_KEY_PREFIX=$(cat "$TMP/prefix")
+[[ $BACKUP_KEY_PREFIX =~ ^daily/[0-9]{4}-[0-9]{2}-[0-9]{2}-rehearsal- ]] && pass "tier folder: $BACKUP_KEY_PREFIX/ (daily → 15-day R2 lifecycle)" || bad "tier folder wrong: $BACKUP_KEY_PREFIX"
+BACKUP_TIER=hourly bash "$ROOT/scripts/backup-supabase.sh" >"$TMP/f0.log" 2>&1 \
+  && bad "unknown tier accepted" || { grep -q 'unknown BACKUP_TIER' "$TMP/f0.log" && pass "unknown backup tier → refused" || bad "unknown tier: wrong error"; }
 r2 s3 ls "s3://xzm-team-supabase-backups/$BACKUP_KEY_PREFIX/" | awk '{print "      R2: "$4" ("$3" bytes)"}'
 r2 s3 cp "s3://xzm-team-supabase-backups/$BACKUP_KEY_PREFIX/database.tar.gz.gpg" "$TMP/db.gpg" --only-show-errors
 head -c 2 "$TMP/db.gpg" | od -An -tx1 | grep -q '8c 0d' && ! zcat "$TMP/db.gpg" >/dev/null 2>&1 \

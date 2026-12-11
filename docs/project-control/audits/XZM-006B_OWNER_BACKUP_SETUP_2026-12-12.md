@@ -94,8 +94,28 @@ local S3 standing in for R2, the same scripts. Result: **all checks passed**
   rehearsal switch inside GitHub Actions → refused; tampered artifact in R2 → SHA-256 mismatch, nothing restored
 - `bash scripts/test-backup-preflight.sh`: 14/14 PASS
 
-## 6. Still pending (out of scope for this PR)
+## 6. Automatic backup and retention (ready; it starts on its own once the 7 settings are in and this PR is merged)
+
+- **Every night at 03:43 Bangladesh time** (cron `43 21 * * *` UTC) the same workflow runs by itself: backup → R2 → checksum → restore test → drift report.
+- The R2 folder sets how long a backup is kept. The rules **are already applied** on the bucket (2026-12-11, through the Cloudflare API; source: `scripts/r2-backup-lifecycle.json`):
+
+| Folder | When | Kept for |
+|---|---|---|
+| `daily/` | every night | 15 days (≈14 restore points) |
+| `weekly/` | Fridays | 85 days (≈12 weeks) |
+| `monthly/` | the 1st of each month | 366 days (12 months) |
+| `release/` | before every backend release (`supabase-release.yml`) | 180 days |
+| `manual/` | a run started by hand | never deleted automatically |
+
+  The existing 58 `manual/khata-audit-recovery-2026-12-08/` files are untouched (no rule matches `manual/`).
+- **Schema drift report** (`scripts/db-drift/report.sh`): on every run it builds main's migrations into a throwaway
+  database and compares it with the **restored copy** of production (never production itself). It never fails the
+  backup; the result is in the run's Summary.
+- If a night's run fails, GitHub emails the person who last changed the workflow schedule. Owner: turn on
+  *Settings → Notifications → Actions → "Only notify for failed workflows"* at https://github.com/settings/notifications.
+
+## 7. Still pending
 
 - First real production run + its evidence: after the Owner adds the 7 settings.
-- 14 daily / 12 weekly / 12 monthly schedule and retention: add these after the first green run (#216).
 - Production hotfix SQL (#364): **do not apply** until the backup is green and the Owner has approved it.
+- Backend release / rollback: see `XZM-006C_BACKEND_RELEASE_ROLLBACK_2026-12-12.md`.

@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {"id": "Default Multipart Abort Rule", "enabled": true, "conditions": {},
+     "abortMultipartUploadsTransition": {"condition": {"type": "Age", "maxAge": 604800}}},
+    {"id": "xzm-backup-daily-15d", "enabled": true, "conditions": {"prefix": "daily/"},
+     "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 1296000}}},
+    {"id": "xzm-backup-weekly-85d", "enabled": true, "conditions": {"prefix": "weekly/"},
+     "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 7344000}}},
+    {"id": "xzm-backup-monthly-366d", "enabled": true, "conditions": {"prefix": "monthly/"},
+     "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 31622400}}},
+    {"id": "xzm-backup-release-180d", "enabled": true, "conditions": {"prefix": "release/"},
+     "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 15552000}}}
+  ]
+}

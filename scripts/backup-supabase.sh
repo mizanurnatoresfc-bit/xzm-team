@@ -28,6 +28,10 @@ for tool in supabase aws gpg tar python3 sha256sum; do
   command -v "$tool" >/dev/null || { echo "::error::required tool not found: $tool" >&2; exit 2; }
 done
 
+# Tier = R2 folder, and with it the retention (scripts/r2-backup-lifecycle.json): daily 15 days, weekly 85 days,
+# monthly 366 days, release 180 days, manual kept until deleted by hand.
+tier=${BACKUP_TIER:-manual}
+[[ $tier =~ ^(manual|daily|weekly|monthly|release)$ ]] || { echo "::error::unknown BACKUP_TIER" >&2; exit 2; }
 project_ref=ndgnhvbpmtxrpplgsslz
 bucket=xzm-team-supabase-backups
 storage_endpoint="https://$project_ref.storage.supabase.co/storage/v1/s3"
@@ -185,7 +189,7 @@ for payload in database storage; do
 done
 
 run_id=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}
-key_prefix="manual/$run_id"
+key_prefix="$tier/$(TZ=Asia/Dhaka date +%F)-$run_id"
 prefix="s3://$bucket/$key_prefix"
 target_s3 s3 cp manifest.json "$prefix/manifest.json" --only-show-errors
 mkdir downloaded
