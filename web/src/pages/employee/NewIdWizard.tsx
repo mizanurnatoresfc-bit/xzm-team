@@ -175,7 +175,12 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   }
   async function back() {
     setErr('')
-    if (id) { setBusy('save'); try { await newIdApi.save(id, f, department, boxes, values.current) } catch { /* the typing stays in the draft on this device */ } finally { setBusy('') } }
+    if (id) {
+      setBusy('save')
+      try { await newIdApi.save(id, f, department, boxes, values.current) }
+      catch (x) { setErr(newIdFriendly(x)); return }
+      finally { setBusy('') }
+    }
     steps.back()
   }
 
@@ -271,7 +276,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     {node}
     {returned && <p className="notice" role="status"><b>{L('সংশোধনের জন্য ফেরত এসেছে:', 'Sent back for correction:')}</b> {returned}</p>}
     <Stepper titles={stepNames} step={steps.step} reached={Math.min(steps.reached, LAST_FORM_STEP)}
-      onGo={i => { if (i < steps.step) steps.go(i) }} />
+      onGo={i => { if (!busy && !ocr && i < steps.step) steps.go(i) }} />
     <section className="panel nid-step" ref={body} key={steps.step}>
       <h2>{n(steps.step + 1)}. {stepNames[steps.step]}</h2>
 
@@ -280,8 +285,8 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
           <div className="nid-pills" role="group">{(['nid', 'birth'] as const).map(k => <button key={k} type="button" className={`chip-toggle${f.identity === k ? ' on' : ''}`} aria-pressed={f.identity === k}
             onClick={() => set('identity', k)}>{k === 'nid' ? 'NID' : L('জন্ম নিবন্ধন (বিকল্প)', 'Birth Certificate (alternative)')}</button>)}</div></div>
         <p className="muted small">{f.identity === 'nid'
-          ? L('কার্ডের সামনে ও পেছনের ছবি তুলুন বা গ্যালারি থেকে দিন। এই ফোনেই বাংলা ও ইংরেজি লেখা পড়ে নাম, এনআইডি নম্বর, জন্মতারিখ ও ঠিকানা বসানো হবে — ছবি বা লেখা কোথাও পাঠানো হয় না।',
-            'Take or choose both sides. Bangla and English text is read on this phone to fill name, NID number, date of birth and address — nothing is sent anywhere.')
+          ? L('কার্ডের সামনে ও পেছনের ছবি তুলুন বা গ্যালারি থেকে দিন। এই ফোনেই বাংলা ও ইংরেজি লেখা পড়ে নাম, এনআইডি নম্বর, জন্মতারিখ ও ঠিকানা বসানো হবে — OCR এই ফোনেই হয়; আবেদন সেভ করলে ছবি ও প্রয়োজনীয় তথ্য ব্যক্তিগত সার্ভারে জমা হবে।',
+            'Take or choose both sides. Bangla and English text is read on this phone to fill name, NID number, date of birth and address — OCR runs on this device; pictures and required details are sent to private storage when the application is saved.')
           : L('জন্ম নিবন্ধনের ছবি দিন এবং তথ্য হাতে লিখুন।', 'Add the birth certificate picture and type the details.')}</p>
         <div className="nid-papers">
           {f.identity === 'nid' ? <>{tile('nid_front', L('এনআইডি — সামনে', 'NID Front Picture'))}{tile('nid_back', L('এনআইডি — পেছনে', 'NID Back Picture'))}</>
@@ -372,11 +377,11 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       {err && <p className="da-error" role="alert">{err}</p>}
     </section>
     <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setPending({}); setAuto(new Set()); ocrText.current = { front: '', back: '' }; setTried(new Set()); if (!id) steps.go(0) } }} />
-    <p className="muted small nid-saved" role="status">{id ? L('✓ প্রতিটি ধাপ সার্ভারে সেভ হয় — পরে বা অন্য ফোন থেকেও শেষ করা যাবে। পরিচয় নম্বর, ঠিকানা ও বেতনের ঘর এই ফোনে জমা থাকে না।', '✓ Each step is saved on the server — finish later or from another device. Identity, address and pay are never kept on this phone.')
+    <p className="muted small nid-saved" role="status">{id ? L('সফলভাবে সেভ করা ধাপ পরে বা অন্য ফোন থেকেও চালু করা যাবে। সংবেদনশীল তথ্য এই ফোনের স্থায়ী ড্রাফটে রাখা হয় না।', 'Successfully saved steps can be resumed later or on another device. Sensitive details are not kept in the persistent device draft.')
       : L('ধাপ ৪ সেভ না হওয়া পর্যন্ত ছবি ও পরিচয়ের তথ্য শুধু এই পাতায় থাকে — পাতা বন্ধ করলে আবার দিতে হবে।', 'Until step 4 is saved, pictures and identity details stay on this page only — closing it means adding them again.')}</p>
     <div className="nid-actions">
       {steps.first ? <Link className="btn-ghost" to={HOME}>{L('বাতিল', 'Cancel')}</Link>
-        : <button type="button" className="secondary" disabled={!!busy} onClick={() => void back()}>{L('← আগের ধাপ', '← Back')}</button>}
+        : <button type="button" className="secondary" disabled={!!busy || !!ocr} onClick={() => void back()}>{L('← আগের ধাপ', '← Back')}</button>}
       {steps.step < LAST_FORM_STEP
         ? <button type="button" disabled={!!busy || !!ocr} onClick={() => void next()}>{busy === 'save' ? L('সেভ হচ্ছে…', 'Saving…') : L('সেভ করে পরের ধাপ →', 'Save & next →')}</button>
         : <button type="button" disabled={!!busy} onClick={() => void submit()}><Icon name="check" size={16} />{busy === 'submit' ? L('জমা হচ্ছে…', 'Sending…') : L('আবেদন জমা দিন', 'Submit application')}</button>}
