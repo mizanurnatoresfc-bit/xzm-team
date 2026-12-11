@@ -79,7 +79,10 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   const today = todayDhaka()
   const { toast, node } = useToast()
   const confirm = useConfirm()
-  const [first] = useState(() => mergeForm(today, loaded?.form ?? (hubIds.length === 1 ? { hub: hubIds[0] } : {})))
+  // what OCR filled and the preparer's check of it move with the page to the server draft's address (the device draft older than the server's
+  // save is dropped there, so the tick would otherwise be lost while the boxes still ask for it)
+  const moved = useLocation().state as { auto?: OcrBox[]; verified?: boolean } | null
+  const [first] = useState(() => mergeForm(today, { ...(loaded?.form ?? (hubIds.length === 1 ? { hub: hubIds[0] } : {})), ...(moved?.verified ? { verified: true } : {}) }))
   // the device keeps only what is not private; identity, date of birth, address and pay stay in memory until the step is saved on the server
   const draft = useDraft<NewIdForm>(draftKey(id), forDevice(first))
   const [secret, setSecret] = useState<SecretPart>(() => secretOf(first))
@@ -100,7 +103,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   // OCR: the recognized text of each side lives only in this ref (never state, storage or logs); only the parsed suggestions reach the form
   const ocrText = useRef<{ front: string; back: string }>({ front: '', back: '' })
   // which boxes OCR filled (names only, no values) survive the move to the server draft's address, so the person still confirms them
-  const carried = (useLocation().state as { auto?: OcrBox[] } | null)?.auto
+  const carried = moved?.auto
   const [auto, setAutoState] = useState<Set<OcrBox>>(() => new Set(carried ?? []))
   const autoRef = useRef(auto)
   const setAuto = (fn: Set<OcrBox> | ((a: Set<OcrBox>) => Set<OcrBox>)) => { const to = typeof fn === 'function' ? fn(autoRef.current) : fn; autoRef.current = to; setAutoState(to) }
@@ -179,7 +182,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     setBusy('save')
     try {
       const saved = await persist()
-      if (saved && !id) { draft.clear(); nav(`${HOME}/new/${saved}?step=${steps.step + 2}`, { replace: true, state: { auto: [...autoRef.current] } }); return }
+      if (saved && !id) { draft.clear(); nav(`${HOME}/new/${saved}?step=${steps.step + 2}`, { replace: true, state: { auto: [...autoRef.current], verified: f.verified } }); return }
       if (!saved && !id && steps.step >= OPEN_AFTER_STEP) return
       steps.next()
     } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }

@@ -116,7 +116,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       { id: 'cf2', section_id: 's1', code: 'blood_group', label: 'Blood group', label_bn: null, field_type: 'dropdown', is_required: true, is_visible: true, options: [{ value: 'a_pos', label: 'A+' }, { value: 'o_pos', label: 'O+' }], sort_order: 2, zone_id: null, archived_at: null }])
     if (table === 'hr_request_formats') return j([{ id: 'f1', code: 'ID_CREATE', kind: 'id_create', name: 'ID CREATE', name_bn: null, fields: [], needs_employee: false, self_service: false, sort_order: 1, archived_at: null }])
     if (table === 'employees') {
-      if (m === 'PATCH') { const b = body(); calls.patch.push(b); if (db.failNextSave) { db.failNextSave = false; return j({ code: 'P0001', message: 'DEMO save failed', details: null, hint: null }, 400) } if (db.emp) Object.assign(db.emp, b); return j([]) }
+      if (m === 'PATCH') { const b = body(); calls.patch.push(b); if (db.failNextSave) { db.failNextSave = false; return j({ code: 'P0001', message: 'DEMO save failed', details: null, hint: null }, 400) } if (db.emp) Object.assign(db.emp, b, { updated_at: new Date(Date.now() + 5000).toISOString() }); return j([]) }   // the server's clock after the device draft, as on staging
       if (/mobile=eq\./.test(u)) return j([])
       if (/status=eq\.active/.test(u)) return j([{ id: 'e3', employee_code: '3003', full_name: 'DEMO Manager', hub_id: 'h1', status: 'active' }, { id: 'e4', employee_code: '3004', full_name: 'DEMO Staff', hub_id: 'h1', status: 'active' }])
       return j(db.emp && (u.includes(NEW) || /hub_id=eq\.h1/.test(u)) ? [db.emp] : [])
