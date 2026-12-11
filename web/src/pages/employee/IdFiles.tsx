@@ -48,8 +48,16 @@ export function IdFilesHome() {
   const open = (to: string) => pageLinkAllowed(to, { can, menu, menuUnavailable })
   const me = session?.user.id
   const mine = (apps.data ?? []).filter(x => x.application.created_by === me && (x.application.status === 'draft' || x.application.status === 'returned'))
-  const rest = (reqs.data ?? []).slice(0, 40)
-  const waiting = (reqs.data ?? []).filter(x => x.status === 'submitted' || x.status === 'processing').length
+  const [requestFilter, setRequestFilter] = useState<'all' | 'waiting' | 'done' | 'rejected'>('all')
+  const requests = reqs.data ?? []
+  const isWaiting = (x: IdRequest) => x.status === 'submitted' || x.status === 'processing'
+  const waiting = requests.filter(isWaiting).length
+  const approvedCount = requests.filter(x => x.status === 'done').length
+  const rejectedCount = requests.filter(x => x.status === 'rejected').length
+  const filtered = requests.filter(x => requestFilter === 'all' || (requestFilter === 'waiting' ? isWaiting(x) : x.status === requestFilter))
+  const rest = filtered.slice(0, 40)
+  const requestsReady = !reqs.loading && !reqs.error && !!reqs.data
+  const appsReady = !apps.loading && !apps.error && !!apps.data
 
   const card = (to: string, icon: string, bn: string, en: string, subBn: string, subEn: string, main = false) =>
     <Link key={to} to={to} className={`idf-card${main ? ' main' : ''}`}><i><Icon name={icon} size={22} /></i><span><b>{L(bn, en)}</b><span className="muted">{L(subBn, subEn)}</span></span></Link>
@@ -66,6 +74,21 @@ export function IdFilesHome() {
 
   return <AppShell title={L('কর্মী আইডি ও ফাইল ব্যবস্থাপনা', 'Employee ID & Files Management')} subtitle={L('নতুন আইডি, আবেদন ও অনুমোদন, কর্মীর ফাইল, ফরমেট স্টুডিও — এক জায়গায়', 'New ID, applications & approval, employee files, Format Studio — in one place')}>
     {access.error ? <p className="da-error" role="alert">{newIdFriendly(access.error)}</p> : !a ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p> : <>
+      <section className="panel" aria-label={L('আবেদনের সারসংক্ষেপ', 'Application overview')}>
+        <h2>{L('আবেদনের সারসংক্ষেপ', 'Application overview')}</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 8 }}>
+          {[
+            { label: L('আমার খসড়া', 'My drafts'), value: appsReady ? n(mine.filter(x => x.application.status === 'draft').length) : '—' },
+            { label: L('আমার ফেরত আবেদন', 'My returned applications'), value: appsReady ? n(mine.filter(x => x.application.status === 'returned').length) : '—' },
+            { label: L('অপেক্ষমাণ / চলমান', 'Waiting / processing'), value: requestsReady ? n(waiting) : '—' },
+            { label: L('অনুমোদিত / সম্পন্ন', 'Approved / completed'), value: requestsReady ? n(approvedCount) : '—' },
+            { label: L('বাতিল (রিজেক্ট)', 'Rejected'), value: requestsReady ? n(rejectedCount) : '—' },
+          ].map(x => <div key={x.label} style={{ minWidth: 0, padding: 12, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--surface)' }}>
+            <div className="muted small">{x.label}</div><strong style={{ fontSize: '1.5rem' }}>{x.value}</strong>
+          </div>)}
+        </div>
+        <p className="muted small">{L('শুধু আপনার অনুমতিতে দেখা যায় এমন তথ্য; জমা দেওয়া আবেদনের সর্বশেষ সর্বোচ্চ ২০০টির হিসাব, সমগ্র সিস্টেমের মোট নয়।', 'Only data visible to you; counts cover up to the latest 200 visible submitted requests, not system-wide totals.')}</p>
+      </section>
       <div className="idf-grid">
         {a.can.request_new && card(`${HOME}/new`, 'userplus', 'নতুন আইডি খুলুন', 'New ID Creation', '৭ ধাপের আবেদন · অটো সেভ', '7-step application · auto save', true)}
         {open('/app/zonal/requests') && card('/app/zonal/requests', 'check', 'আবেদন যাচাই ও অনুমোদন', 'Applications & approval', waiting ? `${n(waiting)}টি অপেক্ষমাণ` : 'জোনাল ইনবক্স', waiting ? `${waiting} waiting` : 'Zonal inbox')}
@@ -79,9 +102,14 @@ export function IdFilesHome() {
       {mine.length > 0 && <section className="panel"><h2>{L('আমার অসম্পূর্ণ আবেদন', 'My unfinished applications')} <span className="count-pill">{n(mine.length)}</span></h2>
         <ul className="idf-list">{mine.map(row)}</ul></section>}
       <section className="panel"><h2>{L('জমা দেওয়া আবেদন', 'Sent applications')}</h2>
-        {reqs.loading && !reqs.data ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
-          : !rest.length ? <p className="muted">{L('এখনো কোনো আবেদন জমা হয়নি।', 'No applications sent yet.')}</p>
-          : <ul className="idf-list">{rest.map(sent)}</ul>}</section>
+        <Field label={L('আবেদনের অবস্থা', 'Request status')}><select value={requestFilter} onChange={e => setRequestFilter(e.target.value as typeof requestFilter)}>
+          <option value="all">{L('সব', 'All')}</option><option value="waiting">{L('অপেক্ষমাণ / চলমান', 'Waiting / processing')}</option>
+          <option value="done">{L('অনুমোদিত / সম্পন্ন', 'Approved / completed')}</option><option value="rejected">{L('রিজেক্ট', 'Rejected')}</option>
+        </select></Field>
+        {reqs.error ? <p className="muted">{L('আবেদনের তালিকা আনা যায়নি।', 'Could not load applications.')}</p>
+          : reqs.loading ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
+          : !rest.length ? <p className="muted">{L('এই অবস্থায় কোনো আবেদন নেই।', 'No applications match this status.')}</p>
+          : <><p className="muted small">{L(n(rest.length) + ' / ' + n(filtered.length) + 'টি দেখানো হচ্ছে', 'Showing ' + rest.length + ' / ' + filtered.length)}</p><ul className="idf-list">{rest.map(sent)}</ul></>}</section>
     </>}
   </AppShell>
 }
