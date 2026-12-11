@@ -341,7 +341,7 @@ await step('Zonal Manager: company 25-column Excel before submit', async () => {
   await next(page); await head(page, '৬').waitFor({ timeout: 15000 })
   await box(page, 'কারণ (Reason)').fill('DEMO pre-submit Excel')
   check(await page.locator('.nid-excel').count() === 1, 'step 6: the Zonal Manager is offered the company Excel before submit')
-  await page.locator('.nid-excel button').click()
+  await page.locator('.nid-excel').getByRole('button', { name: /কোম্পানির ২৫ কলামের Excel ডাউনলোড|Download company 25-column Excel/ }).click()
   await page.locator('.cfd .cfd-card').first().waitFor({ timeout: 60000 })
   await shot(page, '08b-zonal-excel-before-submit')
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('.da-modal').getByRole('button', { name: /এক্সেল নামান|Download Excel/ }).click()])
