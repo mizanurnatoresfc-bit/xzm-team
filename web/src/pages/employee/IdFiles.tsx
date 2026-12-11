@@ -121,6 +121,8 @@ function NewIdFiles({ access, toast, onPapers }: { access: EmployeeManagementAcc
   const reqs = useLoad(() => newIdApi.requests(), [])
   const [sheet, setSheet] = useState<CompanyFormatPerson[] | null>(null)
   const [err, setErr] = useState('')
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const pdfConfirm = useConfirm()
   const ready = valid && !files.loading && !files.error && files.data?.key === key && !reqs.error && !!reqs.data
   const rows = ready ? files.data!.rows : []
   // approved requests whose joining file this viewer may not read (a hub manager): the person and the papers are still reachable
@@ -137,11 +139,25 @@ function NewIdFiles({ access, toast, onPapers }: { access: EmployeeManagementAcc
       setSheet(people)
     } catch (x) { setErr(lifeFriendly(x)) }
   }
+  async function pdf(r: RecordFile) {
+    if (!access.can.company_format || !ready || !rows.some(x => x.id === r.id) || pdfBusy) return
+    setErr(''); setPdfBusy(true)
+    try {
+      const yes = await pdfConfirm.ask({ title: L('ব্যক্তিগত PDF ডাউনলোড', 'Private PDF download'),
+        message: L('এই ফাইলে ব্যক্তিগত তথ্য থাকতে পারে। অনুমোদিত অফিসের কাজেই ব্যবহার করুন। ডাউনলোডের পর ফাইলটি সিস্টেমের নিয়ন্ত্রণের বাইরে থাকবে।', 'This file may contain private data. Use it only for approved office work. Once downloaded it is outside system control.'),
+        ok: L('ডাউনলোড', 'Download'), cancel: L('না', 'Cancel') })
+      if (!yes) return
+      const { approvedJoiningPdf } = await import('../../lib/approvedJoiningPdf')
+      download(await approvedJoiningPdf(r), 'XZM-approved-new-id.pdf')
+      toast(L('PDF তৈরি হয়েছে', 'PDF generated'))
+    } catch (x) { setErr(lifeFriendly(x)) } finally { setPdfBusy(false) }
+  }
   async function share(r: RecordFile) {
     const how = await shareFile(recordBlob(r), r.file_name, r.title)
     if (how === 'downloaded') toast(L('এই ডিভাইসে শেয়ার নেই — ফাইলটি ডাউনলোড হয়েছে', 'No share sheet here — the file was downloaded'))
   }
   return <>
+    {pdfConfirm.node}
     <section className="da-filters panel">
       <Field label={L('হাব', 'Hub')}><Combo value={f.hub} onChange={hub => setF({ ...f, hub })} options={access.scope.hubs.map(h => ({ value: h.id, label: o.names.hub[h.id] ?? h.name }))} placeholder={L('সব হাব', 'All hubs')} /></Field>
       <Field label={L('তারিখ থেকে', 'From')}><input type="date" value={f.from} max={f.to || today} onChange={e => setF({ ...f, from: e.target.value })} /></Field>
@@ -164,6 +180,7 @@ function NewIdFiles({ access, toast, onPapers }: { access: EmployeeManagementAcc
               <button type="button" className="secondary sm" onClick={() => download(recordBlob(r), r.file_name)}><Icon name="save" size={14} />{L('ফাইল', 'File')}</button>
               <button type="button" className="secondary sm" onClick={() => void share(r)}><Icon name="out" size={14} />{L('শেয়ার', 'Share')}</button>
               {access.can.company_format && <button type="button" className="sm" onClick={() => void company([r.employee_id])}><Icon name="xls" size={14} />Company Format</button>}
+              {access.can.company_format && <button type="button" className="secondary sm" disabled={pdfBusy} onClick={() => void pdf(r)}><Icon name="save" size={14} />{L('PDF ডাউনলোড', 'PDF Download')}</button>}
               <button type="button" className="secondary sm" onClick={() => onPapers(r.employee_id)}><Icon name="file" size={14} />{L('কাগজপত্র', 'Papers')}</button>
             </span></li>)}
           {approved.map(x => <li key={x.id} className="idf-row">
