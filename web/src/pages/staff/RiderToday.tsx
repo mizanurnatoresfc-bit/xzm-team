@@ -2,8 +2,10 @@
 // rider (da_rider_open_managers.is_rider); every other role sees the staff panel exactly as before.
 // Everything here is read from existing RPCs/tables (da_rider_open_managers, hk4_my, notifications) or passed in from
 // StaffPanel's own load. No number is made up, and every card links to the page that does the work.
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
+import { RIDER_COUNT_CHANGED } from '../../components/RiderQuick'
 import { scrollBehavior } from '../../lib/a11y'
 import { da } from '../../lib/dailyAccounts'
 import { hk04 } from '../../lib/hk04'
@@ -43,6 +45,12 @@ export function RiderToday(p: RiderTodayProps) {
     ])
     return { open, hk, notes }
   }, [p.hubId])
+  const reload = q.reload
+  useEffect(() => {
+    const onChange = () => { void reload() }
+    window.addEventListener(RIDER_COUNT_CHANGED, onChange)
+    return () => window.removeEventListener(RIDER_COUNT_CHANGED, onChange)
+  }, [reload])
 
   if (q.loading && !q.data) return <section className="rt" aria-busy="true" aria-label={L('লোড হচ্ছে', 'Loading')}>
     <div className="rt-sk rt-sk-sum" /><div className="rt-grid">{[0, 1, 2, 3].map(i => <div key={i} className="rt-sk rt-sk-card" />)}</div></section>

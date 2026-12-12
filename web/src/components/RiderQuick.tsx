@@ -8,8 +8,10 @@ import { usePrefs } from '../lib/prefs'
 import { supabase } from '../lib/supabase'
 import { ErrorNote, useLoad } from '../pages/accounts/ui'
 import { Icon } from './Icon'
+import { askConfirm } from './ask'
 
 const MGR_KEY = 'xzm_rider_mgr'
+export const RIDER_COUNT_CHANGED = 'rider:count-changed'
 /** Bangla or English digits in, a number out (empty = 0). */
 const toNum = (v: string) => { const x = Number(v.replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/[^\d.]/g, '')); return Number.isFinite(x) ? x : 0 }
 const clean = (v: string) => v.replace(/[^\d০-৯.]/g, '')
@@ -42,7 +44,11 @@ export function RiderSendCard({ onSent }: { onSent?: () => void | Promise<void> 
   const startEdit = (x: MyRiderSend) => { setErr(null); setEditId(x.id); setEPickup(String(x.pickup)); setEDelivery(String(x.delivery)); setEAmount(String(x.amount)); setEOffice(x.office_deposit) }
   async function changeLine(f: () => Promise<unknown>, msg: string) {
     setBusy(true); setErr(null)
-    try { await f(); setEditId(null); setDone(msg); await d.reload(); await onSent?.() } catch (e) { setErr(e); await d.reload() } finally { setBusy(false) }
+    try {
+      await f()
+      window.dispatchEvent(new Event(RIDER_COUNT_CHANGED))
+      setEditId(null); setDone(msg); await d.reload(); await onSent?.()
+    } catch (e) { setErr(e); await d.reload() } finally { setBusy(false) }
   }
 
   const v = d.data
@@ -60,6 +66,7 @@ export function RiderSendCard({ onSent }: { onSent?: () => void | Promise<void> 
     setBusy(true); setErr(null)
     try {
       await da.riderSubmit({ manager: chosen, amount: a, delivery: dl, pickup: p, office })
+      window.dispatchEvent(new Event(RIDER_COUNT_CHANGED))
       try { localStorage.setItem(MGR_KEY, chosen) } catch { /* private window */ }
       setPickup(''); setDelivery(''); setAmount(''); setOffice(false)
       setDone(L(`পাঠানো হয়েছে: ${n(p)} পিকআপ · ${n(dl)} ডেলিভারি · ৳${n(a)}`, `Sent: ${p} pickups · ${dl} deliveries · ৳${a}`))
@@ -122,7 +129,7 @@ export function RiderSendCard({ onSent }: { onSent?: () => void | Promise<void> 
         <span className={`rs-st t-${st[2]}`}>{L(st[0], st[1])}</span>
         {x.can_change && <span className="rs-acts">
           <button type="button" className="btn-link small" disabled={busy} onClick={() => startEdit(x)}>{L('বদলান', 'Edit')}</button>
-          <button type="button" className="btn-link small" disabled={busy} onClick={() => { if (window.confirm(L('এই হিসাবটি তুলে নেবেন?', 'Take this line back?'))) void changeLine(() => da.riderWithdraw(x.id), L('হিসাব তুলে নেওয়া হয়েছে', 'Line taken back')) }}>{L('তুলে নিন', 'Take back')}</button>
+          <button type="button" className="btn-link small" disabled={busy} onClick={async () => { if (await askConfirm(L('এই হিসাবটি তুলে নেবেন?', 'Take this line back?'), { ok: L('হিসাব তুলে নিন', 'Take back this line'), cancel: L('বাতিল', 'Cancel') })) await changeLine(() => da.riderWithdraw(x.id), L('হিসাব তুলে নেওয়া হয়েছে', 'Line taken back')) }}>{L('তুলে নিন', 'Take back')}</button>
         </span>}
         {x.source === 'rider' && x.status === 'accepted' && <span className="rs-lock small muted" title={L('ম্যানেজার গ্রহণ করেছেন — আর বদলানো যাবে না', 'Accepted by the manager — it can no longer be changed')}><Icon name="a_lock" size={14} /></span>}
       </li> })}</ul>}
