@@ -39,7 +39,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
-  actions: read        # wait-staging.sh: is another PR's release run using staging right now?
+  actions: read        # legacy staging guard also checks older PR workflows during rollout
 
 concurrency:
   group: release-tests-${{ github.event.pull_request.number || github.ref }}
@@ -59,6 +59,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the staging guard without credentials
+        run: bash scripts/release-tests/test-wait-staging.sh
       - name: Choose modules
         id: plan
         env:
@@ -94,11 +96,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60   # includes up to 20 min waiting for staging + a health check (wait-staging.sh); fails if staging stays busy or unhealthy
-    # One run at a time on staging: the HK-04 test writes the DEMO Hub's day and flips the global register switch.
+    timeout-minutes: 60
+    # Shared native lock: Web and Android both use the same DEMO accounts and mutable hub data.
     concurrency:
-      group: staging-e2e-web
-      # queue: max keeps every waiting run in line; without it a newer PR's run cancels the one already waiting
+      group: xzm-staging-e2e
       queue: max
     defaults:
       run:
@@ -131,7 +132,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WAIT_MAX: "1200"
-        run: bash ../scripts/release-tests/wait-staging.sh   # this job runs in web/
+        run: bash ../scripts/release-tests/wait-staging.sh
       - name: Release tests on staging
         env:
           MODULES: ${{ needs.plan.outputs.modules }}
@@ -159,13 +160,13 @@ jobs:
 
   android-e2e:
     name: Android E2E (emulator + Maestro)
-    needs: [plan, android-apk]
-    if: needs.plan.outputs.android == 'true'
+    needs: [plan, android-apk, web-e2e]
+    # Android can still collect evidence after Web failure; the final gate remains blocking.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.android == 'true' && needs.android-apk.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 95   # includes up to 30 min waiting for staging and this run's web tests (wait-staging.sh)
+    timeout-minutes: 95
     concurrency:
-      group: staging-e2e-android
-      # queue: max keeps every waiting run in line; without it a newer PR's run cancels the one already waiting
+      group: xzm-staging-e2e
       queue: max
     steps:
       - uses: actions/checkout@v4
@@ -206,7 +207,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WAIT_MAX: "1800"
-          WAIT_OWN_WEB: "1"     # never sign the DEMO accounts in while this run's own web tests do
         run: bash scripts/release-tests/wait-staging.sh
       - name: Install the staging APK and run the Maestro flows
         uses: reactivecircus/android-emulator-runner@v2
