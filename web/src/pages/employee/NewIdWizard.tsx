@@ -14,7 +14,7 @@ import { Combo } from '../../components/inputs'
 import { readDraft, removeDraft, writeDraft } from '../../lib/draft'
 import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { APP_STATUS, DOC_TYPE, MISSING, dmy, todayDhaka, type EmpDocument } from '../../lib/hr'
-import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, referenceLine, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, applyOcr, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
+import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, referenceLine, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, applyOcr, dropOcr, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
   type Errors, type NewIdForm, type OcrBox, type SecretPart, type StepCtx } from '../../lib/newId'
 import { extractNidText } from '../../lib/nidTextParser'
 import { OcrError, readImage, stopOcr, type OcrFailure, type OcrStage } from '../../lib/ocr'
@@ -112,6 +112,8 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   // #383: how the reading of each side ended (which boxes it gave, or which part failed), and the picture itself (memory only) for "scan again"
   const [scan, setScan] = useState<Partial<Record<Side, { found: OcrBox[]; fail?: OcrFailure | 'nothing' }>>>({})
   const cardFile = useRef<Partial<Record<Side, File>>>({})
+  // each reading of a side has a number; a result that is no longer the newest (the picture was replaced, or the form started over) is dropped
+  const scanNo = useRef<Record<Side, number>>({ front: 0, back: 0 })
   const [excel, setExcel] = useState<CompanyFormatPerson | null>(null)
   // a picture just taken, shown (tidied, with its problems) before it is kept; memory only
   const [check, setCheck] = useState<PaperCheckState | null>(null)
@@ -207,9 +209,10 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
    *  Starts by itself when a card picture is kept; "scan again" calls it with the same picture. */
   async function readCard(side: Side, file: File) {
     if (!file.type.startsWith('image/')) return
+    const no = forget(side), stale = () => no !== scanNo.current[side]
     cardFile.current[side] = file
-    const progress = (p: number, stage: OcrStage) => setOcr({ side, p, stage })
-    setOcr({ side, p: 0, stage: 'engine' }); setOcrNote(''); setScan(x => ({ ...x, [side]: undefined }))
+    const progress = (p: number, stage: OcrStage) => { if (!stale()) setOcr({ side, p, stage }) }
+    setOcr({ side, p: 0, stage: 'engine' })
     try {
       // a grey, contrast-stretched copy reads better; it is made in memory and dropped after reading
       let read = await readImage(await forOcr(file).catch(() => file), 'ben+eng', progress)
@@ -217,22 +220,36 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       let mine = only(read.text)
       // a card photographed upside down gives nothing to use: read it once more turned round, and keep the better reading
       if (!Object.keys(mine.suggestions).length || (side === 'front' && !mine.suggestions.nid_number)) {
+        if (stale()) return
         const turned = await readImage(await forOcr(file, 2).catch(() => file), 'ben+eng', progress)
         const again = only(turned.text)
         if (Object.keys(again.suggestions).length > Object.keys(mine.suggestions).length) { read = turned; mine = again }
       }
+      if (stale()) return
       ocrText.current = { ...ocrText.current, [side]: read.text }
       const got = extractNidText(ocrText.current.front, ocrText.current.back, today)
       const warn = ocrWarnings(got.suggestions, { today, confidence: read.confidence, side: ocrText.current.front ? 'both' : side })
       // laid over the newest form (the person may have typed while the card was read); a typed box is never overwritten
-      const { form, filled } = applyOcr(latest.current, got.suggestions, autoRef.current)
+      // where the two sides disagree, the value an earlier reading put in is taken back: the person types it from the card
+      const kept = dropOcr(latest.current, autoRef.current, got.conflicts as OcrBox[])
+      const { form, filled } = applyOcr(kept.form, got.suggestions, kept.filled)
       put(form); setAuto(filled)
       const found = Object.keys(mine.suggestions) as OcrBox[]
       setScan(x => ({ ...x, [side]: found.length ? { found } : { found, fail: 'nothing' } }))
       setOcrNote([...got.conflicts.map(c => L(`মেলেনি: ${OCR_BOX[c][0]} — হাতে লিখুন`, `Did not match: ${OCR_BOX[c][1]} — type it`)), ...warn.map(w => `⚠ ${L(...WARN_TEXT[w])}`)].join(' · '))
     } catch (x) {
-      setScan(s => ({ ...s, [side]: { found: [], fail: x instanceof OcrError ? x.kind : 'image' } }))
-    } finally { setOcr(null) }
+      if (!stale()) setScan(s => ({ ...s, [side]: { found: [], fail: x instanceof OcrError ? x.kind : 'image' } }))
+    } finally { if (!stale()) setOcr(o => (o?.side === side ? null : o)) }
+  }
+
+  /** A side whose picture is replaced (or read again) starts clean: its earlier text, its result line and the boxes that reading had
+   *  filled are taken back — a box the person typed or corrected stays. Returns the number of the reading that may now write. */
+  function forget(side: Side): number {
+    ocrText.current = { ...ocrText.current, [side]: '' }
+    const { form, filled } = dropOcr(latest.current, autoRef.current, SIDE_BOXES[side])
+    if (filled.size !== autoRef.current.size) { put(form); setAuto(filled) }
+    setOcrNote(''); setScan(x => ({ ...x, [side]: undefined }))
+    return ++scanNo.current[side]
   }
 
   const CARD_TYPES = ['nid_front', 'nid_back', 'birth_certificate']
@@ -263,7 +280,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     if ((type === 'nid_front' || type === 'nid_back') && f.identity === 'nid') {
       const side: Side = type === 'nid_front' ? 'front' : 'back'
       if (small.type.startsWith('image/')) void readCard(side, small)
-      else { delete cardFile.current[side]; setScan(x => ({ ...x, [side]: { found: [], fail: 'image' } })) }
+      else { forget(side); delete cardFile.current[side]; setOcr(o => (o?.side === side ? null : o)); setScan(x => ({ ...x, [side]: { found: [], fail: 'image' } })) }
     }
   }
 
@@ -327,7 +344,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
 
   const gapLabel = (x: string) => (x.startsWith('document:') ? DOC_TYPE[x.slice(9)] ?? x : x === 'reporting_manager' ? 'রিপোর্টিং ম্যানেজার' : MISSING[x] ?? x.replace(/^field:/, ''))
   const paper = (type: string) => papers.find(p => p.doc_type === type)
-  const tile = (type: string, label: string) => <PaperTile type={type} label={label} doc={paper(type)} local={pending[type]} busy={busy === type || (!!ocr && ocr.side === (type === 'nid_front' ? 'front' : type === 'nid_back' ? 'back' : ''))}
+  const tile = (type: string, label: string) => <PaperTile type={type} label={label} doc={paper(type)} local={pending[type]} busy={busy === type || (!!ocr && (type === 'nid_front' || type === 'nid_back'))}
     error={E(type)} onPick={x => void look(type, label, x)} />
   const money = (k: 'basic' | 'conveyance' | 'commission', label: string, required = false) =>
     <Field label={label} required={required} error={E(k)} hint={required ? L('জানা না থাকলে ফাঁকা নয় — 0 লিখুন', 'Type 0 when there is none') : L('জানা না থাকলে ফাঁকা রাখুন', 'Leave empty when not known')}>
@@ -460,7 +477,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       </>}
       {err && <p className="da-error" role="alert">{err}</p>}
     </section>
-    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setPending({}); setAuto(new Set()); ocrText.current = { front: '', back: '' }; cardFile.current = {}; setScan({}); setOcrNote(''); setTried(new Set()); if (!id) steps.go(0) } }} />
+    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setPending({}); setAuto(new Set()); ocrText.current = { front: '', back: '' }; cardFile.current = {}; scanNo.current.front++; scanNo.current.back++; setOcr(null); setScan({}); setOcrNote(''); setTried(new Set()); if (!id) steps.go(0) } }} />
     <p className="muted small nid-saved" role="status">{id ? L('সফলভাবে সেভ করা ধাপ পরে বা অন্য ফোন থেকেও চালু করা যাবে। সংবেদনশীল তথ্য এই ফোনের স্থায়ী ড্রাফটে রাখা হয় না।', 'Successfully saved steps can be resumed later or on another device. Sensitive details are not kept in the persistent device draft.')
       : L('ধাপ ৪ সেভ না হওয়া পর্যন্ত ছবি ও পরিচয়ের তথ্য শুধু এই পাতায় থাকে — পাতা বন্ধ করলে আবার দিতে হবে।', 'Until step 4 is saved, pictures and identity details stay on this page only — closing it means adding them again.')}</p>
     <div className="nid-actions">

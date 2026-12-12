@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { extractNidText } from '../src/lib/nidTextParser.ts'
+import { applyOcr, dropOcr } from '../src/lib/newId.ts'
 const today = '2026-12-12'
 const values = (front, back = '') => Object.fromEntries(Object.entries(extractNidText(front, back, today).suggestions).map(([k, v]) => [k, v.value]))
 
@@ -26,4 +27,13 @@ test('the address runs over the next lines, and stops at blood group, issue date
 test('a date with a stray word after it is still the labelled date; a broken date is not', () => {
   assert.equal(values('Date of Birth 15 Mar 1992 |l').date_of_birth, '1992-03-15')
   assert.equal(values('Date of Birth 15 Mar 19 92').date_of_birth, undefined)
+})
+test('a replaced side or a conflict takes back only what a reading filled; a typed box stays and must be checked again', () => {
+  const blank = { nid_number: '', full_name: '', full_name_bn: '', date_of_birth: '', permanent_address: '', verified: true }
+  const first = applyOcr({ ...blank, full_name: 'Typed Name' }, { nid_number: { value: '1234567890' }, full_name: { value: 'CARD NAME' }, date_of_birth: { value: '1992-03-15' } }, new Set())
+  assert.deepEqual([first.form.full_name, [...first.filled].sort()], ['Typed Name', ['date_of_birth', 'nid_number']], 'the typed name was never overwritten')
+  const after = dropOcr({ ...first.form, verified: true }, first.filled, ['full_name_bn', 'full_name', 'nid_number', 'date_of_birth'])
+  assert.deepEqual([after.form.nid_number, after.form.date_of_birth, after.form.full_name, after.form.verified, after.filled.size], ['', '', 'Typed Name', false, 0])
+  const same = dropOcr(first.form, first.filled, ['permanent_address'])
+  assert.deepEqual([same.form.nid_number, same.filled.size], ['1234567890', 2], 'the other side is left alone')
 })

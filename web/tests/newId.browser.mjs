@@ -42,7 +42,8 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     window.__ocr = []
     window.Tesseract = { createWorker: async (langs, _oem, opts) => ({ terminate: async () => {}, recognize: async file => {
       window.__ocr.push(langs.join('+')); opts?.logger?.({ status: 'recognizing text', progress: 0.5 })
-      const text = /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
+      if (/slow/.test(file.name)) await new Promise(r => setTimeout(r, 1500))
+      const text = /clash/.test(file.name) ? 'NID No: 0987654321\nঠিকানা: অন্য গ্রাম, নাটোর' : /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
         : /back/.test(file.name) ? 'ঠিকানা: নমুনা গ্রাম, নাটোর সদর, নাটোর\nরক্তের গ্রুপ: B+' : ''
       return { data: { text, confidence: 80 } }
     } }) }
@@ -338,6 +339,38 @@ try {
     await shot(page, '7-approval-status'); await ctx.close()
     ok('seven steps: OCR fills from the card, secure server draft from step 1, manual correction, nothing personal on the device, sent exactly once') }
 
+  { // 6b. #383 audit: a replaced side takes its old values back; front and back that disagree leave the box empty; a typed value stays;
+    //     a reading that is no longer wanted (start over) writes nothing; the other side waits while one is read
+    const { ctx, page, errors } = await open(browser, `${HOME}/new`)
+    await step(page, '১').waitFor({ timeout: 15000 })
+    const pick = async (side, name) => { await page.locator(`.nid-paper[data-doc=nid_${side}] input[type=file]:not([capture])`).setInputFiles({ name, mimeType: 'image/png', buffer: PNG }); await keep(page) }
+    const done = (side, want) => page.locator(`.nid-scan[data-scan=${side}][data-result=${want}]`).waitFor({ timeout: 15000 })
+    const number = () => box(page, 'এনআইডি নম্বর').inputValue()
+    await pick('front', 'nid-front.png'); await done('front', 'ok')
+    assert.equal(await number(), '1234567890')
+    await pick('back', 'nid-back-clash.png'); await done('back', 'ok')              // the back carries another number
+    assert.equal(await number(), '', 'two sides that disagree: the number an earlier reading put in is taken back')
+    assert.match(await page.locator('.nid-step').innerText(), /মেলেনি: এনআইডি নম্বর/, 'the page says which box did not match')
+    await box(page, 'এনআইডি নম্বর').fill('5555555555')                                // typed by the person
+    await pick('front', 'nid-empty.png'); await done('front', 'nothing')             // the front is replaced by a picture with no text
+    assert.doesNotMatch(await page.locator('.nid-step').innerText(), /Sample Rider|নমুনা ব্যক্তি/, 'what the old front gave is no longer shown')
+    assert.equal(await number(), '5555555555', 'a typed number survives the replacement')
+    await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'nid-back.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    await done('back', 'image')
+    assert.doesNotMatch(await page.locator('.nid-step').innerText(), /অন্য গ্রাম/, 'a PDF in place of the back takes the old address back')
+    // one reading at a time: while the front is read the back cannot be given; "start over" in the middle leaves an empty form
+    await box(page, 'এনআইডি নম্বর').fill('')
+    await pick('front', 'nid-front-slow.png')
+    await page.locator('.nid-scan[data-scan=front] progress').waitFor({ timeout: 5000 })
+    assert.equal(await page.locator('.nid-paper[data-doc=nid_back] input[type=file]').count(), 0, 'the other side waits while one side is read')
+    await page.getByRole('button', { name: 'নতুন করে শুরু' }).click()
+    await page.waitForTimeout(2500)                                                 // the slow reading ends after the form was emptied
+    assert.equal(await number(), '', 'a reading that ended after "start over" fills nothing')
+    assert.equal(await page.locator('.nid-scan').count(), 0, 'and shows no result')
+    assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#383 audit: replaced side and conflict take stale values back, typed value kept, obsolete reading ignored, one reading at a time') }
+
   // ---- 7. #383: the real engine (this site's own files, no CDN, nothing faked) on synthetic card pictures
   const card = name => { const png = name.endsWith('.png'); return { name: `nid-${name}`, mimeType: png ? 'image/png' : 'image/jpeg', buffer: readFileSync(new URL(`./fixtures/nid/${name}`, import.meta.url)) } }
   const give = async (page, side, name, camera = false) => {
@@ -416,6 +449,9 @@ try {
     await read(page, 'back')
     assert.match(await result(page, 'back').innerText(), /নমুনাপুর/)
     await narrow(page, 'real OCR after retry'); await shot(page, '15-real-ocr-retry-retake-android')
+    await give(page, 'front', 'blank.jpg', true)                                    // the front is replaced by a card with nothing printed
+    await read(page, 'front', 'nothing')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '', 'the number read from the earlier front is taken back')
     ownFilesOnly(hosts, 'Android WebView'); assert.deepEqual(errors, [])
     await ctx.close()
     ok('#383 real engine, Android WebView: engine failure is named, Retry scan and Retake photo both recover') }
