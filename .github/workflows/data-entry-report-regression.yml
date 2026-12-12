@@ -1,0 +1,39 @@
+# Data Entry date rollover regression — isolated fake database; no staging credentials.
+name: Data Entry report regression
+on:
+  pull_request:
+    paths:
+      - 'web/src/pages/data-entry/**'
+      - 'web/tests/dataEntryPart2.browser.mjs'
+      - '.github/workflows/data-entry-report-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: de-report-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      VITE_SUPABASE_URL: https://xzm-hub-test.invalid
+      VITE_SUPABASE_ANON_KEY: test-only
+      TEST_AUTH_STORAGE_KEY: sb-xzm-hub-test-auth-token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Four phone widths and operating-day rollover
+        run: node tests/dataEntryPart2.browser.mjs
