@@ -129,8 +129,8 @@ await step('Hub Manager: New ID application, seven steps', async () => {
   await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'demo-back.png', mimeType: 'image/png',
     buffer: await card(page, ['Address: DEMO village, DEMO upazila']) })
   await keep(page)
-  await page.locator('.nid-step .notice').waitFor({ timeout: 90000 }).catch(() => {})
-  await page.waitForFunction(() => !/কার্ড পড়া হচ্ছে/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 120000 }).catch(() => {})
+  // #383: each side ends with its own result line (read / which part failed); the engine is this site's own files
+  for (const side of ['front', 'back']) await page.locator(`.nid-scan[data-scan=${side}][data-result]`).waitFor({ timeout: 180000 }).catch(() => {})
   const ocrNid = await box(page, 'এনআইডি নম্বর').inputValue()
   check(ocrNid === person.nid, 'step 1: OCR on the phone read the NID number from the synthetic card', ocrNid)
   if (ocrNid !== person.nid) await box(page, 'এনআইডি নম্বর').fill(person.nid)          // manual correction path

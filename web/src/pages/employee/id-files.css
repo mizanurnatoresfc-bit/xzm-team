@@ -26,6 +26,12 @@
 .btn-file.ghost{background:var(--surface);color:var(--primary);border:1px solid var(--primary)}
 .nid-paper-btns{display:flex;flex-wrap:wrap;gap:6px}
 .nid-paper-btns .btn-file{flex:1 1 auto;min-width:0;white-space:normal;padding:8px 6px}
+/* #383: reading the card — progress, what was read from each side, and the two ways out when it fails */
+.nid-scan{display:grid;gap:6px;margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--line,#e2e8f0);background:var(--card,#fff)}
+.nid-scan.ok{border-color:#86efac}.nid-scan.bad{border-color:#fca5a5}
+.nid-scan progress{width:100%;height:8px;accent-color:var(--primary)}
+.nid-scan ul{margin:0;padding:0;list-style:none;display:grid;gap:2px}.nid-scan li{overflow-wrap:anywhere}
+.nid-scan .nid-paper-btns button,.nid-scan .nid-paper-btns .btn-file{flex:1 1 140px;min-height:44px;margin:0}
 .nid-check{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);flex-wrap:wrap;line-height:1.4}
 .nid-check input,.nid-form .nid-check input{width:22px;height:22px;min-height:0;flex:none;margin:0}
 .nid-check.bad{border-color:var(--bad-fg)}.nid-check .field-err{flex-basis:100%}

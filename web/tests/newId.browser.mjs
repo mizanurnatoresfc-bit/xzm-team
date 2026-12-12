@@ -1,13 +1,14 @@
 // EM-358 — the seven-step New ID application in a real browser at phone width (390px), with the database answers faked.
 // Owner's final order: 1 NID front & back (OCR fills name, NID number, date of birth, address) · 2 photo · 3 personal (check / correct)
 // · 4 employment (the draft is opened on the server here and the pictures held in memory go to the private bucket) · 5 salary & commission
-// · 6 preview, company 25-column Excel (zonal only; does not submit) and submit · 7 approval. OCR is faked (window.Tesseract) with synthetic text.
+// · 6 preview, company 25-column Excel (zonal only; does not submit) and submit · 7 approval. OCR is faked (window.Tesseract) with synthetic text
+// in the form tests; part 7 (#383) reads synthetic card pictures with the real engine served by this site — nothing faked, no CDN.
 // Then: coming back to an unfinished application opens it where the work stopped; the Employees Files page gives the company-format Excel to a zonal manager only.
 // Run:  npm run test:newid-ui   (SKIP_BUILD=1 reuses node_modules/.rider-dist; SHOTS=dir keeps screenshots)
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,19 +34,22 @@ const accessOf = zonal => ({ employee_id: 'e3', view: zonal ? 'zonal' : 'manager
     change_status: zonal, transfer: zonal, delete_wrong_entry: zonal, bring_people: true, company_format: zonal, export_list: false, manage_formats: zonal } })
 
 /** One browser context with its own fake database. `seed` puts rows in before the page opens. */
-async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka' })
+async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false, realOcr = false, device = {} } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka', ...device })
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })
   // OCR on the phone, faked: synthetic card text by side (no real person). Records which languages were asked.
-  await ctx.addInitScript(() => {
+  if (!realOcr) await ctx.addInitScript(() => {
     window.__ocr = []
-    window.Tesseract = { recognize: async (file, lang, opts) => {
-      window.__ocr.push(lang); opts?.logger?.({ status: 'recognizing text', progress: 0.5 })
+    window.Tesseract = { createWorker: async (langs, _oem, opts) => ({ terminate: async () => {}, recognize: async file => {
+      window.__ocr.push(langs.join('+')); opts?.logger?.({ status: 'recognizing text', progress: 0.5 })
       const text = /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
         : /back/.test(file.name) ? 'ঠিকানা: নমুনা গ্রাম, নাটোর সদর, নাটোর\nরক্তের গ্রুপ: B+' : ''
       return { data: { text, confidence: 80 } }
-    } }
+    } }) }
   })
+  // every address the page asks for, so part 7 can show the card is read with files of this site only
+  const hosts = new Set()
+  ctx.on('request', q => { try { hosts.add(new URL(q.url()).host) } catch { /* data: / blob: */ } })
   await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|openstreetmap/, r => r.abort())
   const db = { emp: null, app: null, sens: null, values: [], docs: [], comp: [], reqs: [], records: [], sheets: [], ...seed }
   const calls = { start: [], draft: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [], refused: 0 }
@@ -135,7 +139,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
   const errors = []
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(BASE + path)
-  return { ctx, page, db, calls, errors }
+  return { ctx, page, db, calls, errors, hosts }
 }
 
 if (!process.env.SKIP_BUILD) await run(['vite', 'build', '--outDir', 'node_modules/.rider-dist'])
@@ -226,7 +230,8 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === '1234567890'), null, { timeout: 15000 })
     await page.locator('.nid-paper[data-doc=nid_back] input[capture=environment]').setInputFiles({ name: 'nid-back.png', mimeType: 'image/png', buffer: PNG })
     await keep(page)
-    await page.waitForFunction(() => /৫টি তথ্য/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 15000 })
+    await page.locator('.nid-scan[data-scan=back][data-result=ok]').waitFor({ timeout: 15000 })
+    assert.match(await page.locator('.nid-scan[data-scan=front]').innerText(), /৪টি তথ্য পাওয়া গেছে/, 'what was read from the front is listed')
     assert.deepEqual(await page.evaluate(() => window.__ocr), ['ben+eng', 'ben+eng'], 'Bangla + English, read on the phone')
     assert.equal(calls.upload.length + calls.start.length + calls.draft.length, 0, 'nothing leaves the phone before step 1 is saved')
     await narrow(page, 'step 1'); await shot(page, '1-nid-ocr')
@@ -332,6 +337,88 @@ try {
     await narrow(page, 'step 7'); assert.deepEqual(errors, [])
     await shot(page, '7-approval-status'); await ctx.close()
     ok('seven steps: OCR fills from the card, secure server draft from step 1, manual correction, nothing personal on the device, sent exactly once') }
+
+  // ---- 7. #383: the real engine (this site's own files, no CDN, nothing faked) on synthetic card pictures
+  const card = name => { const png = name.endsWith('.png'); return { name: `nid-${name}`, mimeType: png ? 'image/png' : 'image/jpeg', buffer: readFileSync(new URL(`./fixtures/nid/${name}`, import.meta.url)) } }
+  const give = async (page, side, name, camera = false) => {
+    await page.locator(`.nid-paper[data-doc=nid_${side}] input[type=file]${camera ? '[capture]' : ':not([capture])'}`).setInputFiles(card(name)); await keep(page) }
+  const result = (page, side) => page.locator(`.nid-scan[data-scan=${side}][data-result]`)
+  const read = async (page, side, want = 'ok') => { await result(page, side).waitFor({ timeout: 180000 }); assert.equal(await result(page, side).getAttribute('data-result'), want, `${side}: ${await result(page, side).innerText()}`) }
+  // the page's own addresses: this site, its (faked) database, and the web font's style sheet (a GET with no data, blocked here)
+  const OWN = [`localhost:${PORT}`, 'xzmrider.supabase.co', 'fonts.googleapis.com', 'fonts.gstatic.com']
+  const ownFilesOnly = (hosts, where) => assert.deepEqual([...hosts].filter(h => !OWN.includes(h)), [], `${where}: no CDN and no OCR service is asked for anything`)
+  const PHONE = { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
+  const CHROME_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+  const WEBVIEW_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UQ1A.240205.004; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36'
+
+  { // 7a. Mobile Chrome, smart card photographed on a table: the scan starts by itself, shows progress, fills five boxes; a correction is kept
+    const { ctx, page, calls, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: CHROME_UA } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    const engine = []; page.on('response', r => { if (/\/ocr\//.test(r.url())) engine.push(`${r.status()} ${r.url().split('/').pop()}`) })
+    await give(page, 'front', 'smart-front.jpg', true)
+    await page.locator('.nid-scan[data-scan=front] progress').waitFor({ timeout: 15000 })     // no button pressed: the reading began with the picture
+    await shot(page, '11-real-ocr-progress')
+    await read(page, 'front')
+    const front = await result(page, 'front').innerText()
+    for (const v of ['মোঃ নমুনা রহমান', 'MD NOMUNA RAHMAN', '1234567890', '১৫ মার্চ ১৯৯২']) assert.ok(front.includes(v), `front shows ${v}: ${front}`)
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890')
+    assert.deepEqual(engine.filter(x => !x.startsWith('200 ')), [], 'every engine file answered 200')
+    for (const f of ['worker.min.js', 'ben.traineddata.gz', 'eng.traineddata.gz']) assert.ok(engine.some(x => x.endsWith(f)), `${f} came from this site`)
+    assert.ok(engine.some(x => /tesseract-core(-simd)?-lstm\.wasm\.js$/.test(x)), 'the WASM core came from this site')
+    // the person corrects the number, then gives the back: reading the back must not put the card's number over the correction
+    await box(page, 'এনআইডি নম্বর').fill('9876543210')
+    await give(page, 'back', 'smart-back.jpg', true)
+    await read(page, 'back')
+    assert.match(await result(page, 'back').innerText(), /নমুনা পাড়া, ডাকঘর: নাটোর - ৬৪০০, নাটোর সদর, নাটোর/, 'the printed address is shown, both of its lines')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9876543210', 'a corrected box is not changed by a later reading')
+    assert.equal(calls.upload.length + calls.draft.length, 0, 'nothing left the phone while reading')
+    await narrow(page, 'real OCR, step 1'); await shot(page, '12-real-ocr-smart-mobile-chrome')
+    await next(page)
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`)); await step(page, '২').waitFor({ timeout: 15000 })
+    ownFilesOnly(hosts, 'mobile Chrome'); assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#383 real engine, mobile Chrome, smart NID photo: auto scan, progress, 5 boxes filled, correction kept, own files only') }
+
+  { // 7b. Web (desktop width), old laminated card: a PNG scan of the front, a phone photo of the back; then a PDF says why it is not read
+    const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { viewport: { width: 1280, height: 900 } } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await give(page, 'front', 'old-front.png'); await read(page, 'front')
+    await give(page, 'back', 'old-back.jpg'); await read(page, 'back')
+    const [front, back] = [await result(page, 'front').innerText(), await result(page, 'back').innerText()]
+    for (const v of ['মোছাঃ নমুনা খাতুন', 'MST. NOMUNA KHATUN', '19856912345678901', '২ জানুয়ারি ১৯৮৫']) assert.ok(front.includes(v), `front shows ${v}: ${front}`)
+    assert.match(back, /গ্রাম\/রাস্তা.*নমুনাপুর.*নাটোর/s)
+    await shot(page, '13-real-ocr-laminated-web')
+    await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'nid-back.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    await read(page, 'back', 'image')
+    assert.match(await result(page, 'back').innerText(), /পিডিএফ/, 'a PDF is not read on the phone, and the page says so')
+    assert.equal(await result(page, 'back').locator('input[capture=environment]').count(), 1, 'retake photo is offered')
+    ownFilesOnly(hosts, 'web'); assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#383 real engine, web, laminated NID (PNG + JPEG): 17-digit number, names, date of birth, address; a PDF is explained') }
+
+  { // 7c. Android app (WebView): the engine files do not arrive → the page says which part failed; Retry scan reads it; an empty picture offers Retake
+    const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: WEBVIEW_UA } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await ctx.route('**/ocr/**', r => r.abort('internetdisconnected'))
+    await give(page, 'front', 'smart-front.jpg', true)
+    await read(page, 'front', 'engine')
+    assert.match(await result(page, 'front').innerText(), /OCR টুল লোড হয়নি/)
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '', 'a failed reading fills nothing')
+    await shot(page, '14-real-ocr-engine-failed-android')
+    await ctx.unroute('**/ocr/**')
+    await result(page, 'front').getByRole('button', { name: 'আবার স্ক্যান করুন' }).click()
+    await read(page, 'front')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890', 'Retry scan read the same picture')
+    await give(page, 'back', 'blank.jpg', true)
+    await read(page, 'back', 'nothing')
+    assert.equal(await result(page, 'back').getByRole('button', { name: 'আবার স্ক্যান করুন' }).count(), 1)
+    await result(page, 'back').locator('input[capture=environment]').setInputFiles(card('old-back.jpg')); await keep(page)    // Retake photo
+    await read(page, 'back')
+    assert.match(await result(page, 'back').innerText(), /নমুনাপুর/)
+    await narrow(page, 'real OCR after retry'); await shot(page, '15-real-ocr-retry-retake-android')
+    ownFilesOnly(hosts, 'Android WebView'); assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#383 real engine, Android WebView: engine failure is named, Retry scan and Retake photo both recover') }
 
   { // 3. an unfinished application opens where the work stopped, with what was typed
     const emp = { id: NEW, employee_code: null, full_name: 'EM358 Half Done', full_name_bn: null, mobile: '01799000005', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
