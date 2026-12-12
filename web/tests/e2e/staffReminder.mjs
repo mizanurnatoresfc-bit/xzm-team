@@ -24,10 +24,20 @@ export async function checkStaffReminder(page, out) {
   // A due Data Entry report may open automatically. Escape closes it without writing a report.
   const report = page.getByRole('dialog').filter({ has: page.locator('input[name=attempted]') })
   if (isPending) await reminder.waitFor({ timeout: 15000 })
-  if (await report.isVisible()) {
-    await page.keyboard.press('Escape')
-    await report.waitFor({ state: 'hidden', timeout: 5000 })
+  // When more than one report is due, the next one opens as soon as the first closes: close each exact dialog in turn
+  // (as the /app/staff check in roles.mjs does) instead of waiting for "no report dialog", which never comes while one is due.
+  for (let i = 0; i < 8; i++) {
+    const shown = await report.first().waitFor({ timeout: i ? 1500 : 500 }).then(() => true, () => false)
+    if (!shown) break
+    const dialog = await report.first().elementHandle()
+    try {
+      await page.keyboard.press('Escape')
+      await dialog.waitForElementState('hidden', { timeout: 5000 })
+    } finally {
+      await dialog.dispose()
+    }
   }
+  if (await report.count()) throw new Error('Due Data Entry reports kept opening; the work-count form was not reached')
   const ready = await form.locator('.wf-op-title').waitFor({ timeout: 10000 }).then(() => true, () => false)
   if (!ready && !isPending) {
     return { skipped: true, why: 'no pending work count and role layout has no report form; reminder click not exercised' }
