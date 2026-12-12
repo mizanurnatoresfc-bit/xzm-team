@@ -44,17 +44,37 @@ export async function checkStaffReminder(page, out) {
   }
   if (!ready) throw new Error('The pending-work reminder has no report form')
 
-  const inView = () => page.waitForFunction(() => {
+  const headingIsInView = () => {
     const h = document.querySelector('#wf-ops > h2')
     if (!h) return false
     const box = h.getBoundingClientRect()
     return box.top >= 0 && box.bottom <= innerHeight
-  }, undefined, { timeout: 8000 })
-  // Check a fresh deep link and, when a reminder is due, its actual tap.
-  await inView()
+  }
+  const waitForHeading = () => page.waitForFunction(headingIsInView, undefined, { timeout: 8000 })
+
+  // Keep the deep-link check separate: seeing its heading cannot prove the reminder worked.
+  await waitForHeading()
   if (isPending) {
-    await reminder.click({ timeout: 10000 })
-    await inView()
+    const viewport = page.viewportSize()
+    let resized = false
+    const placeReminder = () => reminder.evaluate(el => el.scrollIntoView({ block: 'end', behavior: 'instant' }))
+    try {
+      await placeReminder()
+      if (await page.evaluate(headingIsInView) && viewport && viewport.height > 360) {
+        await page.setViewportSize({ width: viewport.width, height: 360 })
+        resized = true
+        await placeReminder()
+      }
+      if (await page.evaluate(headingIsInView)) {
+        throw new Error('Cannot verify the reminder tap: the work-count heading is already visible before clicking')
+      }
+      await page.screenshot({ path: `${out}/screenshots/roles-staff-work-reminder-before-tap.png` })
+      await reminder.click({ timeout: 10000 })
+      await waitForHeading()
+      await page.screenshot({ path: `${out}/screenshots/roles-staff-work-reminder-after-tap.png` })
+    } finally {
+      if (resized) await page.setViewportSize(viewport)
+    }
   }
 
   const status = await form.locator('.wf-op-in').count() === 4 ? 'four number fields visible'
