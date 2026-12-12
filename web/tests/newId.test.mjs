@@ -195,7 +195,13 @@ test('the wizard writes only through paths that existed before it; the company E
 test('OCR stays on the phone: recognized text is never stored, logged or sent', () => {
   const wiz = src('pages/employee/NewIdWizard.tsx')
   assert.ok(wiz.includes("readImage(await forOcr(file).catch(() => file), 'ben+eng'"), 'Bangla + English, on the device (existing Tesseract helper), on a tidied in-memory copy')
-  assert.ok(/extractNidText\(side === 'front' \? read\.text : ocrText\.current\.front, side === 'back' \? read\.text : ocrText\.current\.back, today\)/.test(wiz), 'PR #362 parser is the only reader of the text')
+  const reader = wiz.slice(wiz.indexOf('async function readCard'), wiz.indexOf('const CARD_TYPES'))
+  assert.ok(reader.includes('extractNidText(ocrText.current.front, ocrText.current.back, today)') && reader.includes("extractNidText(side === 'front' ? text : '', side === 'back' ? text : '', today)"), 'PR #362 parser is the only reader of the text')
+  assert.equal((reader.match(/\.text\b/g) ?? []).length, 3, 'the text goes to the parser and to the in-memory ref, nowhere else')
+  // #383: the engine, worker, WASM core and language models are this site's own files; no CDN and no OCR service
+  const ocr = src('lib/ocr.ts')
+  assert.equal(/https?:\/\/|jsdelivr|unpkg|cdnjs|fetch\(|XMLHttpRequest|sendBeacon/.test(ocr), false, 'the OCR helper names no other site and sends nothing')
+  assert.ok(ocr.includes('workerPath: `${OCR_DIR}/worker.min.js`, corePath: OCR_DIR, langPath: OCR_DIR'), 'worker, core and models come from this site')
   assert.equal(/ocrText|readImage|extractNidText/.test(src('lib/paperImage.ts') + src('lib/nidCheck.ts')), false, 'the picture and warning helpers never see the text')
   assert.equal(/console\.|localStorage|sessionStorage|writeDraft\([^)]*ocr/i.test(wiz.slice(wiz.indexOf('async function readCard'), wiz.indexOf('async function upload'))), false)
   assert.equal(/ocrText/.test(src('lib/newIdApi.ts')), false, 'nothing from the recognized text reaches the API layer')

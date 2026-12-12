@@ -1,13 +1,14 @@
 // EM-358 — the seven-step New ID application in a real browser at phone width (390px), with the database answers faked.
 // Owner's final order: 1 NID front & back (OCR fills name, NID number, date of birth, address) · 2 photo · 3 personal (check / correct)
 // · 4 employment (the draft is opened on the server here and the pictures held in memory go to the private bucket) · 5 salary & commission
-// · 6 preview, company 25-column Excel (zonal only; does not submit) and submit · 7 approval. OCR is faked (window.Tesseract) with synthetic text.
+// · 6 preview, company 25-column Excel (zonal only; does not submit) and submit · 7 approval. OCR is faked (window.Tesseract) with synthetic text
+// in the form tests; part 7 (#383) reads synthetic card pictures with the real engine served by this site — nothing faked, no CDN.
 // Then: coming back to an unfinished application opens it where the work stopped; the Employees Files page gives the company-format Excel to a zonal manager only.
 // Run:  npm run test:newid-ui   (SKIP_BUILD=1 reuses node_modules/.rider-dist; SHOTS=dir keeps screenshots)
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,19 +34,25 @@ const accessOf = zonal => ({ employee_id: 'e3', view: zonal ? 'zonal' : 'manager
     change_status: zonal, transfer: zonal, delete_wrong_entry: zonal, bring_people: true, company_format: zonal, export_list: false, manage_formats: zonal } })
 
 /** One browser context with its own fake database. `seed` puts rows in before the page opens. */
-async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka' })
+async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false, realOcr = false, device = {} } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka', ...device })
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })
   // OCR on the phone, faked: synthetic card text by side (no real person). Records which languages were asked.
-  await ctx.addInitScript(() => {
+  if (!realOcr) await ctx.addInitScript(() => {
     window.__ocr = []
-    window.Tesseract = { recognize: async (file, lang, opts) => {
-      window.__ocr.push(lang); opts?.logger?.({ status: 'recognizing text', progress: 0.5 })
-      const text = /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
+    window.Tesseract = { createWorker: async (langs, _oem, opts) => ({ terminate: async () => {}, recognize: async file => {
+      window.__ocr.push(langs.join('+')); opts?.logger?.({ status: 'recognizing text', progress: 0.5 })
+      if (/slow/.test(file.name)) await new Promise(r => setTimeout(r, 1500))
+      const text = /clash/.test(file.name) ? 'NID No: 0987654321\nঠিকানা: অন্য গ্রাম, নাটোর'
+        : /front-other/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nName: Other Sample\nNID No: ১১১২ ২২৩ ৩৩৪'
+        : /back-other/.test(file.name) ? 'ঠিকানা: দ্বিতীয় নমুনা পাড়া, বাগাতিপাড়া, নাটোর' : /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
         : /back/.test(file.name) ? 'ঠিকানা: নমুনা গ্রাম, নাটোর সদর, নাটোর\nরক্তের গ্রুপ: B+' : ''
       return { data: { text, confidence: 80 } }
-    } }
+    } }) }
   })
+  // every address the page asks for, so part 7 can show the card is read with files of this site only
+  const hosts = new Set()
+  ctx.on('request', q => { try { hosts.add(new URL(q.url()).host) } catch { /* data: / blob: */ } })
   await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|openstreetmap/, r => r.abort())
   const db = { emp: null, app: null, sens: null, values: [], docs: [], comp: [], reqs: [], records: [], sheets: [], ...seed }
   const calls = { start: [], draft: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [], refused: 0 }
@@ -62,6 +69,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (u.includes('/storage/v1/object/public/')) { calls.writes.push('PUBLIC ' + u); return j({}, 400) }
     if (u.includes('/storage/v1/object/')) {
       if (m === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', headers: cors, body: PNG })
+      if (db.failUpload) { calls.uploadFailed = (calls.uploadFailed ?? 0) + 1; return j({ statusCode: '500', error: 'DEMO storage down', message: 'DEMO storage down' }, 500) }
       calls.upload.push(u.split('/storage/v1/object/')[1]); return j({ Key: 'k', Id: 'i' })
     }
     // ---- functions
@@ -135,7 +143,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
   const errors = []
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(BASE + path)
-  return { ctx, page, db, calls, errors }
+  return { ctx, page, db, calls, errors, hosts }
 }
 
 if (!process.env.SKIP_BUILD) await run(['vite', 'build', '--outDir', 'node_modules/.rider-dist'])
@@ -226,7 +234,8 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === '1234567890'), null, { timeout: 15000 })
     await page.locator('.nid-paper[data-doc=nid_back] input[capture=environment]').setInputFiles({ name: 'nid-back.png', mimeType: 'image/png', buffer: PNG })
     await keep(page)
-    await page.waitForFunction(() => /৫টি তথ্য/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 15000 })
+    await page.locator('.nid-scan[data-scan=back][data-result=ok]').waitFor({ timeout: 15000 })
+    assert.match(await page.locator('.nid-scan[data-scan=front]').innerText(), /৪টি তথ্য পাওয়া গেছে/, 'what was read from the front is listed')
     assert.deepEqual(await page.evaluate(() => window.__ocr), ['ben+eng', 'ben+eng'], 'Bangla + English, read on the phone')
     assert.equal(calls.upload.length + calls.start.length + calls.draft.length, 0, 'nothing leaves the phone before step 1 is saved')
     await narrow(page, 'step 1'); await shot(page, '1-nid-ocr')
@@ -333,6 +342,222 @@ try {
     await shot(page, '7-approval-status'); await ctx.close()
     ok('seven steps: OCR fills from the card, secure server draft from step 1, manual correction, nothing personal on the device, sent exactly once') }
 
+  { // 6b. #383 audit: a replaced side takes its old values back; front and back that disagree leave the box empty; a typed value stays;
+    //     a reading that is no longer wanted (start over) writes nothing; the other side waits while one is read
+    const { ctx, page, errors } = await open(browser, `${HOME}/new`)
+    await step(page, '১').waitFor({ timeout: 15000 })
+    const pick = async (side, name) => { await page.locator(`.nid-paper[data-doc=nid_${side}] input[type=file]:not([capture])`).setInputFiles({ name, mimeType: 'image/png', buffer: PNG }); await keep(page) }
+    const done = (side, want) => page.locator(`.nid-scan[data-scan=${side}][data-result=${want}]`).waitFor({ timeout: 15000 })
+    const number = () => box(page, 'এনআইডি নম্বর').inputValue()
+    await pick('front', 'nid-front.png'); await done('front', 'ok')
+    assert.equal(await number(), '1234567890')
+    await pick('back', 'nid-back-clash.png'); await done('back', 'ok')              // the back carries another number
+    assert.equal(await number(), '', 'two sides that disagree: the number an earlier reading put in is taken back')
+    assert.match(await page.locator('.nid-step').innerText(), /মেলেনি: এনআইডি নম্বর/, 'the page says which box did not match')
+    await box(page, 'এনআইডি নম্বর').fill('5555555555')                                // typed by the person
+    await pick('front', 'nid-empty.png'); await done('front', 'nothing')             // the front is replaced by a picture with no text
+    assert.doesNotMatch(await page.locator('.nid-step').innerText(), /Sample Rider|নমুনা ব্যক্তি/, 'what the old front gave is no longer shown')
+    assert.equal(await number(), '5555555555', 'a typed number survives the replacement')
+    await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'nid-back.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    await done('back', 'image')
+    assert.doesNotMatch(await page.locator('.nid-step').innerText(), /অন্য গ্রাম/, 'a PDF in place of the back takes the old address back')
+    // one reading at a time: while the front is read the back cannot be given; "start over" in the middle leaves an empty form
+    await box(page, 'এনআইডি নম্বর').fill('')
+    await pick('front', 'nid-front-slow.png')
+    await page.locator('.nid-scan[data-scan=front] progress').waitFor({ timeout: 5000 })
+    assert.equal(await page.locator('.nid-paper[data-doc=nid_back] input[type=file]').count(), 0, 'the other side waits while one side is read')
+    await page.getByRole('button', { name: 'নতুন করে শুরু' }).click()
+    await page.waitForTimeout(2500)                                                 // the slow reading ends after the form was emptied
+    assert.equal(await number(), '', 'a reading that ended after "start over" fills nothing')
+    assert.equal(await page.locator('.nid-scan').count(), 0, 'and shows no result')
+    assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#383 audit: replaced side and conflict take stale values back, typed value kept, obsolete reading ignored, one reading at a time') }
+
+  // 6c. #384: a replaced card picture, side by side, in an open draft (synthetic sample text, no real card).
+  //     A new picture that is saved takes back what the old one filled (typed boxes stay); a new picture whose upload fails is not read,
+  //     so no reading of it can sit next to the old picture that is still saved.
+  const halfDraft = (...have) => ({ emp: { id: NEW, employee_code: null, full_name: '', full_name_bn: null, mobile: '01799000007', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
+      reporting_manager_id: 'e3', emergency_contact_phone: null, reference_info: null, joining_date: null, status: 'applicant', archived_at: null, profile_id: null, created_at: '2026-12-08T04:00:00Z', updated_at: '2026-12-08T04:00:00Z' },
+    app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
+    docs: have.map(t => ({ id: 'd-' + t, doc_type: t, title: null, storage_path: `employee/${NEW}/${t}.png`, file_name: `${t}.png`, mime_type: 'image/png', size_bytes: 68, verified_at: null, archived_at: null, created_at: '2026-12-08T04:30:00Z' })) })
+  const giveCard = async (page, side, name) => { await page.locator(`.nid-paper[data-doc=nid_${side}] input[type=file]:not([capture])`).setInputFiles({ name, mimeType: 'image/png', buffer: PNG }); await keep(page) }
+  const readDone = (page, side, want = 'ok') => page.locator(`.nid-scan[data-scan=${side}][data-result=${want}]`).waitFor({ timeout: 15000 })
+  const readings = page => page.evaluate(() => window.__ocr.length)
+  /** a new reading has run and ended (the result of the earlier picture stays on screen while the new one uploads) */
+  const readNew = async (page, side, n) => { await page.waitForFunction(k => window.__ocr.length > k && !document.querySelector('.nid-scan progress'), n, { timeout: 15000 }); await readDone(page, side) }
+  const failed = page => page.locator('.nid-step .da-error[role=alert]').waitFor({ timeout: 15000 })
+  const back = page => page.locator('.nid-actions').getByRole('button', { name: /আগের ধাপ/ }).click()
+  /** step 1 → step 3 (personal), read the boxes the card fills, and come back to step 1 */
+  const personal = async page => {
+    await next(page); await step(page, '২').waitFor({ timeout: 15000 }); await next(page); await step(page, '৩').waitFor({ timeout: 15000 })
+    const v = {}; for (const [k, l] of [['name', 'নাম (ইংরেজি)'], ['bn', 'নাম (বাংলা)'], ['dob', 'জন্মতারিখ'], ['address', 'স্থায়ী ঠিকানা']]) v[k] = await box(page, l).inputValue()
+    return v
+  }
+  const toCard = async page => { await back(page); await step(page, '২').waitFor({ timeout: 15000 }); await back(page); await step(page, '১').waitFor({ timeout: 15000 }) }
+
+  { // 6c-front
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}?step=1`, { seed: halfDraft('photo', 'nid_back') })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    const number = () => box(page, 'এনআইডি নম্বর').inputValue()
+    await giveCard(page, 'front', 'nid-front.png'); await readDone(page, 'front')
+    assert.equal(await number(), '1234567890')
+    let v = await personal(page)
+    assert.deepEqual([v.name, v.bn, v.dob], ['Sample Rider', 'নমুনা ব্যক্তি', '1997-01-02'], 'the first front fills its boxes')
+    await box(page, 'নাম (বাংলা)').fill('হাতে লেখা নাম')                                  // corrected by the person
+    await toCard(page)
+    // the new front cannot be saved: nothing of it is read; the saved front and its values stay as they were
+    db.failUpload = true
+    const before = await readings(page), saved = calls.upload.length
+    await giveCard(page, 'front', 'nid-front-other.png'); await failed(page)
+    await page.waitForTimeout(800)
+    assert.equal(calls.uploadFailed, 1, 'the upload was tried and failed')
+    assert.equal(await readings(page), before, 'a picture that was not saved is not read')
+    assert.match(await page.locator('.nid-step .da-error').innerText(), /নতুন ছবি সেভ হয়নি/, 'the page says the new picture was not saved')
+    assert.doesNotMatch(await page.locator('.nid-step .da-error').innerText(), /বয়স/, 'a storage error is not shown as an age error ("storage" holds "age")')
+    assert.equal(await number(), '1234567890', 'the number of the saved front stays')
+    assert.doesNotMatch(await page.locator('.nid-step').innerText(), /Other Sample|1112223334/, 'nothing of the failed picture is shown')
+    await shot(page, '6c-front-upload-failed')
+    db.failUpload = false
+    v = await personal(page)
+    assert.deepEqual([v.name, v.bn, v.dob], ['Sample Rider', 'হাতে লেখা নাম', '1997-01-02'], 'after a failed upload the values still belong to the saved front')
+    await toCard(page)
+    // the same new front, saved this time: its values replace the old reading; a box it does not give is emptied; the typed name stays
+    await giveCard(page, 'front', 'nid-front-other.png'); await readNew(page, 'front', before)
+    assert.equal(calls.upload.length, saved + 1, 'the new front was saved')
+    assert.equal(await number(), '1112223334', 'the new number is read')
+    await shot(page, '6c-front-replaced')
+    v = await personal(page)
+    assert.deepEqual([v.name, v.bn, v.dob], ['Other Sample', 'হাতে লেখা নাম', ''], 'new reading in, the old date of birth taken back, the corrected Bangla name kept')
+    assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#384 front: a failed upload is not read and leaves the saved values; a saved replacement takes old OCR values back, typed box kept') }
+
+  { // 6c-back
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}?step=1`, { seed: halfDraft('photo', 'nid_front') })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await box(page, 'এনআইডি নম্বর').fill('5555555555')                                   // typed by the person, from the front of the card
+    await giveCard(page, 'back', 'nid-back.png'); await readDone(page, 'back')
+    let v = await personal(page)
+    assert.match(v.address, /নমুনা গ্রাম/, 'the first back fills the address')
+    await toCard(page)
+    db.failUpload = true
+    const before = await readings(page), saved = calls.upload.length
+    await giveCard(page, 'back', 'nid-back-other.png'); await failed(page)
+    await page.waitForTimeout(800)
+    assert.equal(calls.uploadFailed, 1, 'the upload was tried and failed')
+    assert.equal(await readings(page), before, 'a picture that was not saved is not read')
+    assert.match(await page.locator('.nid-step .da-error').innerText(), /নতুন ছবি সেভ হয়নি/, 'the page says the new picture was not saved')
+    assert.doesNotMatch(await page.locator('.nid-step .da-error').innerText(), /বয়স/, 'a storage error is not shown as an age error ("storage" holds "age")')
+    assert.doesNotMatch(await page.locator('.nid-step').innerText(), /দ্বিতীয় নমুনা পাড়া/, 'nothing of the failed picture is shown')
+    await shot(page, '6c-back-upload-failed')
+    db.failUpload = false
+    v = await personal(page)
+    assert.match(v.address, /নমুনা গ্রাম, নাটোর সদর/, 'after a failed upload the address still belongs to the saved back')
+    await toCard(page)
+    await giveCard(page, 'back', 'nid-back-other.png'); await readNew(page, 'back', before)
+    assert.equal(calls.upload.length, saved + 1, 'the new back was saved')
+    v = await personal(page)
+    assert.match(v.address, /দ্বিতীয় নমুনা পাড়া/, 'a saved new back replaces the address the old back gave')
+    assert.doesNotMatch(v.address, /নমুনা গ্রাম, নাটোর সদর/, 'the old address is gone')
+    // a typed address is the person's: a further new back does not change it
+    await box(page, 'স্থায়ী ঠিকানা').fill('হাতে লেখা ঠিকানা, নাটোর')
+    await toCard(page)
+    const once = await readings(page)
+    await giveCard(page, 'back', 'nid-back.png'); await readNew(page, 'back', once)
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '5555555555', 'the front box typed by the person is untouched by back pictures')
+    await shot(page, '6c-back-replaced')
+    v = await personal(page)
+    assert.equal(v.address, 'হাতে লেখা ঠিকানা, নাটোর', 'a typed address survives a new back')
+    assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#384 back: a failed upload is not read and leaves the saved address; a saved replacement takes the old address back, typed address kept') }
+
+  // ---- 7. #383: the real engine (this site's own files, no CDN, nothing faked) on synthetic card pictures
+  const card = name => { const png = name.endsWith('.png'); return { name: `nid-${name}`, mimeType: png ? 'image/png' : 'image/jpeg', buffer: readFileSync(new URL(`./fixtures/nid/${name}`, import.meta.url)) } }
+  const give = async (page, side, name, camera = false) => {
+    await page.locator(`.nid-paper[data-doc=nid_${side}] input[type=file]${camera ? '[capture]' : ':not([capture])'}`).setInputFiles(card(name)); await keep(page) }
+  const result = (page, side) => page.locator(`.nid-scan[data-scan=${side}][data-result]`)
+  const read = async (page, side, want = 'ok') => { await result(page, side).waitFor({ timeout: 180000 }); assert.equal(await result(page, side).getAttribute('data-result'), want, `${side}: ${await result(page, side).innerText()}`) }
+  // the page's own addresses: this site, its (faked) database, and the web font's style sheet (a GET with no data, blocked here)
+  const OWN = [`localhost:${PORT}`, 'xzmrider.supabase.co', 'fonts.googleapis.com', 'fonts.gstatic.com']
+  const ownFilesOnly = (hosts, where) => assert.deepEqual([...hosts].filter(h => !OWN.includes(h)), [], `${where}: no CDN and no OCR service is asked for anything`)
+  const PHONE = { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
+  const CHROME_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+  const WEBVIEW_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UQ1A.240205.004; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36'
+
+  { // 7a. Mobile Chrome, smart card photographed on a table: the scan starts by itself, shows progress, fills five boxes; a correction is kept
+    const { ctx, page, calls, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: CHROME_UA } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    const engine = []; page.on('response', r => { if (/\/ocr\//.test(r.url())) engine.push(`${r.status()} ${r.url().split('/').pop()}`) })
+    await give(page, 'front', 'smart-front.jpg', true)
+    await page.locator('.nid-scan[data-scan=front] progress').waitFor({ timeout: 15000 })     // no button pressed: the reading began with the picture
+    await shot(page, '11-real-ocr-progress')
+    await read(page, 'front')
+    const front = await result(page, 'front').innerText()
+    for (const v of ['মোঃ নমুনা রহমান', 'MD NOMUNA RAHMAN', '1234567890', '১৫ মার্চ ১৯৯২']) assert.ok(front.includes(v), `front shows ${v}: ${front}`)
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890')
+    assert.deepEqual(engine.filter(x => !x.startsWith('200 ')), [], 'every engine file answered 200')
+    for (const f of ['worker.min.js', 'ben.traineddata.gz', 'eng.traineddata.gz']) assert.ok(engine.some(x => x.endsWith(f)), `${f} came from this site`)
+    assert.ok(engine.some(x => /tesseract-core(-simd)?-lstm\.wasm\.js$/.test(x)), 'the WASM core came from this site')
+    // the person corrects the number, then gives the back: reading the back must not put the card's number over the correction
+    await box(page, 'এনআইডি নম্বর').fill('9876543210')
+    await give(page, 'back', 'smart-back.jpg', true)
+    await read(page, 'back')
+    assert.match(await result(page, 'back').innerText(), /নমুনা পাড়া, ডাকঘর: নাটোর - ৬৪০০, নাটোর সদর, নাটোর/, 'the printed address is shown, both of its lines')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9876543210', 'a corrected box is not changed by a later reading')
+    assert.equal(calls.upload.length + calls.draft.length, 0, 'nothing left the phone while reading')
+    await narrow(page, 'real OCR, step 1'); await shot(page, '12-real-ocr-smart-mobile-chrome')
+    await next(page)
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`)); await step(page, '২').waitFor({ timeout: 15000 })
+    ownFilesOnly(hosts, 'mobile Chrome'); assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#383 real engine, mobile Chrome, smart NID photo: auto scan, progress, 5 boxes filled, correction kept, own files only') }
+
+  { // 7b. Web (desktop width), old laminated card: a PNG scan of the front, a phone photo of the back; then a PDF says why it is not read
+    const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { viewport: { width: 1280, height: 900 } } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await give(page, 'front', 'old-front.png'); await read(page, 'front')
+    await give(page, 'back', 'old-back.jpg'); await read(page, 'back')
+    const [front, back] = [await result(page, 'front').innerText(), await result(page, 'back').innerText()]
+    for (const v of ['মোছাঃ নমুনা খাতুন', 'MST. NOMUNA KHATUN', '19856912345678901', '২ জানুয়ারি ১৯৮৫']) assert.ok(front.includes(v), `front shows ${v}: ${front}`)
+    assert.match(back, /গ্রাম\/রাস্তা.*নমুনাপুর.*নাটোর/s)
+    await shot(page, '13-real-ocr-laminated-web')
+    await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'nid-back.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    await read(page, 'back', 'image')
+    assert.match(await result(page, 'back').innerText(), /পিডিএফ/, 'a PDF is not read on the phone, and the page says so')
+    assert.equal(await result(page, 'back').locator('input[capture=environment]').count(), 1, 'retake photo is offered')
+    ownFilesOnly(hosts, 'web'); assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#383 real engine, web, laminated NID (PNG + JPEG): 17-digit number, names, date of birth, address; a PDF is explained') }
+
+  { // 7c. Android app (WebView): the engine files do not arrive → the page says which part failed; Retry scan reads it; an empty picture offers Retake
+    const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: WEBVIEW_UA } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await ctx.route('**/ocr/**', r => r.abort('internetdisconnected'))
+    await give(page, 'front', 'smart-front.jpg', true)
+    await read(page, 'front', 'engine')
+    assert.match(await result(page, 'front').innerText(), /OCR টুল লোড হয়নি/)
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '', 'a failed reading fills nothing')
+    await shot(page, '14-real-ocr-engine-failed-android')
+    await ctx.unroute('**/ocr/**')
+    await result(page, 'front').getByRole('button', { name: 'আবার স্ক্যান করুন' }).click()
+    await read(page, 'front')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890', 'Retry scan read the same picture')
+    await give(page, 'back', 'blank.jpg', true)
+    await read(page, 'back', 'nothing')
+    assert.equal(await result(page, 'back').getByRole('button', { name: 'আবার স্ক্যান করুন' }).count(), 1)
+    await result(page, 'back').locator('input[capture=environment]').setInputFiles(card('old-back.jpg')); await keep(page)    // Retake photo
+    await read(page, 'back')
+    assert.match(await result(page, 'back').innerText(), /নমুনাপুর/)
+    await narrow(page, 'real OCR after retry'); await shot(page, '15-real-ocr-retry-retake-android')
+    await give(page, 'front', 'blank.jpg', true)                                    // the front is replaced by a card with nothing printed
+    await read(page, 'front', 'nothing')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '', 'the number read from the earlier front is taken back')
+    ownFilesOnly(hosts, 'Android WebView'); assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#383 real engine, Android WebView: engine failure is named, Retry scan and Retake photo both recover') }
+
   { // 3. an unfinished application opens where the work stopped, with what was typed
     const emp = { id: NEW, employee_code: null, full_name: 'EM358 Half Done', full_name_bn: null, mobile: '01799000005', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
       reporting_manager_id: 'e3', emergency_contact_phone: '01899000005', reference_info: 'DEMO Referrer (ID: 1023)', joining_date: '2026-12-09', status: 'applicant', archived_at: null, profile_id: null, created_at: '2026-12-08T04:00:00Z', updated_at: '2026-12-08T04:00:00Z' }
@@ -401,8 +626,9 @@ try {
     ok('files: joining file + company format for zonal; a manager sees the approved ID and papers, no company format') }
 
   { // 6. step 6 for a zonal manager: the company's 25-column Excel before submit — downloading does not submit
-    const heads = [['SL', 'sl'], ['Hub Name', 'emp:hub_name'], ['Designation', 'emp:position_name'], ['Name', 'emp:full_name'], ['Phone Number', 'emp:mobile'],
-      ['Alternative Phone Number', 'emp:cf:alt_mobile'], ['Gmail Only for Admin', 'emp:email'], ['Blood Group', 'emp:cf:blood_group'], ['Date Of Birth', 'emp:date_of_birth'],
+    // the order of the company's sheet as it is on staging ("New Admin & Rider ID Creat Information", 25 columns)
+    const heads = [['SL', 'sl'], ['Name', 'emp:full_name'], ['Phone Number', 'emp:mobile'], ['Alternative Phone Number', 'emp:cf:alt_mobile'], ['Hub Name', 'emp:hub_name'],
+      ['Designation', 'emp:position_name'], ['Gmail Only for Admin', 'emp:email'], ['Blood Group', 'emp:cf:blood_group'], ['Date Of Birth', 'emp:date_of_birth'],
       ['Permament Address', 'emp:permanent_address'], ['Raferance Name & ID', 'ref'], ['NID/ Birth Certificate Number', 'emp:nid_number'], ['Employee Picture', 'doc:photo'],
       ['NID Front Picture', 'doc:nid_front|doc:birth_certificate'], ['NID Back Picture', 'doc:nid_back'], ['Basic', 'emp:basic_salary'], ['Phn bill', 'emp:cf:phn_bill'],
       ['Conveyance', 'emp:transport_allowance'], ['Commission', 'emp:commission'], ['Pick & Drop', 'emp:cf:pick_drop'], ['Return', 'emp:cf:return_com'], ['Weight Bonus', 'emp:cf:weight_bonus'],
@@ -416,7 +642,7 @@ try {
     const seed = { emp, sheets: [sheet], app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
       sens: { employee_id: NEW, nid_number: '9912345670', date_of_birth: '2000-01-01', permanent_address: 'DEMO village, DEMO upazila' },
       values: [{ field_id: 'cf1', value: '01899000007' }, { field_id: 'cf2', value: 'o_pos' }], docs: ['photo', 'nid_front', 'nid_back'].map(paper) }
-    const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { zonal: true, seed })
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { zonal: true, seed })
     await step(page, '৫').waitFor({ timeout: 15000 })
     await box(page, 'Basic').fill('15000'); await box(page, 'Conveyance').fill('1200')
     await next(page)
@@ -431,12 +657,39 @@ try {
     await dl.saveAs(file)
     const xml = execFileSync('unzip', ['-p', file], { encoding: 'utf8', maxBuffer: 1 << 24 })
     for (const [h] of heads) assert.ok(xml.includes(h.replace(/&/g, '&amp;')), `the file has the column "${h}"`)
+    // the sheet read cell by cell: the head row is exactly the 25 columns in the company's order; the person's row under it
+    const sheetXml = execFileSync('unzip', ['-p', file, 'xl/worksheets/sheet1.xml'], { encoding: 'utf8', maxBuffer: 1 << 24 })
+    const unx = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+    const colNo = c => [...c].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
+    const rows = [...sheetXml.matchAll(/<row[^>]*>(.*?)<\/row>/gs)].map(([, r]) => {
+      const out = []; for (const [, ref, inner] of r.matchAll(/<c r="([A-Z]+)\d+"[^>]*?(?:\/>|>(.*?)<\/c>)/gs)) out[colNo(ref) - 1] = unx((/<t[^>]*>(.*?)<\/t>|<v>(.*?)<\/v>/s.exec(inner ?? '') ?? []).slice(1).find(x => x !== undefined) ?? '')
+      return Array.from(out, x => x ?? '') })
+    const at = rows.findIndex(r => r[0] === 'SL')
+    assert.deepEqual(rows[at], heads.map(([h]) => h), 'the head row is the 25 columns, in the company\'s order')
+    const person = Object.fromEntries(heads.map(([h], i) => [h, rows[at + 1][i] ?? '']))
+    assert.deepEqual([person.Name, person['NID/ Birth Certificate Number'], person.Basic, person.Conveyance, person['Hub Name'], person.Designation], ['EM358 Zonal Draft', '9912345670', '15000', '1200', 'DEMO Hub', 'Rider'])
+    // the pictures are not put in the file: the three picture columns only say whether the picture is on file
+    assert.deepEqual([person['Employee Picture'], person['NID Front Picture'], person['NID Back Picture']], ['Yes', 'Yes', 'Yes'], 'picture columns carry Yes, not the picture')
+    const parts = execFileSync('unzip', ['-Z1', file], { encoding: 'utf8' }).split('\n')
+    assert.ok(!parts.some(n => /^xl\/(media|drawings)\//.test(n)), `no picture is embedded in the file: ${parts.join(', ')}`)
     for (const v of ['EM358 Zonal Draft', '9912345670', '15000', '1200', 'DEMO Hub', 'DEMO Referrer (ID: 1023)']) assert.ok(xml.includes(v), `the file carries ${v}`)
     assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [0, 0, 0], 'downloading the Excel submits nothing, proposes no salary, sends no request')
+    assert.deepEqual([db.app.status, db.comp.length, db.reqs.length], ['draft', 0, 0], 'the draft stays a draft: no salary row, no request')
     await page.getByRole('button', { name: /^বন্ধ$/ }).click()
     assert.equal(await page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).count(), 1, 'the application is still open to submit')
+    assert.equal(await box(page, 'কারণ (Reason)').inputValue(), 'DEMO zonal opening', 'what was typed is still on the form')
     writeFileSync(join(dir, 'ok'), '1'); assert.deepEqual(errors, [])
     await ctx.close()
-    ok('step 6: a zonal manager downloads the company 25-column Excel before submit; nothing is submitted') }
+    // the same draft opened by a Hub Manager: step 6 offers no company Excel, and the company sheet is never asked for
+    const mgr = await open(browser, `${HOME}/new/${NEW}`, { seed: { ...seed, comp: [], reqs: [] } })
+    await step(mgr.page, '৫').waitFor({ timeout: 15000 })
+    await box(mgr.page, 'Basic').fill('15000'); await next(mgr.page)
+    await step(mgr.page, '৬').waitFor()
+    assert.equal(await mgr.page.locator('.nid-excel').count(), 0, 'no company Excel box for a Hub Manager')
+    assert.equal(await mgr.page.getByRole('button', { name: /25-column|২৫ কলামের/ }).count(), 0, 'no company Excel button for a Hub Manager')
+    assert.equal(mgr.calls.sheet ?? 0, 0, 'the company sheet is not asked for')
+    await shot(mgr.page, '11b-no-excel-hub-manager')
+    assert.deepEqual(mgr.errors, []); await mgr.ctx.close()
+    ok('step 6: a zonal manager downloads the company 25-column Excel (exact order, picture columns Yes only) before submit; the draft stays; a Hub Manager gets none') }
 } finally { await browser.close(); srv.kill() }
 console.log(`\n${passed} passed`)

@@ -38,7 +38,19 @@ for (let i = 0; i < 40; i++) { try { if ((await fetch(LOCAL)).ok) break } catch 
 let passed = 0, failed = 0
 const results = []
 const check = (ok, what, got = '') => { ok ? passed++ : failed++; results.push({ ok: !!ok, what, got: ok ? undefined : String(got) }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${!ok && got !== '' ? `  [${got}]` : ''}`) }
-const step = async (what, fn) => { try { await fn() } catch (e) { check(false, what, String(e.message).split('\n')[0]) } }
+// the page a step was on when it failed: its picture and what the form showed go into the log, so a failure says where it stopped
+let current = null
+const step = async (what, fn) => {
+  current = null
+  try { await fn() } catch (e) {
+    check(false, what, String(e.message).split('\n')[0])
+    if (current && !current.isClosed()) {
+      await current.screenshot({ path: `${OUT}FAILED-${what.replace(/[^\w]+/g, '_').slice(0, 60)}.png`, fullPage: true }).catch(() => {})
+      const seen = await current.locator('.nid-step').innerText({ timeout: 3000 }).catch(() => '(no form on the page)')
+      console.log(`     where it stopped: ${current.url().replace(/^https?:\/\/[^/]+/, '')}\n     ${seen.replace(/\s+/g, ' ').slice(0, 900)}`)
+    }
+  }
+}
 
 const ROLES = { zonal: '2@xzm.com', mgr: '3@xzm.com', staff: '4@xzm.com' }
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
@@ -64,6 +76,7 @@ async function login(role) {
   const page = await ctx.newPage()
   // a busy staging answers a page's first requests in up to ~20 s (run 48492941230: Employees Files rows came at 18 s); give every wait room
   page.setDefaultTimeout(60000)
+  current = page
   const errors = []; page.on('pageerror', e => errors.push(e.message))
   await page.goto(BASE + '/login'); await settle(page)
   await page.getByLabel(/এমপ্লয়ি আইডি, মোবাইল বা ইমেইল|Employee ID, mobile or email/).fill(ROLES[role])
@@ -129,8 +142,8 @@ await step('Hub Manager: New ID application, seven steps', async () => {
   await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'demo-back.png', mimeType: 'image/png',
     buffer: await card(page, ['Address: DEMO village, DEMO upazila']) })
   await keep(page)
-  await page.locator('.nid-step .notice').waitFor({ timeout: 90000 }).catch(() => {})
-  await page.waitForFunction(() => !/কার্ড পড়া হচ্ছে/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 120000 }).catch(() => {})
+  // #383: each side ends with its own result line (read / which part failed); the engine is this site's own files
+  for (const side of ['front', 'back']) await page.locator(`.nid-scan[data-scan=${side}][data-result]`).waitFor({ timeout: 180000 }).catch(() => {})
   const ocrNid = await box(page, 'এনআইডি নম্বর').inputValue()
   check(ocrNid === person.nid, 'step 1: OCR on the phone read the NID number from the synthetic card', ocrNid)
   if (ocrNid !== person.nid) await box(page, 'এনআইডি নম্বর').fill(person.nid)          // manual correction path
@@ -305,17 +318,28 @@ await step('Zonal Manager: review, approve, Employees Files, company Excel', asy
 
 // ---------- 3b. Zonal Manager, own draft: the company Excel before submit (download only) ----------
 let zonalDraft = null
-/** A Combo is a plain select below 8 choices and a search box from 8: pick by label text (or the first choice) either way. */
+/** A Combo is a plain select below 8 choices and a search box from 8: pick by label text (or the first real choice) either way.
+ *  The field and its choices are waited for; when the wanted choice is not there, the error names the choices that are. */
 async function choose(page, label, text) {
   const field = page.locator('.nid-step label.da-field', { hasText: label })
+  await field.first().waitFor({ timeout: 15000 }).catch(() => { throw new Error(`no "${label}" box on step ${page.url()}`) })
+  if (await field.count() !== 1) throw new Error(`"${label}" names ${await field.count()} boxes`)
   const sel = field.locator('select')
   if (await sel.count()) {
-    const v = text ? await sel.locator('option', { hasText: text }).first().getAttribute('value') : await sel.locator('option').nth(1).getAttribute('value')
-    return sel.selectOption(v)
+    const wanted = text ? sel.locator('option', { hasText: text }) : sel.locator('option:not([value=""])')
+    try { await wanted.first().waitFor({ state: 'attached', timeout: 15000 }) } catch {
+      const seen = (await sel.locator('option').allInnerTexts()).map(t => t.trim())
+      throw new Error(`"${label}": no choice ${text ? `"${text}"` : 'to pick'}; the box offers [${seen.join(' | ')}]`)
+    }
+    return sel.selectOption(await wanted.first().getAttribute('value'))
   }
   const input = field.locator('input[role=combobox]')
   await input.click(); if (text) await input.fill(text instanceof RegExp ? text.source.replace(/\\/g, '') : text)
-  await page.locator('.cb-list [role=option]').first().click()
+  const first = page.locator('.cb-list [role=option]').first()
+  try { await first.waitFor({ timeout: 15000 }) } catch {
+    throw new Error(`"${label}": the search box offers nothing for ${text ? `"${text}"` : 'an empty search'} (${await page.locator('.cb-list').innerText().catch(() => 'no list')})`)
+  }
+  await first.click()
 }
 await step('Zonal Manager: company 25-column Excel before submit', async () => {
   const { ctx, page, errors } = await login('zonal')
@@ -340,9 +364,13 @@ await step('Zonal Manager: company 25-column Excel before submit', async () => {
   await box(page, 'স্থায়ী ঠিকানা').fill('DEMO village, DEMO upazila')
   if (await page.locator('.nid-check input').count()) await page.locator('.nid-check input').check()
   await next(page); await head(page, '৪').waitFor({ timeout: 15000 })
+  // choosing the hub loads that hub's people (the reporting-manager box appears only when there are some): wait for that answer, not a fixed time
+  const hubBox = page.locator('.nid-step label.da-field', { hasText: 'হাবের নাম' }).locator('select')
+  const already = (await hubBox.count()) && (await hubBox.inputValue()) === hub.id
+  const people = already ? null : page.waitForResponse(r => /\/rest\/v1\/employees\?/.test(r.url()) && r.url().includes(`hub_id=eq.${hub.id}`) && /status=eq\.active/.test(r.url()), { timeout: 60000 })
   await choose(page, 'হাবের নাম', hub.name)
+  if (people) await people
   await choose(page, 'পদবি', 'Rider')
-  await page.waitForTimeout(2000)                                   // the hub's managers load
   if (await page.locator('.nid-step label.da-field', { hasText: 'রিপোর্টিং ম্যানেজার' }).count()) await choose(page, 'রিপোর্টিং ম্যানেজার')
   await box(page, 'রেফারেন্সের নাম').fill('DEMO Referrer')
   await next(page)
@@ -362,6 +390,13 @@ await step('Zonal Manager: company 25-column Excel before submit', async () => {
   const xlsx = readFileSync(file).toString('utf8')
   check(xlsx.startsWith('PK') && /\.xlsx$/.test(file), 'step 6: an .xlsx file was downloaded before submit', dl.suggestedFilename())
   for (const h of ['Raferance Name &amp; ID', 'NID/ Birth Certificate Number', 'Phn bill', 'Entry Com.', 'Remarks']) check(xlsx.includes(h), `pre-submit file has the heading "${h.replace('&amp;', '&')}"`)
+  // the 25 headings as whole cells, in the company's order (the file is stored, not compressed, by this site's writer: its text is readable)
+  const ORDER = ['SL', 'Name', 'Phone Number', 'Alternative Phone Number', 'Hub Name', 'Designation', 'Gmail Only for Admin', 'Blood Group', 'Date Of Birth', 'Permament Address',
+    'Raferance Name &amp; ID', 'NID/ Birth Certificate Number', 'Employee Picture', 'NID Front Picture', 'NID Back Picture', 'Basic', 'Phn bill', 'Conveyance', 'Commission',
+    'Pick &amp; Drop', 'Return', 'Weight Bonus', 'Entry Com.', 'Reason', 'Remarks']
+  const at = ORDER.map(h => xlsx.indexOf(`>${h}</t>`))
+  check(at.every((x, i) => x > 0 && (i === 0 || x > at[i - 1])), 'pre-submit file: the 25 headings, in the company\'s order', ORDER.filter((h, i) => !(at[i] > 0 && (i === 0 || at[i] > at[i - 1]))).join(', '))
+  check(!/xl\/media\/|xl\/drawings\//.test(xlsx), 'pre-submit file: no picture is embedded (picture columns say Yes only)')
   check(xlsx.includes(z.name) && xlsx.includes(z.nid) && xlsx.includes('9100') && xlsx.includes('700') && xlsx.includes('DEMO Referrer'), 'pre-submit file carries the person, the NID, the reference and the pay typed in step 5 (not saved yet)')
   await page.locator('.da-modal').getByRole('button', { name: /^বন্ধ$|^Close$/ }).click()
   const reqs = (await select(zonalApi, 'hr_requests', `select=id&employee_id=eq.${zonalDraft}`)).body ?? []
