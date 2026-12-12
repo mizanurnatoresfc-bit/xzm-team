@@ -221,6 +221,7 @@ try {
         return j({ access_token: token, refresh_token: 'second-fixture-refresh' })
       }
       if (u.includes('/functions/v1/admin-users')) { const b = r.request().postDataJSON(); if (b?.action === 'change_password') { pwChanged.push(b); return j({ ok: true }) } }
+      if (u.includes('rpc/hub_register_switches')) return j({ delivery_cash: true, pickup_return: true, pending_return: true, attendance: true, hub_expense: true })
       // employee_mgmt_access (EM-02): what the employee pages and the menu rows may do, taken from the same grants the test sets
       if (u.includes('rpc/employee_mgmt_access')) {
         const gs = scopedGrants ?? (permsNow ? permsNow.map(c => ({ permission_code: c })) : plainStaff ? [] : [{ permission_code: '*', is_super: true }])
@@ -1667,6 +1668,14 @@ try {
     menuNow = null
     // my own khata: three parts only, then Submit
     mineOpen = true
+    await page.goto(`${BASE}/app/hub-registers`)
+    await page.locator('.hub-register-grid a[href="/app/accounts/khata?tab=expense"]').click()
+    await page.locator('.kh .da-tabs button[data-tab="expense"].on').waitFor()
+    check(await page.locator('.kh #da-expense').count() === 1, `${size}: the hub expense register opens the expense entry form in my khata`)
+    await page.goto(`${BASE}/app/hub-registers`)
+    await page.locator('.hub-register-grid a[href="/app/accounts/khata?tab=riders"]').click()
+    await page.locator('.kh .da-tabs button[data-tab="riders"].on').waitFor()
+    check(new URL(page.url()).pathname === '/app/accounts/khata', `${size}: the delivery-and-cash register opens rider entry in my khata`)
     await page.goto(`${BASE}/app/accounts/khata`); await page.waitForSelector('.kh .da-tabs', { timeout: 10000 }).catch(() => {})
     check(await page.locator('.kh .da-tabs button').count() === 3 && (await page.locator('.kh .nv-hero .big').innerText()).includes('৩৮,৫০০') && (phone ? await page.locator('.kh .nv-rows button.nv-row').count() === 1 : true), `${size}: "my khata" has riders, expenses and cash payments of the person only`)
     await page.locator('.kh .da-actionbar button', { hasText: 'সাবমিট করুন' }).click(); await page.waitForTimeout(300)
