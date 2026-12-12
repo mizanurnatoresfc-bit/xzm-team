@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       modules:
-        description: "Modules: all, or a comma list of roles, security, hk04, hkfinal, routepdf, android"
+        description: "Modules: all, or a comma list of roles, security, hk04, hkfinal, routepdf, em358, android"
         default: all
       android:
         description: "Android emulator test (auto = only when modules is all or names android)"

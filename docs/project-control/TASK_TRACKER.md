@@ -1344,6 +1344,19 @@
 | Employee Management EM-01..04B | #241–#246 | PENDING | stacked draft PRs, backend WIP; EM-02 (#242) is the base |
 | System Control Center #204 | #204 | docs only | not release work |
 
+### EM-358 — Release 01: New ID wizard + Employees Files (2026-12-09)
+
+| Field | Value |
+|---|---|
+| Issue / PR | #358 / #359 (`claude/em-358-new-id-files-release-01`) |
+| Requirement | Employment Management → Employee ID & Files Management: seven-step New ID application in the company format, photo / NID upload, auto-saved draft, existing approval, automatic archive in Employees Files, view / download / share, the company-format Excel from Format Studio. Active / Inactive / Transfer improvements deferred. |
+| Assigned AI | Claude (wizard, API use, files page); ChatGPT Work: independent review + `HrRecords.tsx` (#360) |
+| Backend | no new table, function or policy. One row-only migration `20261209120000_em358_new_id_release.sql` (role permissions, seven profile boxes, the 25-column sheet) |
+| Current Status | **REVIEW** — migration applied to STAGING 2026-12-09 after the isolated run; signed-in DEMO run on staging; production untouched, waits for the Final Integration Audit |
+| Test Evidence | `audits/EM-358_NEW_ID_FILES_RELEASE_01.md` §5 |
+| Owner decisions | findings 1–5 of §4 closed by the Owner's brief of 2026-12-09 16:53 (see §7); open: typed references in the Excel, Android device run |
+| Rollback | revert the PR; migration rollback statements are in the migration file; Cloudflare and staging login notes in §7 |
+
 ## 6. GitHub Issues Coordination
 
 - **Live board:** https://github.com/mizanurnatoresfc-bit/xzm-team/issues
