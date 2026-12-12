@@ -76,27 +76,88 @@ try {
     }
     if (role === 'staff') {
       const path = '/app/staff'
+      let writeAttempts = 0
+      // Clicking “Submit later” must not send a report or attendance change. Do not let any such call reach staging.
+      const writeRpc = '**/rest/v1/rpc/data_entry_shift_action'
+      const blockWrite = async route => { writeAttempts++; await route.abort() }
+      await page.route(writeRpc, blockWrite)
       try {
-        const got = await visit(page, path)
+        // This is the normal app load: the backend can materialize due round metadata during data_entry_shift_mine.
+        // This test does not seed/change a shift, record attendance, or submit a worker report.
+        const [got, shift] = await Promise.all([
+          visit(page, path),
+          page.waitForResponse(r => new URL(r.url()).pathname === '/rest/v1/rpc/data_entry_shift_mine', { timeout: 20000 }),
+        ])
         if (got.state !== 'open') throw new Error(`expected open, got ${got.state} ${got.at}`)
-        // the hero lists opened rounds (.sh-tl) and the shift card the upcoming ones (.dst-timeline); before the evening shift
-        // there may be no round yet, so either list (or the hero's "nothing yet" note) proves the dashboard rendered
-        await page.locator('.sh-hero').first().waitFor({ timeout: 15000 })
-        await page.locator('.sh-hero .sh-tl, .sh-hero .sh-note, .dst-timeline').first().waitFor({ timeout: 15000 })
-        const popup = page.locator('.da-modal')
-        const openReport = page.getByRole('button', { name: /রিপোর্ট খুলুন|ভুল হলে সংশোধন করুন|Open report|Correct a mistake/ }).first()
-        if (!(await popup.isVisible()) && await openReport.isVisible()) await openReport.click()
+        if (!shift.ok()) throw new Error(`Data Entry operating day failed to load (HTTP ${shift.status()})`)
+        const { hubs } = await shift.json()
+        const hub = hubs?.[0]
+        if (!hub || !/^\d{4}-\d{2}-\d{2}$/.test(hub.day)) throw new Error('DEMO Staff has no Data Entry operating day')
+        const dhakaDay = date => date.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+        const now = new Date()
+        const operatingDays = [dhakaDay(now), dhakaDay(new Date(now.valueOf() - 86_400_000))]
+        if (!operatingDays.includes(hub.day)) throw new Error('DEMO Staff dashboard did not load the current Dhaka shift')
+        const attendanceLabel = {
+          present: /^(উপস্থিত|Present)$/, late: /^(দেরিতে উপস্থিত|Late)$/, half_day: /^(অর্ধদিবস|Half day)$/,
+          absent: /^(অনুপস্থিত|Absent)$/, leave: /^(ছুটি|Leave)$/, off: /^(অফ ডে|Off day)$/,
+          pending: /^(হাজিরা বাকি|Attendance pending)$/,
+        }[hub.attendance]
+        if (!attendanceLabel) throw new Error('DEMO Staff operating day did not return a recognized attendance status')
+
+        const hero = page.locator('.de-staff .sh-hero').first()
+        await hero.waitFor({ timeout: 15000 })
+        await hero.locator('.sh-chips').getByText(hub.name, { exact: true }).waitFor({ timeout: 10000 })
+        await hero.locator('.sh-chips').getByText(attendanceLabel).waitFor({ timeout: 10000 })
+        for (const label of [/^(আজকের বরাদ্দ|Allocated today)$/, /^(যাচাইকৃত সম্পন্ন|Verified done)$/, /^(বাকি|Remaining)$/]) {
+          const stat = hero.locator('.sh-stats > div').filter({ has: page.locator('small', { hasText: label }) })
+          const value = (await stat.locator('b').innerText({ timeout: 10000 })).trim()
+          if (!/^(?:[0-9০-৯][0-9০-৯,.٬\s]*|—)$/.test(value)) throw new Error('DEMO Staff target or progress shows an invalid value')
+        }
+        const timeline = hero.getByRole('region', { name: /আজকের রিপোর্ট টাইমলাইন|Today’s report timeline/ })
+        await timeline.locator('.sh-tl, .sh-note').first().waitFor({ timeout: 10000 })
+
+        const popup = page.getByRole('dialog').filter({ has: page.locator('form.rp-form') })
+        let expectedReport = hubs.some(h => h.due_slots?.length && ['present', 'late', 'half_day', 'pending'].includes(h.attendance))
+        if (!(await popup.isVisible())) {
+          const available = page.locator('.de-staff-due button').first()
+          if (await available.isVisible()) {
+            expectedReport = true
+            await available.click()
+          } else {
+            // Correctable reports are behind the history disclosure. Open it without changing any report.
+            const history = page.locator('.de-staff-more').first()
+            if ((await history.getAttribute('open')) === null) await history.locator(':scope > summary').click()
+            const openReport = history.getByRole('button', { name: /^(রিপোর্ট খুলুন|ভুল হলে সংশোধন করুন|সংশোধন করুন|রিপোর্ট জমা দিন|Open report|Correct a mistake|Correct it|Submit report)$/ }).first()
+            if (await openReport.isVisible()) {
+              expectedReport = true
+              await openReport.click()
+            }
+          }
+        }
+        if (expectedReport) await popup.waitFor({ timeout: 10000 })
         if (await popup.isVisible()) {
-          await popup.locator('input[name=attempted]').waitFor()
-          await popup.locator('input[name=merchants]').waitFor()
-          await popup.locator('button[type=submit]').waitFor()
-          pass(role, path, 'Data Entry report popup opened with staging data')
+          await popup.locator('input[name=attempted][type=number]').waitFor({ timeout: 10000 })
+          await popup.locator('input[name=merchants][type=number]').waitFor({ timeout: 10000 })
+          if (await popup.locator('button[type=submit]').count() !== 1) throw new Error('expected exactly one report submit button')
+          const original = await popup.elementHandle()
+          try {
+            await popup.locator('button.rp-later[type=button]').click()
+            // A second due report may open immediately. Assert that this exact dialog, not all dialogs, closed.
+            await original.waitForElementState('hidden', { timeout: 5000 })
+          } finally {
+            await original.dispose()
+          }
+          if (writeAttempts) throw new Error('closing the report attempted to write to staging')
+          pass(role, path, `Data Entry ${hub.day}: target, attendance and timeline visible; staging report opened and closed without submitting`)
         } else {
-          pass(role, path, 'Data Entry timeline is visible; popup requires a due or correctable report')
+          if (writeAttempts) throw new Error('the Data Entry test attempted to write to staging')
+          pass(role, path, `Data Entry ${hub.day}: target, attendance and timeline visible; STAGING FORM NOT EXERCISED (no due/correctable report; fixture covered separately)`)
         }
       } catch (error) {
         fail(role, path, error.message)
         await shoot(page, role, path)
+      } finally {
+        await page.unroute(writeRpc, blockWrite)
       }
     }
     await ctx.close()

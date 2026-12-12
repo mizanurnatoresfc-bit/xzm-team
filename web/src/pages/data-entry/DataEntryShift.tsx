@@ -888,7 +888,7 @@ function OwnShift({ children }: { children: ReactNode }) {
   const part2 = useOpsMine()
   const reloadPart2 = part2.reload
   const [dismissed, setDismissed] = useState<string[]>([])
-  const [manual, setManual] = useState<{ hub: string; slot: number } | null>(null)
+  const [manual, setManual] = useState<{ hub: string; day: string; slot: number } | null>(null)
   useEffect(() => {
     const timer = window.setInterval(() => { void reload(); void reloadTargets() }, 60_000)
     return () => window.clearInterval(timer)
@@ -900,9 +900,10 @@ function OwnShift({ children }: { children: ReactNode }) {
   const due = (state.data?.hubs ?? []).flatMap(hub => ['present','late','half_day','pending'].includes(hub.attendance ?? '')
     ? hub.due_slots.map(slot => ({ hub, slot })) : [])
   // DE-SET-01: one report pop-up for every entry point — the automatic due round, a "Submit" button, a correction.
-  const manualHub = manual ? state.data?.hubs.find(h => h.id === manual.hub) : undefined
+  // An open correction belongs to the original operating day, even when a poll rolls the hub to a new day.
+  const manualHub = manual ? state.data?.hubs.find(h => h.id === manual.hub && h.day === manual.day) : undefined
   const popup = manualHub && manual ? { hub: manualHub, slot: manual.slot } : due.find(({hub,slot}) => !dismissed.includes(hubKey(hub,slot)))
-  const openReport = (hub: OwnHub, slot: number) => { setDismissed(items => items.filter(k => k !== hubKey(hub,slot))); setManual({ hub: hub.id, slot }) }
+  const openReport = (hub: OwnHub, slot: number) => { setDismissed(items => items.filter(k => k !== hubKey(hub,slot))); setManual({ hub: hub.id, day: hub.day, slot }) }
   const unmatched = (targets.data ?? []).filter(report =>
     !state.data?.hubs.some(hub => hub.id === report.hub_id && hub.day === report.date))
   if (state.loading && !state.data && !state.error) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
