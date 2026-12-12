@@ -267,15 +267,22 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   async function upload(type: string, file: File | undefined, ready = false) {
     if (!file) return
     setErr(''); setBusy(type)
-    let small = file
+    let small = file, kept = false
     try {
       small = ready ? file : await shrinkImage(file)
       if (id) {
         await newIdApi.uploadPaper(id, type, small)
+        kept = true
         setPapers(await newIdApi.papers(id))
         toast(L(`${DOC_TYPE[type] ?? type} সেভ হয়েছে`, 'Saved'))
-      } else setPending(p => ({ ...p, [type]: small }))
-    } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
+      } else { setPending(p => ({ ...p, [type]: small })); kept = true }
+    } catch (x) {
+      // the new picture was not kept: the saved picture stays, and so do the values read from it — the new picture is not read,
+      // so nothing on the form can come from a picture the application does not have
+      const card = type === 'nid_front' || type === 'nid_back'
+      setErr(newIdFriendly(x) + (card && !kept ? L(' — নতুন ছবি সেভ হয়নি; আগের ছবি ও তার তথ্যই রইল। আবার ছবি দিন।', ' — the new picture was not saved; the earlier picture and its details stay. Give the picture again.') : ''))
+    } finally { setBusy('') }
+    if (!kept) return
     // the card is read as soon as its picture is kept (no button to press); a PDF cannot be read on the phone and says so
     if ((type === 'nid_front' || type === 'nid_back') && f.identity === 'nid') {
       const side: Side = type === 'nid_front' ? 'front' : 'back'

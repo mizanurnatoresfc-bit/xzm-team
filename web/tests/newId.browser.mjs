@@ -43,7 +43,9 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     window.Tesseract = { createWorker: async (langs, _oem, opts) => ({ terminate: async () => {}, recognize: async file => {
       window.__ocr.push(langs.join('+')); opts?.logger?.({ status: 'recognizing text', progress: 0.5 })
       if (/slow/.test(file.name)) await new Promise(r => setTimeout(r, 1500))
-      const text = /clash/.test(file.name) ? 'NID No: 0987654321\nঠিকানা: অন্য গ্রাম, নাটোর' : /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
+      const text = /clash/.test(file.name) ? 'NID No: 0987654321\nঠিকানা: অন্য গ্রাম, নাটোর'
+        : /front-other/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nName: Other Sample\nNID No: ১১১২ ২২৩ ৩৩৪'
+        : /back-other/.test(file.name) ? 'ঠিকানা: দ্বিতীয় নমুনা পাড়া, বাগাতিপাড়া, নাটোর' : /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
         : /back/.test(file.name) ? 'ঠিকানা: নমুনা গ্রাম, নাটোর সদর, নাটোর\nরক্তের গ্রুপ: B+' : ''
       return { data: { text, confidence: 80 } }
     } }) }
@@ -67,6 +69,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (u.includes('/storage/v1/object/public/')) { calls.writes.push('PUBLIC ' + u); return j({}, 400) }
     if (u.includes('/storage/v1/object/')) {
       if (m === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', headers: cors, body: PNG })
+      if (db.failUpload) { calls.uploadFailed = (calls.uploadFailed ?? 0) + 1; return j({ statusCode: '500', error: 'DEMO storage down', message: 'DEMO storage down' }, 500) }
       calls.upload.push(u.split('/storage/v1/object/')[1]); return j({ Key: 'k', Id: 'i' })
     }
     // ---- functions
@@ -371,6 +374,105 @@ try {
     await ctx.close()
     ok('#383 audit: replaced side and conflict take stale values back, typed value kept, obsolete reading ignored, one reading at a time') }
 
+  // 6c. #384: a replaced card picture, side by side, in an open draft (synthetic sample text, no real card).
+  //     A new picture that is saved takes back what the old one filled (typed boxes stay); a new picture whose upload fails is not read,
+  //     so no reading of it can sit next to the old picture that is still saved.
+  const halfDraft = (...have) => ({ emp: { id: NEW, employee_code: null, full_name: '', full_name_bn: null, mobile: '01799000007', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
+      reporting_manager_id: 'e3', emergency_contact_phone: null, reference_info: null, joining_date: null, status: 'applicant', archived_at: null, profile_id: null, created_at: '2026-12-08T04:00:00Z', updated_at: '2026-12-08T04:00:00Z' },
+    app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
+    docs: have.map(t => ({ id: 'd-' + t, doc_type: t, title: null, storage_path: `employee/${NEW}/${t}.png`, file_name: `${t}.png`, mime_type: 'image/png', size_bytes: 68, verified_at: null, archived_at: null, created_at: '2026-12-08T04:30:00Z' })) })
+  const giveCard = async (page, side, name) => { await page.locator(`.nid-paper[data-doc=nid_${side}] input[type=file]:not([capture])`).setInputFiles({ name, mimeType: 'image/png', buffer: PNG }); await keep(page) }
+  const readDone = (page, side, want = 'ok') => page.locator(`.nid-scan[data-scan=${side}][data-result=${want}]`).waitFor({ timeout: 15000 })
+  const readings = page => page.evaluate(() => window.__ocr.length)
+  /** a new reading has run and ended (the result of the earlier picture stays on screen while the new one uploads) */
+  const readNew = async (page, side, n) => { await page.waitForFunction(k => window.__ocr.length > k && !document.querySelector('.nid-scan progress'), n, { timeout: 15000 }); await readDone(page, side) }
+  const failed = page => page.locator('.nid-step .da-error[role=alert]').waitFor({ timeout: 15000 })
+  const back = page => page.locator('.nid-actions').getByRole('button', { name: /আগের ধাপ/ }).click()
+  /** step 1 → step 3 (personal), read the boxes the card fills, and come back to step 1 */
+  const personal = async page => {
+    await next(page); await step(page, '২').waitFor({ timeout: 15000 }); await next(page); await step(page, '৩').waitFor({ timeout: 15000 })
+    const v = {}; for (const [k, l] of [['name', 'নাম (ইংরেজি)'], ['bn', 'নাম (বাংলা)'], ['dob', 'জন্মতারিখ'], ['address', 'স্থায়ী ঠিকানা']]) v[k] = await box(page, l).inputValue()
+    return v
+  }
+  const toCard = async page => { await back(page); await step(page, '২').waitFor({ timeout: 15000 }); await back(page); await step(page, '১').waitFor({ timeout: 15000 }) }
+
+  { // 6c-front
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}?step=1`, { seed: halfDraft('photo', 'nid_back') })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    const number = () => box(page, 'এনআইডি নম্বর').inputValue()
+    await giveCard(page, 'front', 'nid-front.png'); await readDone(page, 'front')
+    assert.equal(await number(), '1234567890')
+    let v = await personal(page)
+    assert.deepEqual([v.name, v.bn, v.dob], ['Sample Rider', 'নমুনা ব্যক্তি', '1997-01-02'], 'the first front fills its boxes')
+    await box(page, 'নাম (বাংলা)').fill('হাতে লেখা নাম')                                  // corrected by the person
+    await toCard(page)
+    // the new front cannot be saved: nothing of it is read; the saved front and its values stay as they were
+    db.failUpload = true
+    const before = await readings(page), saved = calls.upload.length
+    await giveCard(page, 'front', 'nid-front-other.png'); await failed(page)
+    await page.waitForTimeout(800)
+    assert.equal(calls.uploadFailed, 1, 'the upload was tried and failed')
+    assert.equal(await readings(page), before, 'a picture that was not saved is not read')
+    assert.match(await page.locator('.nid-step .da-error').innerText(), /নতুন ছবি সেভ হয়নি/, 'the page says the new picture was not saved')
+    assert.doesNotMatch(await page.locator('.nid-step .da-error').innerText(), /বয়স/, 'a storage error is not shown as an age error ("storage" holds "age")')
+    assert.equal(await number(), '1234567890', 'the number of the saved front stays')
+    assert.doesNotMatch(await page.locator('.nid-step').innerText(), /Other Sample|1112223334/, 'nothing of the failed picture is shown')
+    await shot(page, '6c-front-upload-failed')
+    db.failUpload = false
+    v = await personal(page)
+    assert.deepEqual([v.name, v.bn, v.dob], ['Sample Rider', 'হাতে লেখা নাম', '1997-01-02'], 'after a failed upload the values still belong to the saved front')
+    await toCard(page)
+    // the same new front, saved this time: its values replace the old reading; a box it does not give is emptied; the typed name stays
+    await giveCard(page, 'front', 'nid-front-other.png'); await readNew(page, 'front', before)
+    assert.equal(calls.upload.length, saved + 1, 'the new front was saved')
+    assert.equal(await number(), '1112223334', 'the new number is read')
+    await shot(page, '6c-front-replaced')
+    v = await personal(page)
+    assert.deepEqual([v.name, v.bn, v.dob], ['Other Sample', 'হাতে লেখা নাম', ''], 'new reading in, the old date of birth taken back, the corrected Bangla name kept')
+    assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#384 front: a failed upload is not read and leaves the saved values; a saved replacement takes old OCR values back, typed box kept') }
+
+  { // 6c-back
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}?step=1`, { seed: halfDraft('photo', 'nid_front') })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await box(page, 'এনআইডি নম্বর').fill('5555555555')                                   // typed by the person, from the front of the card
+    await giveCard(page, 'back', 'nid-back.png'); await readDone(page, 'back')
+    let v = await personal(page)
+    assert.match(v.address, /নমুনা গ্রাম/, 'the first back fills the address')
+    await toCard(page)
+    db.failUpload = true
+    const before = await readings(page), saved = calls.upload.length
+    await giveCard(page, 'back', 'nid-back-other.png'); await failed(page)
+    await page.waitForTimeout(800)
+    assert.equal(calls.uploadFailed, 1, 'the upload was tried and failed')
+    assert.equal(await readings(page), before, 'a picture that was not saved is not read')
+    assert.match(await page.locator('.nid-step .da-error').innerText(), /নতুন ছবি সেভ হয়নি/, 'the page says the new picture was not saved')
+    assert.doesNotMatch(await page.locator('.nid-step .da-error').innerText(), /বয়স/, 'a storage error is not shown as an age error ("storage" holds "age")')
+    assert.doesNotMatch(await page.locator('.nid-step').innerText(), /দ্বিতীয় নমুনা পাড়া/, 'nothing of the failed picture is shown')
+    await shot(page, '6c-back-upload-failed')
+    db.failUpload = false
+    v = await personal(page)
+    assert.match(v.address, /নমুনা গ্রাম, নাটোর সদর/, 'after a failed upload the address still belongs to the saved back')
+    await toCard(page)
+    await giveCard(page, 'back', 'nid-back-other.png'); await readNew(page, 'back', before)
+    assert.equal(calls.upload.length, saved + 1, 'the new back was saved')
+    v = await personal(page)
+    assert.match(v.address, /দ্বিতীয় নমুনা পাড়া/, 'a saved new back replaces the address the old back gave')
+    assert.doesNotMatch(v.address, /নমুনা গ্রাম, নাটোর সদর/, 'the old address is gone')
+    // a typed address is the person's: a further new back does not change it
+    await box(page, 'স্থায়ী ঠিকানা').fill('হাতে লেখা ঠিকানা, নাটোর')
+    await toCard(page)
+    const once = await readings(page)
+    await giveCard(page, 'back', 'nid-back.png'); await readNew(page, 'back', once)
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '5555555555', 'the front box typed by the person is untouched by back pictures')
+    await shot(page, '6c-back-replaced')
+    v = await personal(page)
+    assert.equal(v.address, 'হাতে লেখা ঠিকানা, নাটোর', 'a typed address survives a new back')
+    assert.deepEqual(errors, [])
+    await ctx.close()
+    ok('#384 back: a failed upload is not read and leaves the saved address; a saved replacement takes the old address back, typed address kept') }
+
   // ---- 7. #383: the real engine (this site's own files, no CDN, nothing faked) on synthetic card pictures
   const card = name => { const png = name.endsWith('.png'); return { name: `nid-${name}`, mimeType: png ? 'image/png' : 'image/jpeg', buffer: readFileSync(new URL(`./fixtures/nid/${name}`, import.meta.url)) } }
   const give = async (page, side, name, camera = false) => {
@@ -524,8 +626,9 @@ try {
     ok('files: joining file + company format for zonal; a manager sees the approved ID and papers, no company format') }
 
   { // 6. step 6 for a zonal manager: the company's 25-column Excel before submit — downloading does not submit
-    const heads = [['SL', 'sl'], ['Hub Name', 'emp:hub_name'], ['Designation', 'emp:position_name'], ['Name', 'emp:full_name'], ['Phone Number', 'emp:mobile'],
-      ['Alternative Phone Number', 'emp:cf:alt_mobile'], ['Gmail Only for Admin', 'emp:email'], ['Blood Group', 'emp:cf:blood_group'], ['Date Of Birth', 'emp:date_of_birth'],
+    // the order of the company's sheet as it is on staging ("New Admin & Rider ID Creat Information", 25 columns)
+    const heads = [['SL', 'sl'], ['Name', 'emp:full_name'], ['Phone Number', 'emp:mobile'], ['Alternative Phone Number', 'emp:cf:alt_mobile'], ['Hub Name', 'emp:hub_name'],
+      ['Designation', 'emp:position_name'], ['Gmail Only for Admin', 'emp:email'], ['Blood Group', 'emp:cf:blood_group'], ['Date Of Birth', 'emp:date_of_birth'],
       ['Permament Address', 'emp:permanent_address'], ['Raferance Name & ID', 'ref'], ['NID/ Birth Certificate Number', 'emp:nid_number'], ['Employee Picture', 'doc:photo'],
       ['NID Front Picture', 'doc:nid_front|doc:birth_certificate'], ['NID Back Picture', 'doc:nid_back'], ['Basic', 'emp:basic_salary'], ['Phn bill', 'emp:cf:phn_bill'],
       ['Conveyance', 'emp:transport_allowance'], ['Commission', 'emp:commission'], ['Pick & Drop', 'emp:cf:pick_drop'], ['Return', 'emp:cf:return_com'], ['Weight Bonus', 'emp:cf:weight_bonus'],
@@ -539,7 +642,7 @@ try {
     const seed = { emp, sheets: [sheet], app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
       sens: { employee_id: NEW, nid_number: '9912345670', date_of_birth: '2000-01-01', permanent_address: 'DEMO village, DEMO upazila' },
       values: [{ field_id: 'cf1', value: '01899000007' }, { field_id: 'cf2', value: 'o_pos' }], docs: ['photo', 'nid_front', 'nid_back'].map(paper) }
-    const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { zonal: true, seed })
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { zonal: true, seed })
     await step(page, '৫').waitFor({ timeout: 15000 })
     await box(page, 'Basic').fill('15000'); await box(page, 'Conveyance').fill('1200')
     await next(page)
@@ -554,12 +657,39 @@ try {
     await dl.saveAs(file)
     const xml = execFileSync('unzip', ['-p', file], { encoding: 'utf8', maxBuffer: 1 << 24 })
     for (const [h] of heads) assert.ok(xml.includes(h.replace(/&/g, '&amp;')), `the file has the column "${h}"`)
+    // the sheet read cell by cell: the head row is exactly the 25 columns in the company's order; the person's row under it
+    const sheetXml = execFileSync('unzip', ['-p', file, 'xl/worksheets/sheet1.xml'], { encoding: 'utf8', maxBuffer: 1 << 24 })
+    const unx = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+    const colNo = c => [...c].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
+    const rows = [...sheetXml.matchAll(/<row[^>]*>(.*?)<\/row>/gs)].map(([, r]) => {
+      const out = []; for (const [, ref, inner] of r.matchAll(/<c r="([A-Z]+)\d+"[^>]*?(?:\/>|>(.*?)<\/c>)/gs)) out[colNo(ref) - 1] = unx((/<t[^>]*>(.*?)<\/t>|<v>(.*?)<\/v>/s.exec(inner ?? '') ?? []).slice(1).find(x => x !== undefined) ?? '')
+      return Array.from(out, x => x ?? '') })
+    const at = rows.findIndex(r => r[0] === 'SL')
+    assert.deepEqual(rows[at], heads.map(([h]) => h), 'the head row is the 25 columns, in the company\'s order')
+    const person = Object.fromEntries(heads.map(([h], i) => [h, rows[at + 1][i] ?? '']))
+    assert.deepEqual([person.Name, person['NID/ Birth Certificate Number'], person.Basic, person.Conveyance, person['Hub Name'], person.Designation], ['EM358 Zonal Draft', '9912345670', '15000', '1200', 'DEMO Hub', 'Rider'])
+    // the pictures are not put in the file: the three picture columns only say whether the picture is on file
+    assert.deepEqual([person['Employee Picture'], person['NID Front Picture'], person['NID Back Picture']], ['Yes', 'Yes', 'Yes'], 'picture columns carry Yes, not the picture')
+    const parts = execFileSync('unzip', ['-Z1', file], { encoding: 'utf8' }).split('\n')
+    assert.ok(!parts.some(n => /^xl\/(media|drawings)\//.test(n)), `no picture is embedded in the file: ${parts.join(', ')}`)
     for (const v of ['EM358 Zonal Draft', '9912345670', '15000', '1200', 'DEMO Hub', 'DEMO Referrer (ID: 1023)']) assert.ok(xml.includes(v), `the file carries ${v}`)
     assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [0, 0, 0], 'downloading the Excel submits nothing, proposes no salary, sends no request')
+    assert.deepEqual([db.app.status, db.comp.length, db.reqs.length], ['draft', 0, 0], 'the draft stays a draft: no salary row, no request')
     await page.getByRole('button', { name: /^বন্ধ$/ }).click()
     assert.equal(await page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).count(), 1, 'the application is still open to submit')
+    assert.equal(await box(page, 'কারণ (Reason)').inputValue(), 'DEMO zonal opening', 'what was typed is still on the form')
     writeFileSync(join(dir, 'ok'), '1'); assert.deepEqual(errors, [])
     await ctx.close()
-    ok('step 6: a zonal manager downloads the company 25-column Excel before submit; nothing is submitted') }
+    // the same draft opened by a Hub Manager: step 6 offers no company Excel, and the company sheet is never asked for
+    const mgr = await open(browser, `${HOME}/new/${NEW}`, { seed: { ...seed, comp: [], reqs: [] } })
+    await step(mgr.page, '৫').waitFor({ timeout: 15000 })
+    await box(mgr.page, 'Basic').fill('15000'); await next(mgr.page)
+    await step(mgr.page, '৬').waitFor()
+    assert.equal(await mgr.page.locator('.nid-excel').count(), 0, 'no company Excel box for a Hub Manager')
+    assert.equal(await mgr.page.getByRole('button', { name: /25-column|২৫ কলামের/ }).count(), 0, 'no company Excel button for a Hub Manager')
+    assert.equal(mgr.calls.sheet ?? 0, 0, 'the company sheet is not asked for')
+    await shot(mgr.page, '11b-no-excel-hub-manager')
+    assert.deepEqual(mgr.errors, []); await mgr.ctx.close()
+    ok('step 6: a zonal manager downloads the company 25-column Excel (exact order, picture columns Yes only) before submit; the draft stays; a Hub Manager gets none') }
 } finally { await browser.close(); srv.kill() }
 console.log(`\n${passed} passed`)
