@@ -59,6 +59,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the staging guard without credentials
+        run: bash scripts/release-tests/test-wait-staging.sh
       - name: Choose modules
         id: plan
         env:

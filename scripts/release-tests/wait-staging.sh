@@ -38,14 +38,25 @@ jobs_of() { # $1 = run id → "<run_id> <holding|waiting> <name>" for its Web/An
       else empty end' 2>/dev/null
 }
 while :; do
-  others="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-tests.yml/runs?status=in_progress&per_page=50" \
-      --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id" 2>/dev/null | while read -r run; do jobs_of "$run"; done)"
+  # During the transition, older refs can still run outside the native shared queue.
+  # Unknown occupancy is not free staging. Include every page and retry boundedly.
+  lookup_failed=0
+  if ! others="$(set -o pipefail
+    gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/release-tests.yml/runs?status=in_progress&per_page=50" \
+      --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id" 2>/dev/null |
+      while read -r run; do jobs_of "$run" || exit 1; done
+  )"; then
+    lookup_failed=1
+  fi
   busy="$(printf '%s\n' "$others" | awk -v me="$GITHUB_RUN_ID" '$2 == "holding" || ($2 == "waiting" && $1 + 0 < me + 0)' | sed '/^$/d')"
   if [ "${WAIT_OWN_WEB:-0}" = 1 ]; then
-    own="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" \
-      --jq '.jobs[] | select((.status == "in_progress" or .status == "queued") and (.name | startswith("Web E2E"))) | "\(.run_id) this-run \(.name)"' 2>/dev/null)"
+    if ! own="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" \
+      --jq '.jobs[] | select((.status == "in_progress" or .status == "queued") and (.name | startswith("Web E2E"))) | "\(.run_id) this-run \(.name)"' 2>/dev/null)"; then
+      lookup_failed=1
+    fi
     busy="$(printf '%s\n%s' "$busy" "$own" | sed '/^$/d')"
   fi
+  if [ "$lookup_failed" -eq 1 ]; then busy="legacy staging occupancy unavailable (GitHub Actions API)"; fi
   if [ -z "$busy" ]; then echo "staging is free (waited ${waited}s)"; probe; exit $?; fi
   if [ "$waited" -ge "$max" ]; then echo "::error::staging still busy after ${waited}s, not adding load: $busy"; exit 1; fi
   echo "staging busy, waiting: $busy"; sleep 30; waited=$((waited + 30))

@@ -48,7 +48,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
   })
   await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|openstreetmap/, r => r.abort())
   const db = { emp: null, app: null, sens: null, values: [], docs: [], comp: [], reqs: [], records: [], sheets: [], ...seed }
-  const calls = { start: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [], refused: 0 }
+  const calls = { start: [], draft: [], patch: [], propose: [], submit: [], request: [], upload: [], sign: 0, writes: [], refused: 0 }
   let failing = failSubmitOnce
   await ctx.route(/xzmrider\.supabase\.co/, async r => {
     const req = r.request(), u = req.url(), m = req.method()
@@ -69,10 +69,18 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (u.includes('rpc/my_menu')) return j(null)
     if (u.includes('rpc/my_employee_id')) return j('e3')
     if (u.includes('rpc/employee_mgmt_access')) return j(accessOf(zonal))
+    if (u.includes('rpc/hr_document_access')) { const b = body(); (calls.access ??= []).push(b?.p_action); return j(true) }
     if (u.includes('rpc/hr_lookup_employee')) return j(body()?.p_code === '1023' ? [{ id: 'e9', employee_code: '1023', full_name: 'DEMO Referrer', position_name: 'Rider', hub_name: 'DEMO Hub', status: 'active' }] : [])
     if (u.includes('rpc/hr_start_application')) {
       const b = body(); calls.start.push(b)
       db.emp = { id: NEW, employee_code: null, full_name: b.p_full_name, full_name_bn: null, mobile: b.p_mobile, email: null, hub_id: b.p_hub, zone_id: 'z1', position_id: b.p_position, department_id: b.p_department,
+        reporting_manager_id: null, emergency_contact_phone: null, reference_info: null, joining_date: null, status: 'applicant', status_since: null, archived_at: null, profile_id: null, created_at: '2026-12-09T04:00:00Z', updated_at: '2026-12-09T04:00:00Z' }
+      db.app = { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-09T04:00:00Z', created_by: 'u3' }
+      return j(NEW)
+    }
+    if (u.includes('rpc/hr_new_id_draft')) {   // EM-358: a one-hub preparer's server draft, made when step 1 is saved
+      const b = body(); calls.draft.push(b)
+      db.emp = { id: NEW, employee_code: null, full_name: 'নতুন আবেদন (খসড়া)', full_name_bn: null, mobile: null, email: null, hub_id: b.p_hub, zone_id: 'z1', position_id: null, department_id: null,
         reporting_manager_id: null, emergency_contact_phone: null, reference_info: null, joining_date: null, status: 'applicant', status_since: null, archived_at: null, profile_id: null, created_at: '2026-12-09T04:00:00Z', updated_at: '2026-12-09T04:00:00Z' }
       db.app = { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-09T04:00:00Z', created_by: 'u3' }
       return j(NEW)
@@ -108,7 +116,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       { id: 'cf2', section_id: 's1', code: 'blood_group', label: 'Blood group', label_bn: null, field_type: 'dropdown', is_required: true, is_visible: true, options: [{ value: 'a_pos', label: 'A+' }, { value: 'o_pos', label: 'O+' }], sort_order: 2, zone_id: null, archived_at: null }])
     if (table === 'hr_request_formats') return j([{ id: 'f1', code: 'ID_CREATE', kind: 'id_create', name: 'ID CREATE', name_bn: null, fields: [], needs_employee: false, self_service: false, sort_order: 1, archived_at: null }])
     if (table === 'employees') {
-      if (m === 'PATCH') { const b = body(); calls.patch.push(b); if (db.emp) Object.assign(db.emp, b); return j([]) }
+      if (m === 'PATCH') { const b = body(); calls.patch.push(b); if (db.failNextSave) { db.failNextSave = false; return j({ code: 'P0001', message: 'DEMO save failed', details: null, hint: null }, 400) } if (db.emp) Object.assign(db.emp, b, { updated_at: new Date(Date.now() + 5000).toISOString() }); return j([]) }   // the server's clock after the device draft, as on staging
       if (/mobile=eq\./.test(u)) return j([])
       if (/status=eq\.active/.test(u)) return j([{ id: 'e3', employee_code: '3003', full_name: 'DEMO Manager', hub_id: 'h1', status: 'active' }, { id: 'e4', employee_code: '3004', full_name: 'DEMO Staff', hub_id: 'h1', status: 'active' }])
       return j(db.emp && (u.includes(NEW) || /hub_id=eq\.h1/.test(u)) ? [db.emp] : [])
@@ -144,6 +152,8 @@ const shot = async (page, name) => {
 const narrow = async (page, where) => { const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(wide <= 1, `${where}: no sideways scroll at 390px (over by ${wide})`) }
 const step = (page, no) => page.locator('.nid-step h2', { hasText: new RegExp(`^${no}\\.`) })
 const next = (page) => page.locator('.nid-actions').getByRole('button', { name: /পরের ধাপ/ }).click()
+/** EM-358 Phase 2: a picture is shown (tidied, with its problems) before it is kept — press "use" in that dialog. */
+const keep = async (page) => { const b = page.locator('.da-modal .da-modal-acts button[data-autofocus]'); await b.waitFor({ timeout: 15000 }); await b.click(); await page.locator('.da-modal').waitFor({ state: 'detached' }) }
 const send = (page) => page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).click()
 const box = (page, label) => page.locator('.nid-step label.da-field', { hasText: label }).locator('input,select,textarea').first()
 
@@ -159,6 +169,45 @@ try {
     await shot(page, '0-home-manager'); await ctx.close()
     ok('home: a manager sees New ID and the files, not the zonal tools; the menu has the section') }
 
+  { // Dashboard: visible requests are counted before filtering; filtering is read-only at phone width.
+    const req = (id, name, status) => ({ id, request_no: 'DEMO-' + id, kind: 'id_create', employee_id: null, hub_id: 'h1',
+      data: { full_name: name }, status, submitted_by: 'u3', created_at: '2026-12-09T05:00:00Z',
+      decided_at: null, decision_note: null, result: null })
+    const { ctx, page, calls, errors } = await open(browser, HOME, { seed: { reqs: [
+      req('wait', 'DEMO Waiting', 'submitted'), req('work', 'DEMO Processing', 'processing'),
+      req('done', 'DEMO Approved', 'done'), req('no', 'DEMO Rejected', 'rejected'),
+    ] } })
+    try {
+      const overview = page.getByRole('region', { name: 'আবেদনের সারসংক্ষেপ' })
+      const list = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'জমা দেওয়া আবেদন', exact: true }) })
+      await list.getByText('DEMO Waiting', { exact: true }).waitFor({ timeout: 15000 })
+      const count = label => overview.getByText(label, { exact: true }).locator('..').locator('strong').innerText()
+      assert.match(await count('অপেক্ষমাণ / চলমান'), /^(2|২)$/)
+      assert.match(await count('অনুমোদিত / সম্পন্ন'), /^(1|১)$/)
+      assert.match(await count('বাতিল (রিজেক্ট)'), /^(1|১)$/)
+      assert.equal(await list.locator('.idf-row').count(), 4)
+      const before = calls.writes.length
+      await list.locator('select').selectOption('waiting')
+      await page.waitForFunction(() => document.querySelectorAll('section.panel .idf-row').length === 2)
+      assert.match(await list.innerText(), /DEMO Waiting/)
+      assert.match(await list.innerText(), /DEMO Processing/)
+      assert.doesNotMatch(await list.innerText(), /DEMO Approved|DEMO Rejected/)
+      await list.locator('select').selectOption('done')
+      await list.getByText('DEMO Approved', { exact: true }).waitFor()
+      assert.equal(await list.locator('.idf-row').count(), 1)
+      await list.locator('select').selectOption('rejected')
+      await list.getByText('DEMO Rejected', { exact: true }).waitFor()
+      assert.equal(await list.locator('.idf-row').count(), 1)
+      await list.locator('select').selectOption('all')
+      await list.getByText('DEMO Waiting', { exact: true }).waitFor()
+      assert.equal(await list.locator('.idf-row').count(), 4)
+      assert.equal(calls.writes.length, before, 'changing the dashboard filter does not write data')
+      await narrow(page, 'status dashboard'); assert.deepEqual(errors, [])
+      await shot(page, '0b-dashboard-status')
+      ok('dashboard: scoped counts, waiting/done/rejected/all filters and no writes')
+    } finally { await ctx.close() }
+  }
+
   { // 2. all seven steps in the owner's order
     const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new`)
     await step(page, '১').waitFor({ timeout: 15000 })
@@ -168,17 +217,30 @@ try {
     assert.equal(await page.locator('.nid-paper[data-doc=nid_front] input[capture=environment]').count(), 1, 'camera button (Android back camera)')
     assert.equal(await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').count(), 1, 'gallery button')
     await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'nid-front.png', mimeType: 'image/png', buffer: PNG })
+    await page.locator('.da-modal .paper-check img').waitFor({ timeout: 15000 })
+    assert.match(await page.locator('.da-modal').innerText(), /ছবি খুব ছোট/, 'a tiny picture is named before it is kept')
+    assert.equal(await page.locator('.da-modal input[capture=environment]').count(), 1, 'retake with the camera from the check')
+    assert.equal(calls.upload.length, 0, 'nothing is kept before "use"')
+    await shot(page, '1a-picture-check')
+    await keep(page)
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === '1234567890'), null, { timeout: 15000 })
     await page.locator('.nid-paper[data-doc=nid_back] input[capture=environment]').setInputFiles({ name: 'nid-back.png', mimeType: 'image/png', buffer: PNG })
+    await keep(page)
     await page.waitForFunction(() => /৫টি তথ্য/.test(document.querySelector('.nid-step')?.innerText ?? ''), null, { timeout: 15000 })
     assert.deepEqual(await page.evaluate(() => window.__ocr), ['ben+eng', 'ben+eng'], 'Bangla + English, read on the phone')
-    assert.equal(calls.upload.length + calls.start.length, 0, 'nothing leaves the phone before step 4')
+    assert.equal(calls.upload.length + calls.start.length + calls.draft.length, 0, 'nothing leaves the phone before step 1 is saved')
     await narrow(page, 'step 1'); await shot(page, '1-nid-ocr')
     await next(page)
-    await step(page, '২').waitFor()
+    // a one-hub preparer: step 1 opens the server draft (secure auto save), the card pictures and what OCR read go to it
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`))
+    await step(page, '২').waitFor({ timeout: 15000 })
+    assert.deepEqual([calls.draft.length, calls.draft[0].p_hub, calls.start.length], [1, 'h1', 0], 'the draft is opened once, at step 1, for the hub')
+    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front'], 'the card pictures went up with the draft')
+    assert.deepEqual([db.sens?.nid_number, db.emp.full_name], ['1234567890', 'Sample Rider'], 'what OCR read is in the server draft, not on the phone')
     await next(page)
     assert.match(await page.locator('.nid-papers').innerText(), /কর্মীর ছবি দিন/, 'the photo is required')
     await page.locator('.nid-paper[data-doc=photo] input[type=file]:not([capture])').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: PNG })
+    await keep(page)
     await page.locator('.nid-paper[data-doc=photo].has').waitFor()
     await narrow(page, 'step 2'); await shot(page, '2-photo')
     await next(page)
@@ -200,11 +262,11 @@ try {
     await narrow(page, 'step 3'); await shot(page, '3-personal-verified')
     await page.waitForTimeout(1100)                                  // the auto save of the device draft
     const kept = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).map(k => localStorage.getItem(k)).join('|'))
-    assert.ok(kept.includes('Sample Rider Uddin'), 'what is not private is saved on the device while the form is open')
-    assert.equal(/1234567890|1997-01-02|নমুনা গ্রাম|গণপ্রজাতন্ত্রী/.test(kept), false, 'NID number, date of birth, address and card text are not kept on the device')
+    assert.ok(kept.includes('h1'), 'the choices are saved on the device while the form is open')
+    assert.equal(/Sample Rider|01799000003|01899000003|1234567890|1997-01-02|নমুনা|গণপ্রজাতন্ত্রী/.test(kept), false, 'name, phones, NID number, date of birth, address and card text are not kept on the device')
     await next(page)
     await step(page, '৪').waitFor()
-    assert.equal(calls.start.length, 0, 'nothing is opened on the server before step 4 is done')
+    assert.equal(calls.start.length + calls.draft.length, 1, 'no second draft while the form goes on')
     await box(page, 'পদবি').selectOption('p-rider')
     assert.match(await page.locator('.nid-kind').innerText(), /Rider \/ Staff/)
     assert.equal(await page.locator('.nid-step label.da-field', { hasText: 'Gmail' }).count(), 0, 'no Gmail box for a rider post')
@@ -214,13 +276,12 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('.nid-step input')].some(i => i.value === 'DEMO Referrer'), null, { timeout: 10000 })
     await narrow(page, 'step 4'); await shot(page, '4-employment')
     await next(page)
-    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`))
     await step(page, '৫').waitFor({ timeout: 15000 })
-    assert.equal(calls.start.length, 1, 'the draft is opened once')
-    assert.deepEqual([calls.start[0].p_full_name, calls.start[0].p_mobile, calls.start[0].p_hub, calls.start[0].p_position, calls.start[0].p_department], ['Sample Rider Uddin', '01799000003', 'h1', 'p-rider', 'd1'])
+    assert.deepEqual([calls.draft.length, calls.start.length], [1, 0], 'still the one draft')
+    assert.deepEqual([db.emp.full_name, db.emp.mobile, db.emp.hub_id, db.emp.position_id, db.emp.department_id], ['Sample Rider Uddin', '01799000003', 'h1', 'p-rider', 'd1'], 'the manual correction reached the draft')
     assert.deepEqual([db.emp.full_name_bn, db.emp.emergency_contact_phone, db.emp.reporting_manager_id, db.emp.reference_info], ['নমুনা ব্যক্তি', '01899000003', 'e3', 'DEMO Referrer (ID: 1023)'])
     assert.deepEqual([db.sens.nid_number, db.sens.date_of_birth, db.sens.permanent_address], ['1234567890', '1997-01-02', 'নমুনা গ্রাম, নাটোর সদর, নাটোর'])
-    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'], 'the three pictures held in memory went up when the draft was opened')
+    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'], 'the three pictures are in the draft')
     assert.ok(calls.upload.every(p => p.startsWith(`employee-docs/employee/${NEW}/`)), 'pictures go to the private bucket, under the applicant')
     await next(page)
     assert.match(await page.locator('.nid-step').innerText(), /Basic লিখুন/, 'Basic must be answered (0 is an answer)')
@@ -233,7 +294,18 @@ try {
     const t6 = await page.locator('.nid-step').innerText()
     assert.match(t6, /Sample Rider Uddin/); assert.match(t6, /1234567890/); assert.match(t6, /Weight Bonus 500/)
     assert.equal(await page.locator('.nid-excel').count(), 0, 'no company Excel for a hub manager (zonal permission)')
-    await page.locator('.nid-sum button', { hasText: 'বদলান' }).nth(4).click()   // Edit: back to step 4 from the preview
+    // A failed save must not navigate away, whichever backward control was used.
+    const backButton = page.locator('.nid-actions').getByRole('button', { name: /আগের ধাপ/ })
+    const editButton = page.locator('.nid-sum button', { hasText: 'বদলান' }).nth(4)
+    for (const control of [backButton, editButton]) {
+      db.failNextSave = true
+      await control.click()
+      await page.locator('.nid-step .da-error').waitFor({ timeout: 10000 })
+      await step(page, '৬').waitFor()
+      assert.match(await page.locator('.nid-step').innerText(), /Sample Rider Uddin/)
+      await control.waitFor({ state: 'visible' })
+    }
+    await editButton.click()   // retry: back to step 4 from the preview
     await step(page, '৪').waitFor()
     await page.locator('.nid-stepper, .stepper').first().waitFor()
     for (let i = 0; i < 2; i++) await next(page)
@@ -246,7 +318,7 @@ try {
     await step(page, '৭').waitFor({ timeout: 15000 })
     const end = await page.locator('.nid-step').innerText()
     assert.match(end, /REQ-000358/); assert.match(end, /যাচাইয়ের অপেক্ষায়/); assert.match(end, /অনুমোদনের সময় বসবে/, 'no official ID before approval')
-    assert.deepEqual([calls.start.length, calls.propose.length, calls.submit.length, calls.request.length], [1, 1, 1, 1], 'one draft, one salary proposal, one application, one request')
+    assert.deepEqual([calls.draft.length + calls.start.length, calls.propose.length, calls.submit.length, calls.request.length], [1, 1, 1, 1], 'one draft, one salary proposal, one application, one request')
     assert.equal(calls.propose[0].p_basic, 0, 'a typed zero is sent as zero')
     const sent = calls.request[0]
     assert.deepEqual([sent.p_employee, sent.p_hub, sent.p_data.full_name, sent.p_data.reason, sent.p_data.remarks, sent.p_data.weight_bonus, sent.p_ref_name, sent.p_ref_code],
@@ -259,7 +331,7 @@ try {
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).length), 0, 'nothing of the form is left on the device after sending')
     await narrow(page, 'step 7'); assert.deepEqual(errors, [])
     await shot(page, '7-approval-status'); await ctx.close()
-    ok('seven steps: OCR fills from the card, manual correction, draft opened at step 4 with the pictures, sent exactly once') }
+    ok('seven steps: OCR fills from the card, secure server draft from step 1, manual correction, nothing personal on the device, sent exactly once') }
 
   { // 3. an unfinished application opens where the work stopped, with what was typed
     const emp = { id: NEW, employee_code: null, full_name: 'EM358 Half Done', full_name_bn: null, mobile: '01799000005', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
@@ -272,10 +344,11 @@ try {
     assert.match(await page.locator('.nid .notice').first().innerText(), /NID-এর ছবি অস্পষ্ট/, 'the reason it was sent back stays visible')
     assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678', 'the saved number comes back from the server')
     await page.locator('.nid-paper[data-doc=nid_front] input[type=file]:not([capture])').setInputFiles({ name: 'nid-front.png', mimeType: 'image/png', buffer: PNG })
+    await keep(page)
     await page.locator('.nid-paper[data-doc=nid_front].has').waitFor()
     assert.equal(calls.upload.length, 1, 'an open draft uploads the picture at once')
     assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '9912345678', 'OCR never overwrites a number already on file')
-    assert.equal(calls.start.length, 0, 'coming back opens no second draft')
+    assert.equal(calls.start.length + calls.draft.length, 0, 'coming back opens no second draft')
     assert.deepEqual(errors, [])
     await shot(page, '8-resume-returned'); await ctx.close()
     ok('resume: a returned draft opens at the first unfinished step, with its reason and its answers') }
@@ -349,7 +422,7 @@ try {
     await next(page)
     await step(page, '৬').waitFor()
     await box(page, 'কারণ (Reason)').fill('DEMO zonal opening')
-    await page.locator('.nid-excel button').click()
+    await page.locator('.nid-excel').getByRole('button', { name: /কোম্পানির ২৫ কলামের Excel ডাউনলোড|Download company 25-column Excel/ }).click()
     await page.getByRole('button', { name: /এক্সেল নামান/ }).waitFor({ timeout: 15000 })
     await page.waitForFunction(() => !document.querySelector('.cfd')?.innerText.includes('তথ্য আনা হচ্ছে'), null, { timeout: 15000 })
     await shot(page, '11-excel-before-submit')
