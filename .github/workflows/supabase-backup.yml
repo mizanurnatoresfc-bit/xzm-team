@@ -2,6 +2,15 @@ name: Supabase backup verification
 
 on:
   workflow_dispatch:
+  # Automatic backup every night at 03:43 Bangladesh time (21:43 UTC). Runs from main only, like a manual run.
+  schedule:
+    - cron: "43 21 * * *"
+  # The release workflow calls this first: no migration is applied without a fresh, restore-tested backup.
+  workflow_call:
+    outputs:
+      key_prefix:
+        description: R2 folder of the verified backup (the restore point)
+        value: ${{ jobs.backup.outputs.key_prefix }}
 
 permissions:
   contents: read
@@ -16,6 +25,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: production-backup
+    outputs:
+      key_prefix: ${{ steps.backup.outputs.key_prefix }}
     env:
       AWS_PAGER: ""
       AWS_EC2_METADATA_DISABLED: "true"
@@ -33,4 +44,40 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.67.1
-      - run: bash scripts/backup-supabase.sh
+      - name: Preflight self-test (offline, no secrets)
+        run: bash scripts/test-backup-preflight.sh
+      # Tier decides the R2 folder and how long it is kept (scripts/r2-backup-lifecycle.json):
+      # 1st of the month → monthly (366 days), Friday → weekly (85 days), other nights → daily (15 days),
+      # release workflow → release (180 days), manual run → manual (kept until deleted by hand).
+      - name: Choose backup tier
+        id: tier
+        run: |
+          if [[ "${{ github.event_name }}" == schedule ]]; then
+            if [[ $(TZ=Asia/Dhaka date +%d) == 01 ]]; then t=monthly
+            elif [[ $(TZ=Asia/Dhaka date +%u) == 5 ]]; then t=weekly
+            else t=daily; fi
+          elif [[ "${{ github.workflow }}" != "Supabase backup verification" ]]; then t=release
+          else t=manual; fi
+          echo "tier=$t" >> "$GITHUB_OUTPUT"; echo "Backup tier: $t"
+      - name: Encrypted backup, upload and read-back verification
+        id: backup
+        env:
+          BACKUP_TIER: ${{ steps.tier.outputs.tier }}
+        run: bash scripts/backup-supabase.sh
+      # Restore test: independent download from R2 → SHA-256 → decrypt → restore into a throwaway Postgres 17 on
+      # this runner (127.0.0.1 only) → row counts, storage RLS policies and file hashes must equal the manifest.
+      # Production is only read by the step above; this step never connects to it.
+      - name: Restore test (isolated throwaway database)
+        env:
+          BACKUP_KEY_PREFIX: ${{ steps.backup.outputs.key_prefix }}
+        run: |
+          RESTORE_DB_URL=$(bash scripts/restore-target.sh up) bash scripts/restore-test-supabase.sh
+      # Drift report (information only, never fails the backup): repository migrations vs the restored copy.
+      - name: Schema drift report (restored copy vs repository)
+        continue-on-error: true
+        env:
+          DRIFT_DB_URL: postgresql://postgres:postgres@127.0.0.1:55433/postgres
+        run: bash scripts/db-drift/report.sh >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the throwaway database
+        if: always()
+        run: bash scripts/restore-target.sh down
