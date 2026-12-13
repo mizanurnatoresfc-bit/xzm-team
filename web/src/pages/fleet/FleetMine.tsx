@@ -1,6 +1,6 @@
 import { DispatchBoard } from '../sorting/DispatchBoard'
 import { MySortingRoutes } from '../sorting/MySortingRoutes'
-import { sorting, type MyRoute } from '../../lib/sorting'
+import { sorting } from '../../lib/sorting'
 import { useState } from 'react'
 import { Contact } from '../../components/Contact'
 import { AppShell } from '../../components/AppShell'
@@ -26,8 +26,8 @@ type FleetTab = (typeof fleetTabs)[number]['id']
 /** The driver's / helper's own vehicles, dispatches and reports. */
 export function FleetMine() {
   const d = useLoad(() => fleet.mine(), [])
-  const sr = useLoad(() => sorting.myRoutes().catch(() => [] as MyRoute[]), [])
-  const routes = sr.data ?? []
+  const sr = useLoad(() => sorting.myRoutes(), [])
+  const routes = sr.error ? [] : sr.data ?? []
   const [dispatchVersion, setDispatchVersion] = useState(0)
   const refreshAfterStart = () => { void sr.reload(); setDispatchVersion(v => v + 1) }
   const { toast, node } = useToast()
@@ -53,9 +53,9 @@ export function FleetMine() {
         {tab === 'home' && <button type="button" className="fleet-mine-trip-link" onClick={() => chooseTab('trips')}>
           <Icon name="map" size={22} />ট্রিপের কাজ দেখুন
         </button>}
-        {(tab === 'home' || tab === 'trips') && <MySortingRoutes routes={routes} onStarted={refreshAfterStart} />}
+        {(tab === 'home' || tab === 'trips') && (sr.error ? <div className="panel"><p className="da-error" role="alert">সর্টিং রুটের তথ্য লোড হয়নি।</p><button type="button" className="secondary" disabled={sr.loading} onClick={() => void sr.reload()}>রুটের তথ্য আবার আনুন</button></div> : sr.loading ? <p className="muted" role="status">রুটের তথ্য লোড হচ্ছে…</p> : <MySortingRoutes routes={routes} onStarted={refreshAfterStart} />)}
         {tab === 'trips' ? <DispatchBoard key={dispatchVersion} />
-          : d.error ? <p className="da-error" role="alert">{fleetFriendly(d.error)}</p>
+          : d.error ? <div className="panel"><p className="da-error" role="alert">{fleetFriendly(d.error)}</p><button type="button" className="secondary" disabled={d.loading} onClick={() => void d.reload()}>গাড়ির তথ্য আবার আনুন</button></div>
           : !m && d.loading ? <p className="muted" role="status">লোড হচ্ছে…</p>
           : (!m || !v) && tab === 'home' && routes.length ? null
           : !m || !v ? <div className="nv-empty panel">
