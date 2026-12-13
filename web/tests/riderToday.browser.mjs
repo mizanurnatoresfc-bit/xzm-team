@@ -111,6 +111,11 @@ try {
     assert.match(text, /অপেক্ষমাণ বিল/); assert.match(text, /নোটিফিকেশন/); assert.match(text, /শহর পূর্ব/); assert.match(text, /দায়িত্ব/)
     assert.doesNotMatch(text, /চলমান ইস্যু/, '/app/issues is not in the rider menu, so no issue card')
     assert.ok(await rt.locator('[role=progressbar]').count() === 1, 'progress bar')
+    await rt.locator('details summary').click()
+    assert.match(await rt.innerText(), /কানাইখালী/)
+    await rt.locator('details summary').click()
+    await rt.locator('button.rt-card').filter({ hasText: 'হিসাব পাঠান' }).click()
+    assert.ok(await page.locator('.rsend').isVisible())
     // every card goes somewhere the rider may open
     for (const href of await rt.locator('a.rt-card').evaluateAll(as => as.map(a => a.getAttribute('href')))) {
       assert.ok(RIDER_MENU.includes(href.split(/[?#]/)[0]), `card link ${href} is in the menu`)

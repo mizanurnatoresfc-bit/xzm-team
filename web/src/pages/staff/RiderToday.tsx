@@ -18,6 +18,7 @@ const HK04 = '/app/hub-registers/pickup-return'
 
 export type RiderTodayProps = {
   hubId: string | null
+  showAccounts?: boolean
   attDone: boolean            // today's attendance is on the register or waiting for approval
   attTitle: string
   attTone: string             // g / o / r / w / p / b — same tones as the staff panel hero
@@ -70,7 +71,7 @@ export function RiderToday(p: RiderTodayProps) {
   const jobs = [
     { key: 'att', label: L('হাজিরা', 'Attendance'), done: p.attDone, to: '/app/attendance?give=today' },
     ...(hk && !hk.on_leave ? [{ key: 'hk', label: L('পিকআপ ও রিটার্ন', 'Pickup & return'), done: !!entry && !returned, to: HK04 }] : []),
-    ...(v.open.session_id ? [{ key: 'send', label: L('হিসাব পাঠানো', 'Count sent'), done: sent, to: '#rsend' }] : []),
+    ...(p.showAccounts && v.open.session_id ? [{ key: 'send', label: L('হিসাব পাঠানো', 'Count sent'), done: sent, to: '#rsend' }] : []),
   ]
   const done = jobs.filter(j => j.done).length
   const pct = jobs.length ? Math.round(100 * done / jobs.length) : 0
@@ -91,6 +92,10 @@ export function RiderToday(p: RiderTodayProps) {
     : entry.status === 'approved' ? L('অনুমোদিত', 'Approved') : returned ? L('ফেরত এসেছে', 'Returned') : L('ম্যানেজারের অপেক্ষায়', 'Waiting for manager')
 
   const cards = [
+    !p.attDone && card('attendance', '/app/attendance?give=today', 'b', 'clock', L('হাজিরা দিন', 'Mark attendance'), p.attTitle),
+    p.showAccounts && v.open.session_id && card('send', '#rsend', sent ? 'g' : 'b', 'cash',
+      sent ? L('পাঠানো হিসাব দেখুন', 'View submissions') : L('হিসাব পাঠান', 'Send counts'),
+      L('পিকআপ, ডেলিভারি ও টাকা', 'Pickup, delivery and cash')),
     hk && card('hk', HK04, returned ? 'r' : entry ? 'g' : 'b', 'box', L('পিকআপ ও মার্চেন্ট রিটার্ন', 'Pickup & merchant return'), hkSub),
     pending.length > 0 && card('pending', pending[0].to, 'o', 'clock', L('পেন্ডিং রিপোর্ট', 'Pending reports'), pending.map(j => j.label).join(' · '), pending.length),
     returned && card('fix', HK04, 'r', 'edit', L('সংশোধনের অনুরোধ', 'Correction asked'), entry?.return_reason ?? L('ম্যানেজার ফেরত দিয়েছেন', 'Returned by manager'), 1),
@@ -106,7 +111,12 @@ export function RiderToday(p: RiderTodayProps) {
         {v.open.hub && <span className="rt-pill t-n"><Icon name="home" size={14} />{v.open.hub}</span>}
       </div>
       <div className="rt-row rt-meta">
-        <span><Icon name="map" size={14} />{p.routes.length ? p.routes.map(r => r.name).join(', ') : L('রুট দেওয়া নেই', 'No route')}</span>
+        {p.routes.length ? <details style={{ minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 100%' }}>
+          <summary style={{ minHeight: 48, paddingBlock: 12, cursor: 'pointer', boxSizing: 'border-box' }}>
+            <Icon name="map" size={14} /> {L('আমার রুট', 'My route')} · {p.routes.map(r => r.name).join(', ')}
+          </summary>
+          {p.routes.map((route, i) => <p key={i}><b>{route.name}</b> · {route.areas?.join(', ') || L('এলাকা দেওয়া নেই', 'No areas listed')}</p>)}
+        </details> : <span><Icon name="map" size={14} />{L('রুট দেওয়া নেই', 'No route')}</span>}
         <span><Icon name="tasks" size={14} />{p.duties ? L(`${n(p.duties)}টি দায়িত্ব`, `${p.duties} duties`) : L('দায়িত্ব নেই', 'No duties')}</span>
       </div>
       {jobs.length > 0 && <div className="rt-prog">

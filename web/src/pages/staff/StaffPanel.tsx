@@ -315,7 +315,7 @@ export function StaffPanel() {
             : <a href="#sp-att" className={`sp-att go t-${attTone}`} onClick={toAtt}><Icon name="clock" size={15} />{returned ? L('হাজিরা আবার দিন', 'Give it again') : L('হাজিরা দিন', 'Mark attendance')}<Icon name="chev" size={14} /></a>
           : <span className={`sp-att t-${attTone}`}><Icon name={a ? 'check' : 'clock'} size={15} />{a ? L(a[0], a[1]) : waiting ? L('অনুমোদন বাকি', 'Waiting') : L('হাজিরা বাকি', 'Not marked')}</span>}
       </div>
-      {v?.me && <RiderToday hubId={v.me.hub_id} attDone={!attPending} attTitle={attTitle} attTone={attTone} routes={routes} duties={duties.length}
+      {v?.me && <RiderToday showAccounts={shown.includes('accounts')} hubId={v.me.hub_id} attDone={!attPending} attTitle={attTitle} attTone={attTone} routes={routes} duties={duties.length}
         waitingBills={waitingBills.length} openIssues={myIssues.length} ok={ok} />}
       <div className="wf-under"><PersonalMenu variant="card" /><WorkforceAlerts /></div>
       {!!deskAssets.data?.length && <section className="panel">

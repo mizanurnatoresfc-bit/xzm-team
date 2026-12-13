@@ -58,6 +58,22 @@ export function MyKhata() {
     setBusy(true); setErr(null)
     try { await f(); if (after) await after(); await reload(msg) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
+  async function openForRiders() {
+    const id = sid ?? await da.start(hub, today)
+    try {
+      const current = await da.sheet(id)
+      if (!uid || current.session.hub_id !== hub || current.session.account_date !== today ||
+          !current.can_edit || !Array.isArray(current.collectors)) {
+        throw new Error('খাতার অবস্থা যাচাই করা যায়নি। আবার চেষ্টা করুন।')
+      }
+      // Never reopen a submitted part or clear an existing collector's note.
+      if (!current.collectors.some(c => c.user_id === uid)) {
+        await da.closeMyPart(id, null, false)
+      }
+    } finally {
+      if (!sid) await list.reload()
+    }
+  }
   const hubName = mine.find(h => h.hub_id === hub)?.name ?? ''
   const loading = hubs.loading || (!!hub && list.loading && !list.data) || (!!sid && sheet.loading && !s) || !st
   const tabs: Array<[Tab, string, number]> = [['riders', 'রাইডার', my?.riders.length ?? 0], ['expense', 'এক্সপেন্স', my?.expenses.length ?? 0], ['payment', 'ক্যাশ পেমেন্ট', my?.merchant_payments.length ?? 0]]
@@ -73,9 +89,11 @@ export function MyKhata() {
 
       {!loading && hub && !sid && <div className="nv-empty"><Icon name="ledger" size={34} /><p><b>আজ এই হাবে এখনো হিসাব শুরু হয়নি</b></p>
         <p>খাতা খুললে রাইডারের হিসাব, এক্সপেন্স আর ক্যাশ পেমেন্ট লিখতে পারবেন।</p>
-        <button type="button" disabled={busy} onClick={() => void run(() => da.start(hub, today), 'আজকের খাতা খোলা হয়েছে', () => list.reload())}><Icon name="plus" size={16} /> আজকের খাতা খুলুন</button></div>}
+        <button type="button" disabled={busy} onClick={() => void run(openForRiders, 'আজকের খাতা খোলা হয়েছে')}><Icon name="plus" size={16} /> আজকের খাতা খুলুন</button></div>}
 
       {s && my && st && <>
+        {uid && !part && s.can_edit && s.session.id === sid && s.session.hub_id === hub && s.session.account_date === today &&
+          <button type="button" disabled={busy} onClick={() => void run(openForRiders, 'রাইডারের হিসাব নেওয়া যাবে')}>রাইডারের হিসাব নিতে আমার খাতা খুলুন</button>}
         <section className="nv-hero">
           <div className="nv-hero-main"><span className="lbl">আমার খাতা · {s.hub.name}</span>
             <b className="big">{taka(total)}</b>
