@@ -19,7 +19,13 @@ const show = a => `${a.status} ${a.code ?? ''} ${a.body?.message ?? ''}`.trim()
 
 const S = {}
 for (const role of ['super_admin', 'zonal', 'hub_mgr', 'staff', 'rider']) {
-  try { S[role] = await apiLogin(role); R.check(true, `login: ${role} signs in (auth-login)`) } catch (e) { R.check(false, `login: ${role} signs in (auth-login)`, e.message) }
+  try { S[role] = await apiLogin(role); R.check(true, `login: ${role} signs in (auth-login)`) } catch (e) {
+    R.check(false, `login: ${role} signs in (auth-login)`, e.message)
+    if (e.message.includes('STAGING_UNAVAILABLE')) {
+      R.check(false, 'remaining security checks NOT RUN', 'STAGING_UNAVAILABLE; release gate remains closed')
+      finish(); process.exit(1)
+    }
+  }
 }
 if (!S.super_admin) { finish(); process.exit(1) }
 

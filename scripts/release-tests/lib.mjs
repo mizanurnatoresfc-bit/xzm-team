@@ -34,6 +34,9 @@ export async function apiLogin(role) {
       body: JSON.stringify({ email: ACCOUNTS[role], password: PASSWORD, portal: 'staff' }),
     })
     const body = await r.json().catch(() => ({}))
+    if (r.status === 503 || r.status === 502 || r.status === 504) {
+      throw new Error(`${role}: STAGING_UNAVAILABLE: auth-login HTTP ${r.status}`)
+    }
     if (r.ok && body.access_token) {
       const payload = JSON.parse(Buffer.from(body.access_token.split('.')[1], 'base64url').toString())
       return { token: body.access_token, user: payload.sub, role }
