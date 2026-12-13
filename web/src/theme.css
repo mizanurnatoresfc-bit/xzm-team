@@ -3484,3 +3484,18 @@ button.chip:not(.on){color:var(--text)}
       animation:strip-fade linear both;animation-timeline:scroll(self inline)}
   }
 }
+
+/* FoldPanels (components/FoldPanels.tsx): long settings pages on a phone fold to their headings. The marks are only
+   set on a phone, so nothing here touches a wide screen. */
+.fold-bar{display:flex;gap:8px;align-items:center;margin:0 0 10px;position:sticky;top:64px;z-index:5;background:var(--canvas);padding:6px 0}
+.fold-bar input{flex:1;min-width:0}
+.fold-bar button{flex:none;white-space:nowrap}
+.fold-panels:not([data-searching]) section.panel[data-fold="closed"]>:not([data-fold-head]){display:none!important}
+.fold-panels section.panel[data-fold-miss]{display:none!important}
+.fold-panels section.panel[data-fold="closed"]{padding-block:6px}
+.fold-panels section.panel[data-fold]+section.panel[data-fold],.fold-panels section.panel[data-fold]{margin-block:8px}
+.fold-panels [data-fold-btn]{display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:44px;margin:0;cursor:pointer;flex:1;min-width:0;-webkit-tap-highlight-color:transparent}
+.fold-panels [data-fold-btn]::after{content:"";flex:none;width:9px;height:9px;margin:0 6px 0 auto;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}
+.fold-panels [data-fold-btn][aria-expanded="true"]::after{transform:rotate(-135deg)}
+.fold-panels [data-fold-btn]:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:8px}
+.fold-panels section.panel[data-fold="open"]>[data-fold-head]{margin-bottom:8px}
