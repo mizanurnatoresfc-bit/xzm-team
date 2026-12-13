@@ -59,7 +59,9 @@ export function MyProfile() {
               : <p className="muted small">{L('কোনো তথ্য ভুল থাকলে দায়িত্বপ্রাপ্ত ম্যানেজারকে জানান।', 'Tell your manager if anything is wrong.')}</p>}
           </div>
         </div>
-        {photo === null && <div className="alert-card bad"><span className="ai"><Icon name="user" size={20} /></span><span>{L('আপনার প্রোফাইলের ছবি নেই — ছবির পাশের ক্যামেরা বোতামে চাপ দিয়ে নিজেই দিন', 'Your profile photo is missing — tap the camera button on the picture to add it yourself')}</span></div>}
+        {/* a hint, not a fault: amber like the same line on Home, and tapping it opens the camera / gallery chooser */}
+        {photo === null && <button type="button" className="alert-card warn go" onClick={() => document.querySelector<HTMLInputElement>('.p-photo .my-av-cam input')?.click()}>
+          <span className="ai"><Icon name="camera" size={20} /></span><span>{L('প্রোফাইলের ছবি নেই — এখানে চাপ দিয়ে নিজেই ছবি দিন', 'No profile photo — tap here to add it yourself')}</span></button>}
         <section className="panel">
           <h2>{L('আমার তথ্য', 'My details')}</h2>
           <dl className="hr-kv">

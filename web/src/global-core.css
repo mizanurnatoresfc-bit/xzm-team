@@ -65,3 +65,8 @@ input,select,textarea{border-radius:var(--gc-radius-sm)}
 .home-dash > .panel,.apk-card{content-visibility:auto;contain-intrinsic-size:auto 160px}
 
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Phone: small text buttons ("সম্পাদনা", "+ যোগ করুন", the notification filters) were 32px tall; 40px is easier to hit with a thumb. */
+@media (max-width:700px){
+  button.sm:not(.icon),.sm button:not(.icon),.nf-kinds button,.rp-seg button{min-height:40px}
+}

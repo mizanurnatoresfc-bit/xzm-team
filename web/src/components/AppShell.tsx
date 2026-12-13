@@ -623,7 +623,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
       <header className="top no-print">
         <button type="button" className="icon menu-btn" aria-label={L('মেনু', 'Menu')} aria-controls="xzm-main-menu" aria-expanded={open} onClick={() => setOpen(o => !o)}><Icon name="menu" /></button>
         {here !== '/app' && <button className="icon back-btn" aria-label={L('পেছনে', 'Back')} onClick={() => history.length > 1 ? nav(-1) : nav('/app')}><Icon name="back" /></button>}
-        <div className="top-title"><b>{title}</b>{subtitle && <span>{subtitle}</span>}</div>
+        <div className="top-title"><b role="heading" aria-level={1}>{title}</b>{subtitle && <span>{subtitle}</span>}</div>
         {canSearch && <form className={`search${mSearch ? ' m-open' : ''}`} role="search" onSubmit={e => { e.preventDefault(); if (q.trim()) { setMSearch(false); nav(`/app/staff/list?q=${encodeURIComponent(q.trim())}`) } }}>
           <Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={L('কর্মীর নাম, আইডি বা মোবাইল খুঁজুন…', 'Search employee name, ID or mobile…')} aria-label={L('খুঁজুন', 'Search')} />
         </form>}
