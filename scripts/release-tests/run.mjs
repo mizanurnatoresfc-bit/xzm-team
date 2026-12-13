@@ -9,6 +9,8 @@
 //             scripts/role-demo/hk_final02_staging_web.mjs
 //   routepdf  Parcel PDF import (Route Module Release 01): counts, Bangla/English address match, review, correction, duplicate,
 //             phone; Zonal then Hub Manager; anonymised fixture, browser-local only — scripts/role-demo/route_pdf_staging_web.mjs
+//   em358     New ID (EM-358): seven steps with real photo uploads as the Hub Manager, approval, Employees Files and the company Excel as
+//             the Zonal Manager, Staff refused; one made-up DEMO person per run, taken out again — scripts/role-demo/em358_staging_web.mjs
 // Android (Maestro on an emulator) runs in its own GitHub job: scripts/release-tests/android-e2e.sh.
 //
 //   cd web && npm ci && npx playwright install chromium
@@ -22,7 +24,7 @@ stagingOnly()
 const ROOT = new URL('../../', import.meta.url).pathname
 const WEB = ROOT + 'web/'
 const OUT = process.env.OUT ?? WEB + 'release-test-out'
-export const WEB_MODULES = ['roles', 'security', 'hk04', 'hkfinal', 'routepdf']
+export const WEB_MODULES = ['roles', 'security', 'hk04', 'hkfinal', 'routepdf', 'em358']
 const asked = (process.env.MODULES ?? 'all').split(',').map(s => s.trim()).filter(Boolean)
 const MODULES = asked.includes('all') ? WEB_MODULES : asked.filter(m => WEB_MODULES.includes(m))
 const unknown = asked.filter(m => m !== 'all' && m !== 'android' && !WEB_MODULES.includes(m))
@@ -55,7 +57,7 @@ async function buildStaging() {
 }
 
 const results = []
-const browser = MODULES.some(m => m === 'roles' || m === 'hk04' || m === 'hkfinal' || m === 'routepdf')
+const browser = MODULES.some(m => m === 'roles' || m === 'hk04' || m === 'hkfinal' || m === 'routepdf' || m === 'em358')
 try { if (browser) await buildStaging() } catch (e) { results.push({ module: 'build', ok: false, exit: 1, seconds: 0, failures: [e.message] }) }
 
 for (const m of MODULES) {
@@ -69,6 +71,11 @@ for (const m of MODULES) {
     mkdirSync(`${OUT}/routepdf`, { recursive: true })
     results.push(await run(m, 'node', [ROOT + 'scripts/role-demo/route_pdf_staging_web.mjs'], {
       DEMO_PASSWORD: PASSWORD, STAGING_KEY: ANON_KEY, PORT: '4298', OUT: `${OUT}/routepdf/` }))
+  }
+  if (m === 'em358') {
+    mkdirSync(`${OUT}/em358`, { recursive: true })
+    results.push(await run(m, 'node', [ROOT + 'scripts/role-demo/em358_staging_web.mjs'], {
+      DEMO_PASSWORD: PASSWORD, STAGING_KEY: ANON_KEY, PORT: '4299', OUT: `${OUT}/em358/` }))
   }
   if (m === 'hk04' || m === 'hkfinal') {
     // the DEMO Hub id, read as the Super Admin (the existing script asks for it by hand)
@@ -85,7 +92,7 @@ for (const m of MODULES) {
 }
 
 // ---- the report ----
-const TITLE = { build: 'Staging build', roles: 'View & Permission (5 DEMO roles, page matrix)', security: 'Cross Hub & Cross Zone security (API)', hk04: 'Input · Submit · Approve · Correction (HK-04)', hkfinal: 'Pending & return register + Accounts books (HK-FINAL, 320/360/390 px)', routepdf: 'Parcel PDF import · address match · counts (Route R01, DEMO Hub)' }
+const TITLE = { build: 'Staging build', roles: 'View & Permission (5 DEMO roles, page matrix)', security: 'Cross Hub & Cross Zone security (API)', hk04: 'Input · Submit · Approve · Correction (HK-04)', hkfinal: 'Pending & return register + Accounts books (HK-FINAL, 320/360/390 px)', em358: 'New ID · approval · Employees Files · company Excel (EM-358)', routepdf: 'Parcel PDF import · address match · counts (Route R01, DEMO Hub)' }
 const failed = results.filter(r => !r.ok)
 const summary = { at: new Date().toISOString(), staging: SUPABASE_URL, modules: MODULES, passed: failed.length === 0, results }
 writeFileSync(`${OUT}/summary.json`, JSON.stringify(summary, null, 2))

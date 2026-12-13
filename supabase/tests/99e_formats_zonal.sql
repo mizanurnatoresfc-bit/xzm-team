@@ -61,8 +61,9 @@ select tests.throws($$select public.hr_export_rows(array['employee_code','nid_nu
   'a hub manager cannot export through a company format (EM-02)', '42501');
 select tests.logout();
 select tests.login(tests.id('zonal_a'));
-select tests.ok((public.hr_export_rows(array['employee_code','nid_number']) -> 0 ->> 'nid_number') is null,
-  'zonal manager gets no NID without the NID right, even when the column is asked for');
+-- EM-358 (owner, 2026-12-09): the Zonal Manager role holds the NID right for the own zone (the company's New ID sheet needs it); the export is audited as before.
+select tests.ok((public.hr_export_rows(array['employee_code','nid_number']) -> 0 ->> 'nid_number') is not null,
+  'zonal manager gets the NID of the own zone''s people with the NID right (EM-358)');
 select tests.ok((select count(*) from jsonb_array_elements(public.hr_export_rows(array['full_name'])) x) = 3,
   'zonal manager only exports their own zone');
 

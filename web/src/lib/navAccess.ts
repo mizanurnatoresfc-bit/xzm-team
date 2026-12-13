@@ -35,6 +35,9 @@ const WITH: Record<string, string[]> = {
 const TWIN: Record<string, string> = { '/app/roles': '/app/access', '/app/access': '/app/roles' }
 export const withTwins = (menu: string[]) => [...new Set([...menu, ...menu.map(p => TWIN[p.split('?')[0]]).filter(Boolean)])]
 const EMPLOYEE_LIST = '/app/staff/list'
+/** EM-358: Employee ID & Files Management (new ID wizard + files archive). A role limited to a page list gets it like any other page:
+ *  Super Admin ticks it for the role. What a person may do inside follows their permissions. */
+export const ID_FILES = '/app/employee/id-files'
 const EMPLOYEE_LIST_ALIASES = ['/app/hr', '/app/hr/employees', '/app/hub/team', '/app/zonal/staff', '/app/manager/staff', '/manager/staff']
 const EMPLOYEE_MOVES: Record<string, string> = {
   '/app/hr/requests': '/app/employee/requests',
@@ -58,6 +61,7 @@ const beforeSplit = (menu: string[]) => !menu.some(p => (bare(p) + '/').startsWi
 /** A menu entry is shown when it is on the list. */
 export const inMenu = (menu: string[] | null, to: string): boolean => {
   if (!menu || ALWAYS.includes(bare(to)) || menu.includes(to) || withTwins(menu.map(bare)).includes(bare(to))) return true
+  if (bare(to) === '/app/employee/formats/download' && inMenu(menu, '/app/employee/formats')) return true
   if (bare(to) === ATTENDANCE && menu.some(p => ATTENDANCE_OLD.includes(bare(p)))) return true
   if (bare(to) === ROUTE_PAGE && menu.some(p => bare(p) in ROUTE_OLD_PAGES)) return true
   const path = bare(to)
@@ -127,6 +131,8 @@ const pagePermissions: Record<string, readonly string[]> = {
   '/app/employee/import': ['hr.import.create'],
   '/app/employee/formats': ['hr.company_format.view', 'hr.profile_field.configure', 'hr.request.configure'],
   '/app/employee/profile-gaps': ['hr.employee.view'],
+  // EM-358: whoever may open an application, decide one, or take the company file
+  [ID_FILES]: ['hr.application.create', 'hr.request.approve', 'hr.company_format.view'],
   '/app/employee/referrals': ['hr.referral.view'],
   '/app/manpower': ['hr.employee.view', 'hr.request.create', 'hr.request.approve'],
   '/app/nodi': ['nodi.settings.configure'],
@@ -160,7 +166,7 @@ const pagePermissions: Record<string, readonly string[]> = {
   ...Object.fromEntries(Object.entries(HUB_SECTION_PERMS).map(([k, v]) => [`/app/hub/${k}`, v])),
 }
 /** Pages whose own sub-pages (…/:id) need the same permission as the page. */
-const NESTED = ['/app/accounts/daily', '/app/zonal/hub-ops', '/app/users', '/app/roles', '/app/access']
+const NESTED = [ID_FILES, '/app/employee/formats', '/app/accounts/daily', '/app/zonal/hub-ops', '/app/users', '/app/roles', '/app/access']
 
 /** Every address that has an entry in the table above (tests check each is a real route). */
 export const PAGE_PERMISSION_PATHS: readonly string[] = Object.keys(pagePermissions)

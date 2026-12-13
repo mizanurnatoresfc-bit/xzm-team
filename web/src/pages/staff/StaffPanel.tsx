@@ -1,5 +1,5 @@
 import { scrollBehavior } from '../../lib/a11y'
-import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { browserStore, readMine } from '../../lib/routeOffline'
@@ -30,6 +30,7 @@ import { usePrefs } from '../../lib/prefs'
 import { supabase } from '../../lib/supabase'
 import { CONDITION, office } from '../../lib/office'
 import { fleet } from '../../lib/fleet'
+import { sorting, type MyRoute } from '../../lib/sorting'
 import { useLiveLoad, wf } from '../../lib/workforce'
 import { selfAtt, selfAttFriendly, type MyAttToday } from '../../lib/selfAtt'
 import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
@@ -51,6 +52,16 @@ const CLAIM: Record<string, [bn: string, en: string, tone: 'ok' | 'warn' | 'bad'
 }
 const quiet = <T,>(p: PromiseLike<T>, or: T): Promise<T> => Promise.resolve(p).then(x => x, () => or)
 
+function WorkCountSection({ children }: { children: ReactNode }) {
+  const { hash } = useLocation()
+  const section = useRef<HTMLElement>(null)
+  // Run when this section really mounts, even if Data Entry finishes after the Staff panel.
+  useEffect(() => {
+    if (hash === '#wf-ops') section.current?.scrollIntoView({ block: 'start' })
+  }, [hash])
+  return <section ref={section} id="wf-ops" className="wf-ops-sec">{children}</section>
+}
+
 export function StaffPanel() {
   const { L, n, lang } = usePrefs()
   const { session, menu } = useAuth()
@@ -61,7 +72,7 @@ export function StaffPanel() {
   const today = todayDhaka()
   const d = useLoad(async () => {
     const [home, me] = await Promise.all([quiet(dashboard.home(), null), quiet(hrReq.myEmployee(), null)])
-    const [acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm] = await Promise.all([
+    const [acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm, sort] = await Promise.all([
       quiet(da.myAccounts(addDays(today, -30), today), null),
       quiet(da.myClaims(30), [] as Claim[]),
       quiet(issues.panels(), null),
@@ -75,8 +86,9 @@ export function StaffPanel() {
       quiet(fleet.mine(), null),
       quiet(issues.zoneGroups(), [] as ZoneGroup[]),
       quiet(issues.zoneContacts(), null as ZoneContacts | null),
+      quiet(sorting.myRoutes(), [] as MyRoute[]),   // on-duty sorter / loader: their routes and today's load
     ])
-    return { home, me, acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm }
+    return { home, me, acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm, sort }
   }, [])
   const v = d.data
   const layout = useLoad(() => staffPanel.mine(), [])
@@ -97,8 +109,6 @@ export function StaffPanel() {
   const mustReport = wfCounts?.mine?.ops_expected === true
   const order: StaffSection[] = chosen.length && !chosen.includes('work') && opsHere && mustReport ? [...chosen, 'work'] : chosen
   const workShown = order.includes('work') && opsHere
-  const { hash } = useLocation()
-  useEffect(() => { if (hash === '#wf-ops' && opsHere) document.getElementById('wf-ops')?.scrollIntoView({ block: 'start' }) }, [hash, opsHere])
   const toOps = (e: MouseEvent) => { const el = document.getElementById('wf-ops'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }) } }
   const deskAssets = useLoad(() => v?.me ? office.myDeskAssets(v.me.id) : Promise.resolve([]), [v?.me?.id])
   const assetsByDesk = new Map<string, NonNullable<typeof deskAssets.data>>()
@@ -196,10 +206,10 @@ export function StaffPanel() {
       </div>
     </>,
     work: () => <>
-      {opsHere && <section id="wf-ops" className="wf-ops-sec">
+      {opsHere && <WorkCountSection>
         <h2 className="sd-h">{L('আজকের কাজের হিসাব', "Today's work count")}</h2>
         <DailyOpsCard />
-      </section>}
+      </WorkCountSection>}
     </>,
     attendance: () => <>
       <h2 className="sd-h">{L('আজকের হাজিরা', "Today's attendance")}</h2>
@@ -252,6 +262,8 @@ export function StaffPanel() {
 
       {(v?.car?.vehicles.length ?? 0) > 0 && <div className="nv-rows">{row('/app/fleet/mine', 'o', 'truck', `${L('আমার গাড়ি', 'My vehicle')} — ${v!.car!.vehicles[0].name}`,
         L('হাব রিপোর্ট, তেল/স্লিপ, সার্ভিস রিকুইজিশন, গ্যারেজ বিল ও খরচ', 'Hub report, fuel slip, service request, garage bills and costs'))}</div>}
+      {(v?.sort.length ?? 0) > 0 && <div className="nv-rows">{row('/app/fleet/mine', 'o', 'box', `${L('আমার সর্টিং ডিউটি', 'My sorting duty')} — ${v!.sort[0].center_name}`,
+        v!.sort.some(r => r.loads > 0 && !r.trip_id) ? L('আজকের লোড তৈরি — গাড়ি ছাড়ুন', "Today's load is ready — start the trip") : L('রুট, আজকের লোড ও শুটিং ট্রিপ', "Routes, today's load and the trip"))}</div>}
     </>,
     complaint: () => <>
       {ok('/app/issues') && <>

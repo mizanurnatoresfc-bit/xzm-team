@@ -24,7 +24,7 @@ export type Book = {
 export const BOOKS: readonly Book[] = [
   { kind: 'delivery_cash', icon: 'truck', bn: 'ডেলিভারি ও টাকা খাতা', en: 'Delivery and cash register',
     perms: ['da.sheet.view'],
-    source: { bn: 'হাবের দৈনিক হিসাব শীট (অ্যাকাউন্টস)', en: 'Hub daily accounts sheet (Accounts)' },
+    source: { bn: 'ডেলিভারি ও টাকা খাতায় লেখা হিসাব দৈনিক শীটে সংরক্ষিত হয়। আর্কাইভে সেই হিসাব দেখা যায়।', en: 'Delivery and cash entries are recorded in the khata. The archive shows the figures saved in the daily sheet.' },
     finalIs: { bn: 'অ্যাকাউন্টস ম্যানেজার শীট যাচাই করে অনুমোদন দিয়েছেন', en: 'The accounts manager verified and approved the sheet' } },
   { kind: 'pickup_return', icon: 'box', bn: 'পিকআপ ও মার্চেন্ট ফেরত খাতা', en: 'Pickup and merchant return register',
     perms: ['ops.staff_daily.view'],
@@ -40,7 +40,7 @@ export const BOOKS: readonly Book[] = [
     finalIs: { bn: 'ম্যানেজার হাজিরা খাতা জমা দিয়ে বন্ধ করেছেন', en: 'The manager submitted and closed the register' } },
   { kind: 'hub_expense', icon: 'receipt', bn: 'হাবের খরচের খাতা', en: 'Hub expense register',
     perms: ['da.sheet.view'],
-    source: { bn: 'হাবের দৈনিক হিসাব শীটের খরচ ও অপেক্ষমাণ খরচের দাবি', en: 'Expenses on the hub daily sheet and bill claims waiting' },
+    source: { bn: 'খাতায় লেখা হাবের খরচের সংরক্ষিত হিসাব ও অপেক্ষমাণ খরচের দাবি', en: 'Saved hub expenses entered in the khata, along with pending expense claims' },
     finalIs: { bn: 'শীট যাচাই হয়েছে এবং কোনো খরচের দাবি অপেক্ষায় নেই', en: 'The sheet is verified and no bill claim is waiting' } },
 ]
 

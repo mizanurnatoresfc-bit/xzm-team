@@ -11,8 +11,11 @@ insert into tests.ids values
 
 -- ---------- the plain staff role ----------
 select tests.ok((select is_system and not is_super from public.roles where code = 'staff'), 'the staff role exists and is not a super role');
-select tests.ok((select count(*) = 2 from public.role_permissions rp join public.roles r on r.id = rp.role_id join public.permissions p on p.id = rp.permission_id
-                  where r.code = 'staff' and p.code not in ('system.list_view.configure', 'system.list_mark.edit', 'system.list_tools.view')), 'it carries only the two read permissions (besides the three list tools every role has)');
+-- Worker role matrix (2026-12-10): two reads + report a problem, plus hk.expense.view once HK-Expense-01 (#330) exists.
+select tests.ok((select array_agg(p.code::text order by p.code) from public.role_permissions rp join public.roles r on r.id = rp.role_id join public.permissions p on p.id = rp.permission_id
+                  where r.code = 'staff' and p.code not in ('system.list_view.configure', 'system.list_mark.edit', 'system.list_tools.view', 'hk.expense.view'))
+                = array['ops.issue.create', 'org.hub.view', 'org.organization.view'],
+  'it carries only the matrix grants: two reads and report a problem (besides the three list tools every role has)');
 select tests.ok((select count(*) = 1 from public.role_dashboards d join public.roles r on r.id = d.role_id where r.code = 'staff'), 'it has a home dashboard');
 
 -- ---------- a role per post ----------

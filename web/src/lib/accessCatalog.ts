@@ -45,6 +45,7 @@ export const MODULES: ModuleDef[] = [
     { to: '/app/employee/requests', res: ['hr.request'] },
     { to: '/app/zonal/files', codes: ['hr.request.create', 'hr.request.approve'] },
     { to: '/app/zonal/requests', codes: ['hr.request.approve'] },
+    { to: '/app/employee/id-files', codes: ['hr.application.create', 'hr.request.approve', 'hr.company_format.view'] },
     { to: '/app/employee/records', codes: ['hr.request.approve'] },
     { to: '/app/manpower', codes: ['hr.employee.view', 'hr.request.create', 'hr.request.approve'] },
     { to: '/app/employee/duties', res: ['hr.duty'] },

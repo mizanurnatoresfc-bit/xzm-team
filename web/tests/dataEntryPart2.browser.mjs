@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
-const PORT = 4193, BASE = `http://localhost:${PORT}`
+const PORT = 4193, BASE = `http://127.0.0.1:${PORT}`
 const authKey = process.env.TEST_AUTH_STORAGE_KEY ?? 'sb-ndgnhvbpmtxrpplgsslz-auth-token'
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u1', role: 'authenticated', exp: 4102444800, email: 'owner@example.com' })}.sig`
@@ -68,7 +68,7 @@ const mine = { heads: [], hubs: [{ id: 'h1', name: 'Natore Sadar', day: today, r
 
 const fails = [], calls = []
 const check = (ok, what) => { if (!ok) fails.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`) }
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' })
+const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' })
 process.on('exit', () => { try { server.kill() } catch { /* gone */ } })
 for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE)).ok) break } catch { /* not up */ } await new Promise(r => setTimeout(r, 250)) }
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
@@ -76,8 +76,9 @@ try {
   for (const [size, viewport] of [['phone-390', { width: 390, height: 800 }], ['phone-320', { width: 320, height: 700 }], ['phone-360', { width: 360, height: 760 }], ['phone-430', { width: 430, height: 900 }]]) {
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: 1 })
     await ctx.addInitScript(({ key, data }) => { localStorage.setItem(key, data) }, { key: authKey, data: JSON.stringify(session) })
-    await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|tile\.openstreetmap\.org/, r => r.abort())
-    let staff = false, planDefault = false
+    // Deny every external request by default; the later mock route handles database calls.
+    await ctx.route('**/*', r => new URL(r.request().url()).origin === BASE ? r.continue() : r.abort())
+    let staff = false, planDefault = false, staffShift = mine
     await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, async r => {
       const u = r.request().url()
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
@@ -97,7 +98,7 @@ try {
         data_entry_transfer_list: { day: today, rows: [{ id: 't1', kind: 'handover', parcels: 20, from_id: 'm1', from: 'Rahim', to_id: 'm2', to: 'Karim', reason: 'ছুটি লাগবে', status: 'pending', requested_at: new Date().toISOString(), decision_note: '', mine: false, can_decide: true }] },
         data_entry_queue_list: { rows: [{ id: 'q1', day: today, kind: 'allocation_excess', member_id: 'm3', name: 'Sabina', details: { entitled: 40, completed: 55, excess: 15 }, status: 'open' }] },
         data_entry_report_plan_get: planDefault ? { ...plan, is_default: true, offsets: [0, 90, 180], report_count: 3, plan_count: 3, load_time: null } : plan, data_entry_duty_list: { duties: [duty, personalDuty, sharedDuty] }, data_entry_duty_board: board, data_entry_ops_mine: ops, data_entry_duty_mine: dutyMine,
-        data_entry_shift_mine: staff ? mine : { heads: [], hubs: [] }, data_entry_target_mine: [], data_entry_staff_week: { rows: [] }, data_entry_alloc_history: { day: today, rows: [] },
+        data_entry_shift_mine: staff ? staffShift : { heads: [], hubs: [] }, data_entry_target_mine: [], data_entry_staff_week: { rows: [] }, data_entry_alloc_history: { day: today, rows: [] },
       }
       if (fn && fn in answers) return j(answers[fn])
       if (u.includes('/rpc/')) return j(null)
@@ -360,6 +361,24 @@ try {
     }
     await noSideways('Staff panel')
     await shot('staff')
+
+    // A report opened manually must not turn into a form for tomorrow when the poll advances the operating day.
+    // Open a fresh copy with Playwright's clock installed before the page registers its polling interval.
+    await page.clock.install()
+    await page.goto(`${BASE}/app/staff`)
+    await pop.waitFor()
+    const later = pop.getByRole('button', { name: 'পরে জমা দেব' })
+    for (let i = 0; i < mine.hubs[0].due_slots.length; i++) await later.click()
+    await page.locator('.de-staff-due button').first().click()
+    await pop.locator('input[name=attempted]').fill('180')
+    const nextDay = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10)
+    staffShift = { ...mine, hubs: mine.hubs.map(h => ({ ...h, day: nextDay, due_slots: [] })) }
+    const shiftReload = page.waitForResponse(r => r.url().endsWith('/rpc/data_entry_shift_mine') && r.request().method() === 'POST')
+    await page.clock.fastForward(61_000)
+    await shiftReload
+    await page.locator('.de-staff-due').waitFor({ state: 'detached' })
+    check(await pop.count() === 0, `${size}: a manually opened report closes when the hub rolls to a new operating day`)
+    await shot('report-rollover')
     staff = false
     await ctx.close()
   }

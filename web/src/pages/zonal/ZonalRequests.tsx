@@ -89,6 +89,7 @@ export function ZonalRequests() {
           {r.effective_date && <div><dt>{L('কবে থেকে', 'From')}</dt><dd>{dmy(r.effective_date)}</dd></div>}
         </dl>
         {r.reason && <p className="lc-reason"><b>{L('কারণ:', 'Reason:')}</b> {r.reason}</p>}
+        {r.kind === 'id_create' && r.employee_id && <p className="small"><Link to={`/app/employee/id-files/new/${r.employee_id}`}>{L('পুরো আবেদন ও কাগজপত্র যাচাই করুন →', 'Review the full application & papers →')}</Link></p>}
         {r.missing && r.missing.length > 0 && <p className="lc-missing"><Icon name="alert" size={14} /> {L('প্রোফাইলে এখনো বাকি:', 'Still missing:')} {r.missing.map(missLabel).join(', ')}</p>}
         {r.accounts && <AccountsBox a={r.accounts} />}
         {r.status === 'done' || r.status === 'rejected'

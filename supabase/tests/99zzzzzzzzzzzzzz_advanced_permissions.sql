@@ -139,6 +139,7 @@ select tests.ok((select count(*) from public.access_overrides(tests.id('hub_mgr'
 select public.access_overrides_save(tests.id('noroles'), '[]'::jsonb, 'x');
 select public.user_admin_assign_role(tests.id('noroles'), (select id from public.roles where code = 'staff'), 'hub', null, tests.id('hub_a1'));
 select public.access_overrides_save(tests.id('noroles'), '[{"permission":"org.hub.view","effect":"deny"},{"permission":"org.organization.view","effect":"deny"},
+    {"permission":"ops.issue.create","effect":"deny"},
     {"permission":"system.list_view.configure","effect":"deny"},{"permission":"system.list_mark.edit","effect":"deny"},
     {"permission":"system.list_tools.view","effect":"deny"}]'::jsonb, 'পরীক্ষা');
 select tests.login(tests.id('noroles'));

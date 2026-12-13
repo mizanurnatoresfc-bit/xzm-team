@@ -1,0 +1,47 @@
+appId: com.xzmteam.erp.staging
+name: "EM-358 — Hub Manager (3@xzm.com) — Employee ID & Files Management opens from the menu, New ID wizard step 1 (NID front & back, camera + gallery)"
+tags: [hub_mgr, auth, view, em358]
+env:
+  ROLE: hub_mgr
+---
+# View only: nothing is typed and nothing is sent. The seven steps with uploads, approval and the company Excel are proven on the
+# same pages by scripts/role-demo/em358_staging_web.mjs; this flow proves the section is reachable and drawn inside the Android app.
+- runFlow:
+    file: subflows/login.yaml
+    env: { ROLE: "${ROLE}", EMAIL: "3@xzm.com" }
+- tapOn: "(আরও|More)( ?, .*)?"
+# The Employee Management group may be closed: open it when the row is not on screen yet.
+- runFlow:
+    when:
+      notVisible: "(আইডি ও ফাইল ব্যবস্থাপনা|ID & Files Management).*"
+    commands:
+      - scrollUntilVisible:
+          element: "(কর্মী ব্যবস্থাপনা|Employee Management)( .*)?"
+          direction: DOWN
+          timeout: 20000
+      - tapOn: "(কর্মী ব্যবস্থাপনা|Employee Management)( .*)?"
+      - waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "(আইডি ও ফাইল ব্যবস্থাপনা|ID & Files Management).*"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn: "(আইডি ও ফাইল ব্যবস্থাপনা|ID & Files Management).*"
+- extendedWaitUntil:
+    visible: ".*(নতুন আইডি খুলুন|New ID Creation).*"
+    timeout: 30000
+- assertNotVisible: "(অনুমতি নেই|No permission|এই পাতা আপনার জন্য চালু নেই)"
+- assertVisible: ".*(কর্মীর ফাইল|Employees Files).*"
+# A Hub Manager never gets the company-format download (zonal only)
+- assertNotVisible: ".*(কোম্পানি ফরম্যাট সংগ্রহ|Company Format Download).*"
+- takeScreenshot: hub_mgr-em358-01-home
+- tapOn: ".*(নতুন আইডি খুলুন|New ID Creation).*"
+# Step 1 is now the identity card (owner's final order): the NID / birth-certificate choice and the camera button must be drawn in the app.
+- extendedWaitUntil:
+    visible: ".*(এনআইডি — সামনে|NID Front Picture).*"
+    timeout: 30000
+- assertVisible: ".*(জন্ম নিবন্ধন|Birth Certificate).*"
+- assertVisible: ".*(ক্যামেরা|Camera).*"
+- assertVisible: ".*(গ্যালারি|Gallery).*"
+- assertNotVisible: "(অনুমতি নেই|No permission|এই পাতা আপনার জন্য চালু নেই)"
+- takeScreenshot: hub_mgr-em358-02-wizard-step1

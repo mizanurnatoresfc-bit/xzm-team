@@ -1,4 +1,6 @@
 import { DispatchBoard } from '../sorting/DispatchBoard'
+import { MySortingRoutes } from '../sorting/MySortingRoutes'
+import { sorting, type MyRoute } from '../../lib/sorting'
 import { useState } from 'react'
 import { Contact } from '../../components/Contact'
 import { AppShell } from '../../components/AppShell'
@@ -24,6 +26,10 @@ type FleetTab = (typeof fleetTabs)[number]['id']
 /** The driver's / helper's own vehicles, dispatches and reports. */
 export function FleetMine() {
   const d = useLoad(() => fleet.mine(), [])
+  const sr = useLoad(() => sorting.myRoutes().catch(() => [] as MyRoute[]), [])
+  const routes = sr.data ?? []
+  const [dispatchVersion, setDispatchVersion] = useState(0)
+  const refreshAfterStart = () => { void sr.reload(); setDispatchVersion(v => v + 1) }
   const { toast, node } = useToast()
   const [pick, setPick] = useState(0)
   const [open, setOpen] = useState<Open>('')
@@ -40,16 +46,18 @@ export function FleetMine() {
   const v = m?.vehicles[Math.min(pick, (m?.vehicles.length ?? 1) - 1)]
   const done = (msg: string) => { setOpen(''); toast(msg); void d.reload() }
 
-  return <AppShell title="আমার গাড়ি" subtitle={v ? `${v.name}${v.reg_no ? ` · ${v.reg_no}` : ''}` : 'ড্রাইভার ও হেল্পারের প্যানেল'}>
+  return <AppShell title="আমার গাড়ি" subtitle={v ? `${v.name}${v.reg_no ? ` · ${v.reg_no}` : ''}` : routes.length ? `সর্টিং ডিউটি · ${routes[0].center_name}` : 'ড্রাইভার ও হেল্পারের প্যানেল'}>
     <div className="sd sp fl fleet-mine">
       {node}
       <div id="fleet-mine-content" className="fleet-mine-content">
         {tab === 'home' && <button type="button" className="fleet-mine-trip-link" onClick={() => chooseTab('trips')}>
           <Icon name="map" size={22} />ট্রিপের কাজ দেখুন
         </button>}
-        {tab === 'trips' ? <DispatchBoard />
+        {(tab === 'home' || tab === 'trips') && <MySortingRoutes routes={routes} onStarted={refreshAfterStart} />}
+        {tab === 'trips' ? <DispatchBoard key={dispatchVersion} />
           : d.error ? <p className="da-error" role="alert">{fleetFriendly(d.error)}</p>
           : !m && d.loading ? <p className="muted" role="status">লোড হচ্ছে…</p>
+          : (!m || !v) && tab === 'home' && routes.length ? null
           : !m || !v ? <div className="nv-empty panel">
             <Icon name="truck" size={30} /><p>আপনার নামে এখন কোনো গাড়ি নেই।</p>
             <p className="small">গাড়ির ড্রাইভার বা হেল্পার করা হলে এখানে দেখা যাবে।</p>

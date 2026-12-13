@@ -118,10 +118,14 @@ try {
     let morningWindow = 'open'
     let morningBoundary = 0
     let fleetPersona = 'driver'  // separate fixture response; this is not a DEMO account login
+    let fleetFlow = false, fleetFuel = null, fleetFuelApproved = false
+    const tripTime = dhakaToday + 'T06:00:00Z'
+    let tripArrived = false, tripReceived = false, tripCompleted = false
     const created = [], accounts = [], mobiles = [], removed = [], recoded = [], exported = [], acted = [], posted = [], started = [], pwChanged = [], flowCalls = [], hkCalls = []
     let asEmployee = false, withGaps = false, mineOpen = false, menuNow = null, menuFail = false, plainStaff = false, permsNow = null, homePanels = ['my_work', 'quick_links'], ownInstalled = false, staffSecs = null
     let opsDeadlines = { zone_id: 'z1', pickup: '18:00', pickup_return: null, delivery_return: '19:20', delivery: '21:00' }
     let withOpsDeadlineCard = false
+    let opsExpectedForLink = null, waitForStaffLayout = null
     let entryDemoSlots = null
     const entryDemoReports = []
     const prospects = []
@@ -145,9 +149,9 @@ try {
     let sheetsOn = false
     const sc = (head, src, more = {}) => ({ head, src, ...more })
     const sheetRows = [
-      { id: 'cs1', name: 'New Admin & Rider ID Creat Information', name_bn: 'নতুন আইডি তৈরির শিট', source: 'staff', kind: null, format_id: null, title: 'New Admin & Rider ID Creat Format', title_at: null, file_name: null, sort_order: 10, archived_at: null,
+      { id: 'cs1', name: 'New Admin & Rider ID Creat Information', name_bn: 'নতুন আইডি তৈরির শিট', source: 'staff', action: 'add_new', kind: null, format_id: null, title: 'New Admin & Rider ID Creat Format', title_at: null, file_name: null, sort_order: 10, archived_at: null,
         columns: [sc('SL', 'sl'), sc('Name', 'emp:full_name'), sc('Phone Number', 'emp:mobile'), sc('Employee Picture', 'doc:photo'), sc('Basic', 'emp:basic_salary'), sc('Remarks', 'blank')] },
-      { id: 'cs3', name: 'Transfer - 02 (with salary)', name_bn: 'আইডি বদলির শিট — বেতনসহ', source: 'requests', kind: 'id_transfer', format_id: null, title: 'Admin & Rider ID Create Information', title_at: [4, 7], file_name: 'Transfer - 02.xlsx', sort_order: 30, archived_at: null,
+      { id: 'cs3', name: 'Transfer - 02 (with salary)', name_bn: 'আইডি বদলির শিট — বেতনসহ', source: 'requests', action: 'transfer', kind: 'id_transfer', format_id: null, title: 'Admin & Rider ID Create Information', title_at: [4, 7], file_name: 'Transfer - 02.xlsx', sort_order: 30, archived_at: null,
         columns: [sc('SL', 'sl'), sc('Name', 'emp:full_name|req:full_name'), sc('Phone Number', 'emp:mobile'), sc('ID', 'emp:employee_code|req:employee_code'), sc('Designation', 'emp:position_name|req:position'),
           sc('Old Hub', 'req.hub|req:from_hub'), sc('New Hub Name', 'req:to_hub'), sc('Date Of Birth', 'emp:date_of_birth'), sc('NID/ Birth Certificate Number', 'emp:nid_number'), sc('Transfer Raferance Name & ID', 'ref'),
           sc('Basic', 'emp:basic_salary', { group: 'Previous Salary System' }), sc('Fuyel/Phn Bill', 'emp:transport_allowance', { group: 'Previous Salary System' }), sc('Commision', 'emp:commission', { group: 'Previous Salary System' }),
@@ -166,7 +170,7 @@ try {
       rq('q2', 'HR-00002', 'e02', 'h4', 'processing', { employee_code: '5002', full_name: 'Karim Ali', from_hub: 'Boraigram', to_hub: 'h1', effective_date: '2026-11-22', reason: 'Punishment transfer', new_basic: '14000' }),
       rq('q1', 'HR-00001', 'e01', 'h4', 'submitted', { employee_code: '5001', full_name: 'Rahim Sheikh', from_hub: 'Boraigram', to_hub: 'h2', effective_date: '2026-11-20', reason: 'Lalpur service better' }, { ref_name: 'Zonal Karim', ref_code: '777' }),
       { ...rq('q3', 'HR-00003', 'e03', 'h1', 'submitted', { full_name: 'Someone Else' }), kind: 'id_active', format_id: 'f-active' }]
-    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, async r => {
+    const mockSupabase = async r => {
       const u = r.request().url()
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
       const j = d => r.fulfill({ status: 200, contentType: 'application/json', headers: { ...cors, 'content-range': '0-0/0' }, body: JSON.stringify(d) })
@@ -222,6 +226,7 @@ try {
         return j({ access_token: token, refresh_token: 'second-fixture-refresh' })
       }
       if (u.includes('/functions/v1/admin-users')) { const b = r.request().postDataJSON(); if (b?.action === 'change_password') { pwChanged.push(b); return j({ ok: true }) } }
+      if (u.includes('rpc/hub_register_switches')) return j({ delivery_cash: true, pickup_return: true, pending_return: true, attendance: true, hub_expense: true })
       // employee_mgmt_access (EM-02): what the employee pages and the menu rows may do, taken from the same grants the test sets
       if (u.includes('rpc/employee_mgmt_access')) {
         const gs = scopedGrants ?? (permsNow ? permsNow.map(c => ({ permission_code: c })) : plainStaff ? [] : [{ permission_code: '*', is_super: true }])
@@ -238,6 +243,9 @@ try {
       if (u.includes('rpc/my_permissions')) return j(plainStaff ? [{ permission_code: 'hr.attendance.self', scope_type: 'global', zone_id: null, hub_id: null, is_super: false }]
         : [{ permission_code: '*', scope_type: 'global', zone_id: null, hub_id: null, is_super: true }])
       // কোম্পানি শিট: the company's own Excel layouts, two transfer requests waiting, and what the staff records say about those two people
+      if (u.includes('rpc/hr_system_file_history')) return j([{ id: 'system-transfer-1', action: 'transfer', employee_name: 'Rahim Sheikh', employee_code: '5001',
+        from_hub: 'Lalpur', to_hub: 'Natore Sadar', from_status: null, to_status: null, effective_date: dhakaToday,
+        reason: 'Transfer approved', completed_by: 'Owner', completed_at: dhakaToday + 'T05:00:00Z' }])
       if (sheetsOn && u.includes('/rest/v1/company_sheets')) { if (r.request().method() === 'GET') return j(sheetRows)
         flowCalls.push({ fn: 'company_sheets', method: r.request().method(), ...r.request().postDataJSON() }); return j(null) }
       if (sheetsOn && u.includes('/rest/v1/hr_request_formats')) { if (r.request().method() === 'GET') return j(sheetFormats)
@@ -290,7 +298,15 @@ try {
         entryDemoSlots = entryDemoSlots?.filter(slot => slot !== request.p_values.slot) ?? null
         return j(null)
       }
-      if (u.includes('rpc/staff_panel_sections')) return j(staffSecs)
+      if (u.includes('rpc/staff_panel_sections')) {
+        if (waitForStaffLayout) await waitForStaffLayout
+        return j(staffSecs)
+      }
+      if (opsExpectedForLink !== null && u.includes('rpc/wf_pending_counts')) return j({
+        today: dhakaToday, open: false, manage: null,
+        mine: { missing_days: 0, returned_days: 0, waiting_days: 0, applications_pending: 0,
+          ops_expected: opsExpectedForLink, ops_submitted_today: false },
+      })
       if (u.includes('rpc/role_staff_sections_save')) { flowCalls.push({ fn: 'role_staff_sections_save', ...r.request().postDataJSON() }); return j(null) }
       if (u.includes('rpc/role_dashboard_save')) { flowCalls.push({ fn: 'role_dashboard_save', ...r.request().postDataJSON() }); return j(null) }
       if (u.includes('rpc/dashboard_home')) return j({ panels: homePanels, today: '2026-11-15', me: null, my_work: { tasks_open: 2, tasks_due: 0, tasks_to_check: 0, leave_pending: 0, marked_today: true },
@@ -343,6 +359,22 @@ try {
       if (u.includes('rpc/my_menu')) return j(menuNow)
       if (u.includes('rpc/role_menu_list')) return j([{ role_id: 'r2', code: 'hub_manager', name: 'Hub Manager', name_bn: null, is_super: false, menu: null, user_count: 4 }])
       if (u.includes('rpc/role_menu_save')) { flowCalls.push({ fn: 'role_menu_save', ...r.request().postDataJSON() }); return j(null) }
+      if (fleetFlow && u.includes('rpc/vehicle_log_save')) {
+        fleetFuel = r.request().postDataJSON()
+        flowCalls.push({ fn: 'vehicle_log_save', ...fleetFuel })
+        return j('fleet-fuel-fixture')
+      }
+      if (fleetFlow && u.includes('rpc/fleet_approve')) {
+        const body = r.request().postDataJSON()
+        flowCalls.push({ fn: 'fleet_approve', ...body })
+        if (body.p_log === 'fleet-fuel-fixture' && fleetFuel) fleetFuelApproved = true
+        return j({ posted: fleetFuelApproved, voucher: fleetFuelApproved ? 'FLEET-FIXTURE-001' : null })
+      }
+      if (fleetFlow && u.includes('rpc/fleet_waiting')) return j({
+        logs: !fleetFuel || fleetFuelApproved ? [] : [{ id: 'fleet-fuel-fixture', vehicle_id: fleetFuel.p_vehicle, vehicle: 'লালপুর অটো',
+          hub_name: 'Natore Sadar', kind: 'fuel', log_date: dhakaToday, amount: fleetFuel.p_amount, status: 'submitted', by_name: 'Fixture Driver' }],
+        requests: [],
+      })
       if (/rpc\/(fleet_set_crew|fleet_garage_save|fleet_approve|fleet_hub_report|fleet_request|vehicle_log_save|vehicle_configure|fleet_vehicle_save)(\?|$)/.test(u)) {
         flowCalls.push({ fn: u.split('rpc/')[1].split('?')[0], ...r.request().postDataJSON() }); return j({ posted: true, voucher: 'V-2611-00007' }) }
       if (u.includes('rpc/fleet_khoraki_post')) { flowCalls.push({ fn: 'fleet_khoraki_post', ...r.request().postDataJSON() }); return j([{ name: 'Rahim', role: 'driver', amount: 150, posted: true, voucher: 'V-2611-00008' }]) }
@@ -363,8 +395,22 @@ try {
         vehicle_id: 'v1', vehicle: 'নাটোর ট্রাক', by_name: 'Alamin Sarker', by_code: '7982', created_at: '2026-11-16T06:00:00Z', updated_at: '2026-11-16T06:00:00Z' }])
       if (u.includes('rpc/fleet_events')) return j([{ id: 'ev1', at: '2026-11-16T03:00:00Z', action: 'crew_set', role: 'driver', detail: 'খোরাকি ৳150', vehicle_id: 'v1', vehicle: 'নাটোর ট্রাক', employee: 'Alamin Sarker', employee_code: '7982', by_name: 'Owner' }])
       if (u.includes('rpc/fleet_approvers')) return j([{ code: 'vehicle.log.approve', description: null, roles: ['হাব ম্যানেজার', 'জোনাল ম্যানেজার'] }])
+      if (fleetFlow && u.includes('rpc/sorting_dispatch_board') && fleetPersona !== 'unassigned') return j([{
+        id: 'trip-fleet', route: 'Fleet fixture route', vehicle: 'Fleet fixture truck', driver: 'Fixture Driver', helper: 'Fixture Helper',
+        departed_at: tripTime, completed_at: tripCompleted ? tripTime : null, can_step: true,
+        stops: [{ position: 1, hub: 'Natore Sadar', arrived_at: tripArrived ? tripTime : null,
+          received: tripReceived, departed_at: tripCompleted ? tripTime : null, parcels: 12, bags: 2 }],
+      }])
+      if (fleetFlow && u.includes('rpc/sorting_dispatch_step')) {
+        const body = r.request().postDataJSON()
+        flowCalls.push({ fn: 'sorting_dispatch_step', ...body })
+        if (body.p_arrive && fleetPersona === 'driver' && !tripArrived) tripArrived = true
+        else if (!body.p_arrive && fleetPersona === 'helper' && tripReceived) tripCompleted = true
+        else return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'fixture step not allowed' }) })
+        return j(null)
+      }
       if (u.includes('rpc/fleet_mine') && fleetPersona === 'unassigned') return j({ functions: {}, formats: {}, vehicles: [] })
-      if (u.includes('rpc/fleet_mine') && fleetPersona === 'helper') return j({ functions: {}, formats: {},
+      if (u.includes('rpc/fleet_mine') && fleetPersona === 'helper') return j({ functions: { service: false, hub_report: false }, formats: {},
         vehicles: [{ id: 'v-helper', name: 'DEMO সহায়ক ট্রাক', reg_no: null, kind: 'truck', status: 'active', hub_id: 'h1', hub_name: 'Natore Sadar', zone_id: 'z1',
           role: 'helper', allowance: 100, since: '2026-11-01', crew: [], zone_hubs: [{ id: 'h1', name: 'Natore Sadar' }],
           garage: [], costs: [], requests: [], reports: [] }] })
@@ -611,12 +657,75 @@ try {
       if (u.includes('/rest/v1/office_bills')) return j(officeBills)
       if (u.includes('/rest/v1/office_assets') && r.request().method() === 'GET') return j(officeAssets.filter(a => !u.includes('property_id=eq.') || u.includes('property_id=eq.' + a.property_id)))
       return j([])
-    })
+    }
+    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, mockSupabase)
     const page = await ctx.newPage()
     const errors = []; page.on('pageerror', e => errors.push(String(e)))
     // The app asks with its own boxes (components/ask.tsx); a browser prompt / confirm / alert is a mistake.
     const nativeDialogs = []; page.on('dialog', d => { nativeDialogs.push(`${d.type()}: ${d.message().slice(0, 60)}`); void d.accept() })
     const fits = async where => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${size}: ${where} does not scroll sideways`)
+
+    // The work-count reminder must still reach the form if the role layout loads after the work data.
+    {
+      staffSecs = ['bill', 'accounts']
+      opsExpectedForLink = true; withOpsDeadlineCard = true; plainStaff = true; asEmployee = true
+      let releaseLayout
+      waitForStaffLayout = new Promise(resolve => { releaseLayout = resolve })
+      // Separate storage: visiting Staff as an employee writes the hub and self-service state.
+      const workCtx = await browser.newContext({ viewport, serviceWorkers: 'block' })
+      await workCtx.addInitScript(({ key, data }) => localStorage.setItem(key, data), { key: authStorageKey, data: JSON.stringify(session) })
+      await workCtx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net/, r => r.abort())
+      await workCtx.route(/supabase\.co|xzm-hub-test\.invalid/, mockSupabase)
+      const linkPage = await workCtx.newPage()
+      await linkPage.addInitScript(() => {
+        const scroll = Element.prototype.scrollIntoView
+        Element.prototype.scrollIntoView = function (...args) {
+          if (this.id === 'wf-ops') window.__workCountScrolled = true
+          return scroll.apply(this, args)
+        }
+      })
+      const workData = linkPage.waitForResponse(r => r.url().includes('/rpc/wf_ops_mine') && r.ok())
+      await linkPage.goto(`${BASE}/app/staff#wf-ops`)
+      await workData
+      await linkPage.locator('.wf-alert[href="/app/staff#wf-ops"]').waitFor()
+      await linkPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      check(await linkPage.locator('#wf-ops').count() === 0, `${size}: the form isn't mounted before the role layout is known`)
+      releaseLayout(); waitForStaffLayout = null
+      await linkPage.locator('#wf-ops').waitFor()
+      const moved = await linkPage.waitForFunction(() => window.__workCountScrolled === true, null, { timeout: 2000 }).then(() => true, () => false)
+      check(moved, `${size}: the work-count reminder scrolls to the form after the late role layout`)
+      // The role and work data can finish while the Data Entry wrapper is still hiding its children.
+      let releaseShift, shiftRequested
+      const shiftInFlight = new Promise(resolve => { shiftRequested = resolve })
+      const shiftBlocked = new Promise(resolve => { releaseShift = resolve })
+      await linkPage.route('**/rpc/data_entry_shift_mine', async route => {
+        shiftRequested()
+        await shiftBlocked
+        await route.fallback()
+      })
+      const ready = Promise.all(['wf_ops_mine', 'staff_panel_sections', 'wf_pending_counts'].map(rpc =>
+        linkPage.waitForResponse(r => r.url().includes('/rpc/' + rpc) && r.ok())))
+      await linkPage.reload()
+      await Promise.all([shiftInFlight, ready])
+      await linkPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      check(await linkPage.locator('#wf-ops').count() === 0, `${size}: the Data Entry loading state still hides the form`)
+      releaseShift()
+      await linkPage.locator('#wf-ops').waitFor()
+      const movedAfterShift = await linkPage.waitForFunction(() => window.__workCountScrolled === true, null, { timeout: 2000 }).then(() => true, () => false)
+      check(movedAfterShift, `${size}: the reminder reaches the form after Data Entry loads last`)
+      if (process.env.SHOTS) await linkPage.screenshot({ path: `${process.env.SHOTS}/${size}-staff-reminder.png` })
+      await linkPage.unroute('**/rpc/data_entry_shift_mine')
+
+      opsExpectedForLink = false
+      const noDuty = linkPage.waitForResponse(r => r.url().includes('/rpc/wf_pending_counts') && r.ok())
+      await linkPage.reload()
+      await noDuty
+      await linkPage.locator('.sp h2.sd-h').first().waitFor()
+      check(await linkPage.locator('#wf-ops, .wf-alert[href="/app/staff#wf-ops"]').count() === 0,
+        `${size}: the link does not reveal the hidden form to a worker with no reporting duty`)
+      await workCtx.close()
+      opsExpectedForLink = null; withOpsDeadlineCard = false; staffSecs = null; plainStaff = false; asEmployee = false
+    }
 
     await page.goto(`${BASE}/app/me/permissions`)
     {
@@ -1443,7 +1552,7 @@ try {
       await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp')
       check(!links.includes('/app/hub/accounts') && !links.includes('/app/hr') && !links.includes('/app/issues?tab=orders') && links.filter((l, i) => links.indexOf(l) !== i).length === 0,   // attendance has one page, listed once
         `${size}: pages that repeat another page are off the menu, and no page is listed twice`)
-      check(await page.locator('.side .ngrp[data-panel=zone] .nsec').count() === 2 && await page.locator('.side .ngrp[data-panel=hr] .nsec').count() === 6 && await page.locator('.side .ngrp[data-panel=self] .nsec').count() === 0, `${size}: the zonal panel and the HR department are split into headed parts`)
+      check(await page.locator('.side .ngrp[data-panel=zone] .nsec').count() === 2 && await page.locator('.side .ngrp[data-panel=hr] .nsec').count() === 7 && await page.locator('.side .ngrp[data-panel=self] .nsec').count() === 0, `${size}: the zonal panel and the HR department are split into headed parts`)
       if (process.env.SHOTS && size === 'pc') await page.locator('.side').screenshot({ path: `${process.env.SHOTS}/menu-super.png` })
       const extras = async () => [await page.locator('.side a.nl[href="/app/training"]').count(), await page.locator('.nodi-fab').count(), await page.locator('.side a.nl[href="/app/nodi/chat"]').count()].join()
       asEmployee = true
@@ -1670,6 +1779,14 @@ try {
     menuNow = null
     // my own khata: three parts only, then Submit
     mineOpen = true
+    await page.goto(`${BASE}/app/hub-registers`)
+    await page.locator('.hub-register-grid a[href="/app/accounts/khata?tab=expense"]').click()
+    await page.locator('.kh .da-tabs button[data-tab="expense"].on').waitFor()
+    check(await page.locator('.kh #da-expense').count() === 1, `${size}: the hub expense register opens the expense entry form in my khata`)
+    await page.goto(`${BASE}/app/hub-registers`)
+    await page.locator('.hub-register-grid a[href="/app/accounts/khata?tab=riders"]').click()
+    await page.locator('.kh .da-tabs button[data-tab="riders"].on').waitFor()
+    check(new URL(page.url()).pathname === '/app/accounts/khata', `${size}: the delivery-and-cash register opens rider entry in my khata`)
     await page.goto(`${BASE}/app/accounts/khata`); await page.waitForSelector('.kh .da-tabs', { timeout: 10000 }).catch(() => {})
     check(await page.locator('.kh .da-tabs button').count() === 3 && (await page.locator('.kh .nv-hero .big').innerText()).includes('৩৮,৫০০') && (phone ? await page.locator('.kh .nv-rows button.nv-row').count() === 1 : true), `${size}: "my khata" has riders, expenses and cash payments of the person only`)
     await page.locator('.kh .da-actionbar button', { hasText: 'সাবমিট করুন' }).click(); await page.waitForTimeout(300)
@@ -1801,12 +1918,44 @@ try {
         && await firstRow.locator('a[href^="tel:"]').count() >= 2 && await firstRow.locator('a[href*="wa.me"]').count() === 1
       : await firstRow.getByRole('button', { name: 'দেখুন' }).count() === 1 && await firstRow.locator('.row-acts').count() === 1,
       `${size}: every row has its actions menu and a View / Edit button${scCards ? ' (three-line card)' : ''}`)
-    // Company Format: one dialog for every format — it lists the actions and the zone's formats, nothing is hard-coded in the page
-    { await page.getByRole('button', { name: 'Company Format' }).first().click(); await page.waitForSelector('.cfd', { timeout: 8000 }).catch(() => {})
-      const acts = await page.locator('.cfd-pills .chip-toggle').count()
-      check(acts === 6 && await page.locator('.cfd-pills').innerText().then(t => ['Add New', 'Active', 'Inactive', 'Transfer'].every(x => t.includes(x))),
-        `${size}: Company Format opens one dialog with Add New, Active, Inactive, Transfer, the list and other formats`)
-      await page.locator('.da-modal-acts button, .modal-actions button').first().click().catch(() => {}); await page.waitForFunction(() => !document.querySelector('.cfd'), null, { timeout: 4000 }).catch(() => {}) }
+    // Company Excel and completed-work Excel have separate pages and contents.
+    { sheetsOn = true
+      const files = await ctx.newPage()
+      const writes = []
+      files.on('request', request => {
+        if (/\/rest\/v1\/(?:employees|hr_requests)(?:\?|$)|\/rpc\/hr_(?:transfer_employee|change_status|request_update|request_submit)/.test(request.url())
+          && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) writes.push(request.url())
+      })
+      await files.goto(`${BASE}/app/employee/formats/download`)
+      await files.waitForSelector('.cfd-pills .chip-toggle')
+      const actions = await files.locator('.cfd-pills .chip-toggle').allTextContents()
+      check(actions.join('|') === 'আইডি খোলা|Active|Inactive|Transfer', `${size}: company download lists the four operations`)
+      await files.getByRole('button', { name: 'Transfer', exact: true }).click()
+      const pickHub = async (combo, label) => {
+        if (await combo.evaluate(el => el.tagName === 'SELECT')) await combo.selectOption({ label })
+        else {
+          await combo.click()
+          await files.getByRole('option', { name: label, exact: true }).click()
+        }
+      }
+      const filters = files.locator('section.panel').filter({ has: files.getByRole('group', { name: 'কাজের ধরন' }) })
+      await pickHub(filters.getByRole('combobox').nth(1), 'Lalpur')
+      await files.getByRole('checkbox', { name: /Staff 01/ }).check()
+      await files.getByRole('button', { name: /Excel প্রিভিউ/ }).click()
+      const preview = files.getByRole('dialog')
+      await preview.getByText('Rahim Sheikh', { exact: true }).first().waitFor()
+      await pickHub(preview.locator('.hr-form').getByRole('combobox'), 'Natore Sadar')
+      const [company] = await Promise.all([files.waitForEvent('download'), preview.getByRole('button', { name: 'এক্সেল নামান' }).click()])
+      const companyData = readFileSync(await company.path()).toString('utf8')
+      check(company.suggestedFilename().startsWith('Transfer - 02 ') && companyData.includes('New Hub Name') && companyData.includes('Natore Sadar') && writes.length === 0,
+        `${size}: company Excel uses the template and does not apply or submit an employee change`)
+      await files.goto(`${BASE}/app/employee/records`)
+      const [system] = await Promise.all([files.waitForEvent('download'), files.getByRole('button', { name: 'সিস্টেম Excel' }).click()])
+      const systemData = readFileSync(await system.path()).toString('utf8')
+      check(system.suggestedFilename().startsWith('System-transfer-') && ['From Hub', 'Lalpur', 'To Hub', 'Natore Sadar', 'Transfer approved'].every(x => systemData.includes(x)) && writes.length === 0,
+        `${size}: completed work downloads a distinct system Excel with the original and destination hubs`)
+      await files.close()
+      sheetsOn = false }
     await page.locator('.eb-chips .chip-toggle').last().click()
     check(await staffRowsShown() === 1, `${size}: the leave chip shows who is on leave today`)
     await page.locator('.eb-chips .chip-toggle').first().click()
@@ -1927,7 +2076,8 @@ try {
       await page.locator('#sp-absent').fill('জ্বর'); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(400)
       check(flowCalls.at(-1)?.fn === 'att_self_mark' && flowCalls.at(-1)?.p_kind === 'absent' && flowCalls.at(-1)?.p_note === 'জ্বর', `${size}: "not coming" is sent with the reason`) }
     await fits('staff panel home')
-    // আমার গাড়ি: the auto driver reports a hub, puts up fuel, asks for service in the set format, and sees the garage bill
+    // আমার গাড়ি: exercise the assigned crew and manager UI with synthetic server responses.
+    fleetFlow = true
     await page.goto(`${BASE}/app/fleet/mine`)
     const fleetTabs = page.locator('.fleet-mine-tabs')
     const fleetTab = (name) => fleetTabs.getByRole('button', { name, exact: true })
@@ -1943,6 +2093,11 @@ try {
     await page.getByRole('button', { name: 'ট্রিপের কাজ দেখুন' }).click()
     await page.getByRole('heading', { name: 'শুটিং ট্রিপ' }).waitFor()
     check(await fleetTab('ট্রিপ').getAttribute('aria-pressed') === 'true', `${size}: Home opens the existing dispatch board`)
+    await page.getByRole('button', { name: 'পৌঁছেছি' }).click()
+    const waitingReceipt = page.getByRole('button', { name: 'হাবের রিসিভ বাকি' })
+    await waitingReceipt.waitFor()
+    check(await waitingReceipt.isDisabled() && flowCalls.at(-1)?.p_trip === 'trip-fleet' && flowCalls.at(-1)?.p_arrive === true,
+      `${size}: driver records arrival and cannot finish before hub receipt`)
     await fleetTab('গাড়ি ও খরচ').click()
     check((await page.locator('.fl').innerText()).includes('রহিম গ্যারেজ') && (await page.locator('.fl').innerText()).includes('V-2611-00004'), `${size}: the driver sees the garage bill and the allowance voucher`)
     await fits('my vehicle')
@@ -1969,7 +2124,19 @@ try {
       `${size}: the helper sees the assigned truck and helper label, not the driver fixture`)
     await fits('helper vehicle home')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-helper.png`, fullPage: true })
+    await fleetTab('ট্রিপ').click()
+    await waitingReceipt.waitFor()
+    check(await waitingReceipt.isDisabled(), `${size}: helper also waits for hub receipt`)
+    tripReceived = true // simulates the Hub Manager receipt coming back from the server
+    await page.getByRole('button', { name: 'আপডেট দেখুন' }).click()
+    await page.getByRole('button', { name: 'ট্রিপ শেষ করুন' }).click()
+    await page.getByText(/স্টপ সম্পন্ন/).waitFor()
+    check(flowCalls.at(-1)?.p_trip === 'trip-fleet' && flowCalls.at(-1)?.p_arrive === false,
+      `${size}: helper completes the trip after hub receipt`)
+    await fleetTab('রিপোর্ট').click()
+    check(await page.getByRole('button', { name: 'হাব রিপোর্ট দিন' }).count() === 0, `${size}: disabled hub report is hidden for helper fixture`)
     await fleetTab('গাড়ি ও খরচ').click()
+    check(await page.getByRole('button', { name: 'সার্ভিস / পার্টস চাই' }).count() === 0, `${size}: disabled service request is hidden for helper fixture`)
     await page.locator('.fl-act', { hasText: 'তেল' }).click()
     await page.waitForSelector('#fl-amount')
     await fleetTab('রিপোর্ট').evaluate(button => button.click())
@@ -1981,6 +2148,16 @@ try {
     await page.getByText('আপনার নামে এখন কোনো গাড়ি নেই।', { exact: true }).waitFor()
     await fleetTab('গাড়ি ও খরচ').click()
     check(await page.locator('.fl-act').count() === 0, `${size}: someone without a vehicle assignment is not shown expense forms`)
+    await page.goto(`${BASE}/app/fleet?tab=approve`)
+    const waitingFuel = page.locator('.fl-wait', { hasText: 'Fixture Driver' })
+    await waitingFuel.waitFor()
+    check(fleetFuel?.p_vehicle === 'v2' && fleetFuel?.p_amount === 1050, `${size}: the manager queue shows the driver's submitted fuel`)
+    await waitingFuel.getByRole('button', { name: 'অনুমোদন', exact: true }).click()
+    await page.getByText(/FLEET-FIXTURE-001/).waitFor()
+    await waitingFuel.waitFor({ state: 'hidden' })
+    check(fleetFuelApproved && flowCalls.at(-1)?.p_log === 'fleet-fuel-fixture', `${size}: approving the submitted fuel shows its voucher`)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-approval.png`, fullPage: true })
+    fleetFlow = false
     fleetPersona = 'driver'
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-panel.png`, fullPage: true })

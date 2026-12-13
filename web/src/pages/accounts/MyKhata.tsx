@@ -1,7 +1,7 @@
 // আজকের হিসাব খাতা — the khata of the person taking the accounts: riders (pickup, delivery, money),
 // expenses and cash payments they wrote themselves, then Submit. Accepting happens on the hub's page.
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { Icon } from '../../components/Icon'
 import { Combo } from '../../components/inputs'
@@ -29,7 +29,14 @@ export function MyKhata() {
   const sheet = useLoad(() => (sid ? da.sheet(sid) : Promise.resolve(null)), [sid])
   const settings = useLoad(() => da.settings(), [])
   const templates = useLoad(() => da.templates().catch(() => [] as Template[]), [])
-  const [tab, setTab] = useState<Tab>('riders')
+  const [params, setParams] = useSearchParams()
+  const section = params.get('tab')
+  const tab: Tab = section === 'expense' || section === 'payment' ? section : 'riders'
+  const setTab = (value: Tab) => setParams(current => {
+    const next = new URLSearchParams(current)
+    next.set('tab', value)
+    return next
+  }, { replace: true })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<unknown>(null)
   const choose = (h: string) => { setPicked(h); try { localStorage.setItem(HUB_KEY, h) } catch { /* private window */ } }

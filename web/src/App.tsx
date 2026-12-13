@@ -36,6 +36,7 @@ const Hubs = lazy(() => import('./pages/org/Hubs').then(m => ({ default: m.Hubs 
 const StaffList = lazy(() => import('./pages/staff/StaffList').then(m => ({ default: m.StaffList })))
 const EmployeeProfile = lazy(() => import('./pages/hr/EmployeeProfile').then(m => ({ default: m.EmployeeProfile })))
 const ImportEmployees = lazy(() => import('./pages/hr/ImportEmployees').then(m => ({ default: m.ImportEmployees })))
+const CompanyFormatDownload = lazy(() => import('./pages/hr/CompanyFormatDownload').then(m => ({ default: m.CompanyFormatDownload })))
 const FormatStudio = lazy(() => import('./pages/hr/CompanySheets').then(m => ({ default: m.FormatStudio })))
 const FieldSettings = lazy(() => import('./pages/hr/FieldSettings').then(m => ({ default: m.FieldSettings })))
 const Referrals = lazy(() => import('./pages/hr/Referrals').then(m => ({ default: m.Referrals })))
@@ -58,6 +59,9 @@ const HubManagement = lazy(() => import('./pages/hub/HubManagement').then(m => (
 const MyPermissions = lazy(() => import('./pages/MyPermissions').then(m => ({ default: m.MyPermissions })))
 const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })))
 const Sorting = lazy(() => import('./pages/sorting/Sorting').then(m => ({ default: m.Sorting })))
+const IdFilesHome = lazy(() => import('./pages/employee/IdFiles').then(m => ({ default: m.IdFilesHome })))
+const EmployeeFiles = lazy(() => import('./pages/employee/IdFiles').then(m => ({ default: m.EmployeeFiles })))
+const NewIdWizard = lazy(() => import('./pages/employee/NewIdWizard').then(m => ({ default: m.NewIdWizard })))
 const Requests = lazy(() => import('./pages/hr/Requests').then(m => ({ default: m.Requests })))
 const Duties = lazy(() => import('./pages/hr/Duties').then(m => ({ default: m.Duties })))
 const ProfileGaps = lazy(() => import('./pages/hr/ProfileGaps').then(m => ({ default: m.ProfileGaps })))
@@ -134,6 +138,8 @@ const ALL: Array<[string, () => Promise<unknown>]> = [
   ['./pages/Settings', () => import('./pages/Settings')],
   ['./pages/sorting/Sorting', () => import('./pages/sorting/Sorting')],
   ['./pages/hr/Requests', () => import('./pages/hr/Requests')],
+  ['./pages/employee/IdFiles', () => import('./pages/employee/IdFiles')],
+  ['./pages/employee/NewIdWizard', () => import('./pages/employee/NewIdWizard')],
   ['./pages/hr/Duties', () => import('./pages/hr/Duties')],
   ['./pages/hr/ProfileGaps', () => import('./pages/hr/ProfileGaps')],
   ['./pages/office/Office', () => import('./pages/office/Office')],
@@ -316,6 +322,12 @@ export default function App() {
       <Route path="/app/training" element={<Training />} />
       <Route path="/app/zonal/assistant" element={<ZonalAssistant />} />
       <Route path="/app/employee/fields" element={<FieldSettings />} />
+      <Route path="/app/employee/formats/download" element={<CompanyFormatDownload />} />
+      {/* EM-358: Employee ID & Files Management — one nested section of Employment Management (new ID wizard + the files archive). */}
+      <Route path="/app/employee/id-files" element={<IdFilesHome />} />
+      <Route path="/app/employee/id-files/new" element={<NewIdWizard />} />
+      <Route path="/app/employee/id-files/new/:id" element={<NewIdWizard />} />
+      <Route path="/app/employee/id-files/files" element={<EmployeeFiles />} />
       <Route path="/app/employee/formats" element={<FormatStudio />} />
       {/* হাজিরা খাতা: one page for staff, hub manager and zonal manager; what it shows follows the person's permissions.
           The old addresses (also inside saved notifications) lead here. */}

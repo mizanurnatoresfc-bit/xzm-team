@@ -240,3 +240,19 @@ test('employee category pages inherit a saved legacy team menu without broadenin
   assert.equal(pageState('/app/employee/profile/demo', official), 'open')
   assert.equal(pageState('/app/employee/requests', { ...acc('staff'), menu: ['/app/hr/requests'] }), 'open')
 })
+
+test('company downloads and completed employee records follow separate access grants', () => {
+  const download = '/app/employee/formats/download'
+  const records = '/app/employee/records'
+  const menu = ['/app/employee/formats', records]
+  const formatOnly = { can: canOf('hr.company_format.view'), menu }
+  const approvalsOnly = { can: canOf('hr.request.approve'), menu }
+
+  assert.equal(linkAllowed(download, formatOnly), true)
+  assert.equal(pageState(download, formatOnly), 'open')
+  assert.equal(pageState(records, formatOnly), 'no-permission')
+  assert.equal(linkAllowed(download, approvalsOnly), false)
+  assert.equal(pageState(download, approvalsOnly), 'no-permission')
+  assert.equal(pageState(records, approvalsOnly), 'open')
+  assert.equal(pageState(download, { ...formatOnly, menu: [records] }), 'not-listed')
+})

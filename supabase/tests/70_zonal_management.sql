@@ -97,8 +97,9 @@ insert into public.employee_documents (employee_id, doc_type, storage_path, file
 values (tests.id('emp_a1'), 'nid_front', 'employee/' || tests.id('emp_a1') || '/nid_front.jpg', 'nid_front.jpg', 'image/jpeg', 120000);
 
 select tests.login(tests.id('zonal_a'));
-select tests.ok(tests.row_count('select 1 from public.employee_documents') = 0,
-                'zonal manager still cannot read NID images');
+-- EM-358 (owner, 2026-12-09): the Zonal Manager verifies New ID applications, so the role now reads identity papers — of the own zone only.
+select tests.ok(tests.row_count('select 1 from public.employee_documents') = 1,
+                'zonal manager reads the NID image of the own zone''s employee (EM-358)');
 select tests.ok((select not ('nid_front' = any(missing)) and 'nid_back' = any(missing) and 'photo' = any(missing)
                         and 'signature' = any(missing) and 'cv' = any(missing)
                  from public.zm_data_completion(tests.id('zone_a')) where employee_id = tests.id('emp_a1')),

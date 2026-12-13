@@ -17,7 +17,10 @@ env:
       visible: "(জমা দিন|আবার জমা দিন|Send|Send again)"
     commands:
       - tapOn: "(পিকআপ পার্সেল সংখ্যা|Pickup parcels)"
-      - inputText: "6"
+      # 5, the same number the web hk04 test writes (scripts/role-demo/hka02_staging_web.mjs): a run that crosses midnight
+      # (Dhaka) has this flow write the new day's first entry, and an approved 6 made every hk04 run of that day read
+      # 13 instead of 12 (run 48122953200 → 48147904141, 9 Dec 2026).
+      - inputText: "5"
       - tapOn: "(পিকআপ মার্চেন্ট সংখ্যা|Pickup merchants)"
       - inputText: "2"
       - tapOn: "(রিটার্ন পার্সেল সংখ্যা|Return parcels)"
