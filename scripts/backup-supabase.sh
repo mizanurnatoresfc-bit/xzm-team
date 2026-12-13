@@ -52,7 +52,15 @@ python3 - <<'PY'
 import os
 from urllib.parse import urlsplit
 ref = os.environ["BACKUP_PROJECT_REF"]
-db = urlsplit(os.environ["SUPABASE_DB_URL"])
+# Do not include URL components or parser exception text: they can contain credentials.
+def db_error(reason):
+    raise SystemExit("Database URL must use the expected project and a direct or session connection. " + reason)
+
+try:
+    db = urlsplit(os.environ["SUPABASE_DB_URL"])
+    db_port = db.port
+except ValueError:
+    db_error("Malformed URL or port; copy the Session pooler URI, percent-encode the password.")
 r2 = urlsplit(os.environ["R2_ENDPOINT"])
 if os.environ["BACKUP_REHEARSAL"] == "1":
     for url in (db, r2, urlsplit(os.environ["BACKUP_STORAGE_ENDPOINT"])):
@@ -60,10 +68,19 @@ if os.environ["BACKUP_REHEARSAL"] == "1":
             raise SystemExit("Rehearsal endpoints must be loopback.")
     raise SystemExit(0)
 host = db.hostname or ""
-direct = host == f"db.{ref}.supabase.co" and db.port in (None, 5432)
-pooled = host.endswith(".pooler.supabase.com") and db.port in (None, 5432) and (db.username or "").endswith(f".{ref}")
-if db.scheme not in ("postgresql", "postgres") or not (direct or pooled):
-    raise SystemExit("Database URL must use the expected project and a direct or session connection.")
+if db.scheme not in ("postgresql", "postgres"):
+    db_error("Scheme must be postgresql:// or postgres://; paste the whole URI, not only the password.")
+if db_port not in (None, 5432):
+    db_error("Port must be 5432 (Session pooler), not 6543.")
+if not host:
+    db_error("Host missing; check the whole URI and encode reserved password characters.")
+if host == f"db.{ref}.supabase.co":
+    pass
+elif host.endswith(".pooler.supabase.com"):
+    if not (db.username or "").endswith(f".{ref}"):
+        db_error("Session pooler username must end with the expected project reference.")
+else:
+    db_error("Host does not match the expected project or Supabase pooler; check the URI and encode reserved password characters.")
 if r2.scheme != "https" or r2.hostname != "80d49a409ddcfa2db3c7289621ce19ba.r2.cloudflarestorage.com" or r2.path not in ("", "/") or r2.username or r2.query or r2.fragment:
     raise SystemExit("Unexpected R2 endpoint.")
 PY
