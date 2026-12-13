@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PAGE_PERMISSION_PATHS, hasPageAccess, linkAllowed, pageLinkAllowed, pageNeeds, pageState, panelLevel, tabActive } from '../src/lib/navAccess.ts'
 import { QUICK, TABS, VIEW_TABS, tabsFor } from '../src/lib/navTabs.ts'
+import { workbenchActions } from '../src/lib/smartRoleWorkbench.ts'
 
 const src = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
 const canOf = (...p) => x => p.includes(x)
@@ -255,4 +256,24 @@ test('company downloads and completed employee records follow separate access gr
   assert.equal(pageState(download, approvalsOnly), 'no-permission')
   assert.equal(pageState(records, approvalsOnly), 'open')
   assert.equal(pageState(download, { ...formatOnly, menu: [records] }), 'not-listed')
+})
+
+test('smart workbench uses existing permissions and menu layout, not new grants', () => {
+  const layout = { items: {
+    '/app/attendance': { bn: 'আজকের হাজিরা', order: -1, icon: 'clock' },
+    '/app/accounts/daily': { hide: true },
+    '/app/zonal/requests': { bn: 'Must not grant access', order: -2 },
+  }, groups: {}, secs: {} }
+  const validIcon = x => x === 'clock'
+  const manager = workbenchActions('hub', layout, to => pageLinkAllowed(to, acc('hubManager')), validIcon)
+  assert.equal(manager[0].to, '/app/attendance?view=hub')
+  assert.equal(manager[0].bn, 'আজকের হাজিরা')
+  assert.equal(manager[0].icon, 'clock')
+  assert.ok(!manager.some(x => x.to === '/app/accounts/daily'))
+  const denied = workbenchActions('zone', layout, to => pageLinkAllowed(to, acc('rider')), validIcon)
+  assert.ok(!denied.some(x => x.to === '/app/zonal/requests'))
+  const unavailable = workbenchActions('hub', layout, to => pageLinkAllowed(to, acc('hubManager', null, { menuUnavailable: true })), validIcon)
+  assert.deepEqual(unavailable, [])
+  const limited = workbenchActions('hub', layout, to => pageLinkAllowed(to, acc('hubManager', ['/app/staff/list'])), validIcon)
+  assert.deepEqual(limited.map(x => x.to), ['/app/staff/list'])
 })
