@@ -9,7 +9,19 @@ const values = (front, back = '') => Object.fromEntries(Object.entries(extractNi
 
 test('smart card: label above the value, a stray mark from the photo edge before the Bangla name', () => {
   assert.deepEqual(values('গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম\n| মোঃ নমুনা রহমান\nName\nMD NOMUNA RAHMAN\nপিতা\nমোঃ কল্পিত আলী\nDate of Birth 15 Mar 1992\nNID No. 123 456 7890'),
-    { full_name_bn: 'মোঃ নমুনা রহমান', full_name: 'MD NOMUNA RAHMAN', date_of_birth: '1992-03-15', nid_number: '1234567890' })
+    { full_name_bn: 'মোঃ নমুনা রহমান', full_name: 'MD NOMUNA RAHMAN', father_name: 'মোঃ কল্পিত আলী', date_of_birth: '1992-03-15', nid_number: '1234567890' })
+})
+test('parents: both layouts, each in its own box; a spouse, or a name that only begins like the label, is never a parent', () => {
+  assert.deepEqual(values('নাম\nমোঃ নমুনা রহমান\nপিতা\n| মোঃ কল্পিত আলী\nমাতা\nমোছাঃ কল্পিতা বেগম |\nNID No. 123 456 7890'),
+    { full_name_bn: 'মোঃ নমুনা রহমান', father_name: 'মোঃ কল্পিত আলী', mother_name: 'মোছাঃ কল্পিতা বেগম', nid_number: '1234567890' })
+  assert.deepEqual(values('নাম: মোছাঃ নমুনা খাতুন\nপিতা: মোঃ কল্পিত মিয়া\nমাতা: মোছাঃ কল্পিতা খাতুন\nস্বামী: মোঃ অন্য কেউ'),
+    { full_name_bn: 'মোছাঃ নমুনা খাতুন', father_name: 'মোঃ কল্পিত মিয়া', mother_name: 'মোছাঃ কল্পিতা খাতুন' }, 'a husband is not read as a parent')
+  assert.deepEqual(values("Father's Name: SAMPLE FATHER\nMother Name: SAMPLE MOTHER"), { father_name: 'SAMPLE FATHER', mother_name: 'SAMPLE MOTHER' })
+  assert.deepEqual(values('নাম\nমাতাব্বর নমুনা আলী'), { full_name_bn: 'মাতাব্বর নমুনা আলী' }, 'a name that begins with the letters of a label is a value')
+  assert.deepEqual(values('পিতা\nমাতা\nমোছাঃ কল্পিতা বেগম'), { mother_name: 'মোছাঃ কল্পিতা বেগম' }, 'an empty label never takes the next label as its value')
+  assert.deepEqual(values('পিতা: মোঃ ক4পিত আলী'), {}, 'a parent name with a wrong character inside is not guessed')
+  const two = extractNidText('পিতা: মোঃ কল্পিত আলী', 'পিতা: মোঃ অন্য আলী', today)
+  assert.deepEqual([two.conflicts, two.suggestions.father_name], [['father_name'], undefined], 'two different readings are a conflict, not a choice')
 })
 test('stray marks at the ends of a labelled line are dropped; nothing inside a value is repaired', () => {
   assert.deepEqual(values('= নাম: মোছাঃ নমুনা খাতুন |\n_ Name: MST. NOMUNA KHATUN ~\n| Date of Birth: 02 Jan 1985 |\n» ID NO: 19856912345678901 «'),

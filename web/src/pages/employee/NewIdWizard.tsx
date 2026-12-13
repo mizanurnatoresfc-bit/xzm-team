@@ -24,7 +24,7 @@ import { WARN_TEXT, ocrWarnings } from '../../lib/nidCheck'
 import { forOcr, prepareCard, preparePhoto } from '../../lib/paperImage'
 import { srcParts, type SheetCol } from '../../lib/companySheet'
 import type { CompanyFormatPerson, EmployeeManagementAccess } from '../../lib/hr'
-import { mergeForm, newIdApi, newIdFriendly, pickBoxes, type Boxes, type Loaded } from '../../lib/newIdApi'
+import { isDuplicateNid, mergeForm, newIdApi, newIdFriendly, pickBoxes, type Boxes, type Loaded } from '../../lib/newIdApi'
 import { usePrefs } from '../../lib/prefs'
 import { shrinkImage } from '../../lib/shrinkImage'
 import { customFields } from '../../lib/staffAdmin'
@@ -35,6 +35,10 @@ import './id-files.css'
 
 const HOME = '/app/employee/id-files'
 const draftKey = (id?: string) => `employee.new-id.${id ?? 'new'}`
+// The hub of the last application this person opened on this phone (an id, nothing personal): the next one starts with it chosen.
+const hubKey = (me?: string) => `xzm_new_id_hub:${me ?? ''}`
+const lastHub = (me?: string) => { try { return (me && localStorage.getItem(hubKey(me))) || '' } catch { return '' } }
+const keepHub = (me: string | undefined, hub: string) => { try { if (me && hub) localStorage.setItem(hubKey(me), hub) } catch { /* private window: nothing kept, no harm */ } }
 
 export function NewIdWizard() {
   const { id } = useParams()
@@ -61,7 +65,7 @@ export function NewIdWizard() {
 
   const app = data?.application
   const open = !id || (!!data?.mine && (!app || app.status === 'draft' || app.status === 'returned'))
-  if (!open && data) return shell(<StatusView data={data} boxes={base.data.boxes} canDecide={access.data.can.decide_requests} canFormat={access.data.can.company_format}
+  if (!open && data) return shell(<StatusView data={data} boxes={base.data.boxes} canDecide={access.data.can.decide_requests} canFormat={access.data.can.company_format} canNew={access.data.can.request_new}
     onChanged={() => void got.reload()} />)
   if (!access.data.can.request_new) return shell(<p className="da-error" role="alert">{L('নতুন আইডির আবেদন করার অনুমতি আপনার নেই।', 'You may not open a New ID application.')}</p>)
   return shell(<WizardForm key={id ?? 'new'} id={id} loaded={data} allBoxes={base.data.boxes} myEmployee={base.data.myEmployee}
@@ -82,7 +86,9 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   // what OCR filled and the preparer's check of it move with the page to the server draft's address (the device draft older than the server's
   // save is dropped there, so the tick would otherwise be lost while the boxes still ask for it)
   const moved = useLocation().state as { auto?: OcrBox[]; verified?: boolean } | null
-  const [first] = useState(() => mergeForm(today, { ...(loaded?.form ?? (hubIds.length === 1 ? { hub: hubIds[0] } : {})), ...(moved?.verified ? { verified: true } : {}) }))
+  // one hub: it is chosen. Several hubs: the one this person used last time on this phone is chosen (it can be changed on step 4)
+  const [first] = useState(() => { const last = lastHub(session?.user.id)
+    return mergeForm(today, { ...(loaded?.form ?? (hubIds.length === 1 ? { hub: hubIds[0] } : hubIds.includes(last) ? { hub: last } : {})), ...(moved?.verified ? { verified: true } : {}) }) })
   // the device keeps only what is not private; identity, date of birth, address and pay stay in memory until the step is saved on the server
   const draft = useDraft<NewIdForm>(draftKey(id), forDevice(first))
   const [secret, setSecret] = useState<SecretPart>(() => secretOf(first))
@@ -107,8 +113,18 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   const [auto, setAutoState] = useState<Set<OcrBox>>(() => new Set(carried ?? []))
   const autoRef = useRef(auto)
   const setAuto = (fn: Set<OcrBox> | ((a: Set<OcrBox>) => Set<OcrBox>)) => { const to = typeof fn === 'function' ? fn(autoRef.current) : fn; autoRef.current = to; setAutoState(to) }
-  const [ocr, setOcr] = useState<{ side: Side; p: number; stage: OcrStage } | null>(null)
+  // the sides being read now (the engine reads one at a time; the other waits its turn). Nothing on the page waits for a reading:
+  // the other side, the photo and the next steps go on meanwhile, and what the reading gives is laid over the form when it ends.
+  const [ocr, setOcr] = useState<Partial<Record<Side, { p: number; stage: OcrStage | 'wait' }>>>({})
+  const reading = !!(ocr.front || ocr.back)
+  const reads = useRef(new Set<Promise<void>>())
+  const doneRead = (side: Side) => setOcr(o => { if (!o[side]) return o; const x = { ...o }; delete x[side]; return x })
+  // a draft made on the server whose first save did not finish (dropped network, a number already on file): the next try goes on with it
+  const opened = useRef<string | null>(null)
+  const sending = useRef(false)
   const [ocrNote, setOcrNote] = useState('')
+  // the last reading that ended (a count, never its text): told on whichever step the person has moved on to
+  const [readDone, setReadDone] = useState<{ n: number; side: Side; found: number }>({ n: 0, side: 'front', found: 0 })
   // #383: how the reading of each side ended (which boxes it gave, or which part failed), and the picture itself (memory only) for "scan again"
   const [scan, setScan] = useState<Partial<Record<Side, { found: OcrBox[]; fail?: OcrFailure | 'nothing' }>>>({})
   const cardFile = useRef<Partial<Record<Side, File>>>({})
@@ -128,7 +144,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   const departments = o.data?.departments ?? []
   const askDepartment = !!position && !position.department_id && departments.length > 0
   const docs = new Set([...papers.map(p => p.doc_type), ...Object.keys(pending)])
-  const ctx: StepCtx = { admin, managers: (managers.data?.length ?? 0) > 0, askDepartment, docs, blood: !!boxes.blood, today, ocr: auto.size > 0 }
+  const ctx: StepCtx = { admin, managers: (managers.data?.length ?? 0) > 0, askDepartment, docs, blood: !!boxes.blood, today, ocr: auto.size > 0, reading: !!ocr.front }
   const errors: Errors = { ...stepErrors(steps.step, f, ctx), ...(steps.step === STEP.personal && dups.data?.length ? { mobile: L('এই মোবাইল নম্বরে আগে থেকেই একজন কর্মী বা আবেদন আছে', 'A person or application already uses this number') } : {}) }
   const show = tried.has(steps.step)
   const E = (k: string) => (show ? errors[k] ?? null : null)
@@ -151,7 +167,16 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   }, [o.data])
   useEffect(() => { body.current?.scrollIntoView({ block: 'start' }) }, [steps.step])
   // nothing read from a card outlives the page
-  useEffect(() => () => { ocrText.current = { front: '', back: '' }; cardFile.current = {}; stopOcr() }, [])
+  useEffect(() => () => { ocrText.current = { front: '', back: '' }; cardFile.current = {}; scanNo.current.front++; scanNo.current.back++; stopOcr() }, [])
+
+  // the card finished reading while the person was already on a later step: say so there (a count only — never what was read)
+  useEffect(() => {
+    if (!readDone.n || steps.step === STEP.identity) return
+    const name = L(...SIDE[readDone.side])
+    toast(readDone.found ? L(`${name} পড়া শেষ — ${n(readDone.found)}টি তথ্য বসানো হয়েছে, মিলিয়ে দেখুন`, `${name} read — ${readDone.found} details filled, check them`)
+      : L(`${name} থেকে লেখা পড়া যায়নি — ধাপ ১-এ আবার স্ক্যান করুন বা হাতে লিখুন`, `${name} could not be read — scan again on step 1 or type the details`))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readDone.n])
 
   const names = { position: position?.name ?? '', hub: (o.data?.hubs ?? []).find(h => h.id === f.hub)?.name ?? '' }
   const department = position?.department_id || f.department || (departments.length === 1 ? departments[0].id : null)
@@ -166,13 +191,17 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   }
 
   async function persist(): Promise<string | null> {
-    if (id) { await newIdApi.save(id, f, department, boxes, values.current); return id }
+    if (id) { await newIdApi.save(id, f, department, boxes, values.current); keepHub(session?.user.id, f.hub); return id }
     // one hub known from the start (a hub's own manager): the server draft is made now, so nothing typed lives only on this phone.
     // The hub is picked later (several hubs): the draft is made when the employment step is saved, as before.
     const early = steps.step < OPEN_AFTER_STEP
-    if (early && !f.hub) return null
-    const made = early ? await newIdApi.draft(f.hub) : await newIdApi.open(f, department)
+    // the page moves to the draft's own address once it is made, which starts the page again: while a card is still being read the early
+    // draft waits for the next step, so the reading is never dropped
+    if (early && (!f.hub || reads.current.size > 0)) return null
+    const made = opened.current ?? (early ? await newIdApi.draft(f.hub) : await newIdApi.open(f, department))
     if (!made) return null
+    opened.current = made
+    keepHub(session?.user.id, f.hub)
     if (session) { writeDraft(`${session.user.id}:${draftKey(made)}`, forDevice(f)); removeDraft(`${session.user.id}:${draftKey()}`) }
     await newIdApi.save(made, f, department, boxes, [])
     const left = await sendPending(made)
@@ -181,19 +210,39 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     return made
   }
 
+  /** An earlier step may have been left while its card was still being read. What the reading did not give (the number), or gave and nobody
+   *  has checked yet, is asked for on its own step before the work goes further. Returns true when the page went back. */
+  function goBackIfOwed(form: NewIdForm, c: StepCtx): boolean {
+    const owed = firstBadStep(form, c, steps.step)
+    if (owed < 0) return false
+    setTried(t => new Set(t).add(owed)); steps.go(owed)
+    window.setTimeout(() => focusFirstInvalid(body.current), 60)
+    return true
+  }
   async function next() {
     setErr(''); setTried(t => new Set(t).add(steps.step))
     if (Object.keys(errors).length) { window.setTimeout(() => focusFirstInvalid(body.current), 30); return }
+    if (goBackIfOwed(f, ctx)) return
     setBusy('save')
     try {
+      // the step that opens the server draft moves the page to the draft's address: a reading still in flight is allowed to end first,
+      // and what it gave is looked at before anything is sent
+      if (!id && steps.step >= OPEN_AFTER_STEP && reads.current.size) {
+        await Promise.allSettled([...reads.current])
+        if (goBackIfOwed(latest.current, { ...ctx, reading: false, ocr: autoRef.current.size > 0 })) return
+      }
       const saved = await persist()
-      if (saved && !id) { draft.clear(); nav(`${HOME}/new/${saved}?step=${steps.step + 2}`, { replace: true, state: { auto: [...autoRef.current], verified: f.verified } }); return }
+      if (saved && !id) { draft.clear(); nav(`${HOME}/new/${saved}?step=${steps.step + 2}`, { replace: true, state: { auto: [...autoRef.current], verified: latest.current.verified } }); return }
       if (!saved && !id && steps.step >= OPEN_AFTER_STEP) return
       steps.next()
-    } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
+    } catch (x) {
+      setErr(newIdFriendly(x))
+      // a number that is already on file is corrected where it was given
+      if (isDuplicateNid(x) && steps.step !== STEP.identity) steps.go(STEP.identity)
+    } finally { setBusy('') }
   }
   async function goBackTo(target: number) {
-    if (busy || ocr || target < 0 || target >= steps.step) return
+    if (busy || target < 0 || target >= steps.step) return
     setErr('')
     if (id) {
       setBusy('save')
@@ -209,10 +258,14 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
    *  Starts by itself when a card picture is kept; "scan again" calls it with the same picture. */
   async function readCard(side: Side, file: File) {
     if (!file.type.startsWith('image/')) return
+    // counted as "in flight" from this very call until it ends, whatever way it ends (the step that opens the server draft waits for it)
+    let ended = () => {}
+    const run = new Promise<void>(ok => { ended = ok })
+    reads.current.add(run)
     const no = forget(side), stale = () => no !== scanNo.current[side]
     cardFile.current[side] = file
-    const progress = (p: number, stage: OcrStage) => { if (!stale()) setOcr({ side, p, stage }) }
-    setOcr({ side, p: 0, stage: 'engine' })
+    const progress = (p: number, stage: OcrStage) => { if (!stale()) setOcr(o => ({ ...o, [side]: { p, stage } })) }
+    setOcr(o => ({ ...o, [side]: { p: 0, stage: 'wait' } }))
     try {
       // a grey, contrast-stretched copy reads better; it is made in memory and dropped after reading
       let read = await readImage(await forOcr(file).catch(() => file), 'ben+eng', progress)
@@ -236,10 +289,11 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       put(form); setAuto(filled)
       const found = Object.keys(mine.suggestions) as OcrBox[]
       setScan(x => ({ ...x, [side]: found.length ? { found } : { found, fail: 'nothing' } }))
+      setReadDone(d => ({ n: d.n + 1, side, found: found.length }))
       setOcrNote([...got.conflicts.map(c => L(`মেলেনি: ${OCR_BOX[c][0]} — হাতে লিখুন`, `Did not match: ${OCR_BOX[c][1]} — type it`)), ...warn.map(w => `⚠ ${L(...WARN_TEXT[w])}`)].join(' · '))
     } catch (x) {
-      if (!stale()) setScan(s => ({ ...s, [side]: { found: [], fail: x instanceof OcrError ? x.kind : 'image' } }))
-    } finally { if (!stale()) setOcr(o => (o?.side === side ? null : o)) }
+      if (!stale()) { setScan(s => ({ ...s, [side]: { found: [], fail: x instanceof OcrError ? x.kind : 'image' } })); setReadDone(d => ({ n: d.n + 1, side, found: 0 })) }
+    } finally { reads.current.delete(run); ended(); if (!stale()) doneRead(side) }
   }
 
   /** A side whose picture is replaced (or read again) starts clean: its earlier text, its result line and the boxes that reading had
@@ -287,7 +341,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     if ((type === 'nid_front' || type === 'nid_back') && f.identity === 'nid') {
       const side: Side = type === 'nid_front' ? 'front' : 'back'
       if (small.type.startsWith('image/')) void readCard(side, small)
-      else { forget(side); delete cardFile.current[side]; setOcr(o => (o?.side === side ? null : o)); setScan(x => ({ ...x, [side]: { found: [], fail: 'image' } })) }
+      else { forget(side); delete cardFile.current[side]; doneRead(side); setScan(x => ({ ...x, [side]: { found: [], fail: 'image' } })) }
     }
   }
 
@@ -326,32 +380,35 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     return v?.trim() ? v.trim() : undefined
   }
 
+  /** One press sends the application: the preview above is the check. A second press (a double tap, a slow network) does nothing while
+   *  the first is still going; after a dropped network the same button finishes what is left without doing anything twice. */
   async function submit() {
+    if (sending.current) return
     setErr(''); setGaps([]); setTried(new Set([0, 1, 2, 3, 4, 5]))
-    const bad = firstBadStep(f, ctx)
+    // everything is asked for before sending — also the number of a card that is still being read
+    const bad = firstBadStep(f, { ...ctx, reading: false })
     if (bad >= 0) { steps.go(bad); window.setTimeout(() => focusFirstInvalid(body.current), 60); return }
     if (!id) return
+    sending.current = true
     setBusy('submit')
     try {
       await newIdApi.save(id, f, department, boxes, values.current)
       // the database's own list of what an ID needs; the salary line is written in the next call
       const missing = (await newIdApi.missing(id)).filter(x => x !== 'basic_salary')
       if (missing.length) { setGaps(missing); return }
-      const yes = await confirm.ask({ title: L('জমা দেওয়ার আগে দেখে নিন', 'Check before sending'), ok: L('হ্যাঁ, আবেদন জমা দিন', 'Yes, send'),
-        message: L('জমা দিলে আবেদনটি জোনাল ম্যানেজারের কাছে যাবে। অনুমোদন না হওয়া পর্যন্ত আইডি চালু হবে না।', 'The application goes to the zonal manager. No ID is active until it is approved.'),
-        rows: [[L('নাম', 'Name'), f.full_name], [L('মোবাইল', 'Mobile'), cleanPhone(f.mobile)], [L('হাব', 'Hub'), names.hub], [L('পদবি', 'Post'), names.position],
-          ['Basic', f.basic], [L('কারণ', 'Reason'), f.reason]] })
-      if (!yes) return
       const done = await newIdApi.submit(id, f, names, loaded?.salary ?? null)
       draft.clear()
       toast(L(`আবেদন জমা হয়েছে · ${done.request.request_no}`, `Sent · ${done.request.request_no}`))
       onSent()
-    } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
+    } catch (x) {
+      setErr(newIdFriendly(x))
+      if (isDuplicateNid(x)) steps.go(STEP.identity)
+    } finally { sending.current = false; setBusy('') }
   }
 
   const gapLabel = (x: string) => (x.startsWith('document:') ? DOC_TYPE[x.slice(9)] ?? x : x === 'reporting_manager' ? 'রিপোর্টিং ম্যানেজার' : MISSING[x] ?? x.replace(/^field:/, ''))
   const paper = (type: string) => papers.find(p => p.doc_type === type)
-  const tile = (type: string, label: string) => <PaperTile type={type} label={label} doc={paper(type)} local={pending[type]} busy={busy === type || (!!ocr && (type === 'nid_front' || type === 'nid_back'))}
+  const tile = (type: string, label: string) => <PaperTile type={type} label={label} doc={paper(type)} local={pending[type]} busy={busy === type}
     error={E(type)} onPick={x => void look(type, label, x)} />
   const money = (k: 'basic' | 'conveyance' | 'commission', label: string, required = false) =>
     <Field label={label} required={required} error={E(k)} hint={required ? L('জানা না থাকলে ফাঁকা নয় — 0 লিখুন', 'Type 0 when there is none') : L('জানা না থাকলে ফাঁকা রাখুন', 'Leave empty when not known')}>
@@ -381,13 +438,16 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
           {f.identity === 'nid' ? <>{tile('nid_front', L('এনআইডি — সামনে', 'NID Front Picture'))}{tile('nid_back', L('এনআইডি — পেছনে', 'NID Back Picture'))}</>
             : tile('birth_certificate', L('জন্ম নিবন্ধনের ছবি', 'Birth Certificate Picture'))}
         </div>
-        {ocr && <div className="nid-scan" role="status" data-scan={ocr.side}>
-          <span className="small">{L(...SIDE[ocr.side])} — {ocr.stage === 'engine' ? L('OCR টুল তৈরি হচ্ছে (প্রথমবার একটু সময় লাগে)…', 'Getting the reader ready (the first time takes a little)…') : L('লেখা পড়া হচ্ছে…', 'Reading the text…')} {n(Math.round(ocr.p * 100))}%</span>
-          <progress max={100} value={Math.round((ocr.stage === 'engine' ? ocr.p * 0.5 : 0.5 + ocr.p * 0.5) * 100)} /></div>}
+        {(['front', 'back'] as const).map(side => { const now = ocr[side]; return now && <div key={side} className="nid-scan" role="status" data-scan={side} data-reading={now.stage}>
+          <span className="small">{L(...SIDE[side])} — {now.stage === 'wait' ? L('অপেক্ষায় — অন্য দিকটি পড়া শেষ হলেই শুরু হবে…', 'Waiting — starts when the other side is read…')
+            : now.stage === 'engine' ? L('OCR টুল তৈরি হচ্ছে (প্রথমবার একটু সময় লাগে)…', 'Getting the reader ready (the first time takes a little)…') : L('লেখা পড়া হচ্ছে…', 'Reading the text…')} {now.stage === 'wait' ? '' : `${n(Math.round(now.p * 100))}%`}</span>
+          <progress max={100} value={Math.round((now.stage === 'wait' ? 0 : now.stage === 'engine' ? now.p * 0.5 : 0.5 + now.p * 0.5) * 100)} /></div> })}
+        {reading && <p className="muted small" role="note" data-ocr-go>{L('পড়া শেষ হওয়ার অপেক্ষা করতে হবে না — অন্য দিকের ছবি দিন বা “সেভ করে পরের ধাপ” চেপে কর্মীর ছবি তুলুন; পড়া শেষ হলে তথ্য নিজে বসে যাবে।',
+          'No need to wait — add the other side or press Save & next and take the employee photo; the details fill in by themselves when the reading ends.')}</p>}
         {f.identity === 'nid' && (['front', 'back'] as const).map(side => {
-          const r = scan[side]; if (!r || ocr?.side === side) return null
+          const r = scan[side]; if (!r || ocr[side]) return null
           const type = side === 'front' ? 'nid_front' : 'nid_back', name = L(...SIDE[side])
-          const missing = SIDE_BOXES[side].filter(k => !r.found.includes(k) && !f[k].trim())
+          const missing = SIDE_NEEDED[side].filter(k => !r.found.includes(k) && !f[k].trim())
           const again = !!r.fail || missing.length > 0
           return <div key={side} className={`nid-scan ${r.fail ? 'bad' : 'ok'}`} role="status" data-scan={side} data-result={r.fail ?? 'ok'}>
             {r.fail
@@ -396,11 +456,11 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
                 <ul>{r.found.map(k => <li key={k} className="small"><span className="muted">{L(...OCR_BOX[k])}:</span> {f[k]}</li>)}</ul></>}
             {!r.fail && missing.length > 0 && <span className="small muted">{L('পড়া যায়নি', 'Not read')}: {missing.map(k => L(...OCR_BOX[k])).join(', ')}</span>}
             {again && <span className="nid-paper-btns">
-              {cardFile.current[side] && <button type="button" className="secondary small" disabled={!!busy || !!ocr} onClick={() => void readCard(side, cardFile.current[side]!)}>{L('আবার স্ক্যান করুন', 'Retry scan')}</button>}
-              <label className="btn-file"><input type="file" accept="image/*" capture="environment" disabled={!!busy || !!ocr} aria-label={`${name} — retake`}
+              {cardFile.current[side] && <button type="button" className="secondary small" disabled={!!busy} onClick={() => void readCard(side, cardFile.current[side]!)}>{L('আবার স্ক্যান করুন', 'Retry scan')}</button>}
+              <label className="btn-file"><input type="file" accept="image/*" capture="environment" disabled={!!busy} aria-label={`${name} — retake`}
                 onChange={e => { void look(type, L(...DOC_SIDE[side]), e.target.files?.[0]); e.target.value = '' }} /><Icon name="camera" size={16} />{L('আবার ছবি তুলুন', 'Retake photo')}</label></span>}
           </div> })}
-        {ocrNote && !ocr && <p className="notice small" role="status">{ocrNote}</p>}
+        {ocrNote && !reading && <p className="notice small" role="status">{ocrNote}</p>}
         <div className="hr-form nid-form">
           <Field label={f.identity === 'nid' ? L('এনআইডি নম্বর', 'NID Number') : L('জন্ম নিবন্ধন নম্বর', 'Birth Certificate Number')} required error={E('nid_number')} note={fromCard('nid_number')}
             hint={L('একই নম্বরে আরেকটি আবেদন বা কর্মী থাকলে সেভ হবে না', 'A number that is already on file is refused')}>
@@ -411,10 +471,14 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
         <p className="muted small">{L('ছবিগুলো ব্যক্তিগত ভান্ডারে থাকে; অনুমতি থাকা ব্যক্তিই অল্প সময়ের লিংকে দেখতে পারেন।', 'Photos stay in private storage; only allowed people open them, through short-lived links.')}</p>
         <div className="nid-papers">{tile('photo', L('কর্মীর ছবি', 'Employee Picture'))}</div></>}
 
+      {steps.step !== STEP.identity && reading && <p className="notice small" role="status" data-ocr-bg>{L('কার্ডের লেখা এখনো পড়া হচ্ছে — কাজ চালিয়ে যান; শেষ হলে ফাঁকা ঘরগুলো নিজে পূরণ হবে (আপনার লেখা কিছু বদলাবে না)।',
+        'The card is still being read — carry on; empty boxes fill in when it ends (nothing you typed is changed).')}</p>}
       {steps.step === STEP.personal && <div className="hr-form nid-form">
         {auto.size > 0 && <p className="notice small wide">{L('“কার্ড থেকে” লেখা ঘরগুলো কার্ড পড়ে বসানো — কার্ডের সাথে মিলিয়ে ভুল থাকলে ঠিক করুন।', 'Boxes marked "from the card" were filled by OCR — check them against the card and correct any mistake.')}</p>}
         <Field label={L('নাম (ইংরেজি)', 'Name')} required error={E('full_name')} note={fromCard('full_name')}><input autoComplete="off" value={f.full_name} onChange={e => typed('full_name', e.target.value)} placeholder="Md. Rahim Uddin" /></Field>
         <Field label={L('নাম (বাংলা)', 'Name (Bangla)')} note={fromCard('full_name_bn')}><input autoComplete="off" value={f.full_name_bn} onChange={e => typed('full_name_bn', e.target.value)} /></Field>
+        <Field label={L('পিতার নাম', "Father's name")} note={fromCard('father_name')}><input autoComplete="off" value={f.father_name} onChange={e => typed('father_name', e.target.value)} /></Field>
+        <Field label={L('মাতার নাম', "Mother's name")} note={fromCard('mother_name')}><input autoComplete="off" value={f.mother_name} onChange={e => typed('mother_name', e.target.value)} /></Field>
         <Field label={L('ফোন নম্বর', 'Phone Number')} required error={E('mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.mobile} onChange={e => set('mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
         <Field label={L('বিকল্প ফোন নম্বর', 'Alternative Phone Number')} required error={E('alt_mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.alt_mobile} onChange={e => set('alt_mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
         {boxes.blood && <Field label={L('রক্তের গ্রুপ', 'Blood Group')} required error={E('blood_group')}><select value={f.blood_group} onChange={e => set('blood_group', e.target.value)}>
@@ -464,12 +528,13 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
             [STEP.photo, L('ছবি ও কাগজ', 'Pictures'), docs.size ? [...docs].map(t => DOC_TYPE[t] ?? t).join(', ') : '—'],
             [STEP.personal, L('ব্যক্তি', 'Person'), `${f.full_name}${f.full_name_bn ? ` (${f.full_name_bn})` : ''} · ${cleanPhone(f.mobile)} · ${cleanPhone(f.alt_mobile)} · ${dmy(f.date_of_birth)}${f.blood_group ? ` · ${boxes.blood?.options.find(x => x.value === f.blood_group)?.label ?? f.blood_group}` : ''}`],
             [STEP.personal, L('ঠিকানা', 'Address'), f.permanent_address],
+            ...(f.father_name.trim() || f.mother_name.trim() ? [[STEP.personal, L('পিতা ও মাতা', 'Parents'), [f.father_name.trim(), f.mother_name.trim()].filter(Boolean).join(' · ')] as [number, string, string]] : []),
             [STEP.employment, L('হাব ও পদবি', 'Hub & post'), `${names.hub} · ${names.position}${position ? ` (${admin ? 'Admin' : 'Rider / Staff'})` : ''} · ${L('যোগদান', 'joins')} ${dmy(f.joining_date)}${f.email ? ` · ${f.email}` : ''}`],
             [STEP.employment, L('রেফারেন্স', 'Reference'), `${f.ref_name}${f.ref_code ? ` (ID: ${f.ref_code})` : ''}`],
             [STEP.pay, L('বেতন ও কমিশন', 'Salary & commission'), [`Basic ${f.basic || '—'}`, `Conveyance ${f.conveyance || '—'}`, `Commission ${f.commission || '—'}`,
               ...PAY_EXTRAS.map(x => `${x.head} ${f.extras[x.key] || '—'}`)].join(' · ')],
           ] as Array<[number, string, string]>).map(([step, k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd>
-            <button type="button" className="link" disabled={!!busy || !!ocr} onClick={() => void goBackTo(step)}>{L('বদলান', 'Edit')}</button></div>)}
+            <button type="button" className="link" disabled={!!busy} onClick={() => void goBackTo(step)}>{L('বদলান', 'Edit')}</button></div>)}
         </dl>
         <div className="hr-form nid-form">
           <Field wide label={L('কারণ (Reason)', 'Reason')} required error={E('reason')}><textarea rows={2} value={f.reason} onChange={e => set('reason', e.target.value)} placeholder={L('যেমন: নতুন রুটে রাইডার দরকার', 'e.g. a rider is needed for a new route')} /></Field>
@@ -477,21 +542,23 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
         </div>
         {access.can.company_format && id && <div className="nid-excel">
           <button type="button" className="secondary" disabled={!!busy} onClick={() => void openExcel()}><Icon name="xls" size={16} />{busy === 'excel' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('কোম্পানির ২৫ কলামের Excel ডাউনলোড', 'Download company 25-column Excel')}</button>
-          <button type="button" className="secondary" disabled={!!busy || !!ocr} onClick={() => void openPdf()}><Icon name="file" size={16} />{busy === 'pdf' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('খসড়া আবেদন PDF ডাউনলোড', 'Download draft application PDF')}</button>
+          <button type="button" className="secondary" disabled={!!busy || reading} onClick={() => void openPdf()}><Icon name="file" size={16} />{busy === 'pdf' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('খসড়া আবেদন PDF ডাউনলোড', 'Download draft application PDF')}</button>
           <span className="muted small">{L('শুধু ডাউনলোড — এতে আবেদন জমা হয় না। PDF-এ পরিচয় নম্বর আংশিক ঢাকা এবং মূল ছবি সংযুক্ত নয়।', 'Download only — this does not submit the application. PDF masks the identity number and excludes original images.')}</span></div>}
         {gaps.length > 0 && <div className="da-error" role="alert"><b>{L('জমা দিতে আরও লাগবে:', 'Still needed:')}</b>
-          <ul>{gaps.map(g => <li key={g}>{gapLabel(g)}{g === 'department' && !departments.length ? L(' — এই পদের বিভাগ ঠিক করা নেই; “প্রতিষ্ঠান” পাতায় পদবির বিভাগ বসাতে হবে', ' — this post has no department; set it on the Organisation page') : ''} <button type="button" className="link" disabled={!!busy || !!ocr} onClick={() => void goBackTo(missingStep(g))}>{L(`ধাপ ${n(missingStep(g) + 1)}-এ যান`, `Go to step ${missingStep(g) + 1}`)}</button></li>)}</ul></div>}
+          <ul>{gaps.map(g => <li key={g}>{gapLabel(g)}{g === 'department' && !departments.length ? L(' — এই পদের বিভাগ ঠিক করা নেই; “প্রতিষ্ঠান” পাতায় পদবির বিভাগ বসাতে হবে', ' — this post has no department; set it on the Organisation page') : ''} <button type="button" className="link" disabled={!!busy} onClick={() => void goBackTo(missingStep(g))}>{L(`ধাপ ${n(missingStep(g) + 1)}-এ যান`, `Go to step ${missingStep(g) + 1}`)}</button></li>)}</ul></div>}
       </>}
       {err && <p className="da-error" role="alert">{err}</p>}
     </section>
-    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setPending({}); setAuto(new Set()); ocrText.current = { front: '', back: '' }; cardFile.current = {}; scanNo.current.front++; scanNo.current.back++; setOcr(null); setScan({}); setOcrNote(''); setTried(new Set()); if (!id) steps.go(0) } }} />
+    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setPending({}); setAuto(new Set()); ocrText.current = { front: '', back: '' }; cardFile.current = {}; scanNo.current.front++; scanNo.current.back++; setOcr({}); setScan({}); opened.current = null; setOcrNote(''); setTried(new Set()); if (!id) steps.go(0) } }} />
     <p className="muted small nid-saved" role="status">{id ? L('সফলভাবে সেভ করা ধাপ পরে বা অন্য ফোন থেকেও চালু করা যাবে। সংবেদনশীল তথ্য এই ফোনের স্থায়ী ড্রাফটে রাখা হয় না।', 'Successfully saved steps can be resumed later or on another device. Sensitive details are not kept in the persistent device draft.')
       : L('ধাপ ৪ সেভ না হওয়া পর্যন্ত ছবি ও পরিচয়ের তথ্য শুধু এই পাতায় থাকে — পাতা বন্ধ করলে আবার দিতে হবে।', 'Until step 4 is saved, pictures and identity details stay on this page only — closing it means adding them again.')}</p>
+    {steps.step === LAST_FORM_STEP && <p className="muted small nid-saved" role="note" data-submit-note>{L('উপরের তথ্য মিলিয়ে দেখে “আবেদন জমা দিন” একবার চাপুন — আবেদনটি জোনাল ম্যানেজারের কাছে যাবে। অনুমোদন না হওয়া পর্যন্ত আইডি চালু হবে না।',
+      'Check the details above, then press Submit once — the application goes to the zonal manager. No ID is active until it is approved.')}</p>}
     <div className="nid-actions">
       {steps.first ? <Link className="btn-ghost" to={HOME}>{L('বাতিল', 'Cancel')}</Link>
-        : <button type="button" className="secondary" disabled={!!busy || !!ocr} onClick={() => void back()}>{L('← আগের ধাপ', '← Back')}</button>}
+        : <button type="button" className="secondary" disabled={!!busy} onClick={() => void back()}>{L('← আগের ধাপ', '← Back')}</button>}
       {steps.step < LAST_FORM_STEP
-        ? <button type="button" disabled={!!busy || !!ocr} onClick={() => void next()}>{busy === 'save' ? L('সেভ হচ্ছে…', 'Saving…') : L('সেভ করে পরের ধাপ →', 'Save & next →')}</button>
+        ? <button type="button" disabled={!!busy} onClick={() => void next()}>{busy === 'save' ? L('সেভ হচ্ছে…', 'Saving…') : L('সেভ করে পরের ধাপ →', 'Save & next →')}</button>
         : <button type="button" disabled={!!busy} onClick={() => void submit()}><Icon name="check" size={16} />{busy === 'submit' ? L('জমা হচ্ছে…', 'Sending…') : L('আবেদন জমা দিন', 'Submit application')}</button>}
     </div>
     {confirm.node}
@@ -539,9 +606,12 @@ type Side = 'front' | 'back'
 const SIDE: Record<Side, readonly [string, string]> = { front: ['সামনের দিক', 'Front'], back: ['পেছনের দিক', 'Back'] }
 const DOC_SIDE: Record<Side, readonly [string, string]> = { front: ['এনআইডি — সামনে', 'NID Front Picture'], back: ['এনআইডি — পেছনে', 'NID Back Picture'] }
 const OCR_BOX: Record<OcrBox, readonly [string, string]> = { full_name_bn: ['নাম (বাংলা)', 'Name (Bangla)'], full_name: ['নাম (ইংরেজি)', 'Name (English)'], nid_number: ['এনআইডি নম্বর', 'NID number'],
+  father_name: ['পিতার নাম', "Father's name"], mother_name: ['মাতার নাম', "Mother's name"],
   date_of_birth: ['জন্মতারিখ', 'Date of birth'], permanent_address: ['স্থায়ী ঠিকানা', 'Permanent address'] }
 /** What each side of the card is expected to give; a box still empty after the reading offers "scan again" and "retake". */
-const SIDE_BOXES: Record<Side, OcrBox[]> = { front: ['full_name_bn', 'full_name', 'nid_number', 'date_of_birth'], back: ['permanent_address'] }
+const SIDE_BOXES: Record<Side, OcrBox[]> = { front: ['full_name_bn', 'full_name', 'father_name', 'mother_name', 'nid_number', 'date_of_birth'], back: ['permanent_address'] }
+/** The boxes a side must give for the form to go on; the parents' names are filled when the card shows them, and never asked for again. */
+const SIDE_NEEDED: Record<Side, OcrBox[]> = { front: ['full_name_bn', 'full_name', 'nid_number', 'date_of_birth'], back: ['permanent_address'] }
 const SCAN_FAIL: Record<OcrFailure | 'nothing', readonly [string, string]> = {
   engine: ['OCR টুল লোড হয়নি — ইন্টারনেট দেখে আবার স্ক্যান করুন, অথবা তথ্য হাতে লিখুন', 'The reader did not load — check the internet and scan again, or type the details'],
   timeout: ['পড়তে বেশি সময় লাগছে — আবার স্ক্যান করুন, অথবা তথ্য হাতে লিখুন', 'Reading took too long — scan again, or type the details'],
@@ -575,7 +645,7 @@ function PaperTile({ type, label, doc, local, busy, error, onPick }: { type: str
 }
 
 /** Step 7 and the reviewer's view: what was sent, the papers the viewer is allowed to open, and where the application stands. */
-function StatusView({ data, boxes, canDecide, canFormat, onChanged }: { data: Loaded; boxes: Awaited<ReturnType<typeof customFields>>; canDecide: boolean; canFormat: boolean; onChanged: () => void }) {
+function StatusView({ data, boxes, canDecide, canFormat, canNew, onChanged }: { data: Loaded; boxes: Awaited<ReturnType<typeof customFields>>; canDecide: boolean; canFormat: boolean; canNew: boolean; onChanged: () => void }) {
   const { L, n } = usePrefs()
   const o = useOrg()
   const today = todayDhaka()
@@ -617,6 +687,7 @@ function StatusView({ data, boxes, canDecide, canFormat, onChanged }: { data: Lo
       {err && <p className="da-error" role="alert">{err}</p>}
       <div className="nid-actions">
         <Link className="btn-ghost" to={HOME}>{L('সব আবেদন', 'All applications')}</Link>
+        {canNew && data.mine && stage !== 'draft' && <Link className="btn-cta" to={`${HOME}/new`} data-another>{L('+ আরেকটি নতুন আইডি', '+ Create another ID')}</Link>}
         {canDecide && stage === 'submitted' && request && <Link className="btn-cta" to={`/app/zonal/requests?id=${request.id}`}>{L('যাচাই করে সিদ্ধান্ত দিন', 'Review & decide')}</Link>}
         {stage === 'approved' && canFormat && <Link className="btn-cta" to={`${HOME}/files?emp=${e.id}`}>{L('ফাইল ও Excel', 'Files & Excel')}</Link>}
       </div>

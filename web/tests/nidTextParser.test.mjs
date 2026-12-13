@@ -9,7 +9,8 @@ test('explicit Bangla and English labels, front and back',()=>{
   assert.deepEqual(values(r),{full_name_bn:'নমুনা ব্যক্তি',full_name:'Sample Person',nid_number:'1234567890',date_of_birth:'1997-01-02',permanent_address:'নমুনা এলাকা, নাটোর'})
   assert.equal(r.suggestions.permanent_address.source,'back')
 })
-test('unlabeled digits or names do not become suggestions',()=>assert.deepEqual(values(parse('1234567890\nSample Person\nFather: Other Person')),{}))
+// a labelled parent goes to the parent's own box (owner request, 13 Dec 2026) and never to the person's name or number
+test('unlabeled digits or names do not become suggestions',()=>assert.deepEqual(values(parse('1234567890\nSample Person\nFather: Other Person')),{father_name:'Other Person'}))
 test('conflicting front and back IDs require manual review',()=>{
   const r=parse('NID: 1234567890','NID: 0987654321')
   assert.deepEqual(r.conflicts,['nid_number']); assert.equal(r.suggestions.nid_number,undefined)

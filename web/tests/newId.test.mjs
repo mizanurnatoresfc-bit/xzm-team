@@ -206,3 +206,45 @@ test('OCR stays on the phone: recognized text is never stored, logged or sent', 
   assert.equal(/console\.|localStorage|sessionStorage|writeDraft\([^)]*ocr/i.test(wiz.slice(wiz.indexOf('async function readCard'), wiz.indexOf('async function upload'))), false)
   assert.equal(/ocrText/.test(src('lib/newIdApi.ts')), false, 'nothing from the recognized text reaches the API layer')
 })
+
+// ---- Owner request 13 Dec 2026 (New ID fast): the card is read while the person works
+test('a card still being read does not hold the form: its number is asked for when the reading ends, and always before sending', () => {
+  const blankNo = full({ nid_number: '' })
+  assert.deepEqual(keys(STEP.identity, blankNo, ctx({ docs: allDocs, reading: true })), [], 'step 1 may be left while the front is being read')
+  assert.deepEqual(keys(STEP.identity, blankNo, ctx({ docs: allDocs })), ['nid_number'], 'the reading ended without a number: it is asked for')
+  assert.deepEqual(keys(STEP.identity, full({ nid_number: '12345' }), ctx({ docs: allDocs, reading: true })), ['nid_number'], 'a wrong number typed by hand is never excused')
+  assert.deepEqual(keys(STEP.identity, blankNo, ctx({ docs: new Set(['nid_back']), reading: true })), ['nid_front'], 'the pictures themselves are always needed')
+  assert.deepEqual(keys(STEP.identity, full({ identity: 'birth', nid_number: '' }), ctx({ docs: new Set(['birth_certificate']), reading: true })), ['nid_number'], 'a birth certificate is typed, not read')
+  // looking back from a later step: only the steps before it, and nothing is excused once the reading has ended
+  assert.equal(firstBadStep(blankNo, ctx({ docs: allDocs, reading: true }), STEP.personal), -1)
+  assert.equal(firstBadStep(blankNo, ctx({ docs: allDocs }), STEP.personal), STEP.identity)
+  assert.equal(firstBadStep(full({ verified: false }), ctx({ docs: allDocs, ocr: true }), STEP.pay), STEP.personal, 'what a late reading filled is checked by a person before the work goes on')
+  assert.equal(firstBadStep(full({ hub: '' }), ctx({ docs: allDocs }), STEP.employment), -1, 'the step the person is on is not "an earlier step"')
+  const wiz = src('pages/employee/NewIdWizard.tsx')
+  assert.ok(wiz.includes('firstBadStep(f, { ...ctx, reading: false })'), 'sending never excuses a missing number')
+  assert.ok(wiz.includes('if (sending.current) return'), 'a second press while the first is going does nothing')
+  assert.equal(/জমা দেওয়ার আগে দেখে নিন/.test(wiz), false, 'one press sends: the preview is the check')
+})
+
+test("parents' names: private like the other card details, optional, taken back with their card side", async () => {
+  const f = full({ father_name: 'নমুনা পিতা', mother_name: 'নমুনা মাতা' })
+  assert.equal(/নমুনা পিতা|নমুনা মাতা/.test(JSON.stringify(forDevice(f))), false, 'never written to the browser storage')
+  assert.deepEqual([secretOf(f).father_name, secretOf(f).mother_name], ['নমুনা পিতা', 'নমুনা মাতা'])
+  assert.deepEqual(keys(STEP.personal, full(), ctx()), [], 'not required')
+  const got = applyOcr(blankForm(), { father_name: { value: 'নমুনা পিতা' }, mother_name: { value: 'নমুনা মাতা' } }, new Set())
+  assert.deepEqual([got.form.father_name, got.form.mother_name, [...got.filled].sort()], ['নমুনা পিতা', 'নমুনা মাতা', ['father_name', 'mother_name']])
+  const kept = applyOcr({ ...blankForm(), father_name: 'হাতে লেখা' }, { father_name: { value: 'নমুনা পিতা' } }, new Set())
+  assert.equal(kept.form.father_name, 'হাতে লেখা', 'a typed name is never overwritten')
+  const { idDigits } = await import('../src/lib/newId.ts')
+  assert.deepEqual(['১২৩৪৫৬৭৮৯০', '123 456 7890', '1234-567-890'].map(idDigits), ['1234567890', '1234567890', '1234567890'], 'Bangla digits are the same number, not dropped')
+  const api = src('lib/newIdApi.ts')
+  assert.ok(api.includes('father_name: n(f.father_name), mother_name: n(f.mother_name)') && api.includes('nid_number: n(idDigits(f.nid_number))'), 'saved with the private details (employee_sensitive), through the existing row security')
+})
+
+test('a draft made on the server is used again after a failed first save; the last hub is an id only', () => {
+  const wiz = src('pages/employee/NewIdWizard.tsx')
+  assert.ok(wiz.includes('const made = opened.current ?? (early ? await newIdApi.draft(f.hub) : await newIdApi.open(f, department))'), 'no second applicant for the same person')
+  assert.ok(wiz.includes('if (early && (!f.hub || reads.current.size > 0)) return null'), 'the page never moves to the draft address under a reading in flight')
+  const hub = wiz.slice(wiz.indexOf('const hubKey'), wiz.indexOf('export function NewIdWizard'))
+  assert.ok(/localStorage\.setItem\(hubKey\(me\), hub\)/.test(hub) && !/full_name|mobile|nid/.test(hub), 'only the hub id is remembered on the device')
+})
