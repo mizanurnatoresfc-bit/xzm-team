@@ -80,9 +80,9 @@ export function ExtraFields({ employee, profile, self = false, onSaved }: { empl
       {editable.length > 0 && <button className="secondary sm" onClick={() => setEdit(true)}>{L('সম্পাদনা', 'Edit')}</button>}</div>
     {sections.map(s => <div key={s.id}>
       <h3>{lang === 'bn' && s.name_bn ? s.name_bn : s.name}</h3>
-      <dl className="hr-kv">{visible.filter(f => f.section_id === s.id).map(f => <span key={f.id} style={{ display: 'contents' }}>
+      <dl className="hr-kv">{visible.filter(f => f.section_id === s.id).map(f => <div key={f.id} style={{ display: 'contents' }}>
         <dt>{lang === 'bn' && f.label_bn ? f.label_bn : f.label}{f.zone_id ? <span className="muted small"> · {L('এরিয়া', 'area')}</span> : null}</dt>
-        <dd>{showValue(f, values.get(f.id), lang)}</dd></span>)}</dl>
+        <dd>{showValue(f, values.get(f.id), lang)}</dd></div>)}</dl>
     </div>)}
     {edit && <EditValues employee={employee} list={editable} values={values} onClose={() => setEdit(false)}
       onDone={() => { setEdit(false); void profile.reload(); onSaved?.(L('তথ্য সেভ হয়েছে', 'Saved')) }} />}

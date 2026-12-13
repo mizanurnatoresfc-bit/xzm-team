@@ -331,7 +331,7 @@ export function MonthSheetTab({ hubId }: { hubId: string }) {
                 <b>{n(Number(x.slice(8)))}</b><small>{fmtWeekday(x, lang)}</small></th>)}
               <th scope="col" className="sum">{L('উ', 'P')}</th><th scope="col" className="sum">{L('অ', 'A')}</th></tr></thead>
             <tbody>{b.people.map(p => <tr key={p.employee_id}><th scope="row" className="pri"><Who name={p.name} code={p.code} position={p.position} /></th>
-              {p.cells.map((c, i) => <td key={i}><span className={`wm-cell ${CELL[c].cls}`} aria-label={c === 'P' ? L('উপস্থিত', 'Present') : c === 'A' ? L('অনুপস্থিত', 'Absent') : c === 'O' ? L('ছুটি', 'Off') : c === 'U' ? L('যাচাই বাকি', 'Not checked') : L('খাতা নেই', 'No register')}>
+              {p.cells.map((c, i) => <td key={i}><span className={`wm-cell ${CELL[c].cls}`} role="img" aria-label={c === 'P' ? L('উপস্থিত', 'Present') : c === 'A' ? L('অনুপস্থিত', 'Absent') : c === 'O' ? L('ছুটি', 'Off') : c === 'U' ? L('যাচাই বাকি', 'Not checked') : L('খাতা নেই', 'No register')}>
                 {lang === 'bn' ? CELL[c].bn : CELL[c].en}</span></td>)}
               <td className="sum">{n(p.present)}</td><td className="sum bad">{n(p.absent)}</td></tr>)}</tbody>
             <tfoot><tr><th scope="row" className="pri">{L('মোট উপস্থিত', 'Present, total')}</th>

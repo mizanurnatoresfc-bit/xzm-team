@@ -51,6 +51,10 @@ if ($r.Code -ne 0) { throw "could not create database: $($r.Out)" }
 # Start in UTC like a Supabase project, so tests prove the time zone migration works.
 $r = Invoke-Sql 'postgres' @('-c', "alter database $Database set timezone to 'UTC'")
 if ($r.Code -ne 0) { throw "could not set test database time zone: $($r.Out)" }
+# JIT off like a Supabase project (see scripts/test-db.sh): with JIT on, the large Data Entry queries are compiled again
+# on every call (about 5 s each) whenever autovacuum timing pushes the planner's cost estimate past jit_above_cost.
+$r = Invoke-Sql 'postgres' @('-c', "alter database $Database set jit = off")
+if ($r.Code -ne 0) { throw "could not switch JIT off for the test database: $($r.Out)" }
 $setup = @(Join-Path $root 'supabase\tests\local_supabase_shim.sql') +
          @(Get-ChildItem (Join-Path $root 'supabase\migrations\*.sql') | Sort-Object Name | ForEach-Object FullName) +
          @(Join-Path $root 'supabase\tests\00_helpers.sql')

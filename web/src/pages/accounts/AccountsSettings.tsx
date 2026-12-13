@@ -1,3 +1,4 @@
+import { FoldPanels } from '../../components/FoldPanels'
 import { askReason } from '../../components/ask'
 import { Fragment, useEffect, useState } from 'react'
 import { da, type DaSettings, type Category, type Template, type RefPerson, type Vehicle, type FixedExpense } from '../../lib/dailyAccounts'
@@ -24,8 +25,9 @@ export function AccountsSettings() {
   const set = <K extends keyof DaSettings>(k: K, v: DaSettings[K]) => setS({ ...s, [k]: v })
   const FIELDS: Array<[string, string]> = [['delivery_qty', 'ডেলিভারি'], ['pickup_qty', 'পিকআপ'], ['amount', 'টাকা'], ['paid_amount', 'জমা (নগদ)'], ['due', 'বকেয়া'], ['mobile_banking', 'মোবাইল ব্যাংকিং'], ['remarks', 'মন্তব্য']]
 
-  return <AccountsShell title="হিসাবের সেটিংস" subtitle="Zonal Management Settings → Daily Accounts">
+  return <AccountsShell title="হিসাবের সেটিংস" subtitle="জোনাল ম্যানেজমেন্ট সেটিংস → দৈনিক হিসাব">
     {node}<ErrorNote error={err} />
+    <FoldPanels>
     <HubCollectorsCard key={JSON.stringify([st.data?.['da.hub_collectors'], st.data?.['da.collectors_default']])} settings={s} onSaved={async m => { toast(m); await st.reload() }} />
     <div className="da-grid2">
       <section className="panel"><h2>হিসাব শুরু ও সেশন</h2>
@@ -99,6 +101,7 @@ export function AccountsSettings() {
     </div>
     <TemplatesCard cats={s['da.expense_categories']} />
     <AccessCard />
+    </FoldPanels>
   </AccountsShell>
 }
 
@@ -248,11 +251,11 @@ function CategoriesCard({ cats, onSave }: { cats: Category[]; onSave: (c: Catego
     <table className="da-table"><thead><tr><th>English</th><th>বাংলা</th><th>মেইন সাইট</th><th /><th /></tr></thead>
       <tbody>{list.map((c, i) => <Fragment key={i}>
         <tr>
-          <td><input value={c.en} onChange={e => set(i, { en: e.target.value })} /></td>
-          <td><input value={c.bn} onChange={e => set(i, { bn: e.target.value })} /></td>
+          <td><input aria-label={`খাত ${i + 1} — English নাম`} value={c.en} onChange={e => set(i, { en: e.target.value })} /></td>
+          <td><input aria-label={`খাত ${i + 1} — বাংলা নাম`} value={c.bn} onChange={e => set(i, { bn: e.target.value })} /></td>
           <td className="muted small">{c.site_name ? <>{c.site_name}{c.site_sub ? ` → ${c.site_sub}` : ''}{c.site_limit != null ? ` · ৳${c.site_limit.toLocaleString('en-US')}` : ''}</> : 'যায় না'}</td>
           <td><button className="secondary sm" onClick={() => setOpen(open === i ? null : i)}>{open === i ? 'বন্ধ' : 'বিস্তারিত'}</button></td>
-          <td><button className="danger sm" onClick={() => { setList(list.filter((_, j) => j !== i)); setOpen(null) }}>×</button></td>
+          <td><button className="danger sm" aria-label={`খাত ${i + 1} মুছুন`} onClick={() => { setList(list.filter((_, j) => j !== i)); setOpen(null) }}>×</button></td>
         </tr>
         {open === i && <tr><td colSpan={5}><div className="da-grid3">
           <Field label="কোন খরচ এখানে বসবে" wide><textarea rows={2} value={c.note_bn ?? ''} onChange={e => set(i, { note_bn: e.target.value })} /></Field>

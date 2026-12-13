@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'reac
 import { useAuth } from '../auth/AuthProvider'
 import { HUB_SECTION_PERMS, linkAllowed, panelLevel, tabActive } from '../lib/menu'
 import { QUICK, tabsFor } from '../lib/navTabs'
+import { useCurrentPageAction } from '../lib/pageAction'
 import { PulsePopup } from './PulsePopup'
 import { UpdateBar } from './UpdateBar'
 import { supabase } from '../lib/supabase'
@@ -551,11 +552,17 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
     {tagOf(i)}</NavLink>
 
   // Phone bottom menu: with a quick-add, it is two tabs · the big + · one or two tabs · আরও.
-  const navTabs = tabsFor(dview, level).filter(t => linkAllowed(t.to, access, t.perms)).slice(0, quickItems.length ? 3 : 4)
+  // A page with one main action of its own (নতুন কর্মী, হিসাব শুরু) hands it to the + instead of floating a button above the menu.
+  const pageAct = useCurrentPageAction()
+  const hasPlus = quickItems.length > 0 || !!pageAct
+  useEffect(() => { document.body.toggleAttribute('data-plus-action', !!pageAct); return () => document.body.removeAttribute('data-plus-action') }, [pageAct])
+  const navTabs = tabsFor(dview, level).filter(t => linkAllowed(t.to, access, t.perms)).slice(0, hasPlus ? 3 : 4)
   // On লোক লাগবে the + is the page's own action (লোক চাই); everywhere else it opens the quick sheet.
-  const plusTap = () => quick ? setQuick(false) : /^\/app\/manpower/.test(here) && can('hr.request.create') && canOpen('/app/manpower') ? nav('/app/manpower?new=1') : setQuick(true)
+  const plusTap = () => quick ? setQuick(false) : pageAct ? pageAct.run() : /^\/app\/manpower/.test(here) && can('hr.request.create') && canOpen('/app/manpower') ? nav('/app/manpower?new=1') : setQuick(true)
+  // নদী AI: a floating face on a wide screen; on a phone a small face in the top bar, so nothing floats over the page.
+  const showNodi = nodiFab && can('nodi.assistant.view') && !!nodiOn?.chat && canOpen('/app/nodi/chat') && !/^\/app\/nodi\/chat/.test(here)
   const plusAt = Math.floor((navTabs.length + 1) / 2)   // tabs + আরও, the + in the middle
-  const plusTab = <button key="plus" type="button" className={`bn-plus${quick ? ' on' : ''}`} aria-expanded={quick} aria-label={quick ? L('বন্ধ', 'Close') : L('দ্রুত যোগ করুন', 'Quick add')} onClick={plusTap}><span><Icon name="plus" size={26} /></span></button>
+  const plusTab = <button key="plus" type="button" className={`bn-plus${quick ? ' on' : ''}`} aria-expanded={quick} aria-label={quick ? L('বন্ধ', 'Close') : pageAct ? pageAct.label : L('দ্রুত যোগ করুন', 'Quick add')} onClick={plusTap}>{pageAct && !quick && <em className="bn-plus-cap" aria-hidden="true">{pageAct.label}</em>}<span><Icon name="plus" size={26} /></span></button>
   return <div className={`app-frame${mini ? ' side-mini' : ''}`}>
     <a href="#main" className="skip-link no-print" onClick={e => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView() }}>{L('মূল অংশে যান', 'Skip to main content')}</a>
     <WfCountsHost />
@@ -623,13 +630,14 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
       <header className="top no-print">
         <button type="button" className="icon menu-btn" aria-label={L('মেনু', 'Menu')} aria-controls="xzm-main-menu" aria-expanded={open} onClick={() => setOpen(o => !o)}><Icon name="menu" /></button>
         {here !== '/app' && <button className="icon back-btn" aria-label={L('পেছনে', 'Back')} onClick={() => history.length > 1 ? nav(-1) : nav('/app')}><Icon name="back" /></button>}
-        <div className="top-title"><b>{title}</b>{subtitle && <span>{subtitle}</span>}</div>
+        <div className="top-title"><b role="heading" aria-level={1}>{title}</b>{subtitle && <span>{subtitle}</span>}</div>
         {canSearch && <form className={`search${mSearch ? ' m-open' : ''}`} role="search" onSubmit={e => { e.preventDefault(); if (q.trim()) { setMSearch(false); nav(`/app/staff/list?q=${encodeURIComponent(q.trim())}`) } }}>
           <Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={L('কর্মীর নাম, আইডি বা মোবাইল খুঁজুন…', 'Search employee name, ID or mobile…')} aria-label={L('খুঁজুন', 'Search')} />
         </form>}
         <span className="spacer" />
         <WorkHubSelector />
         {quickItems.length > 0 && <button className="quick-btn" aria-label={L('দ্রুত যোগ করুন', 'Quick add')} onClick={() => setQuick(true)}><Icon name="plus" size={22} /></button>}
+        {showNodi && <NavLink to="/app/nodi/chat" className="nodi-top-btn" aria-label="নদী AI" title="নদী AI"><NodiAvatar size={30} /></NavLink>}
         {canSearch && <button className="icon search-btn" aria-label={L('খুঁজুন', 'Search')} onClick={() => setMSearch(v => !v)}><Icon name="search" /></button>}
         <div className="rel" ref={pop === 'bell' ? popRef : undefined}>
           <button className="icon" aria-label={totalAlerts > 0 ? L(`নোটিফিকেশন, ${n(totalAlerts)}টি`, `Notifications, ${totalAlerts}`) : L('নোটিফিকেশন', 'Notifications')} aria-expanded={pop === 'bell'} aria-controls="xzm-bell-pop" onClick={() => setPop(pop === 'bell' ? null : 'bell')}><Icon name="bell" />
@@ -679,11 +687,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
         <span className="nt-toast-t"><b>{nt.fresh.title}</b>{nt.fresh.body && <small>{nt.fresh.body}</small>}</span>
         <span className="nt-x-space" aria-hidden="true" /></button>
       <button type="button" className="nt-x" aria-label={L('নোটিফিকেশন বন্ধ করুন', 'Dismiss notification')} onClick={() => clearFresh()}><Icon name="x" size={14} /></button></div>}
-    {nodiFab && can('nodi.assistant.view') && nodiOn?.chat && canOpen('/app/nodi/chat') && !/^\/app\/nodi\/chat/.test(here) && <NavLink to="/app/nodi/chat" className="nodi-fab no-print" aria-label="নদী AI" title="নদী AI"><NodiAvatar size={52} /></NavLink>}
+    {showNodi && <NavLink to="/app/nodi/chat" className="nodi-fab no-print" aria-label="নদী AI" title="নদী AI"><NodiAvatar size={52} /></NavLink>}
     <nav className="bottom-nav no-print" aria-label={L('প্রধান মেনু', 'Main tabs')}>
-      {navTabs.flatMap((t, i) => [...(i === plusAt && quickItems.length ? [plusTab] : []), <NavLink key={t.to} to={t.to} end={t.to === '/app'}
+      {navTabs.flatMap((t, i) => [...(i === plusAt && hasPlus ? [plusTab] : []), <NavLink key={t.to} to={t.to} end={t.to === '/app'}
         className={() => tabActive(t, loc.pathname, loc.search) ? 'bn-item on' : 'bn-item'}><Icon name={t.icon} size={22} /><span>{L(t.bn, t.en)}</span></NavLink>])}
-      {quickItems.length > 0 && plusAt >= navTabs.length && plusTab}
+      {hasPlus && plusAt >= navTabs.length && plusTab}
       <button type="button" className={`bn-item${open ? ' on' : ''}`} aria-expanded={open} aria-controls="xzm-main-menu" onClick={() => { setQuick(false); setOpen(true) }}><span className="rel"><Icon name="menu" size={22} />{totalAlerts > 0 && <span className="bn-dot" />}</span><span>{L('আরও', 'More')}</span>{totalAlerts > 0 && <span className="sr-only">{L(`, ${n(totalAlerts)}টি অপেক্ষায়`, `, ${totalAlerts} waiting`)}</span>}</button>
     </nav>
     {asRole && <ViewAsPicker onClose={() => setAsRole(false)} />}

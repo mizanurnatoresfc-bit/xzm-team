@@ -49,7 +49,7 @@ export function AccountsReports() {
   const totals = def[2].filter(c => c.t === 'n' || c.t === 'tk').map(c => [c.k, rows.reduce((a, r) => a + Number(r[c.k] ?? 0), 0)] as const)
   const sub = `${dateBn(from)} – ${dateBn(to)} · ${hub ? (hubs.data ?? []).find(h => h.hub_id === hub)?.name ?? '' : 'সব হাব'}`
 
-  return <AccountsShell title="হিসাবের রিপোর্ট" subtitle="Daily Accounts · Reports & Export"
+  return <AccountsShell title="হিসাবের রিপোর্ট" subtitle="দৈনিক হিসাব · রিপোর্ট ও এক্সপোর্ট"
     actions={reportReady && (can('da.report.export') || can('da.report.print')) ? <>
       {can('da.report.export') && <button onClick={() => download(xlsxBlob(`XZM TEAM — ${def[1]}`, sub, def[2].map(c => c.l), rows.map(r => def[2].map(c => raw(r[c.k], c.t)))), `daily-accounts-${kind}-${from}-${to}.xlsx`)}>Excel</button>}
       {can('da.report.export') && <button className="secondary" onClick={() => printArea(`daily-accounts-${kind}-${from}-${to}`)}>PDF</button>}

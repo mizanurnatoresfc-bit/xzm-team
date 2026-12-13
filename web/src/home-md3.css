@@ -10,9 +10,9 @@
 .home-dash :is(button,input,select,textarea){font-family:inherit}
 /* light mode: the exact brand values (dark mode keeps the app's own dark tokens) */
 :root[data-theme="light"] .home-dash{--primary:#137A46;--primary-dark:#0E5E36;--primary-50:#DDF2E6;--canvas:#F4F7F8;--border:#E4EAE7;--text:#15211B;--muted:#5C6B64;
-  --st-ok:#11703B;--st-ok-bg:#E3F6EA;--st-bad:#B32626;--st-bad-bg:#FDEAEA;--st-need:#A85C00;--st-need-bg:#FFF1DC}
+  --st-ok:#11703B;--st-ok-bg:#E3F6EA;--st-bad:#B32626;--st-bad-bg:#FDEAEA;--st-need:#9A5400;--st-need-bg:#FFF1DC}
 @media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .home-dash{--primary:#137A46;--primary-dark:#0E5E36;--primary-50:#DDF2E6;--canvas:#F4F7F8;--border:#E4EAE7;--text:#15211B;--muted:#5C6B64;
-  --st-ok:#11703B;--st-ok-bg:#E3F6EA;--st-bad:#B32626;--st-bad-bg:#FDEAEA;--st-need:#A85C00;--st-need-bg:#FFF1DC}
+  --st-ok:#11703B;--st-ok-bg:#E3F6EA;--st-bad:#B32626;--st-bad-bg:#FDEAEA;--st-need:#9A5400;--st-need-bg:#FFF1DC}
   :root:not([data-theme="dark"]) body:has(.home-dash){background:#F4F7F8}}
 :root[data-theme="light"] body:has(.home-dash){background:#F4F7F8}
 :root[data-theme="dark"] .home-dash{--md-shadow:none}
@@ -67,7 +67,7 @@
 .home-dash .ht-att-t b{display:block;font-size:1.5rem;font-weight:700;line-height:1.25}
 .home-dash .ht-att-t b i{font-style:normal;font-size:.9375rem;font-weight:500;color:var(--muted)}
 .home-dash .ht-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.home-dash .ht-tags a{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border-radius:999px;font-size:.8125rem;font-weight:600;text-decoration:none;white-space:nowrap}
+.home-dash .ht-tags a{display:inline-flex;align-items:center;min-height:36px;padding:2px 12px;border-radius:999px;font-size:.8125rem;font-weight:600;text-decoration:none;white-space:nowrap}
 .home-dash .t-ok{background:var(--st-ok-bg);color:var(--st-ok)}.home-dash .t-need{background:var(--st-need-bg);color:var(--st-need)}.home-dash .t-bad{background:var(--st-bad-bg);color:var(--st-bad)}
 .home-dash .ht-sheet{margin:12px 0;border-radius:var(--r-tile);font-weight:500}
 .home-dash .ht-sheet.t-g{background:var(--st-ok-bg);color:var(--st-ok)}.home-dash .ht-sheet.t-o{background:var(--st-need-bg);color:var(--st-need)}.home-dash .ht-sheet.t-r{background:var(--st-bad-bg);color:var(--st-bad)}

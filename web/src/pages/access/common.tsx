@@ -74,6 +74,7 @@ export function PermGrid({ catalog, has, onToggle, mark, pages, q, tools }: {
 }) {
   const { L, n, lang } = usePrefs()
   const [shut, setShut] = useState<Record<string, boolean>>({})
+  const onPhone = typeof matchMedia === 'function' && matchMedia('(max-width:700px)').matches
   const s = (q ?? '').trim().toLowerCase()
   const hit = (m: Mod, x: Sub) => !s || `${m.bn} ${m.en} ${x.bn} ${x.en} ${x.codes.join(' ')} ${x.tabs.map(t => `${t.bn} ${t.en}`).join(' ')}`.toLowerCase().includes(s)
   const markOf = (codes: string[]): Mark => { if (!mark) return null; const ms = codes.map(mark); return ms.includes('plus') ? 'plus' : ms.includes('minus') ? 'minus' : null }
@@ -89,7 +90,8 @@ export function PermGrid({ catalog, has, onToggle, mark, pages, q, tools }: {
 
   return <div className={`ax-mods${pages ? '' : ' nopg'}`}>{shownMods.map(({ m, subs }) => {
     const on = m.codes.filter(has).length
-    const isShut = !s && (shut[m.key] ?? false)
+    // a phone starts with every module closed — 15,000px of ticks otherwise; a wide screen starts open as before
+    const isShut = !s && (shut[m.key] ?? onPhone)
     const pagesOn = pages ? m.subs.filter(x => x.to && !x.always && pageShows(x, has, pages.list)).length : 0
     return <section key={m.key} className={`ax-mod${isShut ? ' shut' : ''}`} data-module={m.key}>
       <header className="ax-mod-h">

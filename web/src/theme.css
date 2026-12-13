@@ -327,6 +327,11 @@ button.quick-btn:hover{filter:brightness(1.08)}
 .home-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
 .alert-card{display:flex;gap:12px;align-items:center;border-radius:16px;padding:14px 16px;margin:10px 0;text-decoration:none;font-weight:600;border:1px solid}
 .alert-card .ai{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center}
+/* A line that goes somewhere when tapped says so: an arrow at the end, the text takes the room in between.
+   A <button> version (it does something on this page) looks the same as the link. */
+a.alert-card>span:not(.ai),button.alert-card>span:not(.ai){flex:1;min-width:0;text-align:start}
+a.alert-card::after,button.alert-card.go::after{content:"";flex:none;width:9px;height:9px;margin-inline:4px 6px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);opacity:.75}
+button.alert-card{width:100%;font:inherit;font-weight:600;cursor:pointer;min-height:0;box-shadow:none}
 .alert-card.warn{background:#FFF7DB;border-color:#F6D776;color:#8A4B0B}.alert-card.warn .ai{background:#FDE7A9;color:#B45309}
 .alert-card.bad{background:#FDECEC;border-color:#F5B5B5;color:#9F1D1D}.alert-card.bad .ai{background:#F9CACA;color:#B91C1C}
 :root[data-theme="dark"] .alert-card.warn{background:var(--warn-bg);color:var(--warn-fg);border-color:transparent}
@@ -3451,3 +3456,58 @@ button.chip:not(.on){color:var(--text)}
 .att-btns button.on{background:var(--t,var(--c))!important;border-color:var(--t,var(--c))!important}
 [data-theme="dark"] .att-btns button:not(.on){color:color-mix(in srgb,var(--c) 55%,#fff)!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .att-btns button:not(.on){color:color-mix(in srgb,var(--c) 55%,#fff)!important}}
+
+/* Finger-sized controls on a phone (13 Dec 2026 measurement): chips, the chat / board switch, the guide button and
+   phone numbers were 22–34px tall; 40px is the smallest that is easy to hit with a thumb. Wide screens are unchanged. */
+@media (max-width:700px){
+  .mg-chip,.mg-view button{min-height:40px;padding-inline:14px}
+  .lr-btn{min-height:40px}
+  a.ct-num{display:inline-flex;align-items:center;min-height:40px}
+  .hub-reg-chip{font-size:.75rem}
+  summary{padding-block:7px}
+  /* the tick box that marks a person: 16px was a needle's eye; 24px with a little room around it */
+  .dv-card input[type=checkbox],.dv-list input[type=checkbox]{width:24px;height:24px}
+  .dv-card header>span:first-child:not(:empty),.dv-list li>span:first-child:not(:empty){display:inline-grid;place-items:center;min-width:36px;min-height:36px;margin:-6px 0 -6px -6px}
+}
+
+/* A strip of tabs or chips that scrolls sideways fades out at the edge where more is hidden, so a cut-off last tab reads
+   as "there is more this way". Only while it really overflows (the scroll timeline is inactive otherwise); browsers
+   without scroll-driven animations show the strip as before. */
+@property --fade-l{syntax:"<length>";inherits:false;initial-value:0px}
+@property --fade-r{syntax:"<length>";inherits:false;initial-value:0px}
+@keyframes strip-fade{0%{--fade-l:0px;--fade-r:36px}6%,94%{--fade-l:36px;--fade-r:36px}100%{--fade-l:36px;--fade-r:0px}}
+@supports (animation-timeline:scroll()){
+  @media (max-width:700px){
+    .hub-tabs,.emp-tabs,.mg-chips,.nv-chips,.nv-qas,.rm-tabs,.nf-kinds,.as-days{
+      -webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fade-l),#000 calc(100% - var(--fade-r)),transparent);
+      mask-image:linear-gradient(to right,transparent,#000 var(--fade-l),#000 calc(100% - var(--fade-r)),transparent);
+      animation:strip-fade linear both;animation-timeline:scroll(self inline)}
+  }
+}
+
+/* FoldPanels (components/FoldPanels.tsx): long settings pages on a phone fold to their headings. The marks are only
+   set on a phone, so nothing here touches a wide screen. */
+.fold-bar{display:flex;gap:8px;align-items:center;margin:0 0 10px;position:sticky;top:64px;z-index:5;background:var(--canvas);padding:6px 0}
+.fold-bar input{flex:1;min-width:0}
+.fold-bar button{flex:none;white-space:nowrap}
+.fold-panels:not([data-searching]) section.panel[data-fold="closed"]>:not([data-fold-head]){display:none!important}
+.fold-panels section.panel[data-fold-miss]{display:none!important}
+.fold-panels section.panel[data-fold="closed"]{padding-block:6px}
+.fold-panels section.panel[data-fold]+section.panel[data-fold],.fold-panels section.panel[data-fold]{margin-block:8px}
+.fold-panels [data-fold-btn]{display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:44px;margin:0;cursor:pointer;flex:1;min-width:0;-webkit-tap-highlight-color:transparent}
+.fold-panels [data-fold-btn]::after{content:"";flex:none;width:9px;height:9px;margin:0 6px 0 auto;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}
+.fold-panels [data-fold-btn][aria-expanded="true"]::after{transform:rotate(-135deg)}
+.fold-panels [data-fold-btn]:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:8px}
+.fold-panels section.panel[data-fold="open"]>[data-fold-head]{margin-bottom:8px}
+
+/* Phone, fewer things floating over the page (audit M3): a page's own "+ new" button is done by the big + in the bottom
+   menu (lib/pageAction.ts) with its name on a small tag, and নদী AI is a small face in the top bar. */
+.nodi-top-btn,.bn-plus-cap{display:none}
+@media (max-width:899px){
+  body[data-plus-action] .nv-fab{display:none!important}
+  .nodi-fab{display:none!important}
+  .nodi-top-btn{display:grid;place-items:center;flex:none;width:34px;height:40px;border-radius:50%}
+  .bn-plus{position:relative}
+  .bn-plus-cap{display:block;position:absolute;left:50%;bottom:calc(100% - 8px);transform:translateX(-50%);white-space:nowrap;font-style:normal;font-size:.75rem;font-weight:700;line-height:1;
+    padding:5px 10px;border-radius:999px;background:var(--primary);color:var(--on-primary);box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none}
+}

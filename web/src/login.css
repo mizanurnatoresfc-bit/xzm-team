@@ -37,7 +37,7 @@
 .lg-link:hover{text-decoration:underline}
 
 .lg-go{width:100%;min-height:56px;border-radius:14px!important;border:0!important;font-size:1.0625rem;font-weight:700;color:#fff!important;
-  background:linear-gradient(90deg,#0F7A3D 0%,#16C784 100%)!important;box-shadow:0 10px 22px rgba(15,122,61,.28)!important;display:flex;align-items:center;justify-content:center;gap:8px}
+  background:linear-gradient(90deg,#0F7A3D 0%,#0D8644 100%)!important;box-shadow:0 10px 22px rgba(15,122,61,.28)!important;display:flex;align-items:center;justify-content:center;gap:8px}
 .lg-go:hover:not(:disabled){filter:brightness(1.05)}
 .lg-go:disabled{opacity:.6}
 .lg-back{width:100%;margin-top:10px}
