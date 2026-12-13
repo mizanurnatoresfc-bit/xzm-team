@@ -88,6 +88,10 @@ export function DispatchBoard() {
           {stop.parcels !== null && ` · পার্সেল ${stop.parcels}`}
           {stop.bags !== null && ` · ব্যাগ ${stop.bags}`}
           {stop.parcels !== null && <button type="button" className="secondary sm"
+            onClick={() => openReport({ action: 'new', id: crypto.randomUUID(), trip: trip.id, position: stop.position, category: 'wrong_hub' })}>
+            ভুল হাবের পার্সেল জানান
+          </button>}
+          {stop.parcels !== null && <button type="button" className="secondary sm"
             onClick={() => openReport({ action: 'new', id: crypto.randomUUID(), trip: trip.id, position: stop.position, category: 'late' })}>
             জোনালকে রিপোর্ট দিন
           </button>}
