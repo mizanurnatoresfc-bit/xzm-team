@@ -1,7 +1,9 @@
-# Netlify: builds and serves the React app in web/.
+# Emergency standby only: manual upload of an approved, prebuilt site-dist artifact.
 # Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY under
 # Site configuration -> Environment variables (public browser values only).
 [build]
+  # Skip Git-triggered builds in every context; dashboard Stopped builds is also required.
+  ignore  = "exit 0"
   base    = "web"
   # keep-live-apk: a build made by Netlify itself keeps the Android app that is live (the GitHub workflow does this on its own).
   command = "(npm ci || npm install) && npm run build && bash ../scripts/keep-live-apk.sh dist"
@@ -11,7 +13,7 @@
   NODE_VERSION = "22"
 
 # No preview site for pull requests (owner, 22 Nov 2026): it used Netlify's build minutes.
-# "exit 0" tells Netlify to skip the build. The live site (main) is not affected.
+# The global ignore above also skips automatic main and branch builds.
 [context.deploy-preview]
   ignore = "exit 0"
 
