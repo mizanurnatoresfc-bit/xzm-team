@@ -1625,6 +1625,16 @@ try {
     await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-team.png` })
     check(await page.locator('.eb-chips .chip-toggle').count() >= 2, `${size}: the staff list opens from a limited menu and shows a chip per post`)
+    // audit M3: on a phone the page's main action rides the middle + of the bottom menu — no floating button of its own, and নদী sits in the top bar
+    if (phone) {
+      await page.waitForSelector('body[data-plus-action]', { timeout: 5000 }).catch(() => {})
+      const seen = sel => page.locator(sel).evaluateAll(a => a.filter(x => x.offsetParent !== null || getComputedStyle(x).position === 'fixed' && getComputedStyle(x).display !== 'none').length)
+      const cap = (await page.locator('.bn-plus-cap').textContent().catch(() => '')) ?? ''
+      check(await seen('.nv-fab') === 0 && await seen('.nodi-fab') === 0 && cap.includes('নতুন কর্মী'), `${size}: the staff list has no floating button — the bottom + carries "নতুন কর্মী" (${await seen('.nv-fab')} ${await seen('.nodi-fab')} "${cap}")`)
+      await page.locator('.bn-plus').click(); await page.waitForSelector('[role="dialog"]', { timeout: 5000 }).catch(() => {})
+      check(await page.locator('[role="dialog"]').count() === 1 && await page.locator('.quick-grid').count() === 0, `${size}: the bottom + on the staff list opens the new-staff form, not the quick sheet`)
+      await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
+    } else check(await page.locator('.bn-plus-cap').evaluateAll(a => a.filter(x => x.offsetParent !== null).length) === 0, `${size}: on a wide screen the + label is not shown`)
     const sideLinks = await page.locator('aside.side a[href^="/app/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))])
     const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
     check(sideLinks.length === expectedSideLinks.length && expectedSideLinks.every(path => sideLinks.includes(path)),

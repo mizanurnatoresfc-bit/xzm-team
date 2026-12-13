@@ -1,3 +1,4 @@
+import { PageAction } from '../../lib/pageAction'
 import { useAuth } from '../../auth/AuthProvider'
 import { useWorkHub, useWorkHubBlocker } from '../../lib/workHub'
 import { useMemo, useState } from 'react'
@@ -141,6 +142,7 @@ export function DailyDashboard() {
           </div>)}
         </div>}
     </div>
+    <PageAction label="হিসাব শুরু" run={() => begin()} on={startable.length > 0} />
     {startable.length > 0 && <button type="button" className="nv-fab no-print" onClick={() => begin()}><Icon name="plus" size={22} /> হিসাব শুরু</button>}
 
     {pick && <Modal title="তারিখ বাছুন" onClose={() => setPick(false)} actions={<button onClick={() => setPick(false)}>দেখান</button>}>
