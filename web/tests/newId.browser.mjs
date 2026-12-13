@@ -78,7 +78,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (u.includes('rpc/my_permissions')) return j((zonal ? ZONAL : MANAGER).map(permission_code => ({ permission_code, scope_type: zonal ? 'zone' : 'hub', zone_id: 'z1', hub_id: zonal ? null : 'h1', is_super: false })))
     if (u.includes('rpc/my_menu')) return j(null)
     if (u.includes('rpc/my_employee_id')) return j('e3')
-    if (u.includes('rpc/employee_mgmt_access')) { const a = accessOf(zonal); if (twoHubs) a.scope.hubs.push({ id: 'h2', zone_id: 'z1', code: 'DEMO-HUB-2', name: 'DEMO Same Zone Hub' }); return j(a) }
+    if (u.includes('rpc/employee_mgmt_access')) { if (db.failAccess) return j({ code: 'PGRST000', message: 'DEMO access unavailable' }, 503); const a = accessOf(zonal); if (twoHubs) a.scope.hubs.push({ id: 'h2', zone_id: 'z1', code: 'DEMO-HUB-2', name: 'DEMO Same Zone Hub' }); return j(a) }
     if (u.includes('rpc/hr_document_access')) { const b = body(); (calls.access ??= []).push(b?.p_action); return j(true) }
     if (u.includes('rpc/hr_lookup_employee')) return j(body()?.p_code === '1023' ? [{ id: 'e9', employee_code: '1023', full_name: 'DEMO Referrer', position_name: 'Rider', hub_name: 'DEMO Hub', status: 'active' }] : [])
     if (u.includes('rpc/hr_start_application')) {
@@ -177,6 +177,20 @@ const send = (page) => page.locator('.nid-actions').getByRole('button', { name: 
 const box = (page, label) => page.locator('.nid-step label.da-field', { hasText: label }).locator('input,select,textarea').first()
 
 try {
+  { // Independent regression: temporary access API failure never grants access or writes a draft.
+    const { ctx, page, db, calls, errors } = await open(browser, HOME + '/new', { seed: { failAccess: true } })
+    try {
+      const retry = page.getByRole('button', { name: /আবার চেষ্টা করুন|Try again/ })
+      await retry.waitFor({ timeout: 15000 })
+      assert.equal(await page.locator('.nid-step').count(), 0, 'no form while access is unavailable')
+      db.failAccess = false
+      await retry.click()
+      await step(page, '১').waitFor({ timeout: 15000 })
+      assert.deepEqual([calls.start.length, calls.draft.length, calls.submit.length, calls.request.length], [0, 0, 0, 0])
+      assert.deepEqual(errors, [])
+      ok('temporary access failure: retry opens the allowed wizard, without creating an application')
+    } finally { await ctx.close() }
+  }
   { // 1. the section's home: the manager gets "new ID", not the zonal tools
     const { ctx, page, errors } = await open(browser, HOME)
     await page.locator('a.idf-card.main').waitFor({ timeout: 15000 })
