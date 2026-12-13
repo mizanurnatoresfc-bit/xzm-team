@@ -3499,3 +3499,15 @@ button.chip:not(.on){color:var(--text)}
 .fold-panels [data-fold-btn][aria-expanded="true"]::after{transform:rotate(-135deg)}
 .fold-panels [data-fold-btn]:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:8px}
 .fold-panels section.panel[data-fold="open"]>[data-fold-head]{margin-bottom:8px}
+
+/* Phone, fewer things floating over the page (audit M3): a page's own "+ new" button is done by the big + in the bottom
+   menu (lib/pageAction.ts) with its name on a small tag, and নদী AI is a small face in the top bar. */
+.nodi-top-btn,.bn-plus-cap{display:none}
+@media (max-width:899px){
+  body[data-plus-action] .nv-fab{display:none!important}
+  .nodi-fab{display:none!important}
+  .nodi-top-btn{display:grid;place-items:center;flex:none;width:34px;height:40px;border-radius:50%}
+  .bn-plus{position:relative}
+  .bn-plus-cap{display:block;position:absolute;left:50%;bottom:calc(100% - 8px);transform:translateX(-50%);white-space:nowrap;font-style:normal;font-size:.75rem;font-weight:700;line-height:1;
+    padding:5px 10px;border-radius:999px;background:var(--primary);color:var(--on-primary);box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none}
+}
