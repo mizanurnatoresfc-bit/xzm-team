@@ -570,7 +570,6 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   // A page with one main action of its own (নতুন কর্মী, হিসাব শুরু) hands it to the + instead of floating a button above the menu.
   const pageAct = useCurrentPageAction()
   const hasPlus = quickItems.length > 0 || !!pageAct
-  useEffect(() => { document.body.toggleAttribute('data-plus-action', !!pageAct); return () => document.body.removeAttribute('data-plus-action') }, [pageAct])
   const navTabs = tabsFor(dview, level).filter(t => linkAllowed(t.to, access, t.perms)).slice(0, hasPlus ? 3 : 4)
   // On লোক লাগবে the + is the page's own action (লোক চাই); everywhere else it opens the quick sheet.
   const plusTap = () => quick ? setQuick(false) : pageAct ? pageAct.run() : /^\/app\/manpower/.test(here) && can('hr.request.create') && canOpen('/app/manpower') ? nav('/app/manpower?new=1') : setQuick(true)
