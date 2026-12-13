@@ -3464,7 +3464,23 @@ button.chip:not(.on){color:var(--text)}
   .lr-btn{min-height:40px}
   a.ct-num{display:inline-flex;align-items:center;min-height:40px}
   .hub-reg-chip{font-size:.75rem}
+  summary{padding-block:7px}
   /* the tick box that marks a person: 16px was a needle's eye; 24px with a little room around it */
   .dv-card input[type=checkbox],.dv-list input[type=checkbox]{width:24px;height:24px}
   .dv-card header>span:first-child:not(:empty),.dv-list li>span:first-child:not(:empty){display:inline-grid;place-items:center;min-width:36px;min-height:36px;margin:-6px 0 -6px -6px}
+}
+
+/* A strip of tabs or chips that scrolls sideways fades out at the edge where more is hidden, so a cut-off last tab reads
+   as "there is more this way". Only while it really overflows (the scroll timeline is inactive otherwise); browsers
+   without scroll-driven animations show the strip as before. */
+@property --fade-l{syntax:"<length>";inherits:false;initial-value:0px}
+@property --fade-r{syntax:"<length>";inherits:false;initial-value:0px}
+@keyframes strip-fade{0%{--fade-l:0px;--fade-r:36px}6%,94%{--fade-l:36px;--fade-r:36px}100%{--fade-l:36px;--fade-r:0px}}
+@supports (animation-timeline:scroll()){
+  @media (max-width:700px){
+    .hub-tabs,.emp-tabs,.mg-chips,.nv-chips,.nv-qas,.rm-tabs,.nf-kinds,.as-days{
+      -webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fade-l),#000 calc(100% - var(--fade-r)),transparent);
+      mask-image:linear-gradient(to right,transparent,#000 var(--fade-l),#000 calc(100% - var(--fade-r)),transparent);
+      animation:strip-fade linear both;animation-timeline:scroll(self inline)}
+  }
 }
