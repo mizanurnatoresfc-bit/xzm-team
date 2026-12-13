@@ -1,0 +1,99 @@
+name: Supabase release (backup → rehearse → apply)
+
+# Small backend fixes ship on their own: name only the migration files that are needed, no full release.
+#   1. backup   fresh encrypted production backup, uploaded to R2 (folder release/), restore-tested.
+#   2. rehearse that backup is restored into a throwaway database on the runner and the named files are applied
+#               to it — a real production copy, not staging. Drift report before/after in the run summary.
+#   3. apply    only with mode = apply, only after the Owner approves the production-release environment.
+# Rollback = run this workflow again with the docs/<NAME>_ROLLBACK.sql file, or restore the backup from step 1.
+# Runbook: docs/project-control/audits/XZM-006C_BACKEND_RELEASE_ROLLBACK_2026-12-12.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: "Files to apply, in order, space separated (supabase/migrations/<version>_<name>.sql or docs/<NAME>_ROLLBACK.sql)"
+        required: true
+        type: string
+      mode:
+        description: "rehearse = restored production copy only · apply = then production, after Owner approval"
+        required: true
+        default: rehearse
+        type: choice
+        options: [rehearse, apply]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xzm-production-supabase-release
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/supabase-backup.yml
+    secrets: inherit
+
+  rehearse:
+    needs: backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: production-backup
+    env:
+      AWS_PAGER: ""
+      AWS_EC2_METADATA_DISABLED: "true"
+      R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_KEY_PREFIX: ${{ needs.backup.outputs.key_prefix }}
+      RELEASE_FILES: ${{ inputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore the verified backup into a throwaway database
+        run: |
+          echo "RESTORE_DB_URL=$(bash scripts/restore-target.sh up)" >> "$GITHUB_ENV"
+      - name: Restore test
+        run: bash scripts/restore-test-supabase.sh
+      - name: Apply the named files to the restored production copy
+        env:
+          RELEASE_TARGET: rehearsal
+        run: |
+          RELEASE_DB_URL=$RESTORE_DB_URL bash scripts/release-apply.sh >> "$GITHUB_STEP_SUMMARY"
+      - name: Drift report after the rehearsal (restored copy + files vs repository)
+        continue-on-error: true
+        run: DRIFT_DB_URL=$RESTORE_DB_URL bash scripts/db-drift/report.sh >> "$GITHUB_STEP_SUMMARY"
+      - name: Restore point
+        run: |
+          {
+            echo "### Restore point"
+            echo "R2 \`xzm-team-supabase-backups/$BACKUP_KEY_PREFIX/\` (kept 180 days). Restore-tested in this run."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the throwaway database
+        if: always()
+        run: bash scripts/restore-target.sh down
+
+  apply:
+    needs: [backup, rehearse]
+    if: inputs.mode == 'apply'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Required reviewer (the Owner) must approve before this job starts. Its SUPABASE_DB_URL secret is the
+    # production session-pooler URL, kept apart from the read-only backup environment.
+    environment: production-release
+    env:
+      RELEASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      RELEASE_FILES: ${{ inputs.files }}
+      RELEASE_TARGET: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply the named files to production
+        run: |
+          [[ -n $RELEASE_DB_URL ]] || { echo "::error::production-release environment has no SUPABASE_DB_URL secret"; exit 1; }
+          bash scripts/release-apply.sh >> "$GITHUB_STEP_SUMMARY"
+          echo "Restore point: R2 \`xzm-team-supabase-backups/${{ needs.backup.outputs.key_prefix }}/\`" >> "$GITHUB_STEP_SUMMARY"
