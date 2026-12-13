@@ -5,13 +5,13 @@
 # file's size + SHA-256 with the backup's manifest. Production is never written: the target must be 127.0.0.1.
 #
 # Needs: R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, BACKUP_PASSPHRASE,
-#        BACKUP_KEY_PREFIX (e.g. manual/<run>-<attempt>), RESTORE_DB_URL (loopback only).
+#        BACKUP_KEY_PREFIX (e.g. daily/2026-12-12-<run>-<attempt>), RESTORE_DB_URL (loopback only).
 set -euo pipefail
 umask 077
 for name in R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY BACKUP_PASSPHRASE BACKUP_KEY_PREFIX RESTORE_DB_URL; do
   [[ -n "${!name:-}" ]] || { echo "::error title=Restore test::$name is empty" >&2; exit 2; }
 done
-[[ $BACKUP_KEY_PREFIX =~ ^manual/[A-Za-z0-9._-]+$ ]] || { echo "::error::unexpected BACKUP_KEY_PREFIX" >&2; exit 2; }
+[[ $BACKUP_KEY_PREFIX =~ ^(manual|daily|weekly|monthly|release)/[A-Za-z0-9._-]+$ ]] || { echo "::error::unexpected BACKUP_KEY_PREFIX" >&2; exit 2; }
 bucket=${RESTORE_BUCKET:-xzm-team-supabase-backups}
 RESTORE_DB_URL="$RESTORE_DB_URL" python3 - <<'PY'
 import os
