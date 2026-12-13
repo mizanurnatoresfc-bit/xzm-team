@@ -2139,7 +2139,17 @@ try {
     await waitingReceipt.waitFor()
     check(await waitingReceipt.isDisabled() && flowCalls.at(-1)?.p_trip === 'trip-fleet' && flowCalls.at(-1)?.p_arrive === true,
       `${size}: driver records arrival and cannot finish before hub receipt`)
+    await page.getByRole('button', { name: 'ভুল হাবের পার্সেল জানান' }).click()
+    await page.locator('.da-modal select').waitFor()
+    check(await page.locator('.da-modal select').inputValue() === 'wrong_hub' && await page.locator('.da-modal-acts button').last().isDisabled(),
+      `${size}: the wrong-hub shortcut opens the zonal report with that problem chosen, and nothing is sent without the details`)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-trips-report.png`, fullPage: true })
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.da-modal', { state: 'hidden' })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-trips.png`, fullPage: true })
+    await fits('my vehicle trips')
     await fleetTab('গাড়ি ও খরচ').click()
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-vehicle.png`, fullPage: true })
     check((await page.locator('.fl').innerText()).includes('রহিম গ্যারেজ') && (await page.locator('.fl').innerText()).includes('V-2611-00004'), `${size}: the driver sees the garage bill and the allowance voucher`)
     await fits('my vehicle')
     await fleetTab('রিপোর্ট').click()

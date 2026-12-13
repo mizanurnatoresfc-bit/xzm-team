@@ -87,14 +87,17 @@ export function DispatchBoard() {
             stop.arrived_at ? `পৌঁছেছে ${time(stop.arrived_at)}` : stop === current ? 'এই হাবের পথে' : 'আগের স্টপ বাকি'}
           {stop.parcels !== null && ` · পার্সেল ${stop.parcels}`}
           {stop.bags !== null && ` · ব্যাগ ${stop.bags}`}
-          {stop.parcels !== null && <button type="button" className="secondary sm"
-            onClick={() => openReport({ action: 'new', id: crypto.randomUUID(), trip: trip.id, position: stop.position, category: 'wrong_hub' })}>
-            ভুল হাবের পার্সেল জানান
-          </button>}
-          {stop.parcels !== null && <button type="button" className="secondary sm"
-            onClick={() => openReport({ action: 'new', id: crypto.randomUUID(), trip: trip.id, position: stop.position, category: 'late' })}>
-            জোনালকে রিপোর্ট দিন
-          </button>}
+          {/* the two reports sit on their own row, so on a phone they never crowd the stop's text */}
+          {stop.parcels !== null && <div className="fl-chips">
+            <button type="button" className="secondary sm"
+              onClick={() => openReport({ action: 'new', id: crypto.randomUUID(), trip: trip.id, position: stop.position, category: 'wrong_hub' })}>
+              ভুল হাবের পার্সেল জানান
+            </button>
+            <button type="button" className="secondary sm"
+              onClick={() => openReport({ action: 'new', id: crypto.randomUUID(), trip: trip.id, position: stop.position, category: 'late' })}>
+              জোনালকে রিপোর্ট দিন
+            </button>
+          </div>}
         </li>)}</ol>
         {trip.can_step && current && <button type="button" disabled={busy || (!!current.arrived_at && !current.received)}
           onClick={() => void update(trip.id, current.position, !current.arrived_at)}>
