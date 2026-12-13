@@ -13,7 +13,7 @@ Production database-এ কোনো পরিবর্তন করা হয�
 | একটি page load-এ API request (৫ role) | ৩৮ – ৪২ | ২৪ – ২৯ (**~৩৩% কম**) |
 | পেছনে থাকা (hidden) tab, ১০ মিনিটে request | ৪০ – ৯০ | **০** |
 | server ৫০৩ দিলে ১০ মিনিটে request | ১৮৭ – ৩৯৩ | ৩৪ – ৬৫ (**~৮২% কম**) |
-| একসঙ্গে পাঠানো request (এক tab) | সীমাহীন (~৫০টি একসঙ্গে) | সর্বোচ্চ **৬**টি |
+| একসঙ্গে পাঠানো request (এক tab) | সীমাহীন (~৫০টি একসঙ্গে) | সাধারণত সর্বোচ্চ **৬**টি; server ঝুলে থাকলেও ১২-র বেশি নয় |
 | Realtime subscription (প্রথম পাতা) | ২ – ৪টি; hidden tab-এও চালু থাকত | ১ – ৩টি; hidden tab-এ **০** |
 | Permission-এর উত্তর (১৩ account × ৪,৫৯০ check) | — | **হুবহু একই** (fingerprint মিলেছে) |
 
@@ -72,7 +72,7 @@ Production database-এ কোনো পরিবর্তন করা হয�
 
 | পরিবর্তন | ফাইল |
 |---|---|
-| এক tab থেকে একসঙ্গে সর্বোচ্চ ৬টি API request; বাকিগুলো লাইনে অপেক্ষা করে (২০ সেকেন্ড সাড়া না পেলে জায়গা ছেড়ে দেয়) | `lib/netGuard.ts` |
+| এক tab থেকে একসঙ্গে সর্বোচ্চ ৬টি API request; বাকিগুলো লাইনে অপেক্ষা করে। ২০ সেকেন্ড সাড়া না পেলে একটি call তার জায়গা পরেরটিকে দেয়, কিন্তু এমন দেরি-করা call একসঙ্গে ৬টির বেশি হয় না (মোট ≤ ১২)। ৬০ সেকেন্ডেও উত্তর না এলে read (GET/HEAD) বাতিল হয়; write কখনো বাতিল বা দ্বিতীয়বার পাঠানো হয় না। লাইনে থাকা অবস্থায় বাতিল করা call আর পাঠানো হয় না। লাইনে ২০০টি অপেক্ষায় থাকলে নতুন read সঙ্গে সঙ্গে ফিরিয়ে দেওয়া হয় | `lib/netGuard.ts` |
 | একই মুহূর্তে একই read দু'বার চাইলে একবারই পাঠায় | `lib/netGuard.ts` |
 | Server 5xx দিলে পেছনের refresh থেমে যায়: ১৫ s → ৩০ s → … সর্বোচ্চ ৫ মিনিট; একটি সফল উত্তরে আবার চালু। মানুষের নিজের click কখনো আটকায় না | `lib/netGuard.ts`, `lib/supabase.ts` |
 | Hidden tab-এ পেছনের কোনো timer আর request পাঠায় না | `AppShell`, `notices`, `workforce`, `RiderQuick`, `MyApprovals`, `DataEntryShift`, `part2Shared`, `DispatchBoard`, `Issues`, `Morning` |
@@ -165,7 +165,7 @@ menu-র সংখ্যা ৩ মিনিটে ও হাজিরার ale
    global / "role" scope-এ দেওয়া, একসঙ্গে দেওয়া-ও-কেড়ে নেওয়া, মেয়াদ শেষ, ফেরত নেওয়া, এখনো শুরু হয়নি)। Login-এর পুরো ধারা (ভুল password → lock →
    সঠিক password → খোলা; অচেনা e-mail) পুরোনো ও নতুনে একই।
 4. **পুরো DB test suite:** ১৩৬টি ফাইল, **৪,২৭২ assertion, ০ ব্যর্থ** (নতুন migration-সহ, PostgreSQL 16)।
-5. **Web test:** typecheck, build, unit test ৯/৯ (`test:net`), smoke ১,০৬৫ check, rider ১০, sorting ৭, permission-load ২, offline, New ID ১৩ — সব পাস।
+5. **Web test:** typecheck, build, unit test ১৮/১৮ (`test:net`), smoke ১,০৬৫ check, rider ১০, sorting ৭, permission-load ২, offline, New ID ১৩ — সব পাস।
 
 ## ৭. পাঁচটি DEMO Role দিয়ে পরীক্ষা
 
@@ -173,9 +173,17 @@ menu-র সংখ্যা ৩ মিনিটে ও হাজিরার ale
 |---|---|---|
 | SQL (Staging) | পাঁচ DEMO account-এর JWT দিয়ে আগে/পরে সময় ও উত্তর (অংশ ৪ ও ৬.১) | উত্তর হুবহু এক; সময় কমেছে |
 | Browser (mock) | পাঁচ role-এর আসল permission তালিকা দিয়ে পাঁচ ধাপের মাপ (অংশ ৫) | budget-এর মধ্যে |
-| Browser (আসল Staging) | PR-এ `Release tests` workflow পাঁচ DEMO role দিয়ে আসল login করে roles + security + hk04 + hkfinal চালায় | PR-এর check-এ ফল (এই রিপোর্ট লেখার সময় চলমান) |
+| Browser (আসল Staging) | PR-এ `Release tests` workflow পাঁচ DEMO role দিয়ে আসল login করে roles + security + hk04 + hkfinal চালায় | **পাস হয়নি:** ১৩ ডিসেম্বর ২১:৩৮ ও ২১:৫৮ UTC-র দুটি run-এ Staging নিজেই সাড়া দেয়নি (প্রথমটিতে health gate, দ্বিতীয়টিতে পাঁচ role-এর sign-in ২৫ সেকেন্ডে HTTP 503)। কোনো পাতা পরীক্ষা হয়নি — নিচে দেখুন |
 
 পাঁচ DEMO account-এর password আমার কাছে নেই (GitHub secret `STAGING_DEMO_PASSWORD`), তাই আসল login-সহ browser পরীক্ষা শুধু CI-তেই চলে।
+
+**আসল পাঁচ-role E2E এখনো প্রমাণ দেয়নি।** দুটি run-এর সময় database-এ কোনো query চলছিল না, তবু instance সাড়া দিচ্ছিল না:
+auth সার্ভিস Postgres-এ সংযোগই করতে পারেনি (`dial tcp [::1]:5432: i/o timeout`), pg_cron-এর job চালু হতে পারেনি
+("job startup timeout"), আর একটি ছোট public RPC-তে ১০ – ২০ সেকেন্ড বা timeout। একই health-gate ব্যর্থতা এই migration
+Staging-এ যাওয়ার (২০:৫০ UTC) আগেই অন্য PR-এ হয়েছে (১৯:২০ ও ২০:০৩ UTC), এবং log-এ cron timeout সারা দিন ধরে আছে।
+অর্থাৎ এই পরিবর্তন প্রতি request-এর খরচ ও request-এর সংখ্যা কমায়, কিন্তু instance-এর memory-র টান একা সারায় না;
+mock browser-এর মাপ Staging সুস্থ হওয়ার প্রমাণ নয়। Staging সাড়া দিলে পাঁচ role-এর আসল run আবার চালাতে হবে, এবং তার আগে
+production-এ কিছু নেওয়া উচিত নয়।
 
 ## ৮. যা বদলানো হয়নি
 

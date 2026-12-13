@@ -1,22 +1,41 @@
 // P0 staging (13 Dec 2026): the two small parts that keep one tab from flooding the database API.
 //   lib/netGuard.ts   — a queue of N calls in the air, duplicate reads sent once, a pause for timers while the server fails
 //   lib/shellCache.ts — short-lived answers for the page frame, per person
+//   lib/loadGate.ts   — which answer of a slow permission load may still be shown (AuthProvider)
 // Run:  npm run test:net
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createNetGuard } from '../src/lib/netGuard.ts'
 import { cached, dropCached, setShellCacheEnv } from '../src/lib/shellCache.ts'
+import { createLoadGate } from '../src/lib/loadGate.ts'
 
 const BASE = 'https://demo.supabase.co'
 const tick = () => new Promise(r => setTimeout(r, 0))
 /** A fake server: every call waits until the test lets it go. */
+const servers = []
 function fakeServer(status = 200) {
   const calls = []
+  servers.push(calls)
   const fetch = (url, init) => new Promise((ok, fail) => {
     calls.push({ url: String(url), init, ok: (s = status) => ok(new Response(JSON.stringify({ url: String(url) }), { status: s })), fail })
+    // like the real fetch: a cancelled call ends with the reason of its signal
+    init?.signal?.addEventListener('abort', () => fail(init.signal.reason))
   })
   return { calls, fetch }
 }
+
+// A test may leave calls unanswered on purpose. Answer them when it ends, so no timer of the guard (hold, read limit)
+// outlives the test.
+afterEach(async () => {
+  for (let round = 0, seen = -1; round < 50; round++) {
+    const total = servers.reduce((n, calls) => n + calls.length, 0)
+    if (total === seen) break
+    seen = total
+    for (const calls of servers) for (const c of calls) c.ok()
+    await tick(); await tick()
+  }
+  servers.length = 0
+})
 
 test('at most `limit` REST calls are in the air; the rest wait their turn, first come first served', async () => {
   const srv = fakeServer()
@@ -135,6 +154,138 @@ test('a call that stays silent stops counting after `hold`: the ones behind it g
   assert.equal(srv.calls.length, 3)
 })
 
+const wait = ms => new Promise(r => setTimeout(r, ms))
+const post = (g, name, init = {}) => g.fetch(`${BASE}/rest/v1/rpc/${name}`, { method: 'POST', body: '{}', ...init })
+const get = (g, name, init = {}) => g.fetch(`${BASE}/rest/v1/${name}`, { method: 'GET', ...init })
+
+test('a hung server never sees more than 2 x limit calls from one tab: late calls are counted and bounded', async () => {
+  const srv = fakeServer()
+  const g = createNetGuard({ base: BASE, limit: 2, hold: 20, fetch: srv.fetch })
+  const all = []
+  for (let i = 0; i < 7; i++) all.push(post(g, `hung${i}`))
+  await tick()
+  assert.equal(srv.calls.length, 2)
+  await wait(50)
+  assert.equal(srv.calls.length, 4, 'after `hold` the two silent calls give their places to the next two')
+  await wait(80)
+  assert.equal(srv.calls.length, 4, 'two calls are already late: nobody else gives a place back, however long the server stays silent')
+  assert.deepEqual([g.stats().inAir, g.stats().late], [4, 2])
+  // one late call answers: exactly one overdue call becomes late and one waiting call goes out
+  srv.calls[0].ok(); await all[0]; await tick()
+  assert.equal(srv.calls.length, 5)
+  assert.deepEqual([g.stats().inAir, g.stats().late], [4, 2])
+  // everything answers: the line drains in order and the counters return to zero
+  for (let i = 1; i < 7; i++) { while (!srv.calls[i]) await wait(5); srv.calls[i].ok(); await all[i] }
+  await tick()
+  assert.deepEqual([g.stats().inAir, g.stats().late, g.stats().sent], [0, 0, 7])
+  // and the limit still holds afterwards
+  for (let i = 0; i < 3; i++) void post(g, `again${i}`)
+  await tick()
+  assert.equal(srv.calls.length, 9)
+})
+
+test('a silent read is cancelled after `readMax` and counts as a failure; a silent write is never cancelled and never sent twice', async () => {
+  const srv = fakeServer()
+  const g = createNetGuard({ base: BASE, limit: 4, hold: 10, readMax: 40, fetch: srv.fetch })
+  const read = get(g, 'roles?select=name')
+  const write = post(g, 'save_bill')
+  let writeDone = false
+  void write.then(() => { writeDone = true })
+  await tick()
+  assert.equal(srv.calls.length, 2)
+  await assert.rejects(read, /timed out/)
+  assert.equal(srv.calls[0].init.signal.aborted, true, 'the read was cancelled on the network, not only forgotten')
+  assert.equal(g.backgroundOk(), false, 'a read the server never answered is a server failure')
+  await wait(80)
+  assert.equal(writeDone, false)
+  assert.equal(srv.calls.filter(c => /save_bill$/.test(c.url)).length, 1, 'the write went out once: no retry')
+  assert.equal(srv.calls[1].init.signal, undefined, 'the write carries no cancel signal of ours')
+  srv.calls[1].ok()
+  assert.equal((await write).status, 200, 'its late answer still reaches the page that sent it')
+})
+
+test('a call cancelled while it waits in line leaves the line and is never sent; the ones behind it still go', async () => {
+  const srv = fakeServer()
+  const g = createNetGuard({ base: BASE, limit: 1, fetch: srv.fetch })
+  const a = post(g, 'a')
+  const stopB = new AbortController(), stopR = new AbortController()
+  const b = post(g, 'b', { signal: stopB.signal })
+  const r = get(g, 'roles', { signal: stopR.signal })
+  const c = post(g, 'c')
+  await tick()
+  assert.equal(srv.calls.length, 1)
+  stopB.abort(); stopR.abort()
+  await assert.rejects(b, { name: 'AbortError' })
+  await assert.rejects(r, { name: 'AbortError' })
+  assert.equal(g.stats().cancelled, 2)
+  srv.calls[0].ok(); await a; await tick()
+  assert.deepEqual(srv.calls.map(x => x.url.split('/').pop()), ['a', 'c'], 'b and the read were never sent')
+  srv.calls[1].ok(); await c
+  // already cancelled before it was asked: never sent either
+  const gone = new AbortController(); gone.abort()
+  await assert.rejects(post(g, 'd', { signal: gone.signal }), { name: 'AbortError' })
+  assert.equal(srv.calls.length, 2)
+  assert.equal(g.backgroundOk(), true, 'a cancel by the page says nothing about the server')
+})
+
+test('a call the page cancels in the air is cancelled on the network (write and read) and is not a server failure', async () => {
+  const srv = fakeServer()
+  const g = createNetGuard({ base: BASE, fetch: srv.fetch })
+  const stopW = new AbortController(), stopR = new AbortController()
+  const w = post(g, 'w', { signal: stopW.signal })
+  const r = get(g, 'roles', { signal: stopR.signal })
+  await tick()
+  assert.equal(srv.calls.length, 2)
+  assert.equal(srv.calls[0].init.signal, stopW.signal, 'a write keeps the caller\'s own signal')
+  stopW.abort(); stopR.abort()
+  await assert.rejects(w, { name: 'AbortError' })
+  await assert.rejects(r, { name: 'AbortError' })
+  assert.equal(srv.calls[1].init.signal.aborted, true)
+  assert.equal(g.backgroundOk(), true)
+  assert.deepEqual([g.stats().inAir, g.stats().failures], [0, 0])
+})
+
+test('the line is bounded: with `maxQueue` calls waiting a new read is refused at once, a write still waits its turn', async () => {
+  const srv = fakeServer()
+  const g = createNetGuard({ base: BASE, limit: 1, maxQueue: 2, fetch: srv.fetch })
+  const first = post(g, 'first')
+  const q1 = get(g, 'a'), q2 = get(g, 'b')
+  await tick()
+  await assert.rejects(get(g, 'c'), /too many requests/)
+  const same = get(g, 'a')   // the same read as one already in line joins it: no new place needed
+  const w = post(g, 'save')
+  await tick()
+  assert.equal(srv.calls.length, 1)
+  assert.deepEqual([g.stats().refused, g.stats().shared], [1, 1])
+  assert.equal(g.backgroundOk(), true, 'a refusal by the tab itself is not a server failure')
+  for (let i = 0; i < 4; i++) { while (!srv.calls[i]) await wait(2); srv.calls[i].ok() }
+  await Promise.all([first, q1, q2, same, w])
+  assert.deepEqual(srv.calls.map(x => x.url.split('/').pop()), ['first', 'a', 'b', 'save'])
+})
+
+test('200 beside 503: an older call that answers 200 does not end the pause; a call sent after the failure does', async () => {
+  let now = 1_000_000
+  const srv = fakeServer()
+  const g = createNetGuard({ base: BASE, fetch: srv.fetch, now: () => now })
+  const slow = post(g, 'slow'), bad = post(g, 'bad'), slow2 = post(g, 'slow2')
+  await tick()
+  srv.calls[1].ok(503); await bad
+  assert.equal(g.backgroundOk(), false)
+  srv.calls[0].ok(200); await slow
+  srv.calls[2].ok(404); await slow2
+  assert.equal(g.backgroundOk(), false, 'both were sent before the 503: the server may still be failing')
+  assert.deepEqual([g.stats().failures, g.stats().pausedFor], [1, 15_000])
+  const fresh = post(g, 'fresh'); await tick()
+  srv.calls[3].ok(200); await fresh
+  assert.equal(g.backgroundOk(), true)
+  assert.equal(g.stats().failures, 0)
+  // a second failure while an older success is still on its way: the pause grows from the first step again and stays
+  const old = post(g, 'old'), bad2 = post(g, 'bad2'); await tick()
+  srv.calls[5].ok(502); await bad2
+  srv.calls[4].ok(200); await old
+  assert.deepEqual([g.backgroundOk(), g.stats().failures], [false, 1])
+})
+
 // ------------------------------------------------------------------ shellCache
 function fakeStore() {
   const m = new Map()
@@ -175,4 +326,55 @@ test('persist keeps the answer for the tab (a full page reload); dropCached forg
   // a clock that went backwards (a changed device time) never makes an old answer look fresh
   store.setItem('xzm_sc:x|u1', JSON.stringify({ at: 9_999_999, v: 'future' }))
   assert.equal(await cached('x|u1', 1000, async () => 'new', true), 'new')
+})
+
+// ------------------------------------------------------------------ loadGate (permission loads in AuthProvider)
+// Each "load" here is what AuthProvider.loadGrants does: begin when it starts, and when its answer arrives write it only
+// if fresh() — then commit().
+function person() {
+  const gate = createLoadGate()
+  const shown = { user: null, grants: null }
+  const load = (user, grants) => { const turn = gate.begin(user); return { answer: () => { if (!turn.fresh()) return false; turn.commit(); shown.user = user; shown.grants = grants; return true } } }
+  return { gate, shown, load }
+}
+
+test('slow sign-in A -> sign-out -> sign-in B: A\'s late answer never reaches B\'s screen', () => {
+  const { gate, shown, load } = person()
+  gate.setUser('A')
+  const slowA = load('A', ['a.everything'])
+  gate.setUser(null)                                   // A signs out while the load is still on its way
+  assert.equal(slowA.answer(), false, 'nobody is signed in: the answer is dropped')
+  const slowA2 = load('A', ['a.everything'])            // (a second one that was also in the air)
+  gate.setUser('B')
+  const b = load('B', ['b.little'])
+  assert.equal(b.answer(), true)
+  assert.equal(slowA2.answer(), false, 'B is signed in: A\'s answer is dropped')
+  assert.deepEqual(shown, { user: 'B', grants: ['b.little'] })
+})
+
+test('a fresh permission load that overtakes an older one wins; the older answer arriving later is dropped', () => {
+  const { gate, shown, load } = person()
+  gate.setUser('A')
+  const older = load('A', ['before the role change'])
+  const fresh = load('A', ['after the role change'])
+  assert.equal(fresh.answer(), true)
+  assert.equal(older.answer(), false)
+  assert.deepEqual(shown.grants, ['after the role change'])
+})
+
+test('an older load is still used when it answers first, and when the newer one failed', () => {
+  const { gate, shown, load } = person()
+  gate.setUser('A')
+  const older = load('A', ['v1']), newer = load('A', ['v2'])
+  assert.equal(older.answer(), true, 'nothing newer has answered yet')
+  assert.equal(newer.answer(), true, 'the newer answer replaces it')
+  assert.deepEqual(shown.grants, ['v2'])
+  const slow = load('A', ['v3'])
+  load('A', ['never arrives'])                          // a later load that fails: it writes nothing
+  assert.equal(slow.answer(), true)
+  assert.deepEqual(shown.grants, ['v3'])
+  // the same person signs out and in again: a load from before the sign-out is dropped while nobody is signed in
+  const before = load('A', ['old session'])
+  gate.setUser(null)
+  assert.equal(before.answer(), false)
 })

@@ -11,6 +11,7 @@ import { menuApi } from '../lib/menu'
 import { browserStore, classifyError, withTimeout } from '../lib/routeOffline'
 import { clearAuthSnapshot, readAuthSnapshot, readStoredSession, saveAuthSnapshot } from '../lib/authOffline'
 import { dropCached } from '../lib/shellCache'
+import { createLoadGate } from '../lib/loadGate'
 
 export type PermissionGrant = {
   permission_code: string
@@ -119,7 +120,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   // A call a page makes itself (after a password change, a role change …) always reads again.
   const flight = useRef<{ user: string; at: number; p: Promise<void> } | null>(null)
   const loadedFor = useRef<{ user: string; at: number; sig: string } | null>(null)
+  const gate = useRef(createLoadGate()).current
   const loadGrants = useCallback(async (current: Session) => {
+    // An answer is written only for the person signed in now, and never over the answer of a load that started later.
+    const turn = gate.begin(current.user.id)
     try {
       // One failed or hung load used to be final: grants stayed empty (no menu, no manager pages) until a reload.
       // DE-FINAL-01, release run 46677086685: a hub manager's fresh sign-in sent no my_permissions at all and the pickup
@@ -145,6 +149,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const menu = await menuApi.mine().catch(() => undefined)
       // What the page frame kept for this person (hub list, employee pages, menu numbers) follows the permissions: changed → forget it.
       // The mark is also kept for this tab, so a full page reload notices a change made in between.
+      if (!turn.fresh()) return   // signed out, another person signed in, or a newer load already answered: drop this one
+      turn.commit()
       const sig = shortHash(current.user.id + JSON.stringify([loaded, menu ?? null]))
       let before: string | null = loadedFor.current?.sig ?? null
       try { before ??= sessionStorage.getItem(SIG_KEY); sessionStorage.setItem(SIG_KEY, sig) } catch { /* private window */ }
@@ -158,14 +164,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // no internet: open with what was loaded last time (the database still refuses anything the person may not do)
       const kept = looksOffline(e) ? readAuthSnapshot<PermissionGrant>(offlineStore, current.user.id) : null
       if (!kept) throw e
+      if (!turn.fresh()) return
       setMustChange(kept.mustChange)
       setGrants(kept.grants)
       setOwnMenu(kept.menu)
     }
-  }, [])
+  }, [gate])
 
   const shareGrants = useCallback(async (fresh = false) => {
     const current = await currentSession()
+    gate.setUser(current?.user.id ?? null)
     if (!current) {
       loadedFor.current = null
       setGrants([])
@@ -184,7 +192,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const p = loadGrants(current).finally(() => { if (flight.current?.p === p) flight.current = null })
     flight.current = { user: uid, at: Date.now(), p }
     return p
-  }, [loadGrants])
+  }, [loadGrants, gate])
   const refreshGrants = useCallback(() => shareGrants(true), [shareGrants])
 
   useEffect(() => {
@@ -204,6 +212,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (event === 'PASSWORD_RECOVERY') markRecovery(true)
       if (event === 'SIGNED_OUT') markRecovery(false)
       setSession(next)
+      gate.setUser(next?.user.id ?? null)
       if (!next) {
         loadedFor.current = null
         dropCached()   // signed out here or elsewhere (expired login): nothing kept for the page frame outlives the session
@@ -222,7 +231,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       alive = false
       subscription.unsubscribe()
     }
-  }, [shareGrants, markRecovery])
+  }, [shareGrants, markRecovery, gate])
 
   // Sign-in goes through the auth-login Edge Function, which counts failed passwords
   // and locks the account (5 failures -> 30 minutes). See supabase/functions/auth-login.
