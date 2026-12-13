@@ -34,7 +34,7 @@ const accessOf = zonal => ({ employee_id: 'e3', view: zonal ? 'zonal' : 'manager
     change_status: zonal, transfer: zonal, delete_wrong_entry: zonal, bring_people: true, company_format: zonal, export_list: false, manage_formats: zonal } })
 
 /** One browser context with its own fake database. `seed` puts rows in before the page opens. */
-async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false, realOcr = false, device = {}, noEarly = false, twoHubs = false, lastHub = '', slowSubmit = 0 } = {}) {
+async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false, realOcr = false, device = {}, noEarly = false, twoHubs = false, lastHub = '', slowSubmit = 0, raceRequest = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka', ...device })
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })
   if (lastHub) await ctx.addInitScript(h => { if (!localStorage.getItem('xzm_new_id_hub:u3')) localStorage.setItem('xzm_new_id_hub:u3', h) }, lastHub)
@@ -105,8 +105,10 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       if (failing) { failing = false; return r.abort('internetdisconnected') }   // the network drops exactly here
       db.app.status = 'submitted'; return j(null) }
     if (u.includes('rpc/hr_request_submit')) { const b = body(); calls.request.push(b)
+      const raced = raceRequest && calls.request.length === 1   // another phone filed the request first: the database refuses the second
       db.reqs = [{ id: 'r1', request_no: 'REQ-000358', format_id: 'f1', kind: 'id_create', employee_id: b.p_employee, zone_id: 'z1', hub_id: b.p_hub, data: b.p_data, note: b.p_note, status: 'submitted', submitted_by: 'u3',
-        decided_at: null, decision_note: null, result: null, ref_name: b.p_ref_name, ref_code: b.p_ref_code, created_at: '2026-12-09T05:00:00Z' }]; return j('r1') }
+        decided_at: null, decision_note: null, result: null, ref_name: b.p_ref_name, ref_code: b.p_ref_code, created_at: '2026-12-09T05:00:00Z' }]
+      return raced ? j({ code: '23505', message: 'duplicate key value violates unique constraint "hr_requests_one_open_id_create"', details: null, hint: null }, 409) : j('r1') }
     if (u.includes('rpc/hr_reference_request')) return j('rr1')
     if (u.includes('rpc/hr_sheet_people')) { const b = body(); calls.sheet = (calls.sheet ?? 0) + 1
       if (!zonal) return j({ code: '42501', message: 'Company-format files are available to zonal management only.' }, 403)
@@ -615,6 +617,25 @@ try {
     assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [1, 1, 1], 'three presses: one salary proposal, one request, one application')
     assert.deepEqual(errors, []); await ctx.close()
     ok('fast: one press sends; a double tap on a slow network sends once') }
+
+  { // 6i. the request was filed from another phone a moment earlier: the database refuses a second one and the application still goes through
+    const paper = t => ({ id: 'd-' + t, doc_type: t, title: null, storage_path: `employee/${NEW}/${t}.png`, file_name: `${t}.png`, mime_type: 'image/png', size_bytes: 68, verified_at: null, archived_at: null, created_at: '2026-12-08T04:30:00Z' })
+    const emp = { id: NEW, employee_code: null, full_name: 'EM358 Two Phones', full_name_bn: null, mobile: '01799000016', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
+      reporting_manager_id: 'e3', emergency_contact_phone: '01899000016', reference_info: 'DEMO Referrer (ID: 1023)', joining_date: '2026-12-09', status: 'applicant', archived_at: null, profile_id: null, created_at: '2026-12-08T04:00:00Z', updated_at: '2026-12-08T04:00:00Z' }
+    const seed = { emp, app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
+      sens: { employee_id: NEW, nid_number: '9912345672', date_of_birth: '2000-01-01', permanent_address: 'DEMO village, DEMO upazila' },
+      values: [{ field_id: 'cf1', value: '01899000016' }, { field_id: 'cf2', value: 'o_pos' }], docs: ['photo', 'nid_front', 'nid_back'].map(paper) }
+    const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { seed, raceRequest: true })
+    await step(page, '৫').waitFor({ timeout: 15000 })
+    await box(page, 'Basic').fill('9000'); await next(page)
+    await step(page, '৬').waitFor()
+    await box(page, 'কারণ (Reason)').fill('DEMO two phones')
+    await page.locator('.nid-actions button', { hasText: 'আবেদন জমা দিন' }).click()
+    await step(page, '৭').waitFor({ timeout: 15000 })
+    assert.deepEqual([calls.request.length, calls.submit.length], [1, 1], 'the refused second request is not repeated; the application is sent once')
+    assert.match(await page.locator('main').innerText(), /REQ-000358/, 'the open request is the one shown')
+    assert.deepEqual(errors.filter(e => !/409/.test(e)), []); await ctx.close()
+    ok('one open request per applicant: a refused second request falls back to the open one') }
 
   // ---- 7. #383: the real engine (this site's own files, no CDN, nothing faked) on synthetic card pictures
   const card = name => { const png = name.endsWith('.png'); return { name: `nid-${name}`, mimeType: png ? 'image/png' : 'image/jpeg', buffer: readFileSync(new URL(`./fixtures/nid/${name}`, import.meta.url)) } }

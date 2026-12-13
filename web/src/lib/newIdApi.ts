@@ -146,8 +146,16 @@ export const newIdApi = {
     if (have && REQ_OPEN.includes(have.status)) return have
     const format = (await hrReq.formats()).filter(x => x.kind === 'id_create').sort((a, b) => Number(b.code === 'ID_CREATE') - Number(a.code === 'ID_CREATE'))[0]
     if (!format) throw new HrError('“নতুন আইডি” রিকুয়েস্ট ফরম্যাট পাওয়া যায়নি — জোনাল ম্যানেজারকে জানান')
-    await hrReq.submit({ format: format.id, employee: id, hub: f.hub, data: requestData(f, names), note: f.reason.trim(),
-      ref: { employee: f.ref_id || null, name: f.ref_name.trim(), code: f.ref_code.trim() } })
+    try {
+      await hrReq.submit({ format: format.id, employee: id, hub: f.hub, data: requestData(f, names), note: f.reason.trim(),
+        ref: { employee: f.ref_id || null, name: f.ref_name.trim(), code: f.ref_code.trim() } })
+    } catch (e) {
+      // Refused, yet an open request is there: another phone (or an earlier press whose answer was lost) filed it a moment ago.
+      // The database keeps one open request per applicant — that one is this application's request.
+      const other = await requestOf(id).catch(() => null)
+      if (other && REQ_OPEN.includes(other.status)) return other
+      throw e
+    }
     const made = await requestOf(id)
     if (!made) throw new HrError('রিকুয়েস্ট পাঠানো যায়নি — আবার চেষ্টা করুন')
     return made
