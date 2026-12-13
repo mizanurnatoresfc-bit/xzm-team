@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { myEmployeeId } from './myEmployee'
 
 /** HR & operation requests: formats (ID create / transfer / active / inactive + custom), submissions, status log, notifications. */
 export type FieldType = 'text' | 'number' | 'date' | 'phone' | 'textarea' | 'select' | 'hub' | 'position'
@@ -117,7 +118,7 @@ export const hrReq = {
     return (data ?? []) as EmpRow[]
   },
   myEmployee: async () => {
-    const id = await rpc<string | null>('my_employee_id', {}).catch(() => null)
+    const id = await myEmployeeId().catch(() => null)
     return id ? hrReq.employee(id) : null
   },
   notices: async () => {

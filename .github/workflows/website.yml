@@ -62,6 +62,8 @@ jobs:
         run: npm run test:hk02
       - name: Pickup and merchant return register rules (HK-04)
         run: npm run test:hk04
+      - name: Request limiter and page-frame cache (P0 performance)
+        run: npm run test:net
       - name: Build app
         run: npm run build
       # The browser download is kept between runs (free cache); only its system packages are installed each time.
@@ -90,6 +92,9 @@ jobs:
           retention-days: 14
       - name: Browser smoke tests
         run: npm run test:smoke
+      - name: API request and live-subscription budget per page, five roles (P0 performance, mocked browser)
+        timeout-minutes: 12
+        run: SKIP_BUILD=1 npm run test:netbudget   # the build of the smoke step (node_modules/.rider-dist)
       - name: Rider daily count and Manager inbox (mocked browser regression)
         timeout-minutes: 6
         run: npm run test:rider

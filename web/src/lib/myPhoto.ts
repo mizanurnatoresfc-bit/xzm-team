@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from './supabase'
+import { myEmployeeId } from './myEmployee'
 
 let photoCache: { user: string; at: number; p: Promise<string | null> } | null = null
 const listeners = new Set<() => void>()
@@ -10,9 +11,9 @@ const listeners = new Set<() => void>()
 export function myPhoto(user: string): Promise<string | null> {
   if (photoCache && photoCache.user === user && Date.now() - photoCache.at < 3_000_000) return photoCache.p
   const p = (async () => {
-    const { data: emp } = await supabase.rpc('my_employee_id')
+    const emp = await myEmployeeId().catch(() => null)
     if (!emp) return null
-    const { data } = await supabase.from('employee_documents').select('storage_path').eq('employee_id', emp as string).eq('doc_type', 'photo')
+    const { data } = await supabase.from('employee_documents').select('storage_path').eq('employee_id', emp).eq('doc_type', 'photo')
       .is('archived_at', null).order('created_at', { ascending: false }).limit(1)
     const path = (data?.[0] as { storage_path?: string } | undefined)?.storage_path
     if (!path) return null
