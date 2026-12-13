@@ -35,6 +35,12 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
+# The OCR engine files (#383): the folder name carries their versions, so a copy never goes stale.
+[[headers]]
+  for = "/ocr/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
 # The service worker and its file list are looked at on every visit: an update must reach phones at once.
 [[headers]]
   for = "/sw.js"

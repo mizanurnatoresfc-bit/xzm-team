@@ -14,10 +14,10 @@ import { Combo } from '../../components/inputs'
 import { readDraft, removeDraft, writeDraft } from '../../lib/draft'
 import { useEmployeeManagement } from '../../lib/employeeManagement'
 import { APP_STATUS, DOC_TYPE, MISSING, dmy, todayDhaka, type EmpDocument } from '../../lib/hr'
-import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, referenceLine, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, applyOcr, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
+import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, referenceLine, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, applyOcr, dropOcr, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
   type Errors, type NewIdForm, type OcrBox, type SecretPart, type StepCtx } from '../../lib/newId'
 import { extractNidText } from '../../lib/nidTextParser'
-import { readImage } from '../../lib/ocr'
+import { OcrError, readImage, stopOcr, type OcrFailure, type OcrStage } from '../../lib/ocr'
 import { CompanyFormatDialog } from '../../components/CompanyFormatDialog'
 import { PaperCheck, type PaperCheckState } from '../../components/PaperCheck'
 import { WARN_TEXT, ocrWarnings } from '../../lib/nidCheck'
@@ -107,8 +107,13 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   const [auto, setAutoState] = useState<Set<OcrBox>>(() => new Set(carried ?? []))
   const autoRef = useRef(auto)
   const setAuto = (fn: Set<OcrBox> | ((a: Set<OcrBox>) => Set<OcrBox>)) => { const to = typeof fn === 'function' ? fn(autoRef.current) : fn; autoRef.current = to; setAutoState(to) }
-  const [ocr, setOcr] = useState<{ side: string; p: number } | null>(null)
+  const [ocr, setOcr] = useState<{ side: Side; p: number; stage: OcrStage } | null>(null)
   const [ocrNote, setOcrNote] = useState('')
+  // #383: how the reading of each side ended (which boxes it gave, or which part failed), and the picture itself (memory only) for "scan again"
+  const [scan, setScan] = useState<Partial<Record<Side, { found: OcrBox[]; fail?: OcrFailure | 'nothing' }>>>({})
+  const cardFile = useRef<Partial<Record<Side, File>>>({})
+  // each reading of a side has a number; a result that is no longer the newest (the picture was replaced, or the form started over) is dropped
+  const scanNo = useRef<Record<Side, number>>({ front: 0, back: 0 })
   const [excel, setExcel] = useState<CompanyFormatPerson | null>(null)
   // a picture just taken, shown (tidied, with its problems) before it is kept; memory only
   const [check, setCheck] = useState<PaperCheckState | null>(null)
@@ -146,7 +151,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   }, [o.data])
   useEffect(() => { body.current?.scrollIntoView({ block: 'start' }) }, [steps.step])
   // nothing read from a card outlives the page
-  useEffect(() => () => { ocrText.current = { front: '', back: '' } }, [])
+  useEffect(() => () => { ocrText.current = { front: '', back: '' }; cardFile.current = {}; stopOcr() }, [])
 
   const names = { position: position?.name ?? '', hub: (o.data?.hubs ?? []).find(h => h.id === f.hub)?.name ?? '' }
   const department = position?.department_id || f.department || (departments.length === 1 ? departments[0].id : null)
@@ -200,33 +205,51 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   }
   const back = () => goBackTo(steps.step - 1)
 
-  /** Reads a card side on this phone (Tesseract, Bangla + English) and lays the parsed suggestions over the form. Never sent anywhere. */
-  async function readCard(side: 'front' | 'back', file: File) {
+  /** Reads a card side on this phone (Tesseract, Bangla + English) and lays the parsed suggestions over the form. Never sent anywhere.
+   *  Starts by itself when a card picture is kept; "scan again" calls it with the same picture. */
+  async function readCard(side: Side, file: File) {
     if (!file.type.startsWith('image/')) return
-    setOcr({ side, p: 0 }); setOcrNote('')
+    const no = forget(side), stale = () => no !== scanNo.current[side]
+    cardFile.current[side] = file
+    const progress = (p: number, stage: OcrStage) => { if (!stale()) setOcr({ side, p, stage }) }
+    setOcr({ side, p: 0, stage: 'engine' })
     try {
       // a grey, contrast-stretched copy reads better; it is made in memory and dropped after reading
-      let read = await readImage(await forOcr(file).catch(() => file), 'ben+eng', p => setOcr({ side, p }))
-      let got = extractNidText(side === 'front' ? read.text : ocrText.current.front, side === 'back' ? read.text : ocrText.current.back, today)
-      // a card photographed upside down gives no number: read it once more turned round, and keep the better reading
-      if (side === 'front' && !got.suggestions.nid_number) {
-        const turned = await readImage(await forOcr(file, 2).catch(() => file), 'ben+eng', p => setOcr({ side, p }))
-        const again = extractNidText(turned.text, ocrText.current.back, today)
-        if (Object.keys(again.suggestions).length > Object.keys(got.suggestions).length) { read = turned; got = again }
+      let read = await readImage(await forOcr(file).catch(() => file), 'ben+eng', progress)
+      const only = (text: string) => extractNidText(side === 'front' ? text : '', side === 'back' ? text : '', today)
+      let mine = only(read.text)
+      // a card photographed upside down gives nothing to use: read it once more turned round, and keep the better reading
+      if (!Object.keys(mine.suggestions).length || (side === 'front' && !mine.suggestions.nid_number)) {
+        if (stale()) return
+        const turned = await readImage(await forOcr(file, 2).catch(() => file), 'ben+eng', progress)
+        const again = only(turned.text)
+        if (Object.keys(again.suggestions).length > Object.keys(mine.suggestions).length) { read = turned; mine = again }
       }
+      if (stale()) return
       ocrText.current = { ...ocrText.current, [side]: read.text }
+      const got = extractNidText(ocrText.current.front, ocrText.current.back, today)
       const warn = ocrWarnings(got.suggestions, { today, confidence: read.confidence, side: ocrText.current.front ? 'both' : side })
       // laid over the newest form (the person may have typed while the card was read); a typed box is never overwritten
-      const { form, filled } = applyOcr(latest.current, got.suggestions, autoRef.current)
+      // where the two sides disagree, the value an earlier reading put in is taken back: the person types it from the card
+      const kept = dropOcr(latest.current, autoRef.current, got.conflicts as OcrBox[])
+      const { form, filled } = applyOcr(kept.form, got.suggestions, kept.filled)
       put(form); setAuto(filled)
-      const found = Object.keys(got.suggestions).length
-      const clash = (got.conflicts.length ? L(` · মেলেনি: ${got.conflicts.join(', ')} — হাতে লিখুন`, ` · did not match: ${got.conflicts.join(', ')} — type it`) : '')
-        + warn.map(w => ` · ⚠ ${L(...WARN_TEXT[w])}`).join('')
-      setOcrNote(found ? L(`কার্ড থেকে ${n(found)}টি তথ্য বসানো হয়েছে — পরের ধাপে মিলিয়ে দেখুন${clash}`, `${found} details filled from the card — check them${clash}`)
-        : L(`কার্ড থেকে পড়া যায়নি — তথ্য হাতে লিখুন${clash}`, `Could not read the card — type the details${clash}`))
+      const found = Object.keys(mine.suggestions) as OcrBox[]
+      setScan(x => ({ ...x, [side]: found.length ? { found } : { found, fail: 'nothing' } }))
+      setOcrNote([...got.conflicts.map(c => L(`মেলেনি: ${OCR_BOX[c][0]} — হাতে লিখুন`, `Did not match: ${OCR_BOX[c][1]} — type it`)), ...warn.map(w => `⚠ ${L(...WARN_TEXT[w])}`)].join(' · '))
     } catch (x) {
-      setOcrNote(L('এই ফোনে কার্ড পড়া গেল না — তথ্য হাতে লিখুন। ', 'Could not read the card on this phone — type the details. ') + (x instanceof Error ? x.message : ''))
-    } finally { setOcr(null) }
+      if (!stale()) setScan(s => ({ ...s, [side]: { found: [], fail: x instanceof OcrError ? x.kind : 'image' } }))
+    } finally { if (!stale()) setOcr(o => (o?.side === side ? null : o)) }
+  }
+
+  /** A side whose picture is replaced (or read again) starts clean: its earlier text, its result line and the boxes that reading had
+   *  filled are taken back — a box the person typed or corrected stays. Returns the number of the reading that may now write. */
+  function forget(side: Side): number {
+    ocrText.current = { ...ocrText.current, [side]: '' }
+    const { form, filled } = dropOcr(latest.current, autoRef.current, SIDE_BOXES[side])
+    if (filled.size !== autoRef.current.size) { put(form); setAuto(filled) }
+    setOcrNote(''); setScan(x => ({ ...x, [side]: undefined }))
+    return ++scanNo.current[side]
   }
 
   const CARD_TYPES = ['nid_front', 'nid_back', 'birth_certificate']
@@ -244,16 +267,28 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   async function upload(type: string, file: File | undefined, ready = false) {
     if (!file) return
     setErr(''); setBusy(type)
-    let small = file
+    let small = file, kept = false
     try {
       small = ready ? file : await shrinkImage(file)
       if (id) {
         await newIdApi.uploadPaper(id, type, small)
+        kept = true
         setPapers(await newIdApi.papers(id))
         toast(L(`${DOC_TYPE[type] ?? type} সেভ হয়েছে`, 'Saved'))
-      } else setPending(p => ({ ...p, [type]: small }))
-    } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
-    if ((type === 'nid_front' || type === 'nid_back') && f.identity === 'nid') void readCard(type === 'nid_front' ? 'front' : 'back', small)
+      } else { setPending(p => ({ ...p, [type]: small })); kept = true }
+    } catch (x) {
+      // the new picture was not kept: the saved picture stays, and so do the values read from it — the new picture is not read,
+      // so nothing on the form can come from a picture the application does not have
+      const card = type === 'nid_front' || type === 'nid_back'
+      setErr(newIdFriendly(x) + (card && !kept ? L(' — নতুন ছবি সেভ হয়নি; আগের ছবি ও তার তথ্যই রইল। আবার ছবি দিন।', ' — the new picture was not saved; the earlier picture and its details stay. Give the picture again.') : ''))
+    } finally { setBusy('') }
+    if (!kept) return
+    // the card is read as soon as its picture is kept (no button to press); a PDF cannot be read on the phone and says so
+    if ((type === 'nid_front' || type === 'nid_back') && f.identity === 'nid') {
+      const side: Side = type === 'nid_front' ? 'front' : 'back'
+      if (small.type.startsWith('image/')) void readCard(side, small)
+      else { forget(side); delete cardFile.current[side]; setOcr(o => (o?.side === side ? null : o)); setScan(x => ({ ...x, [side]: { found: [], fail: 'image' } })) }
+    }
   }
 
   async function openExcel() {
@@ -316,7 +351,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
 
   const gapLabel = (x: string) => (x.startsWith('document:') ? DOC_TYPE[x.slice(9)] ?? x : x === 'reporting_manager' ? 'রিপোর্টিং ম্যানেজার' : MISSING[x] ?? x.replace(/^field:/, ''))
   const paper = (type: string) => papers.find(p => p.doc_type === type)
-  const tile = (type: string, label: string) => <PaperTile type={type} label={label} doc={paper(type)} local={pending[type]} busy={busy === type || ocr?.side === (type === 'nid_front' ? 'front' : type === 'nid_back' ? 'back' : '')}
+  const tile = (type: string, label: string) => <PaperTile type={type} label={label} doc={paper(type)} local={pending[type]} busy={busy === type || (!!ocr && (type === 'nid_front' || type === 'nid_back'))}
     error={E(type)} onPick={x => void look(type, label, x)} />
   const money = (k: 'basic' | 'conveyance' | 'commission', label: string, required = false) =>
     <Field label={label} required={required} error={E(k)} hint={required ? L('জানা না থাকলে ফাঁকা নয় — 0 লিখুন', 'Type 0 when there is none') : L('জানা না থাকলে ফাঁকা রাখুন', 'Leave empty when not known')}>
@@ -346,7 +381,25 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
           {f.identity === 'nid' ? <>{tile('nid_front', L('এনআইডি — সামনে', 'NID Front Picture'))}{tile('nid_back', L('এনআইডি — পেছনে', 'NID Back Picture'))}</>
             : tile('birth_certificate', L('জন্ম নিবন্ধনের ছবি', 'Birth Certificate Picture'))}
         </div>
-        {ocr && <p className="muted small" role="status">{L('কার্ড পড়া হচ্ছে…', 'Reading the card…')} {Math.round(ocr.p * 100)}%</p>}
+        {ocr && <div className="nid-scan" role="status" data-scan={ocr.side}>
+          <span className="small">{L(...SIDE[ocr.side])} — {ocr.stage === 'engine' ? L('OCR টুল তৈরি হচ্ছে (প্রথমবার একটু সময় লাগে)…', 'Getting the reader ready (the first time takes a little)…') : L('লেখা পড়া হচ্ছে…', 'Reading the text…')} {n(Math.round(ocr.p * 100))}%</span>
+          <progress max={100} value={Math.round((ocr.stage === 'engine' ? ocr.p * 0.5 : 0.5 + ocr.p * 0.5) * 100)} /></div>}
+        {f.identity === 'nid' && (['front', 'back'] as const).map(side => {
+          const r = scan[side]; if (!r || ocr?.side === side) return null
+          const type = side === 'front' ? 'nid_front' : 'nid_back', name = L(...SIDE[side])
+          const missing = SIDE_BOXES[side].filter(k => !r.found.includes(k) && !f[k].trim())
+          const again = !!r.fail || missing.length > 0
+          return <div key={side} className={`nid-scan ${r.fail ? 'bad' : 'ok'}`} role="status" data-scan={side} data-result={r.fail ?? 'ok'}>
+            {r.fail
+              ? <b className="small">✗ {name}: {L(...SCAN_FAIL[r.fail])}</b>
+              : <><b className="small">✓ {name}: {L(`${n(r.found.length)}টি তথ্য পাওয়া গেছে — মিলিয়ে দেখুন`, `${r.found.length} details read — check them`)}</b>
+                <ul>{r.found.map(k => <li key={k} className="small"><span className="muted">{L(...OCR_BOX[k])}:</span> {f[k]}</li>)}</ul></>}
+            {!r.fail && missing.length > 0 && <span className="small muted">{L('পড়া যায়নি', 'Not read')}: {missing.map(k => L(...OCR_BOX[k])).join(', ')}</span>}
+            {again && <span className="nid-paper-btns">
+              {cardFile.current[side] && <button type="button" className="secondary small" disabled={!!busy || !!ocr} onClick={() => void readCard(side, cardFile.current[side]!)}>{L('আবার স্ক্যান করুন', 'Retry scan')}</button>}
+              <label className="btn-file"><input type="file" accept="image/*" capture="environment" disabled={!!busy || !!ocr} aria-label={`${name} — retake`}
+                onChange={e => { void look(type, L(...DOC_SIDE[side]), e.target.files?.[0]); e.target.value = '' }} /><Icon name="camera" size={16} />{L('আবার ছবি তুলুন', 'Retake photo')}</label></span>}
+          </div> })}
         {ocrNote && !ocr && <p className="notice small" role="status">{ocrNote}</p>}
         <div className="hr-form nid-form">
           <Field label={f.identity === 'nid' ? L('এনআইডি নম্বর', 'NID Number') : L('জন্ম নিবন্ধন নম্বর', 'Birth Certificate Number')} required error={E('nid_number')} note={fromCard('nid_number')}
@@ -431,7 +484,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       </>}
       {err && <p className="da-error" role="alert">{err}</p>}
     </section>
-    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setPending({}); setAuto(new Set()); ocrText.current = { front: '', back: '' }; setTried(new Set()); if (!id) steps.go(0) } }} />
+    <DraftBar draft={{ ...draft, discard: () => { draft.discard(); setSecret(secretOf(first)); setPending({}); setAuto(new Set()); ocrText.current = { front: '', back: '' }; cardFile.current = {}; scanNo.current.front++; scanNo.current.back++; setOcr(null); setScan({}); setOcrNote(''); setTried(new Set()); if (!id) steps.go(0) } }} />
     <p className="muted small nid-saved" role="status">{id ? L('সফলভাবে সেভ করা ধাপ পরে বা অন্য ফোন থেকেও চালু করা যাবে। সংবেদনশীল তথ্য এই ফোনের স্থায়ী ড্রাফটে রাখা হয় না।', 'Successfully saved steps can be resumed later or on another device. Sensitive details are not kept in the persistent device draft.')
       : L('ধাপ ৪ সেভ না হওয়া পর্যন্ত ছবি ও পরিচয়ের তথ্য শুধু এই পাতায় থাকে — পাতা বন্ধ করলে আবার দিতে হবে।', 'Until step 4 is saved, pictures and identity details stay on this page only — closing it means adding them again.')}</p>
     <div className="nid-actions">
@@ -482,6 +535,20 @@ function PayExtra({ x, f, set, error, box }: { x: (typeof PAY_EXTRAS)[number]; f
 
 /** One paper: a private preview (a link that lasts two minutes, asked only when the tile is shown, or the picture still in memory) and two
  *  buttons — camera (Android opens the back camera) and gallery / files. */
+type Side = 'front' | 'back'
+const SIDE: Record<Side, readonly [string, string]> = { front: ['সামনের দিক', 'Front'], back: ['পেছনের দিক', 'Back'] }
+const DOC_SIDE: Record<Side, readonly [string, string]> = { front: ['এনআইডি — সামনে', 'NID Front Picture'], back: ['এনআইডি — পেছনে', 'NID Back Picture'] }
+const OCR_BOX: Record<OcrBox, readonly [string, string]> = { full_name_bn: ['নাম (বাংলা)', 'Name (Bangla)'], full_name: ['নাম (ইংরেজি)', 'Name (English)'], nid_number: ['এনআইডি নম্বর', 'NID number'],
+  date_of_birth: ['জন্মতারিখ', 'Date of birth'], permanent_address: ['স্থায়ী ঠিকানা', 'Permanent address'] }
+/** What each side of the card is expected to give; a box still empty after the reading offers "scan again" and "retake". */
+const SIDE_BOXES: Record<Side, OcrBox[]> = { front: ['full_name_bn', 'full_name', 'nid_number', 'date_of_birth'], back: ['permanent_address'] }
+const SCAN_FAIL: Record<OcrFailure | 'nothing', readonly [string, string]> = {
+  engine: ['OCR টুল লোড হয়নি — ইন্টারনেট দেখে আবার স্ক্যান করুন, অথবা তথ্য হাতে লিখুন', 'The reader did not load — check the internet and scan again, or type the details'],
+  timeout: ['পড়তে বেশি সময় লাগছে — আবার স্ক্যান করুন, অথবা তথ্য হাতে লিখুন', 'Reading took too long — scan again, or type the details'],
+  image: ['এই ছবিটি পড়া যায় না (পিডিএফ বা নষ্ট ছবি) — ছবি তুলে দিন, অথবা তথ্য হাতে লিখুন', 'This file cannot be read (PDF or broken picture) — take a photo, or type the details'],
+  nothing: ['ছবি থেকে লেখা পড়া যায়নি — আলোতে, কাছ থেকে, সোজা করে আবার ছবি তুলুন, অথবা তথ্য হাতে লিখুন', 'No text could be read — retake it in good light, close and straight, or type the details'],
+}
+
 function PaperTile({ type, label, doc, local, busy, error, onPick }: { type: string; label: string; doc?: EmpDocument; local?: File; busy?: boolean; error?: string | null; onPick?: (f: File | undefined) => void }) {
   const { L } = usePrefs()
   const url = useLoad(async () => (!local && doc && doc.mime_type.startsWith('image/') ? newIdApi.paperUrl(doc.storage_path).catch(() => null) : null), [doc?.storage_path, !!local])

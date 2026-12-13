@@ -180,6 +180,14 @@ export function applyOcr(f: NewIdForm, suggestions: Partial<Record<OcrBox, { val
   return { form: out, filled: now }
 }
 
+/** Takes back what an earlier reading had filled, when its card side is replaced or two readings disagree (#383). Only boxes a reading
+ *  filled are emptied — a box the person typed or corrected is not in `filled` and stays. What changed must be confirmed again. */
+export function dropOcr(f: NewIdForm, filled: ReadonlySet<OcrBox>, drop: readonly OcrBox[]): { form: NewIdForm; filled: Set<OcrBox> } {
+  const out = { ...f }, now = new Set(filled)
+  for (const k of drop) { if (!now.has(k)) continue; out[k] = ''; out.verified = false; now.delete(k) }
+  return { form: out, filled: now }
+}
+
 /** What goes with the ID CREATE request (hr_requests.data): the answers the request form names, plus what the profile has no box for. */
 export function requestData(f: NewIdForm, names: { position: string; hub: string }): Record<string, string> {
   const out: Record<string, string> = {

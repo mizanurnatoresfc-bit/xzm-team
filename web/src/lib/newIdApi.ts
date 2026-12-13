@@ -193,7 +193,7 @@ const BN: Array<[RegExp, string]> = [
   [/employees_mobile_uniq/i, 'এই মোবাইল নম্বরে আগে থেকেই একজন কর্মী বা আবেদন আছে'],
   [/Application is incomplete/i, 'আবেদনে কিছু তথ্য বাকি আছে — নিচের তালিকা দেখে পূরণ করুন'],
   [/Only the preparer/i, 'যিনি আবেদন খুলেছেন শুধু তিনিই জমা দিতে পারবেন'],
-  [/min_age|at least .* years|age/i, 'বয়স কোম্পানির নিয়মের কম'],
+  [/min_age|at least .* years old|\bage\b/i, 'বয়স কোম্পানির নিয়মের কম'],
   [/NID|nid_pattern/i, 'এনআইডি / জন্ম নিবন্ধন নম্বর সঠিক নয়'],
   [/Failed to fetch|NetworkError|network/i, 'ইন্টারনেট সংযোগ নেই — লেখা এই ফোনে সেভ আছে, সংযোগ এলে আবার চেষ্টা করুন'],
 ]

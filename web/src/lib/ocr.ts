@@ -1,33 +1,104 @@
-// OCR for payment screenshots and bills. Runs in the browser with Tesseract.js, loaded on first use.
+// OCR for payment screenshots, bills, parcel labels and NID cards. Runs in the browser with Tesseract.js, loaded on first use.
 // The result is only a proposal: the form shows it, a person checks it and ticks "I have checked",
 // and the database refuses to submit a sheet while any OCR value is unchecked.
 import type { OcrResult, Template, Category } from './dailyAccounts'
 
-type Tess = { recognize: (img: File | Blob, lang: string, opts?: { logger?: (m: { status: string; progress: number }) => void })
-  => Promise<{ data: { text: string; confidence: number } }> }
+// #383: the engine, its worker, the WASM core and the Bangla + English models are part of this site (/ocr/<versions>/, copied from the
+// pinned npm packages by vite.config.ts). Nothing is fetched from a CDN at run time, and no picture or text leaves the phone.
+type Job = { data: { text: string; confidence: number } }
+type TessWorker = { recognize: (img: File | Blob) => Promise<Job>; terminate: () => Promise<unknown> }
+type Tess = { createWorker: (langs: string[], oem: number, opts: Record<string, unknown>) => Promise<TessWorker> }
+
+/** Which part failed, so the page can say it and offer the right way out: the engine files, the wait, or the picture. */
+export type OcrFailure = 'engine' | 'timeout' | 'image'
+export class OcrError extends Error {
+  kind: OcrFailure
+  constructor(kind: OcrFailure, message: string) { super(message); this.name = 'OcrError'; this.kind = kind }
+}
+/** 'engine' = getting the reader ready (first use downloads about 8 MB once, then the phone keeps it); 'read' = reading the picture. */
+export type OcrStage = 'engine' | 'read'
+
+export const OCR_DIR = typeof __OCR_DIR__ === 'string' ? __OCR_DIR__ : '/ocr'
+const ENGINE_WAIT_MS = 120_000, READ_WAIT_MS = 120_000, IDLE_MS = 90_000
+const ENGINE_STEPS: Record<string, [number, number]> = {
+  'loading tesseract core': [0, 0.35], 'initializing tesseract': [0.35, 0.4], 'loading language traineddata': [0.4, 0.9], 'initializing api': [0.9, 1],
+}
 
 let loading: Promise<Tess> | null = null
-const CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'
-
 export function loadTesseract(): Promise<Tess> {
   const w = window as unknown as { Tesseract?: Tess }
   if (w.Tesseract) return Promise.resolve(w.Tesseract)
-  if (loading) return loading
-  loading = new Promise<Tess>((resolve, reject) => {
-    const s = document.createElement('script')
-    s.src = CDN
-    const timer = window.setTimeout(() => reject(new Error('OCR টুল লোড হতে বেশি সময় লাগছে।')), 30000)
-    s.onload = () => { window.clearTimeout(timer); w.Tesseract ? resolve(w.Tesseract) : reject(new Error('OCR টুল লোড হয়নি।')) }
-    s.onerror = () => { window.clearTimeout(timer); reject(new Error('OCR টুল লোড করা যায়নি (ইন্টারনেট সংযোগ দেখুন)।')) }
-    document.head.appendChild(s)
-  }).catch(e => { loading = null; throw e })
+  loading ??= import('tesseract.js').then(m => ((m as { default?: unknown }).default ?? m) as unknown as Tess).catch(e => { loading = null; throw e })
   return loading
 }
 
-export async function readImage(file: File, languages = 'eng+ben', onProgress?: (p: number) => void) {
-  if (!file.type.startsWith('image/')) throw new Error('OCR শুধু ছবিতে চলে (JPG/PNG)। পিডিএফ হলে তথ্য নিজে লিখুন।')
-  const T = await loadTesseract()
-  const { data } = await T.recognize(file, languages, { logger: m => { if (m.status === 'recognizing text') onProgress?.(m.progress) } })
+let engine: { key: string; worker: Promise<TessWorker> } | null = null
+let report: ((p: number, stage: OcrStage) => void) | undefined
+let idle = 0
+let queue: Promise<unknown> = Promise.resolve()
+
+/** Lets go of the engine (about 100 MB of memory on a phone). The next reading starts it again from the phone's own copy. */
+export function stopOcr() {
+  window.clearTimeout(idle)
+  const old = engine; engine = null
+  void old?.worker.then(w => w.terminate()).catch(() => undefined)
+}
+
+function waitFor<T>(p: Promise<T>, ms: number, fail: () => OcrError): Promise<T> {
+  return new Promise<T>((ok, no) => {
+    const t = window.setTimeout(() => no(fail()), ms)
+    p.then(v => { window.clearTimeout(t); ok(v) }, e => { window.clearTimeout(t); no(e) })
+  })
+}
+
+function workerFor(langs: string[]): Promise<TessWorker> {
+  const key = langs.join('+')
+  if (engine?.key === key) return engine.worker
+  stopOcr()
+  const worker = new Promise<TessWorker>((ok, no) => {
+    loadTesseract().then(T => T.createWorker(langs, 1, {
+      workerPath: `${OCR_DIR}/worker.min.js`, corePath: OCR_DIR, langPath: OCR_DIR, workerBlobURL: false,
+      logger: (m: { status: string; progress: number }) => {
+        if (m.status === 'recognizing text') report?.(m.progress, 'read')
+        else { const s = ENGINE_STEPS[m.status]; if (s) report?.(s[0] + (s[1] - s[0]) * (m.progress || 0), 'engine') }
+      },
+      errorHandler: (e: unknown) => no(e),
+    })).then(ok, no)
+  })
+  engine = { key, worker }
+  return worker
+}
+
+async function recognize(file: File | Blob, langs: string[], onProgress?: (p: number, stage: OcrStage) => void): Promise<Job> {
+  window.clearTimeout(idle)
+  report = onProgress
+  onProgress?.(0, 'engine')
+  let w: TessWorker
+  try {
+    w = await waitFor(workerFor(langs), ENGINE_WAIT_MS, () => new OcrError('engine', 'OCR টুল লোড হতে বেশি সময় লাগছে — ইন্টারনেট দেখে আবার চেষ্টা করুন।'))
+  } catch (e) {
+    stopOcr()
+    throw e instanceof OcrError ? e : new OcrError('engine', 'OCR টুল লোড করা যায়নি — ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।')
+  }
+  try {
+    onProgress?.(0, 'read')
+    return await waitFor(w.recognize(file), READ_WAIT_MS, () => new OcrError('timeout', 'ছবি পড়তে বেশি সময় লাগছে — আবার চেষ্টা করুন।'))
+  } catch (e) {
+    stopOcr()   // a worker that hung or broke is not used again
+    throw e instanceof OcrError ? e : new OcrError('image', 'এই ছবিটি পড়া যায়নি — পরিষ্কার ছবি দিয়ে আবার চেষ্টা করুন।')
+  } finally {
+    report = undefined
+    if (engine) idle = window.setTimeout(stopOcr, IDLE_MS)
+  }
+}
+
+/** Reads the text of a picture on this device. One reading at a time; the engine is kept for the next picture (front, then back). */
+export async function readImage(file: File, languages = 'eng+ben', onProgress?: (p: number, stage: OcrStage) => void) {
+  if (!file.type.startsWith('image/')) throw new OcrError('image', 'OCR শুধু ছবিতে চলে (JPG/PNG)। পিডিএফ হলে তথ্য নিজে লিখুন।')
+  const langs = languages.split('+').map(s => s.trim()).filter(Boolean)
+  const job = queue.then(() => recognize(file, langs.length ? langs : ['eng'], onProgress))
+  queue = job.catch(() => undefined)
+  const { data } = await job
   return { text: data.text, confidence: Math.round(data.confidence) }
 }
 
