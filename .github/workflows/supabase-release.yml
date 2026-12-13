@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # the backup workflow's schedule gate reads the run history
 
 concurrency:
   group: xzm-production-supabase-release
@@ -43,7 +44,8 @@ jobs:
     env:
       AWS_PAGER: ""
       AWS_EC2_METADATA_DISABLED: "true"
-      R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+      # Not a secret: the account's R2 address. The variable is only needed if the bucket ever moves.
+      R2_ENDPOINT: ${{ vars.R2_ENDPOINT || 'https://80d49a409ddcfa2db3c7289621ce19ba.r2.cloudflarestorage.com' }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
@@ -54,6 +56,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Restore the verified backup into a throwaway database
+        env:
+          RESTORE_TARGET_ROLE: supabase_admin   # the restore itself needs the throwaway database's superuser
         run: |
           echo "RESTORE_DB_URL=$(bash scripts/restore-target.sh up)" >> "$GITHUB_ENV"
       - name: Restore test
@@ -62,7 +66,8 @@ jobs:
         env:
           RELEASE_TARGET: rehearsal
         run: |
-          RELEASE_DB_URL=$RESTORE_DB_URL bash scripts/release-apply.sh >> "$GITHUB_STEP_SUMMARY"
+          # Same role as the production apply (postgres), so a file that needs more than production allows fails here.
+          RELEASE_DB_URL=${RESTORE_DB_URL/supabase_admin:/postgres:} bash scripts/release-apply.sh >> "$GITHUB_STEP_SUMMARY"
       - name: Drift report after the rehearsal (restored copy + files vs repository)
         continue-on-error: true
         run: DRIFT_DB_URL=$RESTORE_DB_URL bash scripts/db-drift/report.sh >> "$GITHUB_STEP_SUMMARY"
