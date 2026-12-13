@@ -152,5 +152,11 @@ platform, so `managed_schema.sql` is a reference and only `managed_late.sql` (th
 
 - The 7 settings (§2), merge, first manual run and its evidence on #216.
 - Production hotfix SQL (#364) and any migration: **not before** the first green backup and Owner approval.
-- Backend release / rollback workflow: stays in #382 (not part of this change). If it calls this workflow it must
-  grant `actions: read`.
+- #382 was merged into `main` on 2026-12-13 (18:07 UTC) **with its original scripts**, before this audit (#402).
+  Until #402 is merged, `main` still has finding 1: the first real run would stop at the restore test. So: merge
+  #402 first, then start the first manual run.
+- Backend release / rollback workflow (`supabase-release.yml`, came with #382): adjusted here only as far as the
+  audited restore target requires. It grants `actions: read` to this workflow, restores as the throwaway
+  database's superuser and applies the named files as `postgres` (the role of the production apply);
+  `release-apply.sh` accepts the isolated copy's private address for a rehearsal and still refuses it for
+  production. Covered by the rehearsal (`release rehearsal path`). Not to be used before the first green backup.

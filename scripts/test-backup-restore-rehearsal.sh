@@ -7,7 +7,8 @@
 #   and    scripts/restore-test-supabase.sh (independent download → SHA-256 → decrypt → restore into a second
 #          ISOLATED throwaway database → row counts, managed-schema structure, scheduled jobs and file hashes
 #          equal the manifest; the copy has no route out and runs no scheduled job),
-#   plus failure cases (tampered artifact, wrong passphrase, remote target, rehearsal switch in Actions).
+#   plus the release rehearsal path (scripts/release-apply.sh against the restored copy)
+#   and failure cases (tampered artifact, wrong passphrase, remote target, rehearsal switch in Actions).
 # Needs docker, psql, aws, gpg, supabase CLI and python3 with moto[server]. Usage:
 #   bash scripts/test-backup-restore-rehearsal.sh
 set -uo pipefail
@@ -53,6 +54,7 @@ create schema supabase_migrations;
 create table supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
 insert into supabase_migrations.schema_migrations
   select '202611110001' || g, array['select 1;', E'line one\nline two'], 'rehearsal_' || g from generate_series(10, 14) g;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261111000100', 'foundation');
 SQL
 head -c 300000 /dev/urandom > "$TMP/nid.pdf"; printf 'হাজিরা স্লিপ\n' > "$TMP/slip.jpg"
 src_s3() { AWS_ACCESS_KEY_ID=rehearsal-src AWS_SECRET_ACCESS_KEY=rehearsal-src-secret-not-real \
@@ -118,7 +120,7 @@ ns=$(psql -X -At --dbname "$SRC_URL" -c "$SQ" | wc -l)
 [[ $src == "$dst" && $ns -gt 300 && $nt -gt 30 ]] && pass "auth + storage structure identical after restore ($nt tables, $ns columns: name, type, nullability)" || bad "auth/storage structure differs"
 facts=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "select (select count(*) from auth.identities)||' identities, '||(select count(*) from auth.sessions)||' sessions, trigger on auth.users: '||(select count(*) from pg_trigger where tgrelid = 'auth.users'::regclass and tgname = 'on_auth_user_created')||', migration history: '||(select count(*) from supabase_migrations.schema_migrations)||', scheduled jobs: '||(select count(*) from cron.job)")
 facts+=", custom role: $(psql -X -At --dbname "$RESTORE_DB_URL" -c "select has_table_privilege('xzm_rehearsal_reader', 'public.zones', 'select')")"
-[[ $facts == "5 identities, 2 sessions, trigger on auth.users: 1, migration history: 5, scheduled jobs: "[1-9]*", custom role: t" ]] && pass "restored: $facts" || bad "restored content: $facts"
+[[ $facts == "5 identities, 2 sessions, trigger on auth.users: 1, migration history: 6, scheduled jobs: "[1-9]*", custom role: t" ]] && pass "restored: $facts" || bad "restored content: $facts"
 # Privileges, read as superuser on both sides. An object without explicit grants counts as its owner's default.
 AQ="with acl(obj, items) as (
       select 'rel '||c.oid::regclass, coalesce(c.relacl, acldefault(case when c.relkind = 'S' then 's' else 'r' end::\"char\", c.relowner))
@@ -145,6 +147,21 @@ docker exec xzm-restore-target-db bash -c 'timeout 5 bash -c "</dev/tcp/1.1.1.1/
 sleep 70   # longer than the every-minute jobs
 runs=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "select current_setting('cron.launch_active_jobs')||' '||(select count(*) from cron.job_run_details)")
 [[ $runs == "off 0" ]] && pass "no restored scheduled job ran in 70 s (cron.launch_active_jobs = off)" || bad "scheduled jobs: $runs"
+
+echo "== release rehearsal path (scripts/release-apply.sh) on the restored copy"
+# The release workflow applies its files as postgres, the role the production apply uses, not as the superuser.
+REL_URL=${RESTORE_DB_URL/supabase_admin:/postgres:}
+out=$(RELEASE_TARGET=rehearsal RELEASE_DB_URL=$REL_URL RELEASE_FILES=supabase/migrations/20261111000100_foundation.sql \
+  bash "$ROOT/scripts/release-apply.sh" 2>&1); rc=$?
+[[ $rc == 1 && $out == *"already recorded as applied: refused"* ]] \
+  && pass "release rehearsal reaches the isolated copy as postgres and reads the restored migration history (applied file refused)" \
+  || bad "release rehearsal on the restored copy (exit $rc): $out"
+RELEASE_TARGET=rehearsal RELEASE_DB_URL=postgresql://postgres:x@db.ndgnhvbpmtxrpplgsslz.supabase.co:5432/postgres \
+  RELEASE_FILES=supabase/migrations/20261111000100_foundation.sql bash "$ROOT/scripts/release-apply.sh" >"$TMP/r1.log" 2>&1
+[[ $? == 2 ]] && grep -q 'must be the local restored copy' "$TMP/r1.log" && pass "release rehearsal against a remote host → refused" || bad "remote rehearsal target not refused"
+GITHUB_ACTIONS=true RELEASE_TARGET=production RELEASE_DB_URL=$REL_URL RELEASE_FILES=supabase/migrations/20261111000100_foundation.sql \
+  bash "$ROOT/scripts/release-apply.sh" >"$TMP/r2.log" 2>&1
+[[ $? == 2 ]] && grep -q 'points at a local database' "$TMP/r2.log" && pass "production release pointed at a local database → refused" || bad "local production target not refused"
 
 echo "== failure cases (each must stop)"
 export RESTORE_DB_URL=$(bash "$ROOT/scripts/restore-target.sh" up)
