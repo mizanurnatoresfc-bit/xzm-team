@@ -25,6 +25,12 @@ All 7 go to **one place**:
 (6 under **Environment secrets → Add environment secret**, 1 under **Environment variables → Add environment variable**).
 Don't put any value in an issue, PR, chat or file.
 
+**Simpler way (same result), one page with two boxes per secret:**
+👉 https://github.com/mizanurnatoresfc-bit/xzm-team/settings/secrets/actions/new
+Type the name, paste the value, **Add secret**; repeat for each of the 6. These are *repository* secrets: the
+workflow reads them exactly like environment secrets (an environment secret of the same name wins). While the
+environment has no branch restriction, both are equally protected.
+
 ### ① `SUPABASE_DB_URL` (secret)
 1. Open: https://supabase.com/dashboard/project/ndgnhvbpmtxrpplgsslz?showConnect=true
 2. **Connection String → Method: `Session pooler`**. Don't choose Direct connection: on the Free plan it is IPv6-only, and GitHub runners cannot reach it.
@@ -44,6 +50,7 @@ Don't put any value in an issue, PR, chat or file.
    (This key can access every bucket, so keep it only in GitHub.)
 
 ### ④ `R2_ENDPOINT` (**variable**, not a secret)
+No longer required: the workflows fall back to the value below when the variable is not set. So only the 6 secrets are needed.
 Value: `https://80d49a409ddcfa2db3c7289621ce19ba.r2.cloudflarestorage.com`
 
 ### ⑤ `R2_ACCESS_KEY_ID` and ⑥ `R2_SECRET_ACCESS_KEY` (secret)
