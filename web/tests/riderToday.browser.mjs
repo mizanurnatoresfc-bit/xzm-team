@@ -92,7 +92,7 @@ async function open(browser, viewport, { rider = true, failFirst = false, inbox 
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(BASE + (inbox ? '/app/accounts/khata' : '/app/staff'))
   await page.locator(inbox ? '.nv-hero' : '.sp-hero').waitFor({ timeout: 15000 })
-  return { ctx, page, errors }
+  return { ctx, page, errors, failNextSummary: () => { fails = 1 } }
 }
 
 if (!process.env.SKIP_BUILD) await run(['vite', 'build', '--outDir', 'node_modules/.rider-dist'])
@@ -191,6 +191,8 @@ try {
     await rider.page.reload()
     const accepted = row(rider.page, '.rs-list', '৳৩০২')
     await accepted.getByText('গৃহীত', { exact: true }).waitFor()
+    await rider.page.locator('[data-rider-accepted]').filter({ hasText: /^[1১]$/ }).waitFor()
+    assert.match(await rider.page.locator('[data-rider-waiting]').innerText(), /^[0০]$/)
     assert.equal(await accepted.getByRole('button', { name: 'তুলে নিন' }).count(), 0, 'accepted line cannot be taken back')
     assert.deepEqual([...rider.errors, ...mgr.errors], [])
     await rider.ctx.close(); await mgr.ctx.close()
@@ -210,5 +212,18 @@ try {
     await retry.click()
     await page.locator('section.rt .rt-sum').waitFor({ timeout: 10000 })
     await ctx.close(); ok('load error shows retry, retry recovers') }
+  { const { ctx, page, failNextSummary } = await open(browser, { width: 390, height: 860 })
+    try {
+      await page.locator('section.rt .rt-sum').waitFor({ timeout: 15000 })
+      failNextSummary()
+      await page.evaluate(() => window.dispatchEvent(new Event('rider:count-changed')))
+      const retry = page.locator('section.rt').getByRole('button', { name: 'আবার চেষ্টা' })
+      await retry.waitFor({ timeout: 15000 })
+      assert.equal(await page.locator('section.rt .rt-sum').count(), 0, 'failed refresh must not display old status as current')
+      await retry.click()
+      await page.locator('section.rt .rt-sum').waitFor({ timeout: 15000 })
+      ok('refresh error hides stale summary; retry restores it')
+    } finally { await ctx.close() }
+  }
 } finally { await browser.close(); srv.kill() }
 console.log(`\n${passed} passed`)
