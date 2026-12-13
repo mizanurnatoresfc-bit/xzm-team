@@ -60,7 +60,15 @@ export function NewIdWizard() {
   const shell = (body: ReactNode) => <AppShell title={title} subtitle={L('কর্মী আইডি ও ফাইল ব্যবস্থাপনা', 'Employee ID & Files Management')}
     actions={<Link className="btn-ghost" to={HOME}>{L('← ফিরে যান', '← Back')}</Link>}>{body}</AppShell>
 
-  if (access.error || base.error || got.error) return shell(<p className="da-error" role="alert">{newIdFriendly(access.error || base.error || got.error)}</p>)
+  if (access.error || base.error || got.error) return shell(<section className="panel">
+    <p className="da-error" role="alert">{newIdFriendly(access.error || base.error || got.error)}</p>
+    <button type="button" className="secondary" disabled={access.loading || base.loading || got.loading}
+      onClick={() => {
+        if (access.error) void access.reload()
+        if (base.error) void base.reload()
+        if (got.error && !base.error) void got.reload()
+      }}>{L('আবার চেষ্টা করুন', 'Try again')}</button>
+  </section>)
   if (!access.data || !base.data || (id && (got.loading || got.data?.id !== id))) return shell(<p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>)
   if (id && !data) return shell(<p className="da-error" role="alert">{L('আবেদনটি পাওয়া যায়নি, অথবা দেখার অনুমতি নেই।', 'Application not found, or you may not see it.')}</p>)
 
