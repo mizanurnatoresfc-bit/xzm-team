@@ -12,7 +12,7 @@ import { FormFields, PhotoPick, Thumb, dayBn, missing, tk, todayDhaka } from './
 
 import { CrewDailyChecks } from './DailyChecks'
 
-type Open = '' | 'report' | 'fuel' | 'request'
+type Open = 'meal' | '' | 'report' | 'fuel' | 'request'
 
 /** আমার গাড়ি — the driver's / helper's own panel: hub reports, fuel with the slip, service requests with photos, and their costs. */
 export function FleetMine() {
@@ -28,6 +28,7 @@ export function FleetMine() {
   const v = m?.vehicles[Math.min(pick, (m?.vehicles.length ?? 1) - 1)]
   const done = (msg: string) => { setOpen(''); toast(msg); void d.reload() }
 
+  const mealOn = fnOn(m?.functions, 'khoraki') && fnOn(m?.functions, 'service')
   return <AppShell title="আমার গাড়ি" subtitle={v ? `${v.name}${v.reg_no ? ` · ${v.reg_no}` : ''}` : routes.length ? `সর্টিং ডিউটি · ${routes[0].center_name}` : 'ড্রাইভার ও হেল্পারের প্যানেল'}>
     <div className="sd sp fl">
       {node}
@@ -42,6 +43,7 @@ export function FleetMine() {
         <CrewDailyChecks vehicle={v} />
         <div className="fl-acts">
           {fnOn(m.functions, 'hub_report') && <button type="button" className="fl-act t-b" onClick={() => setOpen('report')}><span className="i"><Icon name="hub" size={22} /></span>হাব রিপোর্ট দিন</button>}
+          {mealOn && <button type="button" className="fl-act t-p" onClick={() => setOpen('meal')}><span className="i"><Icon name="wallet" size={22} /></span>খোরাকি চাই</button>}
           {fnOn(m.functions, 'fuel') && <button type="button" className="fl-act t-o" onClick={() => setOpen('fuel')}><span className="i"><Icon name="cash" size={22} /></span>তেল / স্লিপ দিন</button>}
           {fnOn(m.functions, 'service') && <button type="button" className="fl-act t-p" onClick={() => setOpen('request')}><span className="i"><Icon name="gear" size={22} /></span>সার্ভিস / পার্টস চাই</button>}
         </div>
@@ -49,6 +51,7 @@ export function FleetMine() {
         <Costs v={v} garageOn={fnOn(m.functions, 'garage')} />
         {fnOn(m.functions, 'service') && <Requests v={v} />}
         {open === 'report' && <ReportForm v={v} onClose={() => setOpen('')} onDone={() => done('রিপোর্ট পাঠানো হয়েছে')} />}
+        {open === 'meal' && mealOn && <MealForm key={v.id} v={v} m={m} onClose={() => setOpen('')} onDone={() => done('খোরাকির আবেদন পাঠানো হয়েছে')} />}
         {open === 'fuel' && <FuelForm v={v} onClose={() => setOpen('')} onDone={() => done('তেলের হিসাব গেছে — ম্যানেজারের অনুমোদনের অপেক্ষায়')} />}
         {open === 'request' && <RequestForm v={v} m={m} onClose={() => setOpen('')} onDone={() => done('রিকুইজিশন পাঠানো হয়েছে')} />}
       </>}
@@ -136,6 +139,37 @@ function ReportForm({ v, onClose, onDone }: { v: MyVehicle; onClose: () => void;
   </Modal>
 }
 
+function MealForm({ v, m, onClose, onDone }: { v: MyVehicle; m: Mine; onClose: () => void; onDone: () => void }) {
+  const [day] = useState(todayDhaka)
+  const [amount, setAmount] = useState(String(v.allowance ?? ''))
+  const [data, setData] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const fields = m.formats.other ?? []
+  async function send() {
+    if (busy) return
+    if (!/^\d{1,7}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) return setErr('সঠিক টাকার পরিমাণ লিখুন')
+    const miss = missing(fields, data)
+    if (miss) return setErr(miss.label + ' পূরণ করুন')
+    setBusy(true)
+    setErr('')
+    try {
+      await fleet.request({ vehicle: v.id, kind: 'other', title: `খোরাকি · ${ROLE_BN[v.role]} · ${day} · ${tk(Number(amount))}`,
+        data: { ...data, meal_date: day, meal_amount: amount }, urgent: false, photos: [] })
+      onDone()
+    } catch (e) { setErr(fleetFriendly(e)) } finally { setBusy(false) }
+  }
+  return <Modal title="খোরাকির আবেদন" onClose={onClose} actions={<>
+    <button className="secondary" disabled={busy} onClick={onClose}>বাতিল</button>
+    <button disabled={busy} onClick={() => void send()}>{busy ? 'পাঠানো হচ্ছে…' : 'আবেদন পাঠান'}</button></>}>
+    <p>{v.name} · {ROLE_BN[v.role]} · {dayBn(day)}</p>
+    <Field label="খোরাকি (টাকা) *"><input type="number" min="0.01" step="0.01" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></Field>
+    <FormFields fields={fields} data={data} onChange={setData} />
+    <p className="muted small">আবেদনটি অন্য রিকুইজিশন হিসেবে যাবে। টাকা পাওয়ার আগে একই দিনের আবেদন আবার পাঠাবেন না।</p>
+    {err && <p className="da-error">{err}</p>}
+  </Modal>
+}
+
 function FuelForm({ v, onClose, onDone }: { v: MyVehicle; onClose: () => void; onDone: () => void }) {
   const [amount, setAmount] = useState(''); const [litres, setLitres] = useState(''); const [pump, setPump] = useState(''); const [note, setNote] = useState('')
   const [slip, setSlip] = useState<string[]>([])
@@ -153,7 +187,7 @@ function FuelForm({ v, onClose, onDone }: { v: MyVehicle; onClose: () => void; o
       <Field label="লিটার"><input type="number" min={0} step="0.1" inputMode="decimal" value={litres} onChange={e => setLitres(e.target.value)} /></Field>
     </div>
     <Field label="পাম্পের নাম"><input value={pump} onChange={e => setPump(e.target.value)} /></Field>
-    <PhotoPick vehicle={v.id} value={slip} onChange={setSlip} max={1} label="স্লিপের ছবি" />
+    <PhotoPick vehicle={v.id} value={slip} onChange={setSlip} max={1} label="তেলের স্লিপ / মেমোর ছবি" />
     <Field label="মন্তব্য"><input value={note} onChange={e => setNote(e.target.value)} /></Field>
     <p className="muted small">ম্যানেজার অনুমোদন দিলে হাবের হিসাব খাতায় ভাউচারসহ উঠবে।</p>
     {err && <p className="da-error">{err}</p>}
