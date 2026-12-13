@@ -17,7 +17,7 @@ import { APP_STATUS, DOC_TYPE, MISSING, dmy, todayDhaka, type EmpDocument } from
 import { APPROVAL_STEP, LAST_FORM_STEP, MOBILE, referenceLine, NEW_ID_STEPS, OPEN_AFTER_STEP, PAY_EXTRAS, STEP, applyOcr, dropOcr, approvalTrack, cleanPhone, firstBadStep, forDevice, missingStep, secretOf, stageOf, stepErrors,
   type Errors, type NewIdForm, type OcrBox, type SecretPart, type StepCtx } from '../../lib/newId'
 import { extractNidText } from '../../lib/nidTextParser'
-import { OcrError, readImage, stopOcr, type OcrFailure, type OcrStage } from '../../lib/ocr'
+import { OcrError, readImage, stopOcr, warmOcr, type OcrFailure, type OcrStage } from '../../lib/ocr'
 import { CompanyFormatDialog } from '../../components/CompanyFormatDialog'
 import { PaperCheck, type PaperCheckState } from '../../components/PaperCheck'
 import { WARN_TEXT, ocrWarnings } from '../../lib/nidCheck'
@@ -33,6 +33,7 @@ import { Badge, Field, useLoad, useToast } from '../accounts/ui'
 import { useOrg } from '../hr/common'
 import './id-files.css'
 
+const NID_LANGS = 'ben+eng'   // the card is read in Bangla and English; the engine is warmed with exactly this set
 const HOME = '/app/employee/id-files'
 const draftKey = (id?: string) => `employee.new-id.${id ?? 'new'}`
 // The hub of the last application this person opened on this phone (an id, nothing personal): the next one starts with it chosen.
@@ -166,6 +167,8 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [o.data])
   useEffect(() => { body.current?.scrollIntoView({ block: 'start' }) }, [steps.step])
+  // the engine's files start loading when the card step is on screen, not when the first picture arrives
+  useEffect(() => { if (steps.step === STEP.identity && f.identity === 'nid' && !ocrText.current.front) warmOcr(NID_LANGS) }, [steps.step, f.identity])
   // nothing read from a card outlives the page
   useEffect(() => () => { ocrText.current = { front: '', back: '' }; cardFile.current = {}; scanNo.current.front++; scanNo.current.back++; stopOcr() }, [])
 
@@ -268,13 +271,13 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     setOcr(o => ({ ...o, [side]: { p: 0, stage: 'wait' } }))
     try {
       // a grey, contrast-stretched copy reads better; it is made in memory and dropped after reading
-      let read = await readImage(await forOcr(file).catch(() => file), 'ben+eng', progress)
+      let read = await readImage(await forOcr(file).catch(() => file), NID_LANGS, progress)
       const only = (text: string) => extractNidText(side === 'front' ? text : '', side === 'back' ? text : '', today)
       let mine = only(read.text)
       // a card photographed upside down gives nothing to use: read it once more turned round, and keep the better reading
       if (!Object.keys(mine.suggestions).length || (side === 'front' && !mine.suggestions.nid_number)) {
         if (stale()) return
-        const turned = await readImage(await forOcr(file, 2).catch(() => file), 'ben+eng', progress)
+        const turned = await readImage(await forOcr(file, 2).catch(() => file), NID_LANGS, progress)
         const again = only(turned.text)
         if (Object.keys(again.suggestions).length > Object.keys(mine.suggestions).length) { read = turned; mine = again }
       }

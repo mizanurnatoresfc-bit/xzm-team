@@ -35,6 +35,7 @@ export function loadTesseract(): Promise<Tess> {
 let engine: { key: string; worker: Promise<TessWorker> } | null = null
 let report: ((p: number, stage: OcrStage) => void) | undefined
 let idle = 0
+let busy = 0   // readings in hand: the idle timer of a warm-up never stops an engine that is reading
 let queue: Promise<unknown> = Promise.resolve()
 
 /** Lets go of the engine (about 100 MB of memory on a phone). The next reading starts it again from the phone's own copy. */
@@ -71,12 +72,14 @@ function workerFor(langs: string[]): Promise<TessWorker> {
 
 async function recognize(file: File | Blob, langs: string[], onProgress?: (p: number, stage: OcrStage) => void): Promise<Job> {
   window.clearTimeout(idle)
+  busy++
   report = onProgress
   onProgress?.(0, 'engine')
   let w: TessWorker
   try {
     w = await waitFor(workerFor(langs), ENGINE_WAIT_MS, () => new OcrError('engine', 'OCR টুল লোড হতে বেশি সময় লাগছে — ইন্টারনেট দেখে আবার চেষ্টা করুন।'))
   } catch (e) {
+    busy--
     stopOcr()
     throw e instanceof OcrError ? e : new OcrError('engine', 'OCR টুল লোড করা যায়নি — ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।')
   }
@@ -87,9 +90,23 @@ async function recognize(file: File | Blob, langs: string[], onProgress?: (p: nu
     stopOcr()   // a worker that hung or broke is not used again
     throw e instanceof OcrError ? e : new OcrError('image', 'এই ছবিটি পড়া যায়নি — পরিষ্কার ছবি দিয়ে আবার চেষ্টা করুন।')
   } finally {
+    busy--
     report = undefined
     if (engine) idle = window.setTimeout(stopOcr, IDLE_MS)
   }
+}
+
+/** Starts the engine before the first picture (New ID, step 1): its files — about 6 MB the first time, the phone's own copy after
+ *  that — load while the card is being photographed instead of after. Quiet: a failure here shows nothing, the reading itself
+ *  starts the engine again and reports. Skipped when the phone asks to save data. Unused, the engine is let go like after a reading. */
+export function warmOcr(languages: string) {   // the same languages, in the same order, as the reading that follows: another set is another engine
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return
+  const langs = languages.split('+').map(s => s.trim()).filter(Boolean)
+  if (engine?.key === langs.join('+')) return
+  window.clearTimeout(idle)
+  const w = workerFor(langs)
+  w.then(() => { if (engine?.worker === w && !busy) idle = window.setTimeout(stopOcr, IDLE_MS) },
+    () => { if (engine?.worker === w && !busy) stopOcr() })
 }
 
 /** Reads the text of a picture on this device. One reading at a time; the engine is kept for the next picture (front, then back). */

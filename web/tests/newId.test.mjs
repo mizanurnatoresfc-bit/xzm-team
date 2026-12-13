@@ -197,7 +197,8 @@ test('the wizard writes only through paths that existed before it; the company E
 
 test('OCR stays on the phone: recognized text is never stored, logged or sent', () => {
   const wiz = src('pages/employee/NewIdWizard.tsx')
-  assert.ok(wiz.includes("readImage(await forOcr(file).catch(() => file), 'ben+eng'"), 'Bangla + English, on the device (existing Tesseract helper), on a tidied in-memory copy')
+  assert.ok(wiz.includes("const NID_LANGS = 'ben+eng'") && wiz.includes('readImage(await forOcr(file).catch(() => file), NID_LANGS'), 'Bangla + English, on the device (existing Tesseract helper), on a tidied in-memory copy')
+  assert.ok(wiz.includes('warmOcr(NID_LANGS)'), 'the engine is warmed with the same languages as the reading (another set would load a second engine)')
   const reader = wiz.slice(wiz.indexOf('async function readCard'), wiz.indexOf('const CARD_TYPES'))
   assert.ok(reader.includes('extractNidText(ocrText.current.front, ocrText.current.back, today)') && reader.includes("extractNidText(side === 'front' ? text : '', side === 'back' ? text : '', today)"), 'PR #362 parser is the only reader of the text')
   assert.equal((reader.match(/\.text\b/g) ?? []).length, 3, 'the text goes to the parser and to the in-memory ref, nowhere else')

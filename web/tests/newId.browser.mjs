@@ -34,7 +34,7 @@ const accessOf = zonal => ({ employee_id: 'e3', view: zonal ? 'zonal' : 'manager
     change_status: zonal, transfer: zonal, delete_wrong_entry: zonal, bring_people: true, company_format: zonal, export_list: false, manage_formats: zonal } })
 
 /** One browser context with its own fake database. `seed` puts rows in before the page opens. */
-async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false, realOcr = false, device = {}, noEarly = false, twoHubs = false, lastHub = '', slowSubmit = 0, raceRequest = false } = {}) {
+async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false, realOcr = false, device = {}, noEarly = false, twoHubs = false, lastHub = '', slowSubmit = 0, raceRequest = false, ocrDown = false, ocrDelay = 0 } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka', ...device })
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })
   if (lastHub) await ctx.addInitScript(h => { if (!localStorage.getItem('xzm_new_id_hub:u3')) localStorage.setItem('xzm_new_id_hub:u3', h) }, lastHub)
@@ -150,8 +150,11 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
   const page = await ctx.newPage()
   const errors = []
   page.on('pageerror', e => errors.push(String(e)))
+  const engine = []; page.on('response', r => { if (/\/ocr\//.test(r.url())) engine.push(`${r.status()} ${r.url().split('/').pop()}`) })   // every engine file the page or its worker asks for
+  if (ocrDelay) await ctx.route('**/ocr/**', async r => { await new Promise(ok => setTimeout(ok, ocrDelay)); await r.continue() })   // a slow connection: every engine file is late
+  if (ocrDown) await ctx.route('**/ocr/**', r => r.abort('internetdisconnected'))   // before the page: the engine is asked for as soon as step 1 shows
   await page.goto(BASE + path)
-  return { ctx, page, db, calls, errors, hosts }
+  return { ctx, page, db, calls, errors, hosts, engine }
 }
 
 if (!process.env.SKIP_BUILD) await run(['vite', 'build', '--outDir', 'node_modules/.rider-dist'])
@@ -651,9 +654,10 @@ try {
   const WEBVIEW_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UQ1A.240205.004; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36'
 
   { // 7a. Mobile Chrome, smart card photographed on a table: the scan starts by itself, shows progress, fills five boxes; a correction is kept
-    const { ctx, page, calls, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: CHROME_UA } })
+    const { ctx, page, calls, errors, hosts, engine } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: CHROME_UA } })
     await step(page, '১').waitFor({ timeout: 15000 })
-    const engine = []; page.on('response', r => { if (/\/ocr\//.test(r.url())) engine.push(`${r.status()} ${r.url().split('/').pop()}`) })
+    for (let i = 0; i < 150 && !engine.some(x => /traineddata/.test(x)); i++) await page.waitForTimeout(200)
+    assert.ok(engine.some(x => x.endsWith('worker.min.js')) && engine.some(x => /traineddata/.test(x)), `the engine and its models are asked for before any picture is given (${engine.length} files)`)
     await give(page, 'front', 'smart-front.jpg', true)
     await page.locator('.nid-scan[data-scan=front] progress').waitFor({ timeout: 15000 })     // no button pressed: the reading began with the picture
     await shot(page, '11-real-ocr-progress')
@@ -696,9 +700,9 @@ try {
     ok('#383 real engine, web, laminated NID (PNG + JPEG): 17-digit number, names, date of birth, address; a PDF is explained') }
 
   { // 7c. Android app (WebView): the engine files do not arrive → the page says which part failed; Retry scan reads it; an empty picture offers Retake
-    const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: WEBVIEW_UA } })
+    const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, ocrDown: true, device: { ...PHONE, userAgent: WEBVIEW_UA } })
     await step(page, '১').waitFor({ timeout: 15000 })
-    await ctx.route('**/ocr/**', r => r.abort('internetdisconnected'))
+    assert.equal(await page.locator('.nid-scan').count(), 0, 'the engine failing to load ahead of the picture shows nothing')
     await give(page, 'front', 'smart-front.jpg', true)
     await read(page, 'front', 'engine')
     assert.match(await result(page, 'front').innerText(), /OCR টুল লোড হয়নি/)
@@ -721,6 +725,23 @@ try {
     ownFilesOnly(hosts, 'Android WebView'); assert.deepEqual(errors, [])
     await ctx.close()
     ok('#383 real engine, Android WebView: engine failure is named, Retry scan and Retake photo both recover') }
+
+  { // 7e. slow internet: the engine's files load while the card is being photographed, so the reading does not start from zero
+    const DELAY = 2500
+    const { ctx, page, errors, engine } = await open(browser, `${HOME}/new`, { realOcr: true, ocrDelay: DELAY, device: { ...PHONE, userAgent: CHROME_UA } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await page.waitForTimeout(9000)                                   // the person finds the card and takes the picture
+    const before = engine.length
+    const t0 = Date.now()
+    await give(page, 'front', 'smart-front.jpg', true)
+    await read(page, 'front')
+    const ms = Date.now() - t0
+    console.log(`TIME new-id slow engine files (+${DELAY} ms each): ${before} of them were already in before the picture; read ${(ms / 1000).toFixed(1)} s after the picture`)
+    assert.ok(before >= 4, `worker, core and both models arrived during the 9 s before the picture (${before})`)
+    assert.equal(engine.length, before, 'the reading asked for no engine file again: it used the engine that was already loaded')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890')
+    assert.deepEqual(errors, []); await ctx.close()
+    ok(`slow internet: engine loaded ahead of the picture, card read ${(ms / 1000).toFixed(1)} s after it`) }
 
   { // 7d. the whole application once on a phone-size screen with the real engine, working while the card is read: how long the page itself
     //     needs (reading, tidying the pictures, saving). The typing is done by this script, so a person's own typing time is NOT in it.
