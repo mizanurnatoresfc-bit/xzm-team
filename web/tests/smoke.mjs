@@ -170,12 +170,16 @@ try {
       rq('q2', 'HR-00002', 'e02', 'h4', 'processing', { employee_code: '5002', full_name: 'Karim Ali', from_hub: 'Boraigram', to_hub: 'h1', effective_date: '2026-11-22', reason: 'Punishment transfer', new_basic: '14000' }),
       rq('q1', 'HR-00001', 'e01', 'h4', 'submitted', { employee_code: '5001', full_name: 'Rahim Sheikh', from_hub: 'Boraigram', to_hub: 'h2', effective_date: '2026-11-20', reason: 'Lalpur service better' }, { ref_name: 'Zonal Karim', ref_code: '777' }),
       { ...rq('q3', 'HR-00003', 'e03', 'h1', 'submitted', { full_name: 'Someone Else' }), kind: 'id_active', format_id: 'f-active' }]
-    const mockSupabase = async r => {
+    const mockSupabase = async (r, fleetApprover = null) => {
       const u = r.request().url()
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
       const j = d => r.fulfill({ status: 200, contentType: 'application/json', headers: { ...cors, 'content-range': '0-0/0' }, body: JSON.stringify(d) })
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors })
-      if (u.includes('/auth/v1/user')) return j(authenticatedUser)
+      if (u.includes('/auth/v1/user')) return j(fleetApprover ?? authenticatedUser)
+      // Use a separate browser identity with only hub-scoped Fleet grants for the approval handoff.
+      if (fleetApprover && u.includes('rpc/my_permissions')) return j(['vehicle.vehicle.view', 'vehicle.log.approve']
+        .map(permission_code => ({ permission_code, scope_type: 'hub', zone_id: null, hub_id: 'h1', is_super: false })))
+      if (fleetApprover && u.includes('rpc/my_menu')) return j(['/app/fleet'])
       if (u.includes('/auth/v1/logout')) return r.fulfill({ status: 204, headers: cors })
       // HK-01: the five main registers (read-only archive). One hub, a few days; pickup/return has no data, expenses are readable but empty.
       if (/rpc\/hk_register_/.test(u)) {
@@ -367,6 +371,7 @@ try {
       if (fleetFlow && u.includes('rpc/fleet_approve')) {
         const body = r.request().postDataJSON()
         flowCalls.push({ fn: 'fleet_approve', ...body })
+        if (!fleetApprover) return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'fixture approver required' }) })
         if (body.p_log === 'fleet-fuel-fixture' && fleetFuel) fleetFuelApproved = true
         return j({ posted: fleetFuelApproved, voucher: fleetFuelApproved ? 'FLEET-FIXTURE-001' : null })
       }
@@ -658,7 +663,7 @@ try {
       if (u.includes('/rest/v1/office_assets') && r.request().method() === 'GET') return j(officeAssets.filter(a => !u.includes('property_id=eq.') || u.includes('property_id=eq.' + a.property_id)))
       return j([])
     }
-    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, mockSupabase)
+    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, r => mockSupabase(r))
     const page = await ctx.newPage()
     const errors = []; page.on('pageerror', e => errors.push(String(e)))
     // The app asks with its own boxes (components/ask.tsx); a browser prompt / confirm / alert is a mistake.
@@ -675,7 +680,7 @@ try {
       const workCtx = await browser.newContext({ viewport, serviceWorkers: 'block' })
       await workCtx.addInitScript(({ key, data }) => localStorage.setItem(key, data), { key: authStorageKey, data: JSON.stringify(session) })
       await workCtx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net/, r => r.abort())
-      await workCtx.route(/supabase\.co|xzm-hub-test\.invalid/, mockSupabase)
+      await workCtx.route(/supabase\.co|xzm-hub-test\.invalid/, r => mockSupabase(r))
       const linkPage = await workCtx.newPage()
       await linkPage.addInitScript(() => {
         const scroll = Element.prototype.scrollIntoView
@@ -2148,15 +2153,28 @@ try {
     await page.getByText('আপনার নামে এখন কোনো গাড়ি নেই।', { exact: true }).waitFor()
     await fleetTab('গাড়ি ও খরচ').click()
     check(await page.locator('.fl-act').count() === 0, `${size}: someone without a vehicle assignment is not shown expense forms`)
-    await page.goto(`${BASE}/app/fleet?tab=approve`)
-    const waitingFuel = page.locator('.fl-wait', { hasText: 'Fixture Driver' })
-    await waitingFuel.waitFor()
-    check(fleetFuel?.p_vehicle === 'v2' && fleetFuel?.p_amount === 1050, `${size}: the manager queue shows the driver's submitted fuel`)
-    await waitingFuel.getByRole('button', { name: 'অনুমোদন', exact: true }).click()
-    await page.getByText(/FLEET-FIXTURE-001/).waitFor()
-    await waitingFuel.waitFor({ state: 'hidden' })
-    check(fleetFuelApproved && flowCalls.at(-1)?.p_log === 'fleet-fuel-fixture', `${size}: approving the submitted fuel shows its voucher`)
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-approval.png`, fullPage: true })
+    const approver = { ...session.user, id: 'u-fleet-approver', email: 'fleet-approver@example.test', user_metadata: { full_name: 'Fixture Hub Manager' } }
+    const approverJwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: approver.id, role: 'authenticated', exp: 4102444800 })}.sig`
+    const approvalCtx = await browser.newContext({ viewport, serviceWorkers: 'block' })
+    try {
+      await approvalCtx.addInitScript(({ key, data }) => { localStorage.setItem(key, data) },
+        { key: authStorageKey, data: JSON.stringify({ ...session, access_token: approverJwt, user: approver }) })
+      await approvalCtx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net/, r => r.abort())
+      await approvalCtx.route(/supabase\.co|xzm-hub-test\.invalid/, r => mockSupabase(r, approver))
+      const approvalPage = await approvalCtx.newPage()
+      approvalPage.on('pageerror', e => errors.push(String(e)))
+      await approvalPage.goto(`${BASE}/app/fleet?tab=approve`)
+      const waitingFuel = approvalPage.locator('.fl-wait', { hasText: 'Fixture Driver' })
+      await waitingFuel.waitFor()
+      check(fleetFuel?.p_vehicle === 'v2' && fleetFuel?.p_amount === 1050, `${size}: the manager queue shows the driver's submitted fuel`)
+      await waitingFuel.getByRole('button', { name: 'অনুমোদন', exact: true }).click()
+      await approvalPage.getByText(/FLEET-FIXTURE-001/).waitFor()
+      await waitingFuel.waitFor({ state: 'hidden' })
+      check(fleetFuelApproved && flowCalls.at(-1)?.p_log === 'fleet-fuel-fixture', `${size}: approving the submitted fuel shows its voucher`)
+      if (process.env.SHOTS) await approvalPage.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-approval.png`, fullPage: true })
+    } finally {
+      await approvalCtx.close()
+    }
     fleetFlow = false
     fleetPersona = 'driver'
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
