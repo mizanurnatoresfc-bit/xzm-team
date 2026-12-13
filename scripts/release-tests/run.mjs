@@ -61,6 +61,9 @@ const browser = MODULES.some(m => m === 'roles' || m === 'hk04' || m === 'hkfina
 try { if (browser) await buildStaging() } catch (e) { results.push({ module: 'build', ok: false, exit: 1, seconds: 0, failures: [e.message] }) }
 
 for (const m of MODULES) {
+  if (results.some(r => r.failures?.some(line => line.includes('STAGING_UNAVAILABLE')))) {
+    results.push({ module: m, ok: false, exit: null, seconds: 0, failures: ['NOT RUN: STAGING_UNAVAILABLE; release gate remains closed'] }); continue
+  }
   if (results.some(r => r.module === 'build' && !r.ok) && m !== 'security') { results.push({ module: m, ok: false, exit: null, seconds: 0, failures: ['not run: the staging build failed'] }); continue }
   if (m === 'security') results.push(await run(m, 'node', [ROOT + 'scripts/release-tests/security.mjs'], { OUT: `${OUT}/security` }))
   if (m === 'roles') results.push(await run(m, 'node', ['tests/e2e/roles.mjs'], {

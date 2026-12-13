@@ -22,7 +22,16 @@ try {
   for (const role of ROLES) {
     // One role that cannot sign in is that role's failure, not the end of the walk (run 46991277112 lost all later roles to one timeout).
     let ctx, page
-    try { ({ ctx, page } = await signIn(browser, role)) } catch (error) { fail(role, '/staff/login', error.message); continue }
+    try { ({ ctx, page } = await signIn(browser, role)) } catch (error) {
+      fail(role, '/staff/login', error.message)
+      if (error.message.includes('STAGING_UNAVAILABLE')) {
+        for (const remaining of ROLES.slice(ROLES.indexOf(role) + 1)) {
+          fail(remaining, '/staff/login', 'NOT RUN: staging unavailable; release gate remains closed')
+        }
+        break
+      }
+      continue
+    }
     for (const row of MATRIX) {
       const cell = row[role]
       if (!cell) continue
