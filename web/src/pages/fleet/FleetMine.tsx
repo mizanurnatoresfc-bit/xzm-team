@@ -223,7 +223,7 @@ function FuelForm({ v, onClose, onDone }: { v: MyVehicle; onClose: () => void; o
       <Field label="লিটার"><input type="number" min={0} step="0.1" inputMode="decimal" value={litres} onChange={e => setLitres(e.target.value)} /></Field>
     </div>
     <Field label="পাম্পের নাম"><input value={pump} onChange={e => setPump(e.target.value)} /></Field>
-    <PhotoPick vehicle={v.id} value={slip} onChange={setSlip} max={1} label="স্লিপের ছবি" />
+    <PhotoPick vehicle={v.id} value={slip} onChange={setSlip} max={1} label="তেলের স্লিপ / মেমোর ছবি" />
     <Field label="মন্তব্য"><input value={note} onChange={e => setNote(e.target.value)} /></Field>
     <p className="muted small">ম্যানেজার অনুমোদন দিলে হাবের হিসাব খাতায় ভাউচারসহ উঠবে।</p>
     {err && <p className="da-error">{err}</p>}
