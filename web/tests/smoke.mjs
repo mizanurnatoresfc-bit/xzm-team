@@ -1583,12 +1583,16 @@ try {
     { const order = async () => (await page.locator('.da-main section.panel > .da-bar h2').allInnerTexts()).filter(t => t === 'আজকের হিসাব খাতা' || t === 'টাকার হিসাব').join(' > ')
       const ready = () => page.waitForFunction(() => { const h = [...document.querySelectorAll('.da-main section.panel > .da-bar h2')].map(e => e.textContent?.trim()); return h.includes('আজকের হিসাব খাতা') && h.includes('টাকার হিসাব') })
       homePanels = ['accounts_today', 'cash_today']; await page.evaluate(() => localStorage.setItem('xzm_view', 'hub'))
+      // The headings can be in the page a moment before they are drawn (innerText is empty until then), so read the
+      // order until it settles on what is expected — or give up after 5 seconds and report what is there.
+      const settled = async want => { let got = ''; for (let i = 0; i < 25; i++) { got = await order(); if (got === want) break; await page.waitForTimeout(200) } return got }
       await page.goto(`${BASE}/app`); await page.waitForSelector('.da-main .greet h2'); await ready()
-      const first = await order()
+      const first = await settled('আজকের হিসাব খাতা > টাকার হিসাব')
       check(await page.locator('.dash-edit').count() === 1, `${size}: the Super Admin's home has a shortcut to arrange dashboards`)
       homePanels = ['cash_today', 'accounts_today']
       await page.goto(`${BASE}/app`); await page.waitForSelector('.da-main .greet h2'); await ready()
-      check(first === 'আজকের হিসাব খাতা > টাকার হিসাব' && await order() === 'টাকার হিসাব > আজকের হিসাব খাতা', `${size}: the home page shows panels in the saved order`)
+      { const second = await settled('টাকার হিসাব > আজকের হিসাব খাতা')
+        check(first === 'আজকের হিসাব খাতা > টাকার হিসাব' && second === 'টাকার হিসাব > আজকের হিসাব খাতা', `${size}: the home page shows panels in the saved order (first: ${first}; then: ${second})`) }
       homePanels = ['my_work', 'quick_links']; await page.evaluate(() => localStorage.removeItem('xzm_view')) }
     // arranging the staff panel for a role: hide a part, change the order, save
     await page.goto(`${BASE}/app/role-dashboards`); await page.waitForSelector('#staff-panel h2', { timeout: 10000 }).catch(() => {})
