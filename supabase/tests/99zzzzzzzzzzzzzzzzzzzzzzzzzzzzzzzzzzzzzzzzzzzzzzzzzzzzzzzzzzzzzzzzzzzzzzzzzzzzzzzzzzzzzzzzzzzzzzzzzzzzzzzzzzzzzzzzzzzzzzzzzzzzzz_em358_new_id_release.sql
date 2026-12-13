@@ -137,15 +137,15 @@ select tests.ok((select status = 'approved' from public.employee_applications wh
 -- ---------- 9. two-person rule for a Zonal Manager's own application ----------
 select tests.login(tests.id('zonal_a'));
 insert into t select 'own', public.hr_start_application('EM358 Zonal Own', '01711000730', tests.id('hub_a2'), tests.id('dept_ops'), tests.id('pos_rider'));
-update public.employees set joining_date = current_date, reporting_manager_id = tests.id('boss'), emergency_contact_phone = '01811000730', reference_info = 'A1 Boss (ID: 701)' where id = (select v from t where k = 'own');
+update public.employees set joining_date = current_date, reporting_manager_id = tests.id('boss'), emergency_contact_phone = null, reference_info = 'A1 Boss (ID: 701)' where id = (select v from t where k = 'own');
 insert into public.employee_sensitive (employee_id, nid_number, date_of_birth, permanent_address) values ((select v from t where k = 'own'), '7300000001', '2000-01-01', 'Test village');
 insert into public.employee_custom_field_values (employee_id, field_id, value)
-select (select v from t where k = 'own'), f.id, case f.code::text when 'alt_mobile' then to_jsonb('01811000730'::text) else to_jsonb('o_pos'::text) end
-  from public.employee_custom_fields f where f.code in ('alt_mobile', 'blood_group');
+select (select v from t where k = 'own'), f.id, to_jsonb('o_pos'::text)
+  from public.employee_custom_fields f where f.code = 'blood_group';
 insert into public.employee_documents (employee_id, doc_type, storage_path, file_name, mime_type, size_bytes)
 select (select v from t where k = 'own'), d, 'employee/' || (select v from t where k = 'own') || '/' || d || '.jpg', d || '.jpg', 'image/jpeg', 2048 from unnest(array['photo', 'birth_certificate']) d;
 select public.hr_propose_compensation((select v from t where k = 'own'), current_date, 9000, 0, 0, '[]'::jsonb, 'New ID application');
-select tests.ok(public.hr_application_missing_fields((select v from t where k = 'own')) = '{}'::text[], 'a birth certificate stands in for the two NID photos');
+select tests.ok(public.hr_application_missing_fields((select v from t where k = 'own')) = '{}'::text[], 'birth certificate application is complete without either alternate phone field');
 insert into t select 'ownreq', public.hr_request_submit((select id from public.hr_request_formats where kind = 'id_create' and archived_at is null order by sort_order limit 1),
   (select v from t where k = 'own'), tests.id('hub_a2'), '{"full_name":"EM358 Zonal Own","mobile":"01711000730","position":"Rider","reason":"x"}'::jsonb, 'x');
 select tests.throws(format($$select public.hr_request_decide(%L, true, 'early', '{"employee_code":"730"}'::jsonb)$$, (select v from t where k = 'ownreq')), 'a request whose application was not sent yet cannot be approved', 'P0001');
