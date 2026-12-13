@@ -16,6 +16,11 @@ if [[ $SUPABASE_MODE -eq 0 ]]; then
   "${PSQL[@]}" -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null
   # Start in UTC like a Supabase project, so tests prove the time zone migration works.
   "${PSQL[@]}" -d postgres -c "alter database $DB set timezone to 'UTC'" >/dev/null
+  # JIT off like a Supabase project (jit = off there; a plain PostgreSQL has it on). With JIT on, the large Data Entry
+  # queries (private.data_entry_target_snapshot) are compiled again on every call, about 5 s each, whenever the planner's
+  # cost estimate passes jit_above_cost. That estimate follows the table statistics autovacuum leaves behind between the
+  # rolled-back test files, so the same suite took 4 minutes or half an hour. Results are the same either way.
+  "${PSQL[@]}" -d postgres -c "alter database $DB set jit = off" >/dev/null
   "${PSQL[@]}" -d "$DB" -f "$ROOT/supabase/tests/local_supabase_shim.sql" >/dev/null
   for f in "$ROOT"/supabase/migrations/*.sql; do
     echo "migrate: $(basename "$f")"
