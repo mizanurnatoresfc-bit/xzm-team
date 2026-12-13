@@ -54,6 +54,9 @@ test('step 2: the employee photo', () => {
 
 test('step 3: personal details; the alternative number must differ; age follows the company rule; OCR boxes must be confirmed', () => {
   assert.deepEqual(keys(STEP.personal, full(), ctx()), [])
+  for (const alt_mobile of ['', '   ']) assert.deepEqual(keys(STEP.personal, full({ alt_mobile }), ctx()), [])
+  assert.deepEqual(keys(STEP.personal, full({ alt_mobile: '123' }), ctx()), ['alt_mobile'])
+  assert.deepEqual(keys(STEP.personal, full({ mobile: '', alt_mobile: '' }), ctx()), ['mobile'])
   assert.deepEqual(keys(STEP.personal, full({ alt_mobile: '01711000001' }), ctx()), ['alt_mobile'])
   assert.deepEqual(keys(STEP.personal, full({ date_of_birth: '2012-01-01' }), ctx()), ['date_of_birth'])
   assert.deepEqual(keys(STEP.personal, full({ date_of_birth: '2027-01-01' }), ctx()), ['date_of_birth'])

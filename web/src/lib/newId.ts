@@ -130,8 +130,8 @@ export function stepErrors(step: number, f: NewIdForm, c: StepCtx): Errors {
   } else if (step === STEP.personal) {
     if (f.full_name.trim().length < 2) e.full_name = 'পূর্ণ নাম লিখুন'
     if (!MOBILE.test(cleanPhone(f.mobile))) e.mobile = 'সঠিক মোবাইল নম্বর দিন (যেমন 01711000000)'
-    if (!MOBILE.test(cleanPhone(f.alt_mobile))) e.alt_mobile = 'বিকল্প মোবাইল নম্বর দিন'
-    else if (cleanPhone(f.alt_mobile) === cleanPhone(f.mobile)) e.alt_mobile = 'বিকল্প নম্বরটি মূল নম্বর থেকে আলাদা হতে হবে'
+    if (f.alt_mobile.trim() && !MOBILE.test(cleanPhone(f.alt_mobile))) e.alt_mobile = 'বিকল্প মোবাইল নম্বর দিন'
+    else if (f.alt_mobile.trim() && cleanPhone(f.alt_mobile) === cleanPhone(f.mobile)) e.alt_mobile = 'বিকল্প নম্বরটি মূল নম্বর থেকে আলাদা হতে হবে'
     if (c.blood && !f.blood_group) e.blood_group = 'রক্তের গ্রুপ বেছে নিন'
     if (!f.date_of_birth) e.date_of_birth = 'জন্মতারিখ দিন'
     else if (f.date_of_birth > c.today) e.date_of_birth = 'জন্মতারিখ আজকের পরে হতে পারে না'
