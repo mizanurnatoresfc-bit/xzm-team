@@ -17,10 +17,12 @@ commit;
 -- ---- 3. secure early draft ----
 begin;
 do $$
+declare v_job boolean;
 begin
-  if exists (select 1 from pg_namespace where nspname = 'cron')
-     and exists (select 1 from cron.job where jobname = 'em358-purge-stale-drafts') then
-    perform cron.unschedule('em358-purge-stale-drafts');
+  -- the nightly job exists only where pg_cron does (Supabase); a plain database has no cron.job table
+  if to_regclass('cron.job') is not null then
+    execute $q$select exists (select 1 from cron.job where jobname = 'em358-purge-stale-drafts')$q$ into v_job;
+    if v_job then execute $q$select cron.unschedule('em358-purge-stale-drafts')$q$; end if;
   end if;
 end $$;
 drop trigger if exists employee_applications_em358_placeholder on public.employee_applications;
