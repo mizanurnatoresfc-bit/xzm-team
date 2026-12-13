@@ -122,6 +122,7 @@ try {
     let morningWindow = 'open'
     let morningBoundary = 0
     let fleetPersona = 'driver'  // separate fixture response; this is not a DEMO account login
+    let fleetLoadFails = false
     let fleetFlow = false, fleetFuel = null, fleetFuelApproved = false
     const tripTime = dhakaToday + 'T06:00:00Z'
     let tripArrived = false, tripReceived = false, tripCompleted = false
@@ -418,6 +419,7 @@ try {
         else return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'fixture step not allowed' }) })
         return j(null)
       }
+      if (u.includes('rpc/fleet_mine') && fleetLoadFails) return j({ code: 'PGRST000', message: 'DEMO fleet temporarily unavailable' }, 503)
       if (u.includes('rpc/fleet_mine') && fleetPersona === 'unassigned') return j({ functions: {}, formats: {}, vehicles: [] })
       if (u.includes('rpc/fleet_mine') && fleetPersona === 'helper') return j({ functions: { service: false, hub_report: false }, formats: {},
         vehicles: [{ id: 'v-helper', name: 'DEMO সহায়ক ট্রাক', reg_no: null, kind: 'truck', status: 'active', hub_id: 'h1', hub_name: 'Natore Sadar', zone_id: 'z1',
@@ -2119,7 +2121,13 @@ try {
     await fits('staff panel home')
     // আমার গাড়ি: exercise the assigned crew and manager UI with synthetic server responses.
     fleetFlow = true
+    fleetLoadFails = true
     await page.goto(`${BASE}/app/fleet/mine`)
+    const fleetRetry = page.getByRole('button', { name: 'গাড়ির তথ্য আবার আনুন' })
+    await fleetRetry.waitFor()
+    check(await page.locator('.fleet-mine-metrics').count() === 0, `${size}: failed vehicle load does not display vehicle data`)
+    fleetLoadFails = false
+    await fleetRetry.click()
     const fleetTabs = page.locator('.fleet-mine-tabs')
     const fleetTab = (name) => fleetTabs.getByRole('button', { name, exact: true })
     await page.waitForSelector('.fleet-mine-metrics')
