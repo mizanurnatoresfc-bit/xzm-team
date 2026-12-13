@@ -201,12 +201,13 @@ export function DataTable<T>({ title, rows, cols: allCols, rowKey, onRowClick, e
       <tbody>{shown.map((r, j) => { const i = pg * size + j; const k = rowKey(r); const on = mk.has(k); return <tr key={k} className={`${onRowClick ? 'click' : ''}${on ? ' marked' : ''}`} onClick={() => onRowClick?.(r)}>
         {canMark && <td className="ck no-print" onClick={e => e.stopPropagation()}>{mark(r, i)}</td>}
         <td className="muted sl">{n(i + 1)}</td>{cols.map(c => <td key={c.key} className={c.className} data-label={c.label || undefined}>{show(c, r)}</td>)}</tr> })}</tbody></table></div>}
+    {/* On a phone a card line that would only say "—" is left out, so more rows fit on one screen. */}
     {view === 'card' && <div className={`dv-cards${onPhone && phoneCard ? ' sc-list' : ''}`}>{shown.map((r, j) => { const i = pg * size + j; const k = rowKey(r)
       if (onPhone && phoneCard) return <article key={k} className={`sc${onRowClick ? ' click' : ''}${mk.has(k) ? ' marked' : ''}`} onClick={() => onRowClick?.(r)}>
         {phoneCard(r, { marked: mk.has(k), canMark, toggle: () => toggleMark(k, !mk.has(k)) })}</article>
       return <article key={k} className={`dv-card${onRowClick ? ' click' : ''}${mk.has(k) ? ' marked' : ''}`} onClick={() => onRowClick?.(r)}>
       <header><span className="no-print">{mark(r, i)}</span><b>{show(titleCol, r)}</b><span className="muted small">{n(i + 1)}</span></header>
-      <dl>{cols.filter(c => c !== titleCol).map(c => <div key={c.key} className={c.noExport ? 'act' : ''}>{c.label && !c.noExport ? <dt>{c.label}</dt> : null}<dd>{show(c, r)}</dd></div>)}</dl>
+      <dl>{cols.filter(c => c !== titleCol && !(onPhone && !c.render && !c.noExport && cell(c, r) === '')).map(c => <div key={c.key} className={c.noExport ? 'act' : ''}>{c.label && !c.noExport ? <dt>{c.label}</dt> : null}<dd>{show(c, r)}</dd></div>)}</dl>
     </article> })}</div>}
     {view === 'list' && <ul className="dv-list">{shown.map((r, j) => { const i = pg * size + j; const k = rowKey(r); return <li key={k} className={`${onRowClick ? 'click' : ''}${mk.has(k) ? ' marked' : ''}`} onClick={() => onRowClick?.(r)}>
       <span className="no-print">{mark(r, i)}</span>

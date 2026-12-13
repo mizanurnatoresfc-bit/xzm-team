@@ -24,7 +24,7 @@ export function AccountsSettings() {
   const set = <K extends keyof DaSettings>(k: K, v: DaSettings[K]) => setS({ ...s, [k]: v })
   const FIELDS: Array<[string, string]> = [['delivery_qty', 'ডেলিভারি'], ['pickup_qty', 'পিকআপ'], ['amount', 'টাকা'], ['paid_amount', 'জমা (নগদ)'], ['due', 'বকেয়া'], ['mobile_banking', 'মোবাইল ব্যাংকিং'], ['remarks', 'মন্তব্য']]
 
-  return <AccountsShell title="হিসাবের সেটিংস" subtitle="Zonal Management Settings → Daily Accounts">
+  return <AccountsShell title="হিসাবের সেটিংস" subtitle="জোনাল ম্যানেজমেন্ট সেটিংস → দৈনিক হিসাব">
     {node}<ErrorNote error={err} />
     <HubCollectorsCard key={JSON.stringify([st.data?.['da.hub_collectors'], st.data?.['da.collectors_default']])} settings={s} onSaved={async m => { toast(m); await st.reload() }} />
     <div className="da-grid2">

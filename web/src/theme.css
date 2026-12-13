@@ -327,6 +327,11 @@ button.quick-btn:hover{filter:brightness(1.08)}
 .home-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
 .alert-card{display:flex;gap:12px;align-items:center;border-radius:16px;padding:14px 16px;margin:10px 0;text-decoration:none;font-weight:600;border:1px solid}
 .alert-card .ai{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center}
+/* A line that goes somewhere when tapped says so: an arrow at the end, the text takes the room in between.
+   A <button> version (it does something on this page) looks the same as the link. */
+a.alert-card>span:not(.ai),button.alert-card>span:not(.ai){flex:1;min-width:0;text-align:start}
+a.alert-card::after,button.alert-card.go::after{content:"";flex:none;width:9px;height:9px;margin-inline:4px 6px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);opacity:.75}
+button.alert-card{width:100%;font:inherit;font-weight:600;cursor:pointer;min-height:0;box-shadow:none}
 .alert-card.warn{background:#FFF7DB;border-color:#F6D776;color:#8A4B0B}.alert-card.warn .ai{background:#FDE7A9;color:#B45309}
 .alert-card.bad{background:#FDECEC;border-color:#F5B5B5;color:#9F1D1D}.alert-card.bad .ai{background:#F9CACA;color:#B91C1C}
 :root[data-theme="dark"] .alert-card.warn{background:var(--warn-bg);color:var(--warn-fg);border-color:transparent}
@@ -3451,3 +3456,15 @@ button.chip:not(.on){color:var(--text)}
 .att-btns button.on{background:var(--t,var(--c))!important;border-color:var(--t,var(--c))!important}
 [data-theme="dark"] .att-btns button:not(.on){color:color-mix(in srgb,var(--c) 55%,#fff)!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .att-btns button:not(.on){color:color-mix(in srgb,var(--c) 55%,#fff)!important}}
+
+/* Finger-sized controls on a phone (13 Dec 2026 measurement): chips, the chat / board switch, the guide button and
+   phone numbers were 22–34px tall; 40px is the smallest that is easy to hit with a thumb. Wide screens are unchanged. */
+@media (max-width:700px){
+  .mg-chip,.mg-view button{min-height:40px;padding-inline:14px}
+  .lr-btn{min-height:40px}
+  a.ct-num{display:inline-flex;align-items:center;min-height:40px}
+  .hub-reg-chip{font-size:.75rem}
+  /* the tick box that marks a person: 16px was a needle's eye; 24px with a little room around it */
+  .dv-card input[type=checkbox],.dv-list input[type=checkbox]{width:24px;height:24px}
+  .dv-card header>span:first-child:not(:empty),.dv-list li>span:first-child:not(:empty){display:inline-grid;place-items:center;min-width:36px;min-height:36px;margin:-6px 0 -6px -6px}
+}

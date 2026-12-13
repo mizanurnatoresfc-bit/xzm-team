@@ -112,7 +112,7 @@ export function RiderToday(p: RiderTodayProps) {
       {jobs.length > 0 && <div className="rt-prog">
         <div className="rt-prog-h"><b>{L(`আজকের কাজ ${n(done)}/${n(jobs.length)}`, `Today ${done}/${jobs.length}`)}</b>
           <small>{pending.length ? L(`${n(pending.length)}টি বাকি`, `${pending.length} left`) : L('সব শেষ', 'All done')}</small></div>
-        <div className="rt-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></div>
+        <div className="rt-bar" role="progressbar" aria-label={L('আজকের কাজের অগ্রগতি', "Today's progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></div>
       </div>}
     </div>
     {cards.length ? <div className="rt-grid">{cards}</div>
