@@ -33,6 +33,12 @@ run "database URL of another project refused" 1 "expected project" "${GOOD[@]}" 
 expect_no_calls
 run "transaction pooler port (6543) refused" 1 "expected project" "${GOOD[@]}" SUPABASE_DB_URL="postgresql://postgres.$REF:x@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"
 expect_no_calls
+run "password-only input refused without echoing it" 1 "Scheme must be" "${GOOD[@]}" SUPABASE_DB_URL=synthetic-secret
+expect_no_calls
+run "wrong pooler username" 1 "username must end" "${GOOD[@]}" SUPABASE_DB_URL="postgresql://postgres.wrong:x@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+expect_no_calls
+run "malformed port refused" 1 "Malformed URL or port" "${GOOD[@]}" SUPABASE_DB_URL="postgresql://postgres.$REF:x@aws-0-ap-southeast-1.pooler.supabase.com:bad/postgres"
+expect_no_calls
 run "foreign R2 endpoint refused" 1 "Unexpected R2 endpoint" "${GOOD[@]}" R2_ENDPOINT=https://evil.example.com
 expect_no_calls
 run "valid settings pass preflight and reach the dump" 1 "" "${GOOD[@]}"
