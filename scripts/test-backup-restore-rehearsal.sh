@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # Local, isolated rehearsal of the whole XZM-006B chain — no production, no real R2, no secrets:
-#   source = throwaway Supabase Postgres 17 + Storage API with every repo migration and a few test rows/files,
+#   source = throwaway production-LIKE database: Supabase Postgres 17 with the auth and storage schemas migrated by
+#            the Auth and Storage services (as on a hosted project), every repo migration, test rows/files,
 #   R2     = a local S3 server (moto) on 127.0.0.1,
 #   then   scripts/backup-supabase.sh (dump → encrypt → SHA-256 → upload → download → verify → decrypt)
 #   and    scripts/restore-test-supabase.sh (independent download → SHA-256 → decrypt → restore into a second
-#          throwaway database → row counts + file hashes equal the manifest),
-#   plus failure cases (tampered artifact, wrong passphrase, non-loopback target, rehearsal switch in Actions).
+#          ISOLATED throwaway database → row counts, managed-schema structure, scheduled jobs and file hashes
+#          equal the manifest; the copy has no route out and runs no scheduled job),
+#   plus failure cases (tampered artifact, wrong passphrase, remote target, rehearsal switch in Actions).
 # Needs docker, psql, aws, gpg, supabase CLI and python3 with moto[server]. Usage:
 #   bash scripts/test-backup-restore-rehearsal.sh
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP=$(mktemp -d)
-SRC_PORT=55432 DST_PORT=55433 S3_PORT=55434 R2_PORT=55435
+SRC_PORT=55432 S3_PORT=55434 R2_PORT=55435
 PYTHON=${REHEARSAL_PYTHON:-python3}
 cleanup() {
   RESTORE_TARGET_NAME=xzm-rehearsal-src bash "$ROOT/scripts/restore-target.sh" down
@@ -24,8 +26,8 @@ fail=0
 pass() { echo "PASS: $*"; }
 bad() { echo "FAIL: $*"; fail=1; }
 
-echo "== source: throwaway Supabase Postgres + Storage, all repo migrations"
-SRC_URL=$(RESTORE_TARGET_NAME=xzm-rehearsal-src RESTORE_TARGET_S3_PORT=$S3_PORT \
+echo "== source: throwaway production-like database (Auth + Storage migrated), all repo migrations"
+SRC_URL=$(RESTORE_TARGET_NAME=xzm-rehearsal-src RESTORE_TARGET_SERVICES=1 RESTORE_TARGET_S3_PORT=$S3_PORT \
   RESTORE_TARGET_S3_KEY=rehearsal-src RESTORE_TARGET_S3_SECRET=rehearsal-src-secret-not-real \
   bash "$ROOT/scripts/restore-target.sh" up $SRC_PORT) || { echo "source did not start"; exit 1; }
 n=0
@@ -35,9 +37,23 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
   n=$((n+1))
 done
 pass "$n migrations applied to the throwaway source"
-psql -X -q --dbname "$SRC_URL" -v ON_ERROR_STOP=1 -c "insert into auth.users (instance_id,id,aud,role,email,created_at)
-  select '00000000-0000-0000-0000-000000000000', gen_random_uuid(),'authenticated','authenticated',
-         'rehearsal'||g||'@example.invalid', now() from generate_series(1,5) g" >/dev/null
+# Rows in tables that only exist after the Auth service's migrations, and a migration history as on production.
+psql -X -q --dbname "$SRC_URL" -v ON_ERROR_STOP=1 >/dev/null <<'SQL' && pass "auth users, identities, sessions and migration history seeded" || bad "seed rows"
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data,
+                        raw_user_meta_data, created_at, updated_at, is_sso_user, is_anonymous)
+  select '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
+         'rehearsal' || g || '@example.invalid', 'x', now(), '{"provider":"email"}', '{}', now(), now(), false, false
+  from generate_series(1, 5) g;
+insert into auth.identities (id, provider_id, user_id, identity_data, provider, created_at, updated_at)
+  select gen_random_uuid(), id::text, id, jsonb_build_object('sub', id::text, 'email', email), 'email', now(), now() from auth.users;
+insert into auth.sessions (id, user_id, created_at, updated_at) select gen_random_uuid(), id, now(), now() from auth.users limit 2;
+create role xzm_rehearsal_reader nologin;
+grant select on public.zones to xzm_rehearsal_reader;
+create schema supabase_migrations;
+create table supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
+insert into supabase_migrations.schema_migrations
+  select '202611110001' || g, array['select 1;', E'line one\nline two'], 'rehearsal_' || g from generate_series(10, 14) g;
+SQL
 head -c 300000 /dev/urandom > "$TMP/nid.pdf"; printf 'হাজিরা স্লিপ\n' > "$TMP/slip.jpg"
 src_s3() { AWS_ACCESS_KEY_ID=rehearsal-src AWS_SECRET_ACCESS_KEY=rehearsal-src-secret-not-real \
   aws --region local --endpoint-url "http://127.0.0.1:$S3_PORT/s3" "$@"; }
@@ -75,11 +91,14 @@ head -c 2 "$TMP/db.gpg" | od -An -tx1 | grep -q '8c 0d' && ! zcat "$TMP/db.gpg" 
 gpg --batch --list-packets --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" "$TMP/db.gpg" 2>&1 | grep -q 'cipher 9,' \
   && pass "cipher is AES-256" || bad "cipher is not AES-256"
 
-echo "== restore test into a second throwaway database"
-export RESTORE_DB_URL=$(bash "$ROOT/scripts/restore-target.sh" up $DST_PORT) || { bad "restore target"; exit 1; }
+echo "== restore test into a second, isolated throwaway database"
+export RESTORE_TARGET_ROLE=supabase_admin
+export RESTORE_DB_URL=$(bash "$ROOT/scripts/restore-target.sh" up) || { bad "restore target"; exit 1; }
 if bash "$ROOT/scripts/restore-test-supabase.sh" >"$TMP/restore.log" 2>&1; then
   pass "restore-test-supabase.sh"; sed 's/^/      /' "$TMP/restore.log"
 else bad "restore-test-supabase.sh"; tail -25 "$TMP/restore.log"; fi
+# Same search_path on both sides: pg_policies and format_type print names relative to it.
+export PGOPTIONS='-c search_path='
 FN="select p.proname||'('||pg_get_function_identity_arguments(p.oid)||') '||md5(p.prosrc)||' '||p.prosecdef||' '||coalesce(array_to_string(p.proconfig,','),'')
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public','private') order by 1"
 src=$(psql -X -At --dbname "$SRC_URL" -c "$FN" | md5sum | cut -c1-32); nf=$(psql -X -At --dbname "$SRC_URL" -c "$FN" | wc -l)
@@ -90,13 +109,52 @@ src=$(psql -X -At --dbname "$SRC_URL" -c "$PQ" | md5sum); dst=$(psql -X -At --db
 np=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "select count(*) filter (where schemaname='storage')||' storage + '||count(*)||' total' from pg_policies")
 [[ $src == "$dst" ]] && pass "RLS policies identical after restore ($np)" || bad "RLS policies differ after restore"
 
+SQ="select n.nspname||'.'||c.relname||'.'||a.attname||' '||format_type(a.atttypid,a.atttypmod)||' '||a.attnotnull::text||' '||a.attgenerated::text
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+    where c.relkind in ('r','p') and n.nspname in ('auth','storage','supabase_migrations') order by 1"
+src=$(psql -X -At --dbname "$SRC_URL" -c "$SQ" | md5sum); dst=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "$SQ" | md5sum)
+nt=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "select count(*) from pg_tables where schemaname in ('auth','storage')")
+ns=$(psql -X -At --dbname "$SRC_URL" -c "$SQ" | wc -l)
+[[ $src == "$dst" && $ns -gt 300 && $nt -gt 30 ]] && pass "auth + storage structure identical after restore ($nt tables, $ns columns: name, type, nullability)" || bad "auth/storage structure differs"
+facts=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "select (select count(*) from auth.identities)||' identities, '||(select count(*) from auth.sessions)||' sessions, trigger on auth.users: '||(select count(*) from pg_trigger where tgrelid = 'auth.users'::regclass and tgname = 'on_auth_user_created')||', migration history: '||(select count(*) from supabase_migrations.schema_migrations)||', scheduled jobs: '||(select count(*) from cron.job)")
+facts+=", custom role: $(psql -X -At --dbname "$RESTORE_DB_URL" -c "select has_table_privilege('xzm_rehearsal_reader', 'public.zones', 'select')")"
+[[ $facts == "5 identities, 2 sessions, trigger on auth.users: 1, migration history: 5, scheduled jobs: "[1-9]*", custom role: t" ]] && pass "restored: $facts" || bad "restored content: $facts"
+# Privileges, read as superuser on both sides. An object without explicit grants counts as its owner's default.
+AQ="with acl(obj, items) as (
+      select 'rel '||c.oid::regclass, coalesce(c.relacl, acldefault(case when c.relkind = 'S' then 's' else 'r' end::\"char\", c.relowner))
+      from pg_class c where c.relkind in ('r','p','v','m','S') and c.relnamespace::regnamespace::text in ('auth','storage','public','private')
+      union all select 'fn '||p.oid::regprocedure, coalesce(p.proacl, acldefault('f', p.proowner))
+      from pg_proc p where p.pronamespace::regnamespace::text in ('auth','storage','public','private')
+      union all select 'default '||defaclnamespace::regnamespace||' '||defaclobjtype::text, defaclacl
+      from pg_default_acl where pg_get_userbyid(defaclrole) = 'postgres')
+    select obj||' '||(select string_agg(i::text, ',' order by i::text) from unnest(items) i) from acl order by 1"
+SRC_ADMIN=${SRC_URL/postgres:postgres@/supabase_admin:postgres@}
+src=$(psql -X -At --dbname "$SRC_ADMIN" -c "$AQ" | md5sum); dst=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "$AQ" | md5sum)
+na=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "$AQ" | wc -l)
+anon=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "select count(*) from pg_proc p where p.pronamespace::regnamespace::text in ('public','private') and has_function_privilege('anon', p.oid, 'execute')")
+anon_src=$(psql -X -At --dbname "$SRC_ADMIN" -c "select count(*) from pg_proc p where p.pronamespace::regnamespace::text in ('public','private') and has_function_privilege('anon', p.oid, 'execute')")
+[[ $src == "$dst" && $na -gt 1000 && $anon == "$anon_src" ]] \
+  && pass "privileges identical after restore ($na tables, sequences, functions and defaults; functions callable by anon: $anon, as in the source)" \
+  || bad "privileges differ after restore (functions callable by anon: source $anon_src, restored $anon)"
+unset PGOPTIONS
+
+echo "== isolation of the restored copy"
+docker exec xzm-restore-target-db bash -c 'timeout 5 bash -c "</dev/tcp/1.1.1.1/443"' >/dev/null 2>&1 \
+  && bad "the restored copy can reach the internet" || pass "the restored copy has no route out (cannot call any URL)"
+[[ -z $(docker port xzm-restore-target-db) ]] && pass "no published port" || bad "a port is published"
+sleep 70   # longer than the every-minute jobs
+runs=$(psql -X -At --dbname "$RESTORE_DB_URL" -c "select current_setting('cron.launch_active_jobs')||' '||(select count(*) from cron.job_run_details)")
+[[ $runs == "off 0" ]] && pass "no restored scheduled job ran in 70 s (cron.launch_active_jobs = off)" || bad "scheduled jobs: $runs"
+
 echo "== failure cases (each must stop)"
-bash "$ROOT/scripts/restore-target.sh" up $DST_PORT >/dev/null
+export RESTORE_DB_URL=$(bash "$ROOT/scripts/restore-target.sh" up)
 BACKUP_PASSPHRASE=wrong-passphrase-0123456789xx bash "$ROOT/scripts/restore-test-supabase.sh" >"$TMP/f1.log" 2>&1 \
   && bad "wrong passphrase accepted" || pass "wrong passphrase → decrypt refused"
 RESTORE_DB_URL=postgresql://postgres:x@db.ndgnhvbpmtxrpplgsslz.supabase.co:5432/postgres \
   bash "$ROOT/scripts/restore-test-supabase.sh" >"$TMP/f2.log" 2>&1
-grep -q 'must be a loopback' "$TMP/f2.log" && pass "production host as restore target → refused before any download" || bad "non-loopback target not refused"
+grep -q 'must be a throwaway database on this host' "$TMP/f2.log" && pass "production host as restore target → refused before any download" || bad "remote target not refused"
+RESTORE_DB_URL=${RESTORE_DB_URL/supabase_admin:/postgres:} bash "$ROOT/scripts/restore-test-supabase.sh" >"$TMP/f5.log" 2>&1
+grep -q 'superuser' "$TMP/f5.log" && pass "restore target that is not the throwaway's superuser → refused before any download" || bad "non-superuser target not refused"
 GITHUB_ACTIONS=true bash "$ROOT/scripts/backup-supabase.sh" >"$TMP/f3.log" 2>&1
 grep -q 'not allowed in GitHub Actions' "$TMP/f3.log" && pass "rehearsal switch inside GitHub Actions → refused" || bad "rehearsal switch accepted in Actions"
 printf 'x' | cat "$TMP/db.gpg" - > "$TMP/db-tampered.gpg"

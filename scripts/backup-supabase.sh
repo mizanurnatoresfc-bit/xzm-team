@@ -24,7 +24,7 @@ if (( ${#BACKUP_PASSPHRASE} < 20 )); then
   echo "::error title=Backup not configured::BACKUP_PASSPHRASE is shorter than 20 characters" >&2
   exit 2
 fi
-for tool in supabase aws gpg tar python3 sha256sum; do
+for tool in supabase aws gpg tar python3 sha256sum psql; do
   command -v "$tool" >/dev/null || { echo "::error::required tool not found: $tool" >&2; exit 2; }
 done
 
@@ -76,22 +76,35 @@ mkdir database storage
 supabase db dump --db-url "$SUPABASE_DB_URL" --role-only --file database/roles.sql
 supabase db dump --db-url "$SUPABASE_DB_URL" --file database/schema.sql
 supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy --file database/data.sql
-# The default schema dump leaves out Supabase-managed schemas, and with them the app's RLS policies on
-# storage.objects. Keep the storage schema for reference and its CREATE POLICY statements for the restore.
-supabase db dump --db-url "$SUPABASE_DB_URL" --schema storage --file database/storage_schema.sql
+# The default schema dump leaves out the Supabase-managed schemas, and with them things the app owns there: its RLS
+# policies on storage.objects, its trigger on auth.users, and the list of applied migrations. data.sql does carry the
+# rows of auth.* and storage.*, so the backup also keeps the exact structure those rows were dumped from: a restore
+# never depends on which Auth/Storage version the target happens to run.
+supabase db dump --db-url "$SUPABASE_DB_URL" --schema auth,storage,supabase_migrations --file database/managed_schema.sql
+supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy --schema supabase_migrations --file database/migration_history.sql
+# pg_cron's job list is extension data, which pg_dump never includes. Keep the list (not its run history) as CSV.
+if [[ $(psql -X -At --dbname "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -c "select to_regclass('cron.job') is not null") == t ]]; then
+  psql -X -q --dbname "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -c "\\copy (select jobid, schedule, command, nodename, nodeport, database, username, active, jobname from cron.job order by jobid) to 'database/cron_jobs.csv' with (format csv, header)"
+else
+  echo "jobid,schedule,command,nodename,nodeport,database,username,active,jobname" > database/cron_jobs.csv
+fi
+# Policies and triggers of the managed schemas call app functions, so a restore applies them after schema.sql.
+# One statement per block; blocks are separated by a line holding only "--".
 python3 - <<'PY'
 import re
-text = open("database/storage_schema.sql", encoding="utf-8").read()
-policies = re.findall(r'^CREATE POLICY .*?;$', text, flags=re.M | re.S)
-with open("database/storage_policies.sql", "w", encoding="utf-8") as out:
-    out.write("-- RLS policies on Supabase-managed storage tables (not in schema.sql)\n")
-    out.writelines(p + "\n" for p in policies)
+text = open("database/managed_schema.sql", encoding="utf-8").read()
+late = re.findall(r'^CREATE (?:POLICY|(?:OR REPLACE )?(?:CONSTRAINT )?TRIGGER) .*?;$', text, flags=re.M | re.S)
+with open("database/managed_late.sql", "w", encoding="utf-8") as out:
+    out.write("-- Policies and triggers on Supabase-managed tables (apply after schema.sql)\n")
+    out.writelines("--\n" + statement + "\n" for statement in late)
 PY
-for dump in database/{roles,schema,data,storage_schema,storage_policies}.sql; do
+for dump in database/{roles,schema,data,managed_schema,managed_late,migration_history}.sql database/cron_jobs.csv; do
   test -s "$dump"
 done
 grep -q '^COPY ' database/data.sql
+grep -q '^COPY "supabase_migrations"' database/migration_history.sql
 grep -Eq '^CREATE (TABLE|SCHEMA|FUNCTION)' database/schema.sql
+grep -q '^CREATE TABLE IF NOT EXISTS "auth"."users"' database/managed_schema.sql
 
 source_s3() {
   AWS_ACCESS_KEY_ID="$SUPABASE_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$SUPABASE_S3_SECRET_ACCESS_KEY" \
@@ -156,29 +169,36 @@ manifest.write_text(json.dumps(listing, ensure_ascii=False))
 PY
 done < bucket-names
 
-# Plain-text manifest (no data, no secrets): row count per table and object count per bucket. The restore test
-# compares the restored database and the decrypted Storage files against it.
+# Plain-text manifest (no data, no secrets): row count per table, number of policies and triggers on the managed
+# schemas, object count per bucket. The restore test compares the restored database and the decrypted files with it.
 python3 - <<'PY' > manifest.json
-import json, re
+import csv, json, re
 from pathlib import Path
-tables, current, rows = {}, None, 0
-with open("database/data.sql", encoding="utf-8") as dump:
-    for line in dump:
-        if current is None:
-            m = re.match(r'^COPY (\S+) ', line)
-            if m:
-                current, rows = m.group(1), 0
-        elif line == "\\.\n":
-            tables[current] = tables.get(current, 0) + rows
-            current = None
-        else:
-            rows += 1
+with open("database/cron_jobs.csv", encoding="utf-8", newline="") as jobs:
+    cron_jobs = sum(1 for _ in csv.DictReader(jobs))
+tables = {}
+for dump in ("database/data.sql", "database/migration_history.sql"):
+    current, rows = None, 0
+    with open(dump, encoding="utf-8") as lines:
+        for line in lines:
+            if current is None:
+                m = re.match(r'^COPY (\S+) ', line)
+                if m:
+                    current, rows = m.group(1), 0
+            elif line == "\\.\n":
+                tables[current] = tables.get(current, 0) + rows
+                current = None
+            else:
+                rows += 1
 buckets = {}
 for listing in sorted(Path("storage").glob("*.objects.json")):
     contents = json.loads(listing.read_text() or "{}").get("Contents", [])
     buckets[listing.name[:-len(".objects.json")]] = {"objects": len(contents), "bytes": sum(o["Size"] for o in contents)}
-policies = open("database/storage_policies.sql", encoding="utf-8").read().count("CREATE POLICY ")
-print(json.dumps({"format": 1, "storage_policies": policies, "tables": tables, "table_rows": sum(tables.values()), "buckets": buckets}, indent=1, sort_keys=True))
+late = open("database/managed_late.sql", encoding="utf-8").read()
+print(json.dumps({"format": 2, "cron_jobs": cron_jobs,
+                  "managed_policies": len(re.findall(r"^CREATE POLICY ", late, flags=re.M)),
+                  "managed_triggers": len(re.findall(r"^CREATE (?:OR REPLACE )?(?:CONSTRAINT )?TRIGGER ", late, flags=re.M)),
+                  "tables": tables, "table_rows": sum(tables.values()), "buckets": buckets}, indent=1, sort_keys=True))
 PY
 
 printf '%s\n' "$BACKUP_PASSPHRASE" > passphrase
@@ -221,7 +241,7 @@ target_s3 s3 cp verified.txt "$prefix/verified.txt" --only-show-errors
 import json
 m = json.load(open("manifest.json"))
 objects = sum(b["objects"] for b in m["buckets"].values())
-print(f"\nTables: {len(m['tables'])}, rows: {m['table_rows']}, storage RLS policies: {m['storage_policies']}, buckets: {len(m['buckets'])}, objects: {objects}")
+print(f"\nTables: {len(m['tables'])}, rows: {m['table_rows']}, policies/triggers on auth+storage: {m['managed_policies']}/{m['managed_triggers']}, scheduled jobs: {m['cron_jobs']}, buckets: {len(m['buckets'])}, objects: {objects}")
 PY
   echo "Verified at $(cat verified.txt). R2 key prefix: \`$key_prefix/\`"
 } > evidence.md

@@ -3,9 +3,12 @@ name: Supabase backup verification
 on:
   workflow_dispatch:
   # Automatic backup every night at 03:43 Bangladesh time (21:43 UTC). Runs from main only, like a manual run.
+  # It switches itself on: nightly runs do nothing until one manual run on main has finished green (job "gate").
+  # Failures are reported by supabase-backup-alert.yml.
   schedule:
     - cron: "43 21 * * *"
-  # The release workflow calls this first: no migration is applied without a fresh, restore-tested backup.
+  # A release workflow can call this first: no migration is applied without a fresh, restore-tested backup.
+  # The caller must grant "actions: read" as well.
   workflow_call:
     outputs:
       key_prefix:
@@ -14,14 +17,42 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: xzm-production-supabase-backup
   cancel-in-progress: false
 
 jobs:
-  backup:
+  # "Enable the schedule only after a verified backup", without anyone having to edit this file afterwards:
+  # a scheduled run goes ahead only once a manually started run of this workflow on main has succeeded, which means
+  # backup, checksum, decryption and restore test all passed with the real settings.
+  gate:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          go=true
+          if [[ $EVENT == schedule ]]; then
+            verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/supabase-backup.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1" --jq .total_count)
+            [[ $verified =~ ^[0-9]+$ ]] || { echo "::error::could not read the workflow's run history"; exit 1; }
+            if (( verified == 0 )); then
+              go=false
+              echo "::notice title=Nightly backup not active yet::Run this workflow once by hand on main. After that run is green, the nightly backup starts by itself."
+            fi
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
+  backup:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: production-backup
@@ -30,6 +61,9 @@ jobs:
     env:
       AWS_PAGER: ""
       AWS_EC2_METADATA_DISABLED: "true"
+      # R2 and Supabase Storage are S3-compatible, not S3: send a checksum only where the operation needs one.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       SUPABASE_S3_ACCESS_KEY_ID: ${{ secrets.SUPABASE_S3_ACCESS_KEY_ID }}
       SUPABASE_S3_SECRET_ACCESS_KEY: ${{ secrets.SUPABASE_S3_SECRET_ACCESS_KEY }}
@@ -65,19 +99,26 @@ jobs:
           BACKUP_TIER: ${{ steps.tier.outputs.tier }}
         run: bash scripts/backup-supabase.sh
       # Restore test: independent download from R2 → SHA-256 → decrypt → restore into a throwaway Postgres 17 on
-      # this runner (127.0.0.1 only) → row counts, storage RLS policies and file hashes must equal the manifest.
+      # this runner → row counts, policies and triggers on auth/storage, scheduled jobs and file hashes must equal
+      # the manifest. The throwaway has no route out and starts no scheduled job (scripts/restore-target.sh).
       # Production is only read by the step above; this step never connects to it.
       - name: Restore test (isolated throwaway database)
         env:
           BACKUP_KEY_PREFIX: ${{ steps.backup.outputs.key_prefix }}
+          RESTORE_TARGET_ROLE: supabase_admin
         run: |
-          RESTORE_DB_URL=$(bash scripts/restore-target.sh up) bash scripts/restore-test-supabase.sh
+          RESTORE_DB_URL=$(bash scripts/restore-target.sh up)
+          echo "RESTORE_DB_URL=$RESTORE_DB_URL" >> "$GITHUB_ENV"
+          RESTORE_DB_URL=$RESTORE_DB_URL bash scripts/restore-test-supabase.sh
       # Drift report (information only, never fails the backup): repository migrations vs the restored copy.
       - name: Schema drift report (restored copy vs repository)
         continue-on-error: true
+        timeout-minutes: 15
         env:
-          DRIFT_DB_URL: postgresql://postgres:postgres@127.0.0.1:55433/postgres
-        run: bash scripts/db-drift/report.sh >> "$GITHUB_STEP_SUMMARY"
+          DRIFT_DB_URL: ${{ env.RESTORE_DB_URL }}
+        run: |
+          bash scripts/db-drift/report.sh > drift.md
+          cat drift.md >> "$GITHUB_STEP_SUMMARY"
       - name: Remove the throwaway database
         if: always()
         run: bash scripts/restore-target.sh down
