@@ -125,7 +125,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (table === 'departments') return j([{ id: 'd1', organization_id: 'o1', code: 'OPS', name: 'Operations', name_bn: null, status: 'active', archived_at: null }])
     if (table === 'positions') return j([{ id: 'p-rider', employee_category: 'staff', department_id: 'd1', code: 'RIDER', name: 'Rider', name_bn: 'রাইডার', status: 'active', archived_at: null },
       { id: 'p-mgr', employee_category: 'official', department_id: 'd1', code: 'MANAGER', name: 'Hub Manager', name_bn: 'হাব ম্যানেজার', status: 'active', archived_at: null }])
-    if (table === 'employee_custom_fields') return j([{ id: 'cf1', section_id: 's1', code: 'alt_mobile', label: 'Alternative phone number', label_bn: null, field_type: 'text', is_required: true, is_visible: true, options: [], sort_order: 1, zone_id: null, archived_at: null },
+    if (table === 'employee_custom_fields') return j([{ id: 'cf1', section_id: 's1', code: 'alt_mobile', label: 'Alternative phone number', label_bn: null, field_type: 'text', is_required: false, is_visible: true, options: [], sort_order: 1, zone_id: null, archived_at: null },
       { id: 'cf2', section_id: 's1', code: 'blood_group', label: 'Blood group', label_bn: null, field_type: 'dropdown', is_required: true, is_visible: true, options: [{ value: 'a_pos', label: 'A+' }, { value: 'o_pos', label: 'O+' }], sort_order: 2, zone_id: null, archived_at: null }])
     if (table === 'hr_request_formats') return j([{ id: 'f1', code: 'ID_CREATE', kind: 'id_create', name: 'ID CREATE', name_bn: null, fields: [], needs_employee: false, self_service: false, sort_order: 1, archived_at: null }])
     if (table === 'employees') {
@@ -733,7 +733,7 @@ try {
     await page.locator('.nid-paper[data-doc=photo] input[type=file]:not([capture])').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: PNG }); await keep(page)
     await page.locator('.nid-paper[data-doc=photo].has').waitFor()
     await next(page); await step(page, '৩').waitFor()
-    await box(page, /^ফোন নম্বর/).fill('01799000016'); await box(page, 'বিকল্প ফোন').fill('01899000016'); await box(page, 'রক্তের গ্রুপ').selectOption('a_pos')
+    await box(page, /^ফোন নম্বর/).fill('01799000016'); await box(page, 'রক্তের গ্রুপ').selectOption('a_pos')   // no second phone: it is optional
     await page.locator('.nid-scan, [data-ocr-bg]').first().waitFor({ state: 'detached', timeout: 180000 }).catch(() => {})
     await page.waitForFunction(() => !document.querySelector('[data-ocr-bg]'), null, { timeout: 180000 })
     const tRead = Date.now() - t0
@@ -758,6 +758,7 @@ try {
     assert.match(db.sens.permanent_address, /নমুনা পাড়া.*নাটোর/)
     assert.deepEqual([db.emp.full_name, db.emp.full_name_bn], ['MD NOMUNA RAHMAN', 'মোঃ নমুনা রহমান'])
     assert.deepEqual([calls.draft.length, calls.request.length, calls.submit.length], [1, 1, 1])
+    assert.equal(db.emp.emergency_contact_phone ?? null, null, 'sent without a second phone (#393: optional)'); assert.ok(!db.values.some(v => v.field_id === 'cf1' && v.value), 'no second phone is stored')
     assert.deepEqual(errors, []); await ctx.close()
     ok(`fast: whole application with the real engine in ${(ms / 1000).toFixed(1)} s of page time (reading ${(tRead / 1000).toFixed(1)} s, done while the person works)`) }
 
