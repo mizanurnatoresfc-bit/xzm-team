@@ -1,3 +1,4 @@
+import { FoldPanels } from '../../components/FoldPanels'
 import { useState } from 'react'
 import { menuApi, type RoleMenu } from '../../lib/menu'
 import { ACCOUNTS, ADMIN, GROUPS, HOME, HR, OFFICE, PANEL_PAGES, ROUTES, SORTING } from '../../components/AppShell'
@@ -37,7 +38,7 @@ export function RoleDashboards() {
     subtitle={L('প্রতি রোলের হোম ড্যাশবোর্ডে কোন ভিউ, প্যানেল ও স্টাফ অংশ থাকবে এবং কোন ক্রমে থাকবে—এখান থেকে সাজান। কোনো অনুমতি যোগ বা বদলানো হয় না।',
       'Arrange each role’s home views, dashboard panels and staff sections here. This does not add or change permissions.')}>
     {node}
-    {!sup ? <p className="notice">{L('এই পাতা শুধু সুপার অ্যাডমিনের জন্য।', 'This page is for the Super Admin only.')}</p> : <>
+    {!sup ? <p className="notice">{L('এই পাতা শুধু সুপার অ্যাডমিনের জন্য।', 'This page is for the Super Admin only.')}</p> : <FoldPanels>
       {list.error ? <p className="da-error">{dashboardFriendly(list.error)}</p> : null}
       <section className="panel">
         <div className="da-table-wrap"><table className="da-table">
@@ -82,7 +83,7 @@ export function RoleDashboards() {
         <h2>{L('প্যানেলগুলো কী কী', 'What the panels are')}</h2>
         <ul className="muted small">{PANELS.map(([code]) => <li key={code}><strong>{panelLabel(code, lang)}</strong> — {panelNote(code, lang)}</li>)}</ul>
       </section>
-    </>}
+    </FoldPanels>}
     {staffEdit && staff.data && !staff.error && <StaffEditor role={staffEdit} current={staff.data?.[staffEdit.role_id] ?? null} onClose={() => setStaffEdit(null)}
       onDone={() => { setStaffEdit(null); toast(L('স্টাফ প্যানেল সেভ হয়েছে', 'Staff panel saved')); void staff.reload() }} />}
     {pages && <PagesEditor role={pages} onClose={() => setPages(null)} onDone={() => { setPages(null); toast(L('পাতার তালিকা সেভ হয়েছে', 'Pages saved')); void menus.reload() }} />}

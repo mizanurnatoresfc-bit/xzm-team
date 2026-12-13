@@ -68,6 +68,10 @@ const asset = (id, kind, name, quantity, condition) => ({ id, property_id: 'of1'
 const officeAssets = [asset('oa1', 'monitor', 'মনিটর', 2, 'good'), asset('oa2', 'pc', 'পিসি', 2, 'good'), asset('oa3', 'fan', 'ফ্যান', 3, 'broken')]
 
 const fails = []
+// Phone: long settings pages fold to their headings (components/FoldPanels.tsx). Open the section a check needs, by tapping its heading.
+// Phone: a role's permission modules start closed; open them all (nothing to do on a wide screen).
+const openMods = async page => { for (let i = await page.locator('.ax-mod-t[aria-expanded=false]').count(); i > 0; i--) await page.locator('.ax-mod-t[aria-expanded=false]').first().click() }
+const unfold = async (page, section) => { const h = page.locator(`${section} [data-fold-btn][aria-expanded=false]`).first(); if (await h.count()) await h.click() }
 const check =(ok, what) => { if (!ok) fails.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`) }
 
 const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' })
@@ -1587,7 +1591,12 @@ try {
       check(first === 'আজকের হিসাব খাতা > টাকার হিসাব' && await order() === 'টাকার হিসাব > আজকের হিসাব খাতা', `${size}: the home page shows panels in the saved order`)
       homePanels = ['my_work', 'quick_links']; await page.evaluate(() => localStorage.removeItem('xzm_view')) }
     // arranging the staff panel for a role: hide a part, change the order, save
-    await page.goto(`${BASE}/app/role-dashboards`); await page.waitForSelector('[data-staff-arrange=hub_manager]', { timeout: 10000 }).catch(() => {})
+    await page.goto(`${BASE}/app/role-dashboards`); await page.waitForSelector('#staff-panel h2', { timeout: 10000 }).catch(() => {})
+    await page.waitForTimeout(150)
+    { const folded = await page.locator('#staff-panel[data-fold=closed]').count() === 1 && !(await page.locator('[data-staff-arrange=hub_manager]').isVisible())
+      check(size === 'phone' ? folded && await page.locator('.fold-bar input[type=search]').count() === 1 : await page.locator('[data-fold]').count() === 0 && await page.locator('.fold-bar').count() === 0,
+        `${size}: ${size === 'phone' ? 'a long settings page folds to its headings, with a search box on top' : 'a wide screen shows settings pages unfolded, as before'}`) }
+    await unfold(page, '#staff-panel'); await page.waitForSelector('[data-staff-arrange=hub_manager]', { timeout: 10000 }).catch(() => {})
     await page.locator('[data-staff-arrange=hub_manager]').click(); await page.waitForSelector('.da-modal [data-section]')
     check(await page.locator('.da-modal [data-section]').count() === 8, `${size}: arranging the staff panel lists its eight parts`)
     await page.locator('.da-modal [aria-label="work remove"]').click()
@@ -1598,7 +1607,8 @@ try {
     check(flowCalls.at(-1)?.fn === 'role_staff_sections_save' && flowCalls.at(-1)?.p_role === 'r2'
       && flowCalls.at(-1)?.p_sections?.join() === 'accounts,bill,attendance,route,complaint,issues,people', `${size}: the arranged staff panel is saved for the role`)
     // which pages a role sees: the Super Admin ticks them; a limited role gets nothing else
-    await page.goto(`${BASE}/app/role-dashboards`); await page.waitForSelector('#role-pages .nv-row', { timeout: 10000 }).catch(() => {})
+    await page.goto(`${BASE}/app/role-dashboards#role-pages`); await page.waitForSelector('#role-pages .nv-row', { timeout: 10000 }).catch(() => {})
+    if (size === 'phone') { await page.waitForTimeout(150); check(await page.locator('#role-pages[data-fold=open]').count() === 1 && await page.locator('#role-pages .nv-row').first().isVisible(), `${size}: a link to one section of a folded page opens that section`) }
     await page.locator('#role-pages button', { hasText: 'পাতা বাছুন' }).click(); await page.waitForSelector('.da-modal')
     await page.locator('.da-modal .da-seg button').last().click()
     // "হাজিরার দিন মেলানো" is off the menu (HIDDEN_PAGES), so it is not offered here either
@@ -1762,7 +1772,19 @@ try {
     check(ms.includes('একাউন্টস টপ শীট') && ms.includes('#743858') && ms.includes('একটি পার্সেল পরের রিপোর্টে') && ms.includes('অটো ভাড়া') && ms.includes('যোগফলে ধরা হয়নি') && ms.includes('ব্যাংকে জমা বাকি') && await page.locator('.ms .nv-row', { hasText: 'খুলুন' }).count() === 1, `${size}: the daily sheet adds up the accepted khatas, with the report, expenses, documents and what is left out`)
     await fits('main sheet')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-main.png`, fullPage: true })
-    await page.goto(`${BASE}/app/accounts/settings`); await page.waitForSelector('#da-set-collectors .nv-row', { timeout: 10000 }).catch(() => {})
+    await page.goto(`${BASE}/app/accounts/settings`); await page.waitForSelector('#da-set-collectors h2', { timeout: 10000 }).catch(() => {})
+    await page.waitForTimeout(150)
+    if (size === 'phone') {
+      await page.locator('.fold-bar input[type=search]').fill('OCR')
+      const hit = await page.locator('.fold-panels section.panel[data-fold]:not([data-fold-miss])').count(), all = await page.locator('.fold-panels section.panel[data-fold]').count()
+      check(all >= 8 && hit >= 1 && hit < all && await page.locator('#da-set-collectors').isHidden(), `${size}: searching a folded settings page leaves only the sections with that word, opened`)
+      await page.locator('.fold-bar input[type=search]').fill('')
+      await page.locator('.fold-bar button').click()
+      check(await page.locator('.fold-panels section.panel[data-fold=closed]').count() === 0, `${size}: one button opens every section`)
+      await page.locator('.fold-bar button').click()
+      check(await page.locator('.fold-panels section.panel[data-fold=open]').count() === 0 && await page.locator('#da-set-collectors .nv-row').first().isHidden(), `${size}: and closes them again`)
+      await fits('folded settings') }
+    await unfold(page, '#da-set-collectors'); await page.waitForSelector('#da-set-collectors .nv-row', { timeout: 10000 }).catch(() => {})
     await page.locator('#da-set-collectors .nv-row input').first().fill('3'); await page.locator('#da-set-collectors > button').click(); await page.waitForTimeout(400)
     check(await page.locator('#da-set-collectors .nv-row').count() === 4 && flowCalls.some(c => c.fn === 'da_hub_collectors_set' && c.p_hub === 'h1' && c.p_count === 3), `${size}: settings keep how many people take the accounts at each hub`)
     await page.goto(`${BASE}/app/accounts/mine`); await page.waitForSelector('.da-stats, .panel', { timeout: 10000 }).catch(() => {})
@@ -2155,7 +2177,11 @@ try {
       await page.goto(`${BASE}/app/roles`); await page.waitForSelector('.ax-role')
       check(/\/app\/access\/roles$/.test(page.url()) && await page.locator('.ax-role').count() === 3, `${size}: the old role address opens the new role list`)
       // a role: module -> sub-menu -> view / create / edit / delete / approve / export, and its pages
-      await page.locator('.ax-role[data-role=hub_manager]').click(); await page.waitForSelector('.ax-mod button.ax-box')
+      await page.locator('.ax-role[data-role=hub_manager]').click(); await page.waitForSelector('.ax-mod .ax-mod-t')
+      if (size === 'phone') {   // a phone starts with every module closed; a tap on its heading opens it
+        check(await page.locator('.ax-mod.shut').count() === await page.locator('.ax-mod').count() && await page.locator('.ax-mod button.ax-box:visible').count() === 0, `${size}: a role's modules start closed on a phone`)
+        await openMods(page) }
+      await page.waitForSelector('.ax-mod button.ax-box')
       const roleHead = (await page.locator('.ax-mod[data-module=hr] .ax-row.ax-head span').allTextContents()).join('|'), roleModuleCount = await page.locator('.ax-mod').count()
       check(roleHead === 'সাব-মেনু|পাতা|দেখা|তৈরি|এডিট|ডিলিট|অনুমোদন|এক্সপোর্ট' && roleModuleCount >= 9,
         `${size}: a role is set by module and sub-menu, with a page column and the six kinds of access (modules=${roleModuleCount}; columns=${roleHead})`)
@@ -2188,7 +2214,7 @@ try {
       ownInstalled = true
       await page.goto(`${BASE}/app/access/user/u2`); await page.waitForSelector('[data-own-edit]')
       check(await page.locator('[data-own-list] .ax-ownchip.plus').count() === 1, `${size}: a personal extra shows as a chip with its place and end date`)
-      await page.locator('[data-own-edit]').click(); await page.waitForSelector('.ax-ownedit')
+      await page.locator('[data-own-edit]').click(); await page.waitForSelector('.ax-ownedit'); await openMods(page)
       await box('/app/attendance', 1).click()   // the role gives "create": unticking switches it off for this person
       await page.locator('.ax-savebar.inline input').fill('পরীক্ষা'); await page.locator('[data-own-save]').click()
       await page.waitForFunction(() => !document.querySelector('.ax-ownedit'), null, { timeout: 8000 }).catch(() => {})

@@ -1,3 +1,4 @@
+import { FoldPanels } from '../../components/FoldPanels'
 import { askConfirm } from '../../components/ask'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
@@ -47,7 +48,7 @@ function IconPick({ value, onPick, label }: { value: string; onPick: (name: stri
 
 export function MenuEditor() {
   const { can } = useAuth()
-  const { L } = usePrefs()
+  const { L, n: num } = usePrefs()
   const { toast, node } = useToast()
   const allowed = can('system.settings.configure')
   const [l, setL] = useState<MenuLayout | null>(null)
@@ -102,8 +103,9 @@ export function MenuEditor() {
     {err && <p className="da-error">{err}</p>}
     <p className="muted small">{L('আইকনে চাপ দিলে অন্য আইকন বেছে নেওয়া যায়। নামের ঘর খালি রাখলে বা আগের নাম লিখলে কোডের নামটাই থাকে। “নতুন” তারিখ খালি রাখলে ব্যাজ দেখায় না; তারিখ পেরোলে ব্যাজ নিজেই সরে যায়।',
       'Press an icon to choose another one. An empty name box, or the original name, keeps the name from the code. With no “new” date there is no badge; after the date the badge goes away by itself.')}</p>
+    <FoldPanels>
     {PANELS.map(g => <section key={g.key} className="panel">
-      {g.key === 'home' ? <h2>{L(g.bn, g.en)}</h2> : <><div className="me-ghead">
+      {g.key === 'home' ? <h2>{L(g.bn, g.en)}</h2> : <><h2 className="me-gtitle">{L(l.groups[g.key]?.bn || g.bn, l.groups[g.key]?.en || g.en)} <span className="muted small">({num(g.secs.reduce((a, x) => a + x.items.length, 0))})</span></h2><div className="me-ghead">
         <div className="me-gic"><span className="muted small">{L('আইকন', 'Icon')}</span>
           <button type="button" className={`me-ic${pick === 'g:' + g.key ? ' on' : ''}`} disabled={!allowed} aria-expanded={pick === 'g:' + g.key} aria-label={L('প্যানেলের আইকন বদলান', 'Change the panel icon')}
             onClick={() => setPick(pick === 'g:' + g.key ? '' : 'g:' + g.key)}><Icon name={iconOf(l.groups[g.key]?.icon, g.icon)} size={18} /></button></div>
@@ -143,5 +145,6 @@ export function MenuEditor() {
             </div> })}</div>
         </div> })}
     </section>)}
+    </FoldPanels>
   </AppShell>
 }
