@@ -275,5 +275,7 @@ test('smart workbench uses existing permissions and menu layout, not new grants'
   const unavailable = workbenchActions('hub', layout, to => pageLinkAllowed(to, acc('hubManager', null, { menuUnavailable: true })), validIcon)
   assert.deepEqual(unavailable, [])
   const limited = workbenchActions('hub', layout, to => pageLinkAllowed(to, acc('hubManager', ['/app/staff/list'])), validIcon)
-  assert.deepEqual(limited.map(x => x.to), ['/app/staff/list'])
+  // Attendance and hub registers are always-listed operational pages in the existing page contract.
+  assert.deepEqual(limited.map(x => x.to), ['/app/attendance?view=hub', '/app/hub-registers', '/app/staff/list'])
+  assert.ok(!limited.some(x => x.to === '/app/accounts/daily'))
 })
