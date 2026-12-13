@@ -416,7 +416,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
         <Field label={L('নাম (ইংরেজি)', 'Name')} required error={E('full_name')} note={fromCard('full_name')}><input autoComplete="off" value={f.full_name} onChange={e => typed('full_name', e.target.value)} placeholder="Md. Rahim Uddin" /></Field>
         <Field label={L('নাম (বাংলা)', 'Name (Bangla)')} note={fromCard('full_name_bn')}><input autoComplete="off" value={f.full_name_bn} onChange={e => typed('full_name_bn', e.target.value)} /></Field>
         <Field label={L('ফোন নম্বর', 'Phone Number')} required error={E('mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.mobile} onChange={e => set('mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
-        <Field label={L('বিকল্প ফোন নম্বর', 'Alternative Phone Number')} required error={E('alt_mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.alt_mobile} onChange={e => set('alt_mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
+        <Field label={L('বিকল্প ফোন নম্বর (ঐচ্ছিক)', 'Alternative Phone Number (optional)')} error={E('alt_mobile')}><input type="tel" inputMode="numeric" autoComplete="off" value={f.alt_mobile} onChange={e => set('alt_mobile', e.target.value)} placeholder="01XXXXXXXXX" /></Field>
         {boxes.blood && <Field label={L('রক্তের গ্রুপ', 'Blood Group')} required error={E('blood_group')}><select value={f.blood_group} onChange={e => set('blood_group', e.target.value)}>
           <option value="">—</option>{boxes.blood.options.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>}
         <Field label={L('জন্মতারিখ', 'Date Of Birth')} required error={E('date_of_birth')} note={fromCard('date_of_birth')}><input type="date" max={today} value={f.date_of_birth} onChange={e => typed('date_of_birth', e.target.value)} /></Field>
@@ -462,7 +462,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
         <dl className="nid-sum">
           {([[STEP.identity, L('পরিচয়পত্র', 'Identity'), `${f.identity === 'nid' ? 'NID' : 'Birth Certificate'} ${f.nid_number}`],
             [STEP.photo, L('ছবি ও কাগজ', 'Pictures'), docs.size ? [...docs].map(t => DOC_TYPE[t] ?? t).join(', ') : '—'],
-            [STEP.personal, L('ব্যক্তি', 'Person'), `${f.full_name}${f.full_name_bn ? ` (${f.full_name_bn})` : ''} · ${cleanPhone(f.mobile)} · ${cleanPhone(f.alt_mobile)} · ${dmy(f.date_of_birth)}${f.blood_group ? ` · ${boxes.blood?.options.find(x => x.value === f.blood_group)?.label ?? f.blood_group}` : ''}`],
+            [STEP.personal, L('ব্যক্তি', 'Person'), `${f.full_name}${f.full_name_bn ? ` (${f.full_name_bn})` : ''} · ${cleanPhone(f.mobile)}${f.alt_mobile.trim() ? ` · ${cleanPhone(f.alt_mobile)}` : ''} · ${dmy(f.date_of_birth)}${f.blood_group ? ` · ${boxes.blood?.options.find(x => x.value === f.blood_group)?.label ?? f.blood_group}` : ''}`],
             [STEP.personal, L('ঠিকানা', 'Address'), f.permanent_address],
             [STEP.employment, L('হাব ও পদবি', 'Hub & post'), `${names.hub} · ${names.position}${position ? ` (${admin ? 'Admin' : 'Rider / Staff'})` : ''} · ${L('যোগদান', 'joins')} ${dmy(f.joining_date)}${f.email ? ` · ${f.email}` : ''}`],
             [STEP.employment, L('রেফারেন্স', 'Reference'), `${f.ref_name}${f.ref_code ? ` (ID: ${f.ref_code})` : ''}`],
@@ -601,7 +601,7 @@ function StatusView({ data, boxes, canDecide, canFormat, onChanged }: { data: Lo
         <div><dt>{L('অফিসিয়াল আইডি', 'Official ID')}</dt><dd>{e.employee_code ?? L('অনুমোদনের সময় বসবে', 'set on approval')}</dd></div>
         <div><dt>{L('নাম', 'Name')}</dt><dd>{e.full_name} · {e.mobile}</dd></div>
         <div><dt>{L('হাব ও পদবি', 'Hub & post')}</dt><dd>{names.hub} · {o.names.pos[e.position_id ?? ''] ?? ''}</dd></div>
-        {f.alt_mobile && <div><dt>{L('বিকল্প ফোন', 'Alternative phone')}</dt><dd>{f.alt_mobile}{blood ? ` · ${blood}` : ''}</dd></div>}
+        {(f.alt_mobile || blood) && <div><dt>{L('বিকল্প ফোন', 'Alternative phone')}</dt><dd>{f.alt_mobile || '—'}{blood ? ` · ${blood}` : ''}</dd></div>}
         {(f.ref_name || request?.ref_name) && <div><dt>{L('রেফারেন্স', 'Reference')}</dt><dd>{request?.ref_name ?? f.ref_name}{request?.ref_code ?? f.ref_code ? ` (ID: ${request?.ref_code ?? f.ref_code})` : ''}</dd></div>}
         {data.salary && <div><dt>{L('বেতন', 'Pay')}</dt><dd>Basic {data.salary.basic_salary} · Conveyance {data.salary.transport_allowance} · Commission {data.salary.commission}
           {PAY_EXTRAS.filter(x => f.extras[x.key]).map(x => ` · ${x.head} ${f.extras[x.key]}`).join('')}</dd></div>}
