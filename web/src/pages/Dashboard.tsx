@@ -9,7 +9,9 @@ import { AppShell, useMyPhoto } from '../components/AppShell'
 import { org } from '../lib/hr'
 import { resolveWorkHub, useWorkHub } from '../lib/workHub'
 import { MorningTab } from './workforce/Morning'
-import { Icon } from '../components/Icon'
+import { Icon, hasIcon } from '../components/Icon'
+import { useMenuLayout } from '../lib/menuLayout'
+import { workbenchActions, type WorkbenchView } from '../lib/smartRoleWorkbench'
 import { NetworkPanel } from '../components/NetworkPanel'
 import { OfficeItemsPanel } from '../components/OfficeItemsPanel'
 import { HrReqPanel } from '../components/HrReqPanel'
@@ -254,26 +256,14 @@ function DashboardMorning({ user }: { user: string }) {
 
 
 /** Existing pages only; the same access predicate as navigation. No extra RPCs or grants. */
-function RoleWorkbench({ view, allowed }: { view: 'hub' | 'zone'; allowed: (to: string) => boolean }) {
+function RoleWorkbench({ view, allowed }: { view: WorkbenchView; allowed: (to: string) => boolean }) {
   const { L } = usePrefs()
-  const actions = view === 'hub' ? [
-    ['/app/attendance?view=hub', 'cal', 'হাজিরা', 'Attendance'],
-    ['/app/hub-registers', 'ledger', 'হাব খাতা', 'Hub registers'],
-    ['/app/staff/list', 'users', 'আমার টিম', 'My team'],
-    ['/app/accounts/daily', 'wallet', 'দৈনিক হিসাব', 'Daily accounts'],
-  ] : [
-    ['/app/zonal/hub-ops', 'hub', 'হাব অপারেশন', 'Hub operations'],
-    ['/app/zonal/requests', 'form', 'অপেক্ষমাণ আবেদন', 'Pending requests'],
-    ['/app/staff/list', 'users', 'কর্মী ব্যবস্থাপনা', 'Employee management'],
-    ['/app/data-entry/live', 'chart', 'ডাটা এন্ট্রি', 'Data entry'],
-    ['/app/hub-registers', 'ledger', 'হাব খাতা', 'Hub registers'],
-    ['/app/accounts/daily', 'wallet', 'হিসাব', 'Accounts'],
-  ]
-  const links = actions.filter(([to]) => allowed(to))
+  const layout = useMenuLayout()
+  const links = workbenchActions(view, layout, allowed, hasIcon)
   if (!links.length) return null
   return <section className="panel smart-role-workbench" aria-label={L('দ্রুত কাজ', 'Quick work')}>
     <h2>{view === 'hub' ? L('হাব পরিচালনা', 'Hub operations') : L('জোন পরিচালনা', 'Zone operations')}</h2>
-    <div className="smart-role-grid">{links.map(([to, icon, bn, en]) => <Link key={to} to={to} className="smart-role-action">
+    <div className="smart-role-grid">{links.map(({ to, icon, bn, en }) => <Link key={to} to={to} className="smart-role-action">
       <span className="smart-role-icon"><Icon name={icon} size={22} /></span><span>{L(bn, en)}</span><Icon name="chev" size={16} />
     </Link>)}</div>
   </section>
