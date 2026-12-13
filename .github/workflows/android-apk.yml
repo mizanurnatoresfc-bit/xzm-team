@@ -48,6 +48,21 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Validate publication candidate scope
+        if: inputs.publish_apk == true || inputs.replace_legacy_168 == true
+        env:
+          PUBLISH_APK: ${{ inputs.publish_apk }}
+          REPLACE_LEGACY: ${{ inputs.replace_legacy_168 }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Publication candidates must be built from main. Use a normal manual build for branch testing."
+            exit 1
+          fi
+          if [ "$REPLACE_LEGACY" = true ] && [ "$PUBLISH_APK" != true ]; then
+            echo "::error::Legacy replacement requires a publication candidate."
+            exit 1
+          fi
+
       - name: Check settings
         env:
           URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -208,6 +223,24 @@ jobs:
                && curl -fsSL https://xzmteam.com/download/XZM-TEAM.apk -o /tmp/app.apk && [ "$(head -c 2 /tmp/app.apk)" = "PK" ]; then ok=1; fi
             if [ "$ok" = 1 ]; then cp /tmp/apk.json dist/download/apk.json; cp /tmp/app.apk dist/download/XZM-TEAM.apk; echo "kept the live APK"; else echo "no APK published yet"; fi
           fi
+
+      # Emitted only after the App download signer/version checks succeed.
+      - name: Prepare checked APK candidate evidence
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_apk == true && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p "$RUNNER_TEMP/xzm-apk-candidate"
+          cp dist/download/{XZM-TEAM.apk,apk.json} "$RUNNER_TEMP/xzm-apk-candidate/"
+          cd "$RUNNER_TEMP/xzm-apk-candidate"
+          sha256sum XZM-TEAM.apk apk.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_apk == true && github.ref == 'refs/heads/main'
+        with:
+          name: checked-apk-publication-candidate
+          path: ${{ runner.temp }}/xzm-apk-candidate
+          if-no-files-found: error
+          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:
