@@ -14,6 +14,9 @@
 #
 # When it runs (to keep Actions minutes low):
 #   • every pull request: only the web modules its changed files touch (docs-only PRs: plan + gate only, ~20 s)
+#   • a DRAFT pull request does not use staging at all: Plan runs, the staging jobs are skipped and the Release Gate stays
+#     CLOSED ("draft"). Marking it "Ready for review" starts the full run. Staging is a Free-plan instance that carries about
+#     one run at a time and then needs rest; on 2026-12-13 drafts' pushes started 65 runs and it stopped answering (#410).
 #   • a Module Release Candidate — PR label "release-candidate" or a branch rc/... — every module AND the Android emulator
 #   • by hand: Actions → "Release tests" → Run workflow (works from the GitHub mobile app; see docs/RELEASE_TESTING.md)
 # One secret: STAGING_DEMO_PASSWORD (the existing staging DEMO accounts' password). No user is created, no migration is run.
@@ -94,7 +97,7 @@ jobs:
   web-e2e:
     name: Web E2E (Playwright, staging)
     needs: plan
-    if: needs.plan.outputs.web == 'true'
+    if: needs.plan.outputs.web == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Shared native lock: Web and Android both use the same DEMO accounts and mutable hub data.
@@ -152,7 +155,7 @@ jobs:
   android-apk:
     name: Android staging APK
     needs: plan
-    if: needs.plan.outputs.android == 'true'
+    if: needs.plan.outputs.android == 'true' && github.event.pull_request.draft != true
     uses: ./.github/workflows/android-staging-apk.yml
     with:
       site: https://staging.xzmteam.com
@@ -276,6 +279,19 @@ jobs:
           path: release-report
           retention-days: 90
           if-no-files-found: warn
+      # A draft never opens the gate: no green Release Gate may exist on a commit whose staging tests did not run.
+      - name: Draft pull request — staging tests wait for "Ready for review"
+        env:
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+          WEB_PLANNED: ${{ needs.plan.outputs.web }}
+          ANDROID_PLANNED: ${{ needs.plan.outputs.android }}
+        run: |
+          if [ "$DRAFT" = true ] && { [ "$WEB_PLANNED" = true ] || [ "$ANDROID_PLANNED" = true ]; }; then
+            msg="Draft pull request: the staging tests did not run. Mark it Ready for review to run them; the Release Gate stays closed until then."
+            echo "::error::$msg"
+            { echo "## ❌ Release Gate CLOSED — draft"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - name: Decide
         env:
           PLAN: ${{ needs.plan.result }}
