@@ -196,7 +196,8 @@ test('HK-02 UI: the monthly register — a total for every kind, the colour cale
   assert.match(page, /<MonthSubmission hubId=\{hubId\} month=\{month\}/)
   for (const k of ['present', 'late', 'half_day', 'absent', 'unauthorized', 'leave', 'holiday', 'weekly_off', 'unchecked']) assert.match(m, new RegExp(`${k}: \\{ cls:`), `${k} has its own colour`)
   assert.match(m, /hk02-cal/, 'the hub calendar'); assert.match(m, /hk02-totals/, 'the totals')
-  assert.match(m, /data\.summary/); assert.match(m, /p\.totals/)
+  assert.match(page, /b\.summary/); assert.match(page, /p\.totals/)
+  assert.match(page, /p\.de_duty_days/, 'duty-day totals preserved')
   assert.match(m, /পেইড ছুটি/); assert.match(m, /সাধারণ ছুটি/); assert.match(m, /সাপ্তাহিক ছুটি/)
   const css = src('pages/hub/hub-registers.css')
   for (const c of ['l', 'h', 'v', 'g', 'w', 'q']) assert.match(css, new RegExp(`\\.hk02-cell\\.${c}[ ,{]`), `cell colour ${c}`)
@@ -210,8 +211,9 @@ test('HK-02 does not touch the HK-01 archive: /app/registers permissions and the
 
 test('HK-02 deep-link appears on the HubRegisters attendance card', () => {
   const page = src('pages/hub/HubRegisters.tsx')
-  assert.match(page, /'\/app\/hub-registers\/attendance'/, 'link present')
-  assert.match(page, /\['\/app\/hub-registers\/attendance', L\('খাতা লিখুন'[^\]]*'primary', 'edit'\]/, 'Bangla primary "write the register" label and edit icon present')
+  assert.match(page, /'\/app\/attendance\?view=hub&tab=final'/, 'canonical manager link present')
+  assert.match(page, /'\/app\/attendance\?view=zone&tab=final'/, 'canonical zonal link present')
+  assert.match(page, /'\/app\/attendance\?view=me'/, 'canonical staff link present')
 })
 
 test('HK-02 completion: return, correct after reopening, confirm own line — all on existing database functions', () => {
