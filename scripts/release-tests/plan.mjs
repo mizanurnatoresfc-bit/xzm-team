@@ -6,6 +6,7 @@
 //   Input: env EVENT, MODULES, ANDROID, LABELS (comma list), HEAD_REF; changed file names on stdin (one per line).
 import { appendFileSync, readFileSync } from 'node:fs'
 import { fastFooterAllowed } from './fast-ui.mjs'
+import { releaseLane, secureExtraModules } from './release-lanes.mjs'
 
 const WEB = ['roles', 'security', 'hk04', 'hkfinal', 'routepdf', 'em358']
 const env = process.env
@@ -26,6 +27,7 @@ const RULES = [
 ]
 
 const fast = fastFooterAllowed({event: env.EVENT, rc, base: env.BASE_SHA, head: env.HEAD_SHA, repo: env.GITHUB_REPOSITORY, headRepo: env.HEAD_REPO, changed})
+const lane = releaseLane({fast,event:env.EVENT,rc,changed})
 let modules, android
 if (env.EVENT === 'pull_request') {
   if (rc) { modules = [...WEB]; android = true }
@@ -39,8 +41,9 @@ if (env.EVENT === 'pull_request') {
   modules = asked.includes('all') ? [...WEB] : asked.filter(m => WEB.includes(m))
   android = env.ANDROID === 'yes' || (env.ANDROID !== 'no' && (asked.includes('all') || asked.includes('android')))
 }
+if (env.EVENT === 'pull_request') modules.push(...secureExtraModules(lane, changed))
 modules = WEB.filter(m => modules.includes(m))   // fixed order: roles, security, hk04, hkfinal, routepdf, em358
 
-const out = { fast: String(fast), modules: modules.join(','), web: String(modules.length > 0), android: String(android), rc: String(rc) }
+const out = { lane, fast: String(fast), modules: modules.join(','), web: String(modules.length > 0), android: String(android), rc: String(rc) }
 console.log(JSON.stringify({ ...out, changed: changed.length, labels }))
 if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, Object.entries(out).map(([k, v]) => `${k}=${v}`).join('\n') + '\n')
