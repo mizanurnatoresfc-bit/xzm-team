@@ -134,7 +134,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       if (/status=eq\.active/.test(u)) return j([{ id: 'e3', employee_code: '3003', full_name: 'DEMO Manager', hub_id: 'h1', status: 'active' }, { id: 'e4', employee_code: '3004', full_name: 'DEMO Staff', hub_id: 'h1', status: 'active' }])
       return j(db.emp && (u.includes(NEW) || /hub_id=eq\.h1/.test(u)) ? [db.emp] : [])
     }
-    if (table === 'employee_sensitive') { if (m === 'POST') {
+    if (table === 'employee_sensitive') { if (m === 'GET' && db.failSensitive) return j({ code: 'PGRST000', message: 'DEMO draft read unavailable' }, 503); if (m === 'POST') {
       // the database's unique key on the identity number: says only that the number is on file, never whose
       if (db.takenNid && body().nid_number === db.takenNid) { calls.dup = (calls.dup ?? 0) + 1; return j({ code: '23505', message: 'duplicate key value violates unique constraint "employee_sensitive_nid_number_key"', details: null, hint: null }, 409) }
       db.sens = { ...(db.sens ?? {}), ...body() }; return j([]) } return j(db.sens ? [db.sens] : []) }
@@ -426,6 +426,25 @@ try {
     return v
   }
   const toCard = async page => { await back(page); await step(page, '২').waitFor({ timeout: 15000 }); await back(page); await step(page, '১').waitFor({ timeout: 15000 }) }
+
+  { // A failed sensitive read must not expose an editable draft with empty private values.
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}?step=1`, {
+      seed: { ...halfDraft('nid_front', 'nid_back', 'photo'), sens: { nid_number: '1234567890', date_of_birth: '1997-01-02', permanent_address: 'DEMO saved address', father_name: 'DEMO parent' }, failSensitive: true }
+    })
+    try {
+      const retry = page.getByRole('button', { name: /আবার চেষ্টা করুন|Try again/ })
+      await retry.waitFor({ timeout: 15000 })
+      assert.equal(await page.locator('.nid-step').count(), 0, 'no editing after a failed draft read')
+      assert.deepEqual(calls.writes, [], 'no writes before recovery')
+      db.failSensitive = false
+      await retry.click()
+      await step(page, '১').waitFor({ timeout: 15000 })
+      assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890', 'saved number survives retry')
+      assert.deepEqual(calls.writes, [], 'no writes during read retry')
+      assert.deepEqual(errors, [])
+      ok('editable draft recovery: private answers survive a temporary read failure')
+    } finally { await ctx.close() }
+  }
 
   { // 6c-front
     const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}?step=1`, { seed: halfDraft('photo', 'nid_back') })
