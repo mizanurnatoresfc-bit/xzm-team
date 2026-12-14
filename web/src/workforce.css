@@ -91,6 +91,8 @@ button.wf-note{width:100%;text-align:left;font:inherit;cursor:pointer;box-shadow
 .bp-row.on .nv-av{background:var(--primary);color:var(--on-primary)}
 .bp-row.dis{opacity:.6;cursor:default}
 .bp-go{display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--surface);padding-top:6px}
+/* Phone / Android: keep the Update button above the fixed bottom menu (80px, nav-pro.css) instead of behind it. */
+@media (max-width:960px){.bp-go{bottom:calc(env(safe-area-inset-bottom) + 80px);z-index:5;padding-bottom:6px}}
 .bp-h{display:flex;flex-direction:column;gap:2px;margin-top:4px}
 .bp-h h3{margin:0}
 .bp .nv-row .end{display:flex;align-items:center;gap:6px}
