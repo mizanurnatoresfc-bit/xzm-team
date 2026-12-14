@@ -477,6 +477,7 @@ try {
         managers: [{ user_id: 'u7', name: 'Abdul Karim', code: '1007', closed: false }, { user_id: 'u8', name: 'Sohel Sardar', code: '8157', closed: false }],
         mine: !(permsNow ?? []).includes('ops.pickup_as_rider.create') ? [] : [{ id: 'rl1', seq: 1, source: 'rider', delivery: 20, pickup: 3, amount: 4100, office_deposit: false, manager: 'Abdul Karim', at: '2026-11-15T06:00:00Z', status: 'pending' }] })
       if (/rpc\/(da_rider_submit|da_rider_accept_all|da_rider_accept)(\?|$)/.test(u)) { flowCalls.push({ fn: u.split('rpc/')[1].split('?')[0], ...r.request().postDataJSON() }); return j(u.includes('accept_all') ? 2 : 'rl9') }
+      if (/rpc\/da_claim_save(\?|$)/.test(u)) { flowCalls.push({ fn: 'da_claim_save', ...r.request().postDataJSON() }); return j('c-new') }
       if (/rpc\/(da_claim_add|da_claim_reject)(\?|$)/.test(u)) { flowCalls.push({ fn: u.split('rpc/')[1].split('?')[0], ...r.request().postDataJSON() }); return j('x9') }
       if (u.includes('/rest/v1/da_expense_claims') && u.includes('status=eq.submitted')) return j([
         { id: 'c1', no: 41, hub_id: 'h1', employee_code: '1003', employee_name: 'Rafiq Islam', kind: 'transport', expense_name: 'ভ্যান ভাড়া', category: 'transport', amount: 120, bill_date: '2026-11-15', attachment_path: null, remarks: null, created_at: '2026-11-15T05:00:00Z' },
@@ -1805,6 +1806,19 @@ try {
     await page.goto(`${BASE}/app/accounts/mine`); await page.waitForSelector('.da-stats, .panel', { timeout: 10000 }).catch(() => {})
     check((await page.locator('.nv-mine').innerText().catch(() => '')).includes('Bagatipara') && await page.locator('.nv-mine .nv-chip').count() >= 3, `${size}: "my accounts" shows the person's own lines and sheets`)
     await fits('my accounts')
+    // own bill: the company category is the first and only type choice; the legacy kind follows it
+    await page.locator('button', { hasText: 'বিল জমা দিন' }).first().click(); await page.waitForSelector('.da-modal select')
+    const billForm = page.locator('.da-modal')
+    const billSave = billForm.locator('button', { hasText: 'জমা দিন' })
+    check(await billForm.locator('label', { hasText: 'খরচের ধরন' }).count() === 0 && (await billForm.locator('label').first().innerText()).includes('ক্যাটাগরি')
+      && await billForm.locator('select').first().inputValue() === '' && await billSave.isDisabled(), `${size}: own bill starts with the expense category, no separate type, nothing chosen`)
+    await billForm.locator('select').first().selectOption('transport')
+    await billForm.getByLabel('খরচের নাম *').fill('ভ্যান ভাড়া'); await billForm.getByLabel('টাকা *').fill('120')
+    check(await billSave.isEnabled(), `${size}: own bill can be sent once category, name and amount are given`)
+    await billSave.click(); await page.waitForTimeout(400)
+    const ownBill = flowCalls.filter(c => c.fn === 'da_claim_save').at(-1)
+    check(ownBill?.p_category === 'transport' && ownBill?.p_kind === 'transport' && ownBill?.p_amount === 120, `${size}: own bill is saved with the chosen category, and a transport category keeps the transport kind`)
+    if (await page.locator('.da-modal').count()) await page.locator('.da-modal button', { hasText: 'বাতিল' }).click()
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-mine.png`, fullPage: true })
     // arriving through the email link: only the new-password screen opens until a password is saved
     await page.goto(`${BASE}/app#type=recovery`); await page.waitForURL(/\/app\/password/, { timeout: 8000 }).catch(() => {})
