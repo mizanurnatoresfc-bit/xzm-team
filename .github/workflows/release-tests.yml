@@ -14,6 +14,8 @@
 #
 # When it runs (to keep Actions minutes low):
 #   • every pull request: only the web modules its changed files touch (docs-only PRs: plan + gate only, ~20 s)
+#   • draft PRs never use staging; ready PRs use the shared queue and rest guard from #410.
+#   • exact reviewed Fast UI changes still require offline build and smoke; no generic staging exemption.
 #   • a Module Release Candidate — PR label "release-candidate" or a branch rc/... — every module AND the Android emulator
 #   • by hand: Actions → "Release tests" → Run workflow (works from the GitHub mobile app; see docs/RELEASE_TESTING.md)
 # One secret: STAGING_DEMO_PASSWORD (the existing staging DEMO accounts' password). No user is created, no migration is run.
@@ -134,7 +136,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.web == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 185   # up to 120 min of staging rest (wait-staging.sh) + the tests
     # Shared native lock: Web and Android both use the same DEMO accounts and mutable hub data.
     concurrency:
       group: xzm-staging-e2e
@@ -170,6 +172,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WAIT_MAX: "1200"
+          STAGING_REST_MINUTES: ${{ vars.STAGING_REST_MINUTES || '120' }}
         run: bash ../scripts/release-tests/wait-staging.sh
       - name: Release tests on staging
         env:
@@ -202,7 +205,7 @@ jobs:
     # Android can still collect evidence after Web failure; the final gate remains blocking.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.android == 'true' && needs.android-apk.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 95
+    timeout-minutes: 215   # up to 120 min of staging rest + the emulator flows
     concurrency:
       group: xzm-staging-e2e
       queue: max
@@ -245,6 +248,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WAIT_MAX: "1800"
+          STAGING_REST_MINUTES: ${{ vars.STAGING_REST_MINUTES || '120' }}
         run: bash scripts/release-tests/wait-staging.sh
       - name: Install the staging APK and run the Maestro flows
         uses: reactivecircus/android-emulator-runner@v2

@@ -24,13 +24,16 @@ async function open(browser, { hangFirst }) {
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })   // signed in; no permission snapshot yet
   await ctx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net|openstreetmap/, r => r.abort())
   const seen = { perms: 0, day: 0 }
-  let hang = hangFirst ? 2 : 0   // the app starts TWO loads at once (start-up + the sign-in event); in run 46677086685 neither came back
+  // The first round of permission loads never answers (run 46677086685). Start-up and the sign-in event used to send two
+  // loads at once and share one since the P0 performance change, so "the first round" is every request of the first 2 seconds.
+  let firstAt = 0
+  const hangs = () => { if (!hangFirst) return false; firstAt ||= Date.now(); return Date.now() - firstAt < 2000 }
   await ctx.route(/xzmrider\.supabase\.co/, async r => {
     const u = r.request().url(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }
     const j = (d, h = {}) => r.fulfill({ status: 200, contentType: 'application/json', headers: { ...cors, 'content-range': '0-0/0', ...h }, body: JSON.stringify(d) })
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors })
     if (u.includes('/auth/v1/user')) return j(user)
-    if (u.includes('rpc/my_permissions')) { seen.perms++; if (hang > 0) { hang--; return } return j(GRANTS) }   // the first one never answers
+    if (u.includes('rpc/my_permissions')) { seen.perms++; if (hangs()) return; return j(GRANTS) }   // the first one never answers
     if (u.includes('rpc/my_menu')) return j(['/app', PAGE])
     if (u.includes('rpc/hub_register_switches')) return j({ pickup_return: true, attendance: true })
     if (u.includes('/rest/v1/hubs')) return j([{ id: 'h1', code: 'DEMO-HUB', name: 'DEMO Hub', name_bn: null, zone_id: 'z1', archived_at: null }])
@@ -57,7 +60,7 @@ try {
     assert.ok(await wait(() => seen.day > 0, 15000), 'normal start: the manager day (hk4_day) is requested')
     assert.deepEqual(errors, []); await ctx.close(); passed++; console.log('ok   normal start: manager day opens')
   }
-  { // both first permission requests hang (no snapshot): the app tries again and the manager's day still opens
+  { // the first round of permission requests hangs (no snapshot): the app tries again and the manager's day still opens
     const { ctx, seen, errors } = await open(browser, { hangFirst: true })
     const opened = await wait(() => seen.day > 0, 20000)
     assert.ok(opened, `hung first load: the manager day must open after a retry (my_permissions requests: ${seen.perms}, hk4_day: ${seen.day})`)

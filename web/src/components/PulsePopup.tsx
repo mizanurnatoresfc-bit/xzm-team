@@ -4,6 +4,7 @@ import { Field, Modal } from '../pages/accounts/ui'
 import { pulse, pulseFriendly, type MyPulse } from '../lib/pulse'
 import { BoxInput } from './BoxInput'
 import { usePrefs } from '../lib/prefs'
+import { cached, dropCached } from '../lib/shellCache'
 
 /**
  * The zonal manager's question pops up when the app opens. "পরে দেব" hides it until the app is opened again;
@@ -23,14 +24,15 @@ export function PulsePopup({ user }: { user: string }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   useEffect(() => {
     if (!user) return
-    if (!cache || cache.user !== user) cache = { user, list: pulse.mine().catch(() => []) }
+    // one question per page view, shared by everything that asks (memory only: a full page load asks again); an answer forgets it
+    if (!cache || cache.user !== user) cache = { user, list: cached(`pulse|${user}`, 300_000, () => pulse.mine()).catch(() => []) }
     let live = true
     void cache.list.then(l => { if (live) setList((l ?? []).filter(q => !later().includes(q.id))) })
     return () => { live = false }
   }, [user])
   const q = list[0]
   if (!q) return null
-  const next = (id: string) => { setList(l => l.filter(x => x.id !== id)); setAnswer(null); setNote(''); setVal(''); setErr('')
+  const next = (id: string) => { setList(l => l.filter(x => x.id !== id)); setAnswer(null); setNote(''); setVal(''); setErr(''); dropCached(`pulse|${user}`)
     if (cache) cache = { ...cache, list: cache.list.then(l => l.filter(x => x.id !== id)) } }
   const isField = q.kind === 'field' && !!q.field
   const fieldName = q.field ? (lang === 'bn' && q.field.label_bn ? q.field.label_bn : q.field.label) : ''
