@@ -1311,6 +1311,13 @@ try {
     check(await page.locator('.wm-sec', { hasText: 'মাসের খাতা জমা' }).locator('text=২২ নভেম্বর').count() > 0 && await page.locator('.wm-sec', { hasText: 'মাসের খাতা জমা' }).locator('button[disabled]', { hasText: 'মাসের খাতা জমা দিন' }).count() === 1,
       `${size}: the monthly register names the missing day and its submit button is off`)
     await fits('monthly register')
+    // the hub manager's and the zonal manager's SFC report: daily counts, by person / by hub, and the exception list
+    for (const [view, who] of [['hub', 'by person'], ['zone', 'by hub']]) {
+      await page.goto(`${BASE}/app/attendance?view=${view}&tab=sfc`); await page.waitForSelector('.sfc-tbl', { timeout: 10000 }).catch(() => {})
+      const t = await page.locator('.wm').innerText().catch(() => '')
+      check(t.includes('না জানিয়ে দেরি') && t.includes('Alamin Sarker') && t.includes('10:40'), `${size}: ${view} SFC report ${who} with the late-without-telling list`)
+      await fits(`${view} SFC report`)
+    }
     // the zonal manager opens a hub for correction: a reason is needed, the call carries hub, days, minutes and reason
     await page.goto(`${BASE}/app/attendance?view=zone&tab=final`); await page.waitForSelector('text=সংশোধনের জন্য খুলুন', { timeout: 10000 }).catch(() => {})
     { const panel = page.locator('.wm-sec', { hasText: 'সংশোধনের জন্য খুলুন' }).last()
@@ -2059,7 +2066,7 @@ try {
       const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => sp.indexOf(x))
       check(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && ['আজকের পিকআপ', 'আজকের ডেলিভারি', 'আজকের রিটার্ন', 'আজকের টাকা', 'আমাকে দেওয়া ইস্যু', 'হাব গ্রুপ', 'জোন গ্রুপ', 'জোনাল ম্যানেজার', 'আমার হাতে লোক আছে'].every(x => sp.includes(x)),
         `${size}: the staff panel shows attendance (not given yet) first, then accounts, bill, route, complaint, issues and my people, in that order`)
-      check(await page.locator('.sp-hero a.sp-att.go[href="#sp-att"]', { hasText: 'হাজিরা দিন' }).count() === 1, `${size}: the hero's "give attendance" badge takes you to the attendance buttons`)
+      check(await page.locator('.sp-hero a.sp-att.go[href="/app/attendance?view=me"]', { hasText: 'SFC রিপোর্ট দিন' }).count() === 1, `${size}: the hero's "give SFC report" badge opens the SFC report (#420)`)
       check(await page.locator('.sp-hero .hoodie-av').count() === 1 && await page.locator('.sp-hero .my-av-cam input[type=file][accept="image/*"]').count() === 1,
         `${size}: with no photo the staff panel shows the hoodie avatar, with a button to put up my own photo`)
       check(await page.locator('.sp a.nv-row[href="/app/workforce/hand"]').count() === 1 && await page.locator('.sp a.nv-row[href="/app/workforce/given"]').count() === 1 && await page.locator('.sp .nv-row.none', { hasText: 'হাবে এসেছি' }).count() === 0, `${size}: staff panel people rows open their personal workforce pages`)
@@ -2098,13 +2105,6 @@ try {
       check(flowCalls.at(-1)?.fn === 'att_sfc_report' && flowCalls.at(-1)?.p_answer === 'no' && flowCalls.at(-1)?.p_leave_applied === null, `${size}: SFC "no" is reported`) }
     await fits('SFC report')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-sfc-report.png`, fullPage: true })
-    // the hub manager's and the zonal manager's SFC report: daily counts, by person / by hub, and the exception list
-    for (const [view, who] of [['hub', 'by person'], ['zone', 'by hub']]) {
-      await page.goto(`${BASE}/app/attendance?view=${view}&tab=sfc`); await page.waitForSelector('.sfc-tbl', { timeout: 10000 }).catch(() => {})
-      const t = await page.locator('.wm').innerText().catch(() => '')
-      check(t.includes('না জানিয়ে দেরি') && t.includes('Alamin Sarker') && t.includes('10:40'), `${size}: ${view} SFC report ${who} with the late-without-telling list`)
-      await fits(`${view} SFC report`)
-    }
     // আমার গাড়ি: the auto driver reports a hub, puts up fuel, asks for service in the set format, and sees the garage bill
     await page.goto(`${BASE}/app/fleet/mine`); await page.waitForSelector('.fl-act', { timeout: 10000 }).catch(() => {})
     check((await page.locator('.fl').innerText()).includes('রহিম গ্যারেজ') && (await page.locator('.fl').innerText()).includes('V-2611-00004'), `${size}: the driver sees the garage bill and the allowance voucher`)
