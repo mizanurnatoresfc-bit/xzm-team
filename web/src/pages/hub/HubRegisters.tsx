@@ -60,7 +60,6 @@ export function HubRegisters() {
         ...(access.can('hr.attendance.view') ? [['/app/hub-registers/attendance', L('খাতা লিখুন', 'Open the register'), 'primary', 'edit'] as BookLink] : []),
         [zone ? '/app/attendance?view=zone&tab=final' : hub ? '/app/attendance?view=hub&tab=final' : '/app/attendance?view=me',
           zone || hub ? L('দৈনিক হাজিরা রিপোর্ট', 'Daily attendance report') : L('আমার মাসিক হাজিরা', 'My monthly attendance'), 'secondary', 'usercheck'],
-        ...(access.can('hr.attendance.view') ? [['/app/attendance?view=hub&tab=month', L('হাবের মাসিক হাজিরা', 'Monthly hub attendance'), 'secondary', 'cal'] as BookLink] : []),
         ...(access.can('hr.attendance.view') ? [['/app/registers?book=attendance', L('হাজিরা আর্কাইভ', 'Attendance archive'), 'secondary', 'ledger'] as BookLink] : []),
       ],
     },
