@@ -1,0 +1,42 @@
+# auth-login Edge Function: the real function (index.ts) runs under Deno on the runner against a stand-in for Supabase
+# (supabase/functions/auth-login/auth-login.test.mjs). Guards the lock rule: a refused password is counted, a sign-in
+# the Auth service could not judge (timeout, 5xx) is not. No database, no secrets, nothing is deployed.
+name: Sign-in function
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/functions/auth-login/**'
+      - '.github/workflows/sign-in-function.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/auth-login/**'
+      - '.github/workflows/sign-in-function.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-in-function-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auth-login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type check
+        run: deno check supabase/functions/auth-login/index.ts
+      - name: Sign-in rule and lock tests
+        run: node --experimental-strip-types --test supabase/functions/auth-login/auth-login.test.mjs

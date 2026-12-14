@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { usePrefs } from '../../lib/prefs'
-import { supabase } from '../../lib/supabase'
+import { backgroundOk, supabase } from '../../lib/supabase'
 import { saveWorkHub, useWorkHub } from '../../lib/workHub'
 import { dataEntryHub } from '../../lib/workScope'
 import { attendanceCard, attendanceSourceNames, canAppointAnotherHead, decidableStates, levelNames, reportReviewBlock, type EntryLevel } from '../../lib/dataEntryOps'
@@ -226,7 +226,7 @@ function useShiftTiming(hub: string) {
   const { reload } = state
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const timer = window.setInterval(() => { setNow(Date.now()); void reload() }, 60_000)
+    const timer = window.setInterval(() => { setNow(Date.now()); if (backgroundOk()) void reload() }, 60_000)   // the timer waits while the tab is hidden or the server is failing (lib/netGuard.ts)
     return () => window.clearInterval(timer)
   }, [reload])
   return { ...state, now }
@@ -402,7 +402,7 @@ function ShiftPanel({ hub, page, delegated }: { hub: string; page: PanelPage; de
   const { reload } = state
   useEffect(() => {
     if ((page !== 'live' && !delegated) || date) return
-    const timer = window.setInterval(() => void reload(),60_000)
+    const timer = window.setInterval(() => { if (backgroundOk()) void reload() }, 60_000)
     return () => window.clearInterval(timer)
   }, [page, delegated, date, reload])
   const data = state.data
@@ -890,7 +890,7 @@ function OwnShift({ children }: { children: ReactNode }) {
   const [dismissed, setDismissed] = useState<string[]>([])
   const [manual, setManual] = useState<{ hub: string; day: string; slot: number } | null>(null)
   useEffect(() => {
-    const timer = window.setInterval(() => { void reload(); void reloadTargets() }, 60_000)
+    const timer = window.setInterval(() => { if (backgroundOk()) { void reload(); void reloadTargets() } }, 60_000)
     return () => window.clearInterval(timer)
   }, [reload, reloadTargets])
   const hubKey = (h: OwnHub, slot: number) => [h.id,h.day,slot].join(':')

@@ -12,6 +12,7 @@ import { duplicates, matches } from '../../lib/validate'
 import { Combo, DupNote, useDuplicates } from '../../components/inputs'
 import { useAuth } from '../../auth/AuthProvider'
 import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
+import { backgroundOk } from '../../lib/supabase'
 
 /** Which conversations the list shows. ("tab" in the address, as before.) */
 type Filter = 'all' | 'mine' | 'check' | 'given' | 'group' | 'zone' | 'hub' | 'orders'
@@ -53,7 +54,7 @@ function useEvery(seconds: number, fn: () => void) {
   useEffect(() => { f.current = fn })
   useEffect(() => {
     if (!seconds) return
-    const t = window.setInterval(() => { if (document.visibilityState === 'visible') f.current() }, seconds * 1000)
+    const t = window.setInterval(() => { if (backgroundOk()) f.current() }, seconds * 1000)
     return () => window.clearInterval(t)
   }, [seconds])
 }
