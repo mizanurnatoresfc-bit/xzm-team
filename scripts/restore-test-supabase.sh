@@ -90,6 +90,23 @@ psql -X -q --single-transaction -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate --dbnam
   --command "\\copy cron.job (jobid, schedule, command, nodename, nodeport, database, username, active, jobname) from 'database/cron_jobs.csv' with (format csv, header)" \
   > restore.log 2> restore.err || {
     grep -E 'ERROR|FATAL' restore.err | head -5 >&2
+    # Emit only fixed statement categories and allowlisted platform role names, never SQL or error details.
+    python3 - <<'PYDIAG' >&2
+import re
+from pathlib import Path
+error = Path('restore.err').read_text(errors='replace')
+m = re.search(r'psql:database/(roles\.restore\.sql):(\d+): ERROR:\s+42704\b', error)
+if m:
+    lines = Path('database/roles.restore.sql').read_text().splitlines()
+    index = int(m.group(2)) - 1
+    if 0 <= index < len(lines):
+        line = lines[index].strip()
+        kinds = ('ALTER ROLE', 'CREATE ROLE', 'GRANT', 'REVOKE', 'SET', 'DO')
+        kind = next((k for k in kinds if line.upper().startswith(k + ' ')), 'OTHER')
+        known = ('anon', 'authenticated', 'authenticator', 'dashboard_user', 'pgbouncer', 'postgres', 'service_role', 'supabase_admin', 'supabase_auth_admin', 'supabase_etl_admin', 'supabase_functions_admin', 'supabase_privileged_role', 'supabase_read_only_user', 'supabase_realtime_admin', 'supabase_replication_admin', 'supabase_storage_admin')
+        roles = [r for r in known if re.search(r'(?<![A-Za-z0-9_])' + r + r'(?![A-Za-z0-9_])', line)]
+        print('Restore role diagnostic: SQLSTATE 42704; statement category:', kind, '; known platform roles:', ', '.join(roles) or 'none')
+PYDIAG
     echo "RESTORE TEST FAILED: the backup did not load into the throwaway database (codes: postgresql.org/docs/17/errcodes-appendix.html)" >&2
     exit 1; }
 
