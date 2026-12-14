@@ -1642,7 +1642,7 @@ try {
       await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
     } else check(await page.locator('.smart-mobile-action-label').evaluateAll(a => a.filter(x => x.offsetParent !== null).length) === 0, `${size}: on a wide screen the mobile action label is not shown`)
     const sideLinks = await page.locator('aside.side a[href^="/app/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))])
-    const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
+    const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices', '/app/attendance?view=hub']
     check(sideLinks.length === expectedSideLinks.length && expectedSideLinks.every(path => sideLinks.includes(path)),
       `${size}: the limited menu shows its assigned pages, hub registers and personal shortcuts (${sideLinks.join(' ')})`)
     { await page.goto(`${BASE}/app/hub/days`); await page.waitForURL(/\/app\/attendance/, { timeout: 10000 }).catch(() => {})
@@ -1673,7 +1673,7 @@ try {
       permsNow = ['hr.employee.view', 'hr.attendance.view', 'hr.attendance.create', 'org.hub.view']
       await page.goto(`${BASE}/app/attendance?view=hub`); await page.waitForSelector('.wm .wm-tabs', { timeout: 10000 }).catch(() => {})
       check(/হাব/.test(await page.locator('.wm .wm-tabs').first().innerText().catch(() => '')) && !/জোন/.test(await page.locator('.wm .wm-tabs').first().innerText().catch(() => '')), `${size}: a hub manager sees my attendance and the hub part, not the zone part`)
-      check(await attLinks() > 0, `${size}: a hub manager gets an attendance link in the navigation`)
+      check(await page.locator('aside.side a[href="/app/attendance?view=hub"]').count() === 1 && await attLinks() > 0, `${size}: a hub manager gets a hub attendance link in My Work`)
       await page.goto(`${BASE}/app/training`); await settle()
       check(await noticeOf() === 1, `${size}: a hub manager cannot open the zonal-only Training page by its address`)
       // phone tabs: a deep link lights its own tab (a profile opened from the staff list -> the team tab, a hub sub-page -> the hub tab)
@@ -2048,7 +2048,8 @@ try {
     check(await page.locator('footer:has(button[title="Download APK"]), .apk-card').count() === 0, `${size}: the staff panel has no APK footer or old download card`)
     { const sp = await page.locator('.sp').innerText()
       // Today's attendance is not given yet, so it comes first; the rest keep the owner's order.
-      const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => sp.indexOf(x))
+      const headings = await page.locator('.sp h2.sd-h').allTextContents()
+      const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => headings.findIndex(h => h.trim() === x))
       check(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && ['আজকের পিকআপ', 'আজকের ডেলিভারি', 'আজকের রিটার্ন', 'আজকের টাকা', 'আমাকে দেওয়া ইস্যু', 'হাব গ্রুপ', 'জোন গ্রুপ', 'জোনাল ম্যানেজার', 'আমার হাতে লোক আছে'].every(x => sp.includes(x)),
         `${size}: the staff panel shows attendance (not given yet) first, then accounts, bill, route, complaint, issues and my people, in that order`)
       check(await page.locator('.sp-hero a.sp-att.go[href="#sp-att"]', { hasText: 'হাজিরা দিন' }).count() === 1, `${size}: the hero's "give attendance" badge takes you to the attendance buttons`)
