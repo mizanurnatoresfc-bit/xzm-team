@@ -19,7 +19,24 @@ export const WORKBENCH: Record<WorkbenchView, readonly WorkbenchAction[]> = {
   ],
 }
 export function workbenchActions(view: WorkbenchView, layout: MenuLayout, allowed: (to: string) => boolean, validIcon: (name: unknown) => name is string): WorkbenchAction[] {
-  return WORKBENCH[view].map((a, index) => ({ a, index, o: layout.items[a.menuKey ?? a.to] }))
+  return filterActions(WORKBENCH[view], layout, allowed, validIcon)
+}
+
+/** Staff shortcuts use actual assignment signals already loaded by StaffPanel, never a guessed designation. */
+export function staffWorkbenchActions(assignment: { vehicle: boolean; sorting: boolean }, layout: MenuLayout, allowed: (to: string) => boolean, validIcon: (name: unknown) => name is string): WorkbenchAction[] {
+  const actions: WorkbenchAction[] = [
+    { to: '/app/attendance', icon: 'cal', bn: 'আমার হাজিরা', en: 'My attendance' },
+    { to: '/app/accounts/mine', icon: 'wallet', bn: 'আমার হিসাব', en: 'My accounts' },
+    { to: '/app/accounts/mine?bill=1', menuKey: '/app/accounts/mine', icon: 'receipt', bn: 'বিল দিন', en: 'Submit bill' },
+    { to: '/app/issues?tab=mine', menuKey: '/app/issues', icon: 'tasks', bn: 'আমার ইস্যু', en: 'My issues' },
+    { to: '/app/notifications', icon: 'bell', bn: 'নোটিফিকেশন', en: 'Notifications' },
+  ]
+  if (assignment.vehicle || assignment.sorting) actions.unshift({ to: '/app/fleet/mine', icon: 'truck', bn: assignment.vehicle ? 'আমার গাড়ি' : 'আমার সর্টিং ডিউটি', en: assignment.vehicle ? 'My vehicle' : 'My sorting duty' })
+  return filterActions(actions, layout, allowed, validIcon)
+}
+
+function filterActions(actions: readonly WorkbenchAction[], layout: MenuLayout, allowed: (to: string) => boolean, validIcon: (name: unknown) => name is string): WorkbenchAction[] {
+  return actions.map((a, index) => ({ a, index, o: layout.items[a.menuKey ?? a.to] }))
     .filter(({ a, o }) => !o?.hide && allowed(a.to))
     .sort((x, y) => (x.o?.order ?? x.index) - (y.o?.order ?? y.index) || x.index - y.index)
     .map(({ a, o }) => ({ ...a, bn: o?.bn || a.bn, en: o?.en || a.en, icon: validIcon(o?.icon) ? o.icon : a.icon }))
