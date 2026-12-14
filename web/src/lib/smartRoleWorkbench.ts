@@ -1,7 +1,7 @@
 // Stable action catalogue. Configuration is presentation only; it cannot grant access.
 import type { MenuLayout } from './menuLayout'
 export type WorkbenchView = 'hub' | 'zone'
-export type WorkbenchAction = { to: string; menuKey?: string; icon: string; bn: string; en: string }
+export type WorkbenchAction = { to: string; menuKey?: string; keepActionLabel?: boolean; icon: string; bn: string; en: string }
 export const WORKBENCH: Record<WorkbenchView, readonly WorkbenchAction[]> = {
   hub: [
     { to: '/app/attendance?view=hub', menuKey: '/app/attendance', icon: 'cal', bn: 'হাজিরা', en: 'Attendance' },
@@ -27,7 +27,7 @@ export function staffWorkbenchActions(assignment: { vehicle: boolean; sorting: b
   const actions: WorkbenchAction[] = [
     { to: '/app/attendance', icon: 'cal', bn: 'আমার হাজিরা', en: 'My attendance' },
     { to: '/app/accounts/mine', icon: 'wallet', bn: 'আমার হিসাব', en: 'My accounts' },
-    { to: '/app/accounts/mine?bill=1', menuKey: '/app/accounts/mine', icon: 'receipt', bn: 'বিল দিন', en: 'Submit bill' },
+    { to: '/app/accounts/mine?bill=1', menuKey: '/app/accounts/mine', keepActionLabel: true, icon: 'receipt', bn: 'বিল দিন', en: 'Submit bill' },
     { to: '/app/issues?tab=mine', menuKey: '/app/issues', icon: 'tasks', bn: 'আমার ইস্যু', en: 'My issues' },
     { to: '/app/notifications', icon: 'bell', bn: 'নোটিফিকেশন', en: 'Notifications' },
   ]
@@ -39,7 +39,8 @@ function filterActions(actions: readonly WorkbenchAction[], layout: MenuLayout, 
   return actions.map((a, index) => ({ a, index, o: layout.items[a.menuKey ?? a.to] }))
     .filter(({ a, o }) => !o?.hide && allowed(a.to))
     .sort((x, y) => (x.o?.order ?? x.index) - (y.o?.order ?? y.index) || x.index - y.index)
-    .map(({ a, o }) => ({ ...a, bn: o?.bn || a.bn, en: o?.en || a.en, icon: validIcon(o?.icon) ? o.icon : a.icon }))
+    // A bill shares account visibility and ordering, but has its own label and icon.
+    .map(({ a, o }) => a.keepActionLabel ? { ...a } : ({ ...a, bn: o?.bn || a.bn, en: o?.en || a.en, icon: validIcon(o?.icon) ? o.icon : a.icon }))
 }
 
 /** Four-tab presentation, no permission or route changes. My work uses the existing menu drawer. */
