@@ -13,6 +13,7 @@ import { askReason } from '../../components/ask'
 import { Empty, KindBadge, Loading, NoteDialog, Notice, Section, Who, exportRows, fmtDay, fmtLong, fmtStamp, fmtTime, fmtWeekday, lastMonths, monthName } from './shared'
 import { SteadfastQuestions } from './SteadfastQuestions'
 import { StatusPicker } from '../hub/HK02Status'
+import { clockShort } from '../../lib/attClock'
 import { KIND } from '../hub/HK02Month'
 import '../hub/hub-registers.css'
 import '../../att-sheet.css'
@@ -133,6 +134,9 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
       {!d && !q.error ? <Loading /> : null}
 
       {d && <>
+        {d.times && <p className="muted small" role="note"><Icon name="clock" size={14} /> {d.times.set
+          ? L(`হাজিরার সময় ${clockShort(d.times.start, 'bn')} · দেরির সীমা ${clockShort(d.times.limit, 'bn')} · অতিরিক্ত ${n(d.times.grace)} মিনিট`, `Attendance time ${clockShort(d.times.start, 'en')} · late after ${clockShort(d.times.limit, 'en')} · grace ${d.times.grace} minutes`)
+          : L('হাজিরার সময় নির্ধারণ করা হয়নি।', 'Attendance time is not configured.')}</p>}
         <div className={`as-state ${locked ? 'lock' : 'open'}`} role="status">
           <Icon name={locked ? 'shield' : 'edit'} size={18} />
           <span>{locked
@@ -351,6 +355,11 @@ export function MonthSheetTab({ hubId }: { hubId: string }) {
         <Stat icon="check" tone="ok" label={L('মোট উপস্থিত', 'Present')} value={n(b.people.reduce((a, p) => a + p.present, 0))} />
         <Stat icon="x" tone="bad" label={L('মোট অনুপস্থিত', 'Absent')} value={n(b.people.reduce((a, p) => a + p.absent, 0))} />
       </div>
+      {b.summary && <section className="panel hk02-head">
+        <h3>{L('মাসের বিস্তারিত সারাংশ', 'Monthly detail summary')}</h3>
+        <dl className="hk02-totals">{(['present', 'late', 'half_day', 'absent', 'unauthorized', 'leave', 'holiday', 'weekly_off', 'unchecked'] as const).map(k =>
+          <div key={k} className={`hk02-total ${KIND[k].cls}`}><dt>{L(KIND[k].bn, KIND[k].en)}</dt><dd>{n(b.summary![k])}</dd></div>)}</dl>
+      </section>}
       {!b.people.length ? <Empty>{L('এই হাবে কোনো কর্মী নেই।', 'No staff.')}</Empty> : !b.dates.length ? <Notice>{L('এই মাসের কোনো দিন এখনো আসেনি।', 'No day of this month yet.')}</Notice> :
         <div className="wm-scroll wm-book" tabIndex={0} role="region" aria-label={L('মাসিক খাতার ছক', 'Monthly grid')}>
           <table className="wm-grid">
