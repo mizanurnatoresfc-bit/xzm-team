@@ -1226,7 +1226,7 @@ try {
     { const parts = await page.locator('.wm .wm-tabs').first().innerText().catch(() => '')
       const tabs = await page.locator('.wm .wm-tabs').last().innerText().catch(() => '')
       check(['আমার হাজিরা', 'হাব', 'জোন'].every(x => parts.includes(x)), `${size}: the attendance page offers my attendance, hub and zone to a person who may see them (${parts.replace(/\s+/g, ' ')})`)
-      check(['অনুমোদনের তালিকা', 'ফাইনাল খাতা', 'মাসিক খাতা', 'আবেদন', 'দৈনিক রিপোর্ট'].every(x => tabs.includes(x)) && !tabs.includes('হাজিরা বই') && !tabs.includes('ইতিহাস') && !tabs.includes('সকালের জনবল'),
+      check(['অনুমোদনের তালিকা', 'দৈনিক হাজিরা', 'মাসিক খাতা', 'আবেদন', 'দৈনিক রিপোর্ট'].every(x => tabs.includes(x)) && !tabs.includes('হাজিরা বই') && !tabs.includes('ইতিহাস') && !tabs.includes('সকালের জনবল'),
         `${size}: the hub part has the queue, final register, monthly register, applications and daily report (${tabs.replace(/\s+/g, ' ')})`)
       await page.waitForSelector('.wm-chip b.plain', { timeout: 10000 }).catch(() => {})
       const chips = await page.locator('section[aria-label="ফাইনাল খাতা বাকি"] .wm-chip').allInnerTexts().catch(() => [])
@@ -1721,6 +1721,8 @@ try {
         ['/app/hub/days', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hub/late', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hr/attendance', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
+        ['/app/hub-registers/attendance?date=2026-11-03', '/app/attendance', 'view=hub&tab=final&date=2026-11-03', 'work', '/app/attendance?view=hub'],
+        ['/app/hub-registers/attendance?tab=month&month=2026-11', '/app/attendance', 'view=hub&tab=month&month=2026-11', 'work', '/app/attendance?view=hub'],
         ['/app/hub/team', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
         ['/app/hr/employees', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
         ['/app/manager/staff?tab=pending', '/app/staff/list/staff', 'tab=pending', 'work', '/app/staff/list'],
