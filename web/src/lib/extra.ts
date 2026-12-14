@@ -1,5 +1,6 @@
 // Custom profile fields (company-wide or one zone) and referrals.
 import { supabase } from './supabase'
+import { myEmployeeId } from './myEmployee'
 import { HrError } from './hr'
 
 export type Section = { id: string; code: string; name: string; name_bn: string | null; sort_order: number }
@@ -66,7 +67,7 @@ export const referrals = {
   decideReference: (ids: string[], ok: boolean, note?: string) => rpc<number>('hr_reference_decide', { p_ids: ids, p_ok: ok, p_note: note || null }),
   referrerOf: async (employee: string) => (await rpc<Array<{ id: string; employee_code: string; full_name: string }>>('hr_referrer_of', { p_employee: employee }))?.[0] ?? null,
   brought: (employee: string | null) => rpc<Referral[]>('hr_referrals', { p_employee: employee }),
-  myEmployeeId: () => rpc<string | null>('my_employee_id'),
+  myEmployeeId: () => myEmployeeId(),
   summary: (zone: string | null) => rpc<Summary[]>('hr_referral_summary', { p_zone: zone }),
   prospects: (referrer: string) => sel<Prospect[]>(supabase.from('referral_prospects').select('*').eq('referrer_id', referrer).is('archived_at', null).order('created_at', { ascending: false })),
   saveProspect: async (p: Partial<Prospect> & { referrer_id: string }) => {
