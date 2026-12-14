@@ -10,6 +10,8 @@ import { resolveWorkHub, useWorkHub } from '../../lib/workHub'
 import { LIVE, useLiveLoad, wf, wfFriendly, type HubOverview, type Mark } from '../../lib/workforce'
 import { Field } from '../accounts/ui'
 import { AttendanceBook } from './AttendanceBook'
+import { TimesView } from '../hub/HK02Times'
+import { useRegisterSwitches } from '../../lib/registerSwitches'
 import { FinalSheetTab, MonthSheetTab } from './FinalSheet'
 import { HubReview } from './HubReview'
 import { AppsTab, OpsTab } from './HubTabs'
@@ -33,7 +35,7 @@ import '../../workforce.css'
  * The old addresses (/app/workforce/hub, /zone, /attendance) lead here (see LegacyAttendanceRedirect in App.tsx).
  */
 type View = 'me' | 'hub' | 'zone'
-type HubTab = 'plan' | 'final' | 'month' | 'apps' | 'ops' | 'review'
+type HubTab = 'plan' | 'final' | 'month' | 'apps' | 'ops' | 'review' | 'times'
 type ZoneTab = 'final' | 'ops' | 'setting' | 'ops-setting'
 
 export function AttendancePage() {
@@ -81,13 +83,14 @@ export function AttendancePage() {
 type Put = (patch: Record<string, string | null>) => void
 
 // ====================================================================================== হাব
-const HUB_TABS: HubTab[] = ['plan', 'final', 'month', 'apps', 'ops', 'review']
+const HUB_TABS: HubTab[] = ['plan', 'final', 'month', 'apps', 'ops', 'review', 'times']
 
 function HubView({ sp, put, canResend }: { sp: URLSearchParams; put: Put; canResend: boolean }) {
   const { L, n, lang } = usePrefs()
   const hubsQ = useHubList()
   const hubs = useMemo(() => hubsQ.data?.hubs ?? [], [hubsQ.data])
-  const { session } = useAuth()
+  const { session, can: hasPermission } = useAuth()
+  const sw = useRegisterSwitches()
   const preferred = useWorkHub(session?.user.id ?? '')
   const linkedHub = sp.get('hub')
   const hub = resolveWorkHub(hubs, preferred, linkedHub)
@@ -97,7 +100,7 @@ function HubView({ sp, put, canResend }: { sp: URLSearchParams; put: Put; canRes
   const can = ov?.can
   const today = ov?.date ?? todayDhaka()
 
-  const visible: Record<HubTab, boolean> = { plan: !!can?.attendance, final: !!can?.attendance, month: !!can?.attendance, apps: !!can?.attendance, ops: !!can?.ops, review: !!(can?.decide || (can?.ops && can?.ops_edit)) }
+  const visible: Record<HubTab, boolean> = { plan: !!can?.attendance, final: !!can?.attendance, month: !!can?.attendance, apps: !!can?.attendance, ops: !!can?.ops, review: !!(can?.decide || (can?.ops && can?.ops_edit)), times: !!can?.attendance && hasPermission('hr.attendance.configure') }
   const askedTab = sp.get('tab') as HubTab | null
   const tab: HubTab = askedTab && HUB_TABS.includes(askedTab) && visible[askedTab] ? askedTab : can?.attendance ? 'final' : 'ops'
   const go = (t: HubTab) => put({ tab: t })
@@ -116,10 +119,11 @@ function HubView({ sp, put, canResend }: { sp: URLSearchParams; put: Put; canRes
   }, [waitingQ.data, hubId])
 
   const tabs: Array<{ key: HubTab; label: string; count?: number; tone?: 'warn' | 'bad' }> = [
+    { key: 'final', label: L('দৈনিক হাজিরা', 'Daily attendance'), count: backlog.length },
+    { key: 'month', label: L('মাসিক খাতা', 'Monthly register') },
+    { key: 'times', label: L('হাজিরার সময়', 'Attendance times') },
     { key: 'review', label: L('অনুমোদনের তালিকা', 'Approval queue') },
     { key: 'plan', label: L('পাওয়া রুট প্ল্যান', 'Route plan received') },
-    { key: 'final', label: L('ফাইনাল খাতা', 'Final register'), count: backlog.length },
-    { key: 'month', label: L('মাসিক খাতা', 'Monthly register') },
     { key: 'apps', label: L('আবেদন', 'Applications'), count: ov?.pending.applications },
     { key: 'ops', label: L('দৈনিক রিপোর্ট', 'Daily report') },
   ]
@@ -154,8 +158,12 @@ function HubView({ sp, put, canResend }: { sp: URLSearchParams; put: Put; canRes
         {tab === 'review' && <HubReview key={reviewDate} hubId={hubId} date={reviewDate} today={today}
           canAttendance={!!can.decide} canOps={!!(can.ops && can.ops_edit)} onDate={date => put({ date })} />}
         {tab === 'plan' && <PublishedPlanTab hubId={hubId} canResend={canResend} />}
-        {tab === 'final' && <FinalSheetTab hubId={hubId} />}
-        {tab === 'month' && <MonthSheetTab hubId={hubId} />}
+        {(['final', 'month', 'times'] as HubTab[]).includes(tab) && (!sw.ready ? <Loading /> : !sw.switches.attendance ? <Notice>{L('হাজিরা খাতা বর্তমানে বন্ধ।', 'The attendance register is currently disabled.')}</Notice> : <>
+          <p className="muted small"><Link to={`/app/registers?book=attendance&hub=${encodeURIComponent(hubId)}`}>{L('পুরোনো রিপোর্ট (আর্কাইভ)', 'Historical reports (archive)')}</Link></p>
+          {tab === 'final' && <FinalSheetTab hubId={hubId} />}
+          {tab === 'month' && <MonthSheetTab hubId={hubId} />}
+          {tab === 'times' && <TimesView zone={hub?.zone_id ?? null} lang={lang} n={n} L={L} />}
+        </>)}
         {tab === 'apps' && <AppsTab hubId={hubId} can={can} onChanged={() => { void ovQ.reload(); refreshShellCounts() }} />}
         {tab === 'ops' && <OpsTab hubId={hubId} zoneId={hub?.zone_id ?? ''} />}
       </div>
