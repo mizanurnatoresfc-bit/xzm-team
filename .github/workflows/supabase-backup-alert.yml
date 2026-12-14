@@ -1,0 +1,75 @@
+name: Supabase backup alert
+
+# Backup failure notification. When a run of "Supabase backup verification" on main ends without a finished backup
+# (failed, timed out, cancelled, or could not start), this opens ONE issue assigned to the repository owner, or adds
+# a comment to it if it is already open. GitHub sends that by e-mail and to the GitHub mobile app.
+# The next backup that succeeds closes the issue again. No secret is used here and nothing is read from production.
+
+on:
+  workflow_run:
+    workflows: ["Supabase backup verification"]
+    types: [completed]
+
+permissions:
+  actions: read
+  issues: write
+
+concurrency:
+  group: xzm-production-supabase-backup-alert
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    if: github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      RUN_EVENT: ${{ github.event.workflow_run.event }}
+      RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      OWNER: ${{ github.repository_owner }}
+      TITLE: "🚨 Production database backup failed"
+    steps:
+      - name: Open, update or close the backup alert
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          # What happened to the backup itself? A nightly run before activation skips it: that is not a result.
+          backup=$(gh api "$api/actions/runs/$RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name == "backup")][0].conclusion // "none"')
+          case "$RUN_CONCLUSION/$backup" in
+            success/success) state=ok ;;
+            success/*|skipped/*) echo "No backup was due in this run ($RUN_CONCLUSION/$backup)."; exit 0 ;;
+            *) state=failed ;;
+          esac
+          issue=$(gh api "$api/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '[.[] | select(.pull_request == null and .title == env.TITLE)][0].number // empty')
+          when=$(TZ=Asia/Dhaka date '+%Y-%m-%d %H:%M') trigger=nightly
+          [[ $RUN_EVENT == schedule ]] || trigger=manual
+
+          if [[ $state == ok ]]; then
+            [[ -n $issue ]] || { echo "Backup succeeded; no open alert."; exit 0; }
+            gh api -X POST "$api/issues/$issue/comments" -f body="✅ Backup succeeded again at $when (Bangladesh time): $RUN_URL — closing." >/dev/null
+            gh api -X PATCH "$api/issues/$issue" -f state=closed -f state_reason=completed >/dev/null
+            echo "Closed alert #$issue."; exit 0
+          fi
+
+          line="- $when (Bangladesh time), $trigger run, result \`$RUN_CONCLUSION\`: $RUN_URL"
+          if [[ -n $issue ]]; then
+            gh api -X POST "$api/issues/$issue/comments" -f body="🚨 The backup failed again.
+          $line" >/dev/null
+            echo "Commented on alert #$issue."; exit 0
+          fi
+          body="The production database backup did not finish. **Until this is fixed there is no new backup.**
+
+          $line
+
+          প্রোডাকশন ডাটাবেসের ব্যাকআপ সম্পন্ন হয়নি। এটি ঠিক না হওয়া পর্যন্ত নতুন কোনো ব্যাকআপ তৈরি হচ্ছে না।
+
+          **What to do**
+          1. Open the run above. The red step names the cause; a missing or wrong setting is named there (never its value).
+          2. Settings are in Settings → Environments → \`production-backup\`. Guide: \`docs/project-control/audits/XZM-006B_OWNER_BACKUP_SETUP_2026-12-12.md\`.
+          3. After the fix: Actions → *Supabase backup verification* → Run workflow → \`main\`.
+
+          This issue closes by itself when the next backup succeeds. Every further failure adds a comment here."
+          gh api -X POST "$api/issues" -f title="$TITLE" -f body="$body" -f "assignees[]=$OWNER" --jq '"Opened alert #\(.number)."'

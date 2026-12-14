@@ -1,0 +1,62 @@
+name: Isolated restore role regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/restore-platform-roles.sql'
+      - 'scripts/restore-test-supabase.sh'
+      - 'scripts/restore-target.sh'
+      - '.github/workflows/restore-role-tests.yml'
+permissions:
+  contents: read
+jobs:
+  role-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test actual pinned PostgreSQL image (no production credentials)
+        shell: bash
+        run: |
+          bash -n scripts/restore-test-supabase.sh
+          export RESTORE_TARGET_ROLE=supabase_admin
+          unset RESTORE_TARGET_SERVICES RESTORE_TARGET_S3_PORT
+          url=$(bash scripts/restore-target.sh up)
+          echo "::add-mask::$url"
+          # Compare initial and final role flags; an existing platform role must be left alone.
+          flags="select rolcanlogin,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls from pg_roles where rolname='supabase_realtime_admin'"
+          before=$(psql -X -At --dbname "$url" -v ON_ERROR_STOP=1 -c "$flags")
+          echo "Realtime role existed before bootstrap: $([[ -n $before ]] && echo yes || echo no)"
+          psql -X -q --dbname "$url" -v ON_ERROR_STOP=1 --single-transaction \
+            --file scripts/restore-platform-roles.sql \
+            --file scripts/restore-platform-roles.sql
+          after=$(psql -X -At --dbname "$url" -v ON_ERROR_STOP=1 -c "$flags")
+          if [[ -n $before ]]; then
+            [[ "$before" == "$after" ]]
+          else
+            [[ "$after" == 'f|f|f|f|f|f|f' ]]
+          fi
+          # Reproduce the hosted memberships observed in pg_auth_members.
+          # No grants are added by the bootstrap itself.
+          psql -X -q --dbname "$url" -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          GRANT anon, authenticated, service_role TO supabase_realtime_admin WITH INHERIT FALSE, SET TRUE;
+          DO $check$
+          BEGIN
+            IF (SELECT count(*) FROM pg_auth_members m
+                JOIN pg_roles r ON r.oid=m.roleid
+                JOIN pg_roles u ON u.oid=m.member
+                WHERE u.rolname='supabase_realtime_admin'
+                  AND r.rolname IN ('anon','authenticated','service_role')
+                  AND NOT m.inherit_option AND m.set_option) < 3 THEN
+              RAISE EXCEPTION 'Expected hosted role membership semantics';
+            END IF;
+          END
+          $check$;
+          ROLLBACK;
+          SQL
+          echo "PASS: role bootstrap is idempotent; hosted-style GRANT succeeds."
+      - name: Remove isolated test database
+        if: always()
+        run: bash scripts/restore-target.sh down
