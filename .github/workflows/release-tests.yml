@@ -34,7 +34,7 @@ on:
         description: "Roles for the View/Permission matrix (staff, hub_mgr, zonal, super_admin, rider)"
         default: staff,hub_mgr,zonal,super_admin,rider
   pull_request:
-    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    types: [opened, synchronize, reopened, labeled, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read
@@ -51,6 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      lane: ${{ steps.plan.outputs.lane }}
       fast: ${{ steps.plan.outputs.fast }}
       modules: ${{ steps.plan.outputs.modules }}
       web: ${{ steps.plan.outputs.web }}
@@ -62,7 +63,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Verify the Fast Release policy
-        run: node --test scripts/release-tests/fast-ui.test.mjs
+        run: node --test scripts/release-tests/fast-ui.test.mjs scripts/release-tests/release-lanes.test.mjs
       - name: Verify the staging guard without credentials
         run: bash scripts/release-tests/test-wait-staging.sh
       - name: Choose modules
@@ -89,7 +90,7 @@ jobs:
           fi
           printf '%s' "${files:-}" | node scripts/release-tests/plan.mjs
       - name: The DEMO password secret is set
-        if: steps.plan.outputs.web == 'true' || steps.plan.outputs.android == 'true'
+        if: github.event.pull_request.draft != true && (steps.plan.outputs.web == 'true' || steps.plan.outputs.android == 'true')
         env:
           PW: ${{ secrets.STAGING_DEMO_PASSWORD }}
         run: |
@@ -131,7 +132,7 @@ jobs:
   web-e2e:
     name: Web E2E (Playwright, staging)
     needs: plan
-    if: needs.plan.outputs.web == 'true'
+    if: needs.plan.outputs.web == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Shared native lock: Web and Android both use the same DEMO accounts and mutable hub data.
@@ -189,7 +190,7 @@ jobs:
   android-apk:
     name: Android staging APK
     needs: plan
-    if: needs.plan.outputs.android == 'true'
+    if: needs.plan.outputs.android == 'true' && github.event.pull_request.draft != true
     uses: ./.github/workflows/android-staging-apk.yml
     with:
       site: https://staging.xzmteam.com
@@ -297,6 +298,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RC: ${{ needs.plan.outputs.rc }}
           MODULES: ${{ needs.plan.outputs.modules }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+          LANE: ${{ needs.plan.outputs.lane }}
           FAST_PLANNED: ${{ needs.plan.outputs.fast }}
           FAST_UI: ${{ needs.fast-ui.result }}
           WEB_PLANNED: ${{ needs.plan.outputs.web }}
@@ -318,6 +321,8 @@ jobs:
       - name: Decide
         env:
           PLAN: ${{ needs.plan.result }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+          LANE: ${{ needs.plan.outputs.lane }}
           FAST_PLANNED: ${{ needs.plan.outputs.fast }}
           FAST_UI: ${{ needs.fast-ui.result }}
           WEB_PLANNED: ${{ needs.plan.outputs.web }}
@@ -330,6 +335,11 @@ jobs:
         run: |
           bad=()
           [ "$PLAN" = success ] || bad+=("plan: $PLAN")
+          [ "$DRAFT" != true ] || bad+=("draft: mark Ready for review; no staging was used")
+          case "$LANE:$FAST_PLANNED" in
+            fast:true|standard:false|secure:false) ;;
+            *) bad+=("invalid release lane");;
+          esac
           case "$FAST_PLANNED" in
             true) [ "$FAST_UI" = success ] || bad+=("Fast UI: $FAST_UI"); [ "$WEB_PLANNED" = false ] && [ "$ANDROID_PLANNED" = false ] && [ "$RC" = false ] || bad+=("invalid Fast UI plan");;
             false) ;;
@@ -344,6 +354,7 @@ jobs:
             if [ ${#bad[@]} -eq 0 ]; then echo "## ✅ Release Gate OPEN"; else echo "## ❌ Release Gate CLOSED"; fi
             echo
             echo "| Part | Planned | Result |"; echo "|---|---|---|"
+            echo "| Release lane | $LANE | |"
             echo "| Fast UI offline | $FAST_PLANNED | ${FAST_UI:-skipped} |"
             echo "| Web E2E (${MODULES:-none}) | $WEB_PLANNED | ${WEB:-skipped} |"
             echo "| Android APK + emulator | $ANDROID_PLANNED | ${APK:-skipped} / ${DROID:-skipped} |"
