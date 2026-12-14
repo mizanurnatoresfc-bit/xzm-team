@@ -47,7 +47,7 @@ export function WorkHubSelector() {
     if (user && !viewAs && onlyHubId && saved && saved !== onlyHubId) saveWorkHub(user, onlyHubId)
   }, [user, viewAs, onlyHubId, saved])
 
-  if (!user || viewAs || onlyHubId) return null
+  if (!user || viewAs) return null
   if (!hubs.length) return failed ? <span role="status" className="small muted">{L('হাব লোড হয়নি', 'Hubs unavailable')}</span> : null
   const current = resolveWorkHub(hubs, saved)
   const label = L('কাজের হাব', 'Working hub')
@@ -61,6 +61,10 @@ export function WorkHubSelector() {
     const z = result?.zones.find(item => item.id === id)
     return z ? (lang === 'bn' && z.name_bn ? z.name_bn : z.name) : L(`জোন ${index + 1}`, `Zone ${index + 1}`)
   }
+  // A single assigned hub still needs the same visible working-scope marker; no extra query.
+  if (onlyHubId && current) return <span className="work-scope" title={L('কাজের হাব', 'Working hub')}>
+    <span className="work-hub-select" aria-label={label}>🟡 {hubLabel(current)}{zone ? ' · ' + zoneName(zone, Math.max(0, zoneIds.indexOf(zone))) : ''}</span>
+  </span>
   function choose(id: string) {
     if (!id || !hubs.some(hub => hub.id === id)) return
     if (isWorkHubBlocked(user)) {
@@ -76,7 +80,7 @@ export function WorkHubSelector() {
     <span className={`work-scope${multiZone ? ' two' : ''}`}>
       {multiZone && <select className="work-zone-select" aria-label={zoneLabel} title={zoneName(zone, Math.max(0, zoneIds.indexOf(zone)))}
         value={zone} onChange={event => choose(hubAfterZoneChange(hubs, event.currentTarget.value, saved)?.id ?? '')}>
-        {zoneIds.map((id, index) => <option key={id} value={id}>{zoneName(id, index)}</option>)}
+        {zoneIds.map((id, index) => <option key={id} value={id}>{id === zone ? '🟡 ' : ''}{zoneName(id, index)}</option>)}
       </select>}
       <select className="work-hub-select" aria-label={label} title={current ? hubLabel(current) : label}
         value={current?.id ?? ''} disabled={shownHubs.length === 1 && !!current}
