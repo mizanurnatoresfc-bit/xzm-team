@@ -49,10 +49,12 @@ for (const [dir, prefix] of [[join(droidDir, 'screenshots'), 'android'], [webDir
 shots.sort()
 
 // ---- the gate decision (the same rules the Decide step enforces) ----
-const planned = { web: env.WEB_PLANNED === 'true', android: env.ANDROID_PLANNED === 'true' }
+const planned = { fast: env.FAST_PLANNED === 'true', web: env.WEB_PLANNED === 'true', android: env.ANDROID_PLANNED === 'true' }
 const rc = env.RC === 'true'
 const bad = []
 if (env.PLAN !== 'success') bad.push(`plan: ${env.PLAN || 'missing'}`)
+if (!['true', 'false'].includes(env.FAST_PLANNED)) bad.push('missing Fast UI decision')
+if (planned.fast && (env.FAST_UI !== 'success' || planned.web || planned.android || rc)) bad.push(`Fast UI: ${env.FAST_UI || 'missing'} or invalid plan`)
 if (planned.web && env.WEB !== 'success') bad.push(`web E2E: ${env.WEB || 'missing'}`)
 if (planned.android) {
   if (env.APK !== 'success') bad.push(`Android APK: ${env.APK || 'missing'}`)
@@ -65,6 +67,7 @@ const open = bad.length === 0
 const report = {
   at: new Date().toISOString(), pr: env.PR || null, head: env.HEAD_SHA || null, run: env.RUN_URL || null,
   releaseCandidate: rc, gate: open ? 'OPEN' : 'CLOSED', reasons: bad,
+  fastUi: { planned: planned.fast, result: env.FAST_UI || 'skipped' },
   web: { planned: planned.web, result: env.WEB || 'skipped', modules: env.MODULES || '', summary: web },
   android: { planned: planned.android, apk: env.APK || 'skipped', result: env.DROID || 'skipped', pagesBuild: env.RC_BUILD || null, flows },
   screenshots: shots,
@@ -78,6 +81,9 @@ const md = [
   `- Commit tested: \`${(env.HEAD_SHA || '').slice(0, 10) || '?'}\`${rc ? ' · **Module Release Candidate**' : ''}`,
   `- Staging only (Supabase \`mbpjvqeizwjjsvnbjerb\`). No production call, no deploy.`,
   env.RUN_URL ? `- Run: ${env.RUN_URL}` : '',
+  '',
+  '## Fast UI (offline build and browser smoke)',
+  `Planned: ${yes(planned.fast)} · result: **${env.FAST_UI || 'skipped'}**`,
   '',
   '## Web (Playwright)',
   `Planned: ${yes(planned.web)} · result: **${env.WEB || 'skipped'}** · modules: ${env.MODULES || '—'}`,
