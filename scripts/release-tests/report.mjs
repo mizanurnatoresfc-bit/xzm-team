@@ -53,6 +53,8 @@ const planned = { fast: env.FAST_PLANNED === 'true', web: env.WEB_PLANNED === 't
 const rc = env.RC === 'true'
 const bad = []
 if (env.PLAN !== 'success') bad.push(`plan: ${env.PLAN || 'missing'}`)
+if (env.DRAFT === 'true') bad.push('draft: mark Ready for review; no staging was used')
+if (!['fast:true','standard:false','secure:false'].includes(`${env.LANE}:${env.FAST_PLANNED}`)) bad.push('invalid release lane')
 if (!['true', 'false'].includes(env.FAST_PLANNED)) bad.push('missing Fast UI decision')
 if (planned.fast && (env.FAST_UI !== 'success' || planned.web || planned.android || rc)) bad.push(`Fast UI: ${env.FAST_UI || 'missing'} or invalid plan`)
 if (planned.web && env.WEB !== 'success') bad.push(`web E2E: ${env.WEB || 'missing'}`)
@@ -66,7 +68,7 @@ const open = bad.length === 0
 
 const report = {
   at: new Date().toISOString(), pr: env.PR || null, head: env.HEAD_SHA || null, run: env.RUN_URL || null,
-  releaseCandidate: rc, gate: open ? 'OPEN' : 'CLOSED', reasons: bad,
+  lane: env.LANE || null, draft: env.DRAFT === 'true', releaseCandidate: rc, gate: open ? 'OPEN' : 'CLOSED', reasons: bad,
   fastUi: { planned: planned.fast, result: env.FAST_UI || 'skipped' },
   web: { planned: planned.web, result: env.WEB || 'skipped', modules: env.MODULES || '', summary: web },
   android: { planned: planned.android, apk: env.APK || 'skipped', result: env.DROID || 'skipped', pagesBuild: env.RC_BUILD || null, flows },
@@ -79,6 +81,7 @@ const md = [
   `# ${open ? '✅ Release Gate OPEN' : '❌ Release Gate CLOSED'}${env.PR ? ` — PR #${env.PR}` : ''}`,
   '',
   `- Commit tested: \`${(env.HEAD_SHA || '').slice(0, 10) || '?'}\`${rc ? ' · **Module Release Candidate**' : ''}`,
+  `- Release lane: ${env.LANE || 'unknown'}${env.DRAFT === 'true' ? ' · draft' : ''}`,
   `- Staging only (Supabase \`mbpjvqeizwjjsvnbjerb\`). No production call, no deploy.`,
   env.RUN_URL ? `- Run: ${env.RUN_URL}` : '',
   '',
