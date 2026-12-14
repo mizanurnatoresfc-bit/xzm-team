@@ -51,6 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      fast: ${{ steps.plan.outputs.fast }}
       modules: ${{ steps.plan.outputs.modules }}
       web: ${{ steps.plan.outputs.web }}
       android: ${{ steps.plan.outputs.android }}
@@ -59,6 +60,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the Fast Release policy
+        run: node --test scripts/release-tests/fast-ui.test.mjs
       - name: Verify the staging guard without credentials
         run: bash scripts/release-tests/test-wait-staging.sh
       - name: Choose modules
@@ -71,6 +75,9 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           if [ "$EVENT" = pull_request ]; then
             files=""
@@ -90,6 +97,36 @@ jobs:
             echo "::error::Add the repository secret STAGING_DEMO_PASSWORD (Settings → Secrets and variables → Actions). A pull request from a fork gets no secrets: run the tests by hand on a branch of this repository."
             exit 1
           fi
+
+  # Independent mock-only validation for the exact approved footer diff. No staging or production credentials.
+  fast-ui:
+    name: Fast UI (offline build and browser smoke)
+    needs: plan
+    if: needs.plan.outputs.fast == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install packages
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript and production bundle build
+        run: npm run build
+      - name: Install Chromium and dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Full browser smoke including auth grants
+        run: npm run test:smoke
+      - name: Offline browser regression
+        run: npm run test:offline
 
   web-e2e:
     name: Web E2E (Playwright, staging)
@@ -236,7 +273,7 @@ jobs:
 
   gate:
     name: Release Gate
-    needs: [plan, web-e2e, android-apk, android-e2e]
+    needs: [plan, fast-ui, web-e2e, android-apk, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -260,6 +297,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RC: ${{ needs.plan.outputs.rc }}
           MODULES: ${{ needs.plan.outputs.modules }}
+          FAST_PLANNED: ${{ needs.plan.outputs.fast }}
+          FAST_UI: ${{ needs.fast-ui.result }}
           WEB_PLANNED: ${{ needs.plan.outputs.web }}
           ANDROID_PLANNED: ${{ needs.plan.outputs.android }}
           RC_BUILD: ${{ needs.android-apk.outputs.build }}
@@ -279,6 +318,8 @@ jobs:
       - name: Decide
         env:
           PLAN: ${{ needs.plan.result }}
+          FAST_PLANNED: ${{ needs.plan.outputs.fast }}
+          FAST_UI: ${{ needs.fast-ui.result }}
           WEB_PLANNED: ${{ needs.plan.outputs.web }}
           ANDROID_PLANNED: ${{ needs.plan.outputs.android }}
           RC: ${{ needs.plan.outputs.rc }}
@@ -289,6 +330,11 @@ jobs:
         run: |
           bad=()
           [ "$PLAN" = success ] || bad+=("plan: $PLAN")
+          case "$FAST_PLANNED" in
+            true) [ "$FAST_UI" = success ] || bad+=("Fast UI: $FAST_UI"); [ "$WEB_PLANNED" = false ] && [ "$ANDROID_PLANNED" = false ] && [ "$RC" = false ] || bad+=("invalid Fast UI plan");;
+            false) ;;
+            *) bad+=("missing Fast UI decision");;
+          esac
           if [ "$WEB_PLANNED" = true ]; then [ "$WEB" = success ] || bad+=("web E2E ($MODULES): $WEB"); fi
           if [ "$ANDROID_PLANNED" = true ]; then
             [ "$APK" = success ] || bad+=("Android staging APK: $APK")
@@ -298,6 +344,7 @@ jobs:
             if [ ${#bad[@]} -eq 0 ]; then echo "## ✅ Release Gate OPEN"; else echo "## ❌ Release Gate CLOSED"; fi
             echo
             echo "| Part | Planned | Result |"; echo "|---|---|---|"
+            echo "| Fast UI offline | $FAST_PLANNED | ${FAST_UI:-skipped} |"
             echo "| Web E2E (${MODULES:-none}) | $WEB_PLANNED | ${WEB:-skipped} |"
             echo "| Android APK + emulator | $ANDROID_PLANNED | ${APK:-skipped} / ${DROID:-skipped} |"
             echo "| Module Release Candidate | $RC | |"
