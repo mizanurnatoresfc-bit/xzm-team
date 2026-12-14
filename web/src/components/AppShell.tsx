@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
-import { HUB_SECTION_PERMS, linkAllowed, panelLevel } from '../lib/menu'
+import { ATTENDANCE_HUB, ATTENDANCE_ZONE, HUB_SECTION_PERMS, linkAllowed, panelLevel } from '../lib/menu'
 import { QUICK } from '../lib/navTabs'
 import { smartMobileSection } from '../lib/smartRoleWorkbench'
 import './smart-mobile-nav.css'
@@ -506,6 +506,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const defaultOpenGroup = 'zone'
   // Only show what this person can use: + needs at least one quick action, search needs the staff list.
   const quickItems = QUICK.filter(x => linkAllowed(x.to, access, x.perms, x.also))
+  // The old Hub bottom tab is gone. Keep a distinct management attendance link in My Work,
+  // not a duplicate of the person's own attendance. Respect the saved menu and editor.
+  const attendanceWork = layoutItems([{ to: '/app/attendance', icon: 'cal', bn: 'হাবের হাজিরা', en: 'Hub attendance', perms: [...ATTENDANCE_HUB, ...ATTENDANCE_ZONE] }], layout)
+    .filter(i => linkAllowed(i.to, access, i.perms))
+    .map(i => ({ ...i, to: '/app/attendance?view=' + (ATTENDANCE_HUB.some(can) ? 'hub' : 'zone') }))
   const canSearch = can('hr.employee.view')
   // A role's saved menu list also defines page order; keep the existing category headings and sort within each section.
   const orderMenuItems = (items: Item[]) => {
@@ -577,6 +582,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
         <div style={{ minWidth: 0 }}><b>{name}</b><div style={{ marginTop: 3, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {roles.slice(0, 2).map((r, i) => <span key={i} className={`rb ${roleClass(r.code)}`}><Icon name="shield" size={12} />{r.name}</span>)}</div></div></div>
       <PersonalMenu variant="side" hideAttendance={nativeApp} onNavigate={() => setOpen(false)} />
+      {attendanceWork.filter(hit).map(link)}
       {canOpen(dailyRegister.to) && hit(dailyRegister) && link(dailyRegister)}
       {(() => { const rows = bookRows.filter(i => forMe(i) && hit(i))
         return rows.length ? <div className="ndiv ndiv-books" role="group" aria-label={L('মূল খাতা', 'Main registers')} data-page={REGISTER_PAGE}>
