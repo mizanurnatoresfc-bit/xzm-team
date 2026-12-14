@@ -3,7 +3,7 @@
 // a slow poll and a refresh when the app comes back to the screen cover a dropped connection.
 import { useSyncExternalStore } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { supabase } from './supabase'
+import { backgroundOk, realtimeOn, supabase } from './supabase'
 
 export type Notice = { id: string; title: string; body: string | null; link: string | null; kind: string | null; created_at: string; read_at: string | null; priority?: 'low' | 'normal' | 'high' | 'urgent' }
 type State = { user: string | null; list: Notice[]; unread: number; live: boolean; fresh: Notice | null }
@@ -23,7 +23,34 @@ async function load() {
   ])
   if (!l.error) emit({ list: (l.data ?? []) as Notice[], unread: c.count ?? (l.data ?? []).filter(x => !x.read_at).length })
 }
-const onShow = () => { if (document.visibilityState === 'visible') void load() }
+// P0 staging (13 Dec 2026). While anyone listens, Supabase Realtime reads the database's change log 10 times a second
+// (448,000 reads, 915 million buffer hits in 12 days) and checks each change against each listener's row security.
+//  * one subscription per person instead of two (INSERT and UPDATE were two rows in realtime.subscription);
+//  * a tab that is off screen for a minute stops listening and listens again when it is back (the phone app gets a push meanwhile);
+//  * the 90 s timer and the "back on screen" read wait while the server is failing, and a quick tab flip does not read twice.
+let lastLoad = 0, away = 0
+const reload = () => { lastLoad = Date.now(); return load() }
+function listen() {
+  const user = state.user
+  if (channel || !user || !realtimeOn) return
+  channel = supabase.channel(`notices-${user}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `profile_id=eq.${user}` }, p => {
+      if (p.eventType === 'DELETE') return   // rows of this table are never deleted (notifications_no_delete)
+      if (p.eventType !== 'INSERT') { void reload(); return }
+      const n = p.new as Notice
+      if (state.list.some(x => x.id === n.id)) return
+      emit({ list: [n, ...state.list].slice(0, 30), unread: state.unread + 1, fresh: n })
+      try { if ('vibrate' in navigator) navigator.vibrate?.(60) } catch { /* not allowed */ }
+    })
+    .subscribe(s => emit({ live: s === 'SUBSCRIBED' }))
+}
+function hush() { if (channel) { void supabase.removeChannel(channel); channel = null; emit({ live: false }) } }
+const onShow = () => {
+  window.clearTimeout(away)
+  if (document.visibilityState !== 'visible') { away = window.setTimeout(hush, 60_000); return }
+  listen()
+  if (Date.now() - lastLoad > 10_000 && backgroundOk()) void reload()
+}
 
 /** Start listening for this person (once; later calls with the same user do nothing). */
 export function startNotices(user: string | null) {
@@ -31,28 +58,21 @@ export function startNotices(user: string | null) {
   stopNotices()
   if (!user) return
   state = { user, list: [], unread: 0, live: false, fresh: null }
-  void load()
-  channel = supabase.channel(`notices-${user}`)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `profile_id=eq.${user}` }, p => {
-      const n = p.new as Notice
-      if (state.list.some(x => x.id === n.id)) return
-      emit({ list: [n, ...state.list].slice(0, 30), unread: state.unread + 1, fresh: n })
-      try { if ('vibrate' in navigator) navigator.vibrate?.(60) } catch { /* not allowed */ }
-    })
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `profile_id=eq.${user}` }, () => { void load() })
-    .subscribe(s => emit({ live: s === 'SUBSCRIBED' }))
-  timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, 90000)
+  void reload()
+  if (document.visibilityState === 'visible') listen()
+  timer = window.setInterval(() => { if (backgroundOk()) void reload() }, 90000)
   document.addEventListener('visibilitychange', onShow)
   window.addEventListener('focus', onShow)
 }
 export function stopNotices() {
   if (channel) { void supabase.removeChannel(channel); channel = null }
+  window.clearTimeout(away)
   if (timer) { window.clearInterval(timer); timer = null }
   document.removeEventListener('visibilitychange', onShow)
   window.removeEventListener('focus', onShow)
   state = { user: null, list: [], unread: 0, live: false, fresh: null }; subs.forEach(f => f())
 }
-export const refreshNotices = () => load()
+export const refreshNotices = () => reload()
 export const clearFresh = () => emit({ fresh: null })
 
 export async function markRead(ids: string[]) {

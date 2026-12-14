@@ -3,6 +3,7 @@
 // checks permission, keeps history and writes the audit log.
 import { supabase } from './supabase'
 import { recountAfter } from './shellCounts'
+import { dropCached } from './shellCache'
 
 export class HrError extends Error {
   code?: string
@@ -129,12 +130,14 @@ export const org = {
   positions: (archived = false) => list<Position>('positions', 'sort_order', archived),
   insert: async (table: 'organizations' | 'regions' | 'zones' | 'hubs' | 'departments' | 'positions', row: Record<string, unknown>) => {
     const { error } = await supabase.from(table).insert(row); fail(error)
+    if (table === 'zones' || table === 'hubs') dropCached('hdr-')   // the header's hub selector reads the lists again
   },
   update: async (table: 'organizations' | 'regions' | 'zones' | 'hubs' | 'departments' | 'positions', id: string, row: Record<string, unknown>) => {
     const { error } = await supabase.from(table).update(row).eq('id', id); fail(error)
+    if (table === 'zones' || table === 'hubs') dropCached('hdr-')
   },
   archive: (table: 'regions' | 'zones' | 'hubs' | 'departments' | 'positions', id: string, reason: string) =>
-    rpc<void>('archive_org_unit', { p_table: table, p_id: id, p_reason: reason }),
+    rpc<void>('archive_org_unit', { p_table: table, p_id: id, p_reason: reason }).then(r => { if (table === 'zones' || table === 'hubs') dropCached('hdr-'); return r }),
 }
 
 // ---------- employees ----------

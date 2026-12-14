@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { referrals } from '../lib/extra'
 import { usePrefs } from '../lib/prefs'
 import { useLiveLoad, wf, type PendingCounts } from '../lib/workforce'
+import { cached, dropCached } from '../lib/shellCache'
 import { Icon } from './Icon'
 import '../workforce.css'
 
@@ -16,6 +17,7 @@ type Snap = { user: string; data: PendingCounts | null; failed: boolean }
 const NONE: Snap = { user: '', data: null, failed: false }
 let snap: Snap = NONE
 let snapAt = 0   // when the last answer arrived
+const REUSE = 60_000
 const subs = new Set<() => void>()
 const listen = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 const publish = (next: Snap) => { snap = next; subs.forEach(f => f()) }
@@ -26,14 +28,21 @@ export function WfCountsHost() {
   const user = session?.user.id ?? ''
   // Every page has its own AppShell, so this host starts again on each page: its first load reuses an answer that is only seconds old.
   const first = useRef(true)
+  // P0 staging (13 Dec 2026): wf_pending_counts was the single most expensive call (18,000 calls, a fifth of the frame's
+  // database time): asked again on every page and every minute. Moving to another page now reuses an answer up to a minute
+  // old (in memory only: a full page load always asks again), and the timer asks every 2 minutes. A change made on a screen
+  // ("wf:changed") still asks at once, so the person's own action shows immediately.
   const load = () => {
-    const reuse = first.current && snap.user === user && !!snap.data && Date.now() - snapAt < 20_000
+    const reuse = first.current && snap.user === user && !!snap.data && Date.now() - snapAt < REUSE
+    const fresh = () => wf.counts().then(d => { snapAt = Date.now(); return d })
+    if (!first.current) dropCached(`wf-counts|${user}`)
+    const p = reuse ? Promise.resolve(snap.data!) : user ? cached(`wf-counts|${user}`, REUSE, fresh) : fresh()
     first.current = false
-    return reuse ? Promise.resolve(snap.data!) : wf.counts().then(d => { snapAt = Date.now(); return d })
+    return p
   }
   // No Realtime subscription here: this host runs for every signed-in person on every page, and each change would be checked against
-  // their row security once per listener. It refreshes every 60 s, when the app comes back, and when a screen announces a change.
-  const c = useLiveLoad(load, [user])
+  // their row security once per listener. It refreshes every 2 minutes, when the app comes back, and when a screen announces a change.
+  const c = useLiveLoad(load, [user], [], 120_000)
   const reload = c.reload
   useEffect(() => {
     const f = () => void reload()
@@ -67,7 +76,8 @@ function useHasEmployee(need: boolean): boolean | null {
     if (!need || !user) return
     let live = true
     let p = empCache.get(user)
-    if (!p) { p = referrals.myEmployeeId().then(id => !!id, () => { empCache.delete(user); return false }); empCache.set(user, p) }
+    // "does this login have an employee id" changes almost never: kept 10 minutes for this tab (19,000 calls in the P0 window)
+    if (!p) { p = cached(`has-emp|${user}`, 600_000, () => referrals.myEmployeeId().then(id => !!id), true).catch(() => { empCache.delete(user); return false }); empCache.set(user, p) }
     void p.then(v => { if (live) setHas({ user, v }) })
     return () => { live = false }
   }, [need, user])
