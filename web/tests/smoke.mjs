@@ -419,7 +419,7 @@ try {
         else return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'fixture step not allowed' }) })
         return j(null)
       }
-      if (u.includes('rpc/fleet_mine') && fleetLoadFails) return j({ code: 'PGRST000', message: 'DEMO fleet temporarily unavailable' }, 503)
+      if (u.includes('rpc/fleet_mine') && fleetLoadFails) return r.fulfill({ status: 503, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'PGRST000', message: 'DEMO fleet temporarily unavailable' }) })
       if (u.includes('rpc/fleet_mine') && fleetPersona === 'unassigned') return j({ functions: {}, formats: {}, vehicles: [] })
       if (u.includes('rpc/fleet_mine') && fleetPersona === 'helper') return j({ functions: { service: false, hub_report: false }, formats: {},
         vehicles: [{ id: 'v-helper', name: 'DEMO সহায়ক ট্রাক', reg_no: null, kind: 'truck', status: 'active', hub_id: 'h1', hub_name: 'Natore Sadar', zone_id: 'z1',
