@@ -58,9 +58,14 @@ export const newIdApi = {
   load: async (id: string, me: string | undefined, boxes: (zone: string | null) => Boxes): Promise<Loaded | null> => {
     const employee = await hr.employee(id)
     if (!employee) return null
-    const [application, sens, documents, comps, values, request] = await Promise.all([
-      hr.applicationOf(id), hr.sensitive(id).catch(() => null), docs.list(id).catch(() => [] as EmpDocument[]),
-      pay.list(id).catch(() => [] as Compensation[]), fields.values(id).catch(() => [] as FieldValue[]), requestOf(id).catch(() => null)])
+    const application = await hr.applicationOf(id)
+    const editable = !!me && application?.created_by === me && (application.status === 'draft' || application.status === 'returned')
+    // An editable draft must never silently replace a failed read with empty values: a later save
+    // can overwrite saved identity/pay answers. Read-only viewers retain the existing limited view.
+    const read = <T,>(p: Promise<T>, fallback: T): Promise<T> => editable ? p : p.catch(() => fallback)
+    const [sens, documents, comps, values, request] = await Promise.all([
+      read(hr.sensitive(id), null), read(docs.list(id), [] as EmpDocument[]),
+      read(pay.list(id), [] as Compensation[]), read(fields.values(id), [] as FieldValue[]), read(requestOf(id), null)])
     const b = boxes(employee.zone_id)
     const val = (f?: CField) => (f ? text(values.find(v => v.field_id === f.id)?.value) : '')
     const salary = comps.find(c => c.status === 'pending' || c.status === 'approved') ?? null
