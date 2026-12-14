@@ -317,7 +317,7 @@ function MineTab({ cats }: { cats: Category[] }) {
   const { L, n, lang } = usePrefs()
   const tk = (x: number | string) => '৳' + num(x, lang)
   const today = todayDhaka()
-  const claims = useLoad(() => da.myClaims(60), [])
+  const claims = useLoad(() => da.myClaimsWithResubmission(60), [])
   const rows = (claims.data ?? []) as Array<Claim & { status?: ClaimStatus }>
   const b = bucketsOf(rows)
   const [view, setView] = useState<Bucket>('pending')
@@ -326,14 +326,18 @@ function MineTab({ cats }: { cats: Category[] }) {
   const [err, setErr] = useState<unknown>(null)
   const [done, setDone] = useState('')
   const box = useRef<HTMLDivElement>(null)
+  const saving = useRef(false)
+  const [resubmitted, setResubmitted] = useState(() => new Set<string>())
+  const canFix = (c: Claim) => canResubmit(c) && !resubmitted.has(c.id)
   const catName = (code: string) => cats.find(c => c.code === code)?.bn ?? code
   // a returned claim waiting for a fix opens first, so the worker sees why
-  useEffect(() => { if (claims.data && !b.pending.length && b.returned.some(c => canResubmit(c, rows))) setView('returned') }, [claims.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (claims.data && !b.pending.length && b.returned.some(canFix)) setView('returned') }, [claims.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (x: Draft) => { setErr(null); setD(x); window.setTimeout(() => box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30) }
   const blank = (): Draft => ({ category: '', name: '', amount: '', date: today, remarks: '', path: null, file: null })
   async function save() {
-    if (!d) return
+    if (!d || saving.current) return
+    saving.current = true
     setBusy(true); setErr(null)
     try {
       let path = d.path
@@ -349,12 +353,19 @@ function MineTab({ cats }: { cats: Category[] }) {
         path = p
       }
       const cat = cats.find(c => c.code === d.category)
-      await da.saveClaim({ name: d.name.trim() || cat?.bn || d.category, category: d.category, amount: +d.amount, date: d.date,
-        kind: TRANSPORT.has(d.category) ? 'transport' : 'employee', path, remarks: d.remarks.trim() || null })
+      const claim = { name: d.name.trim() || cat?.bn || d.category, category: d.category, amount: +d.amount, date: d.date,
+        kind: TRANSPORT.has(d.category) ? 'transport' as const : 'employee' as const, path, remarks: d.remarks.trim() || null }
+      const from = d.from
+      if (from) {
+        await da.resubmitClaim(from, claim)
+        setResubmitted(prev => new Set(prev).add(from))
+      } else {
+        await da.saveClaim(claim)
+      }
       setD(null); setView('pending')
       setDone(d.from ? L('আবার জমা হয়েছে — ম্যানেজার দেখবেন', 'Put up again — the manager will see it') : L('জমা হয়েছে — ম্যানেজার দেখবেন', 'Submitted — the manager will see it'))
       await claims.reload()
-    } catch (e) { setErr(e) } finally { setBusy(false) }
+    } catch (e) { setErr(e) } finally { saving.current = false; setBusy(false) }
   }
 
   const listNow = b[view]
@@ -403,7 +414,7 @@ function MineTab({ cats }: { cats: Category[] }) {
           {view === 'returned' && <p className="apc-why"><b>{L('ফেরতের কারণ:', 'Why it came back:')}</b> {c.review_note ?? '—'}</p>}
           {view === 'approved' && <p className="muted small">{L('হাবের খাতায় উঠেছে', 'Taken into the hub khata')}{c.review_note ? ` · ${c.review_note}` : ''}</p>}
           {view === 'pending' && <p className="muted small">{L('ম্যানেজারের অনুমোদনের অপেক্ষায়', 'Waiting for the manager')}{c.attachment_path ? L(' · ছবি আছে', ' · photo attached') : ''}</p>}
-          {view === 'returned' && (canResubmit(c, rows)
+          {view === 'returned' && (canFix(c)
             ? <button type="button" className="apc-big apc-ok" onClick={() => open({ from: c.id, category: c.category, name: c.expense_name, amount: String(c.amount),
               date: c.bill_date, remarks: c.remarks ?? '', path: c.attachment_path, file: null })}><Icon name="upload" size={20} />{L('ঠিক করে আবার জমা দিন', 'Fix and put up again')}</button>
             : <p className="muted small">{L('এটি আবার জমা দেওয়া হয়েছে।', 'This has been put up again.')}</p>)}

@@ -74,11 +74,18 @@ async function open(browser, viewport, role, db, path) {
     if (rpc === 'my_employee_id') return j(R.emp)
     if (rpc === 'da_my_hubs') return j(R.hubs)
     if (rpc === 'da_settings') return j({ 'da.expense_categories': CATS })
-    if (rpc === 'da_my_claims') return j(db.claims.filter(c => c.employee_id === R.emp).sort((a, b) => b.created_at.localeCompare(a.created_at)))
-    if (rpc === 'da_claim_save') {
+    if (rpc === 'da_my_claims_with_resubmission') return j(db.claims.filter(c => c.employee_id === R.emp).sort((a, b) => b.created_at.localeCompare(a.created_at)))
+    if (rpc === 'da_claim_save' || rpc === 'da_claim_resubmit') {
       const p = body()
-      assert.equal(p.p_claim, null, 'a returned claim is put up as a new one, never overwritten')
+      const original = p.p_original ? db.claims.find(c => c.id === p.p_original) : null
+      if (rpc === 'da_claim_resubmit') {
+        assert.ok(original?.status === 'rejected' && original.employee_id === R.emp, 'the original returned bill is identified')
+        if (original.resubmitted_as) return j(original.resubmitted_as)
+      } else {
+        assert.equal(p.p_claim, null, 'the new expense path is unchanged')
+      }
       const id = 'n' + db.claims.length
+      if (original) original.resubmitted_as = id
       db.claims.push({ id, no: 50 + db.claims.length, hub_id: 'h1', employee_id: R.emp, employee_code: '5010', employee_name: 'সালমা স্টাফ', kind: p.p_kind, expense_name: p.p_expense_name, category: p.p_category, amount: p.p_amount, bill_date: p.p_bill_date, bill_no: null, attachment_path: p.p_attachment_path, remarks: p.p_remarks, reference_name: null, created_at: new Date().toISOString(), status: 'submitted', review_note: null, reviewed_at: null })
       return j(id)
     }
@@ -251,10 +258,11 @@ try {
     const form = page.locator('.apc-form')
     assert.equal(await form.locator('select').inputValue(), 'stationery'); assert.equal(await form.locator('input[type=number]').inputValue(), '60')
     if (width === 390) await shot(page, '09-staff-resubmit-form')
+    await form.locator('input[type=number]').fill('61')
     await form.getByRole('button', { name: 'জমা দিন' }).click()
     await page.locator('.apc-done').waitFor()
-    const saved = db.calls.filter(c => c[0] === 'da_claim_save').map(c => c[1])
-    assert.equal(saved.length, 1); assert.equal(saved[0].p_attachment_path, 'claims/e5/old.jpg', 'the earlier photo goes with it'); assert.equal(saved[0].p_amount, 60)
+    const saved = db.calls.filter(c => c[0] === 'da_claim_resubmit').map(c => c[1])
+    assert.equal(saved.length, 1); assert.equal(saved[0].p_attachment_path, 'claims/e5/old.jpg', 'the earlier photo goes with it'); assert.equal(saved[0].p_amount, 61); assert.equal(saved[0].p_original, 'c4')
     await page.locator('.apc-buckets button.on').filter({ hasText: /২\s*অপেক্ষায়/ }).waitFor({ timeout: 5000 })
     await page.locator('.apc-buckets button').filter({ hasText: 'ফেরত' }).click()
     assert.match(await page.locator('.apc-mine').innerText(), /আবার জমা দেওয়া হয়েছে/, 'cannot be put up twice')
