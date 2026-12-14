@@ -5,6 +5,7 @@
 //                    (label "release-candidate" or a branch named rc/...), which also runs every module.
 //   Input: env EVENT, MODULES, ANDROID, LABELS (comma list), HEAD_REF; changed file names on stdin (one per line).
 import { appendFileSync, readFileSync } from 'node:fs'
+import { fastFooterAllowed } from './fast-ui.mjs'
 
 const WEB = ['roles', 'security', 'hk04', 'hkfinal', 'routepdf', 'em358']
 const env = process.env
@@ -24,9 +25,11 @@ const RULES = [
   [/^(\.maestro|web\/tests\/maestro)\/|^scripts\/release-tests\/android|^\.github\/workflows\/(android-staging-apk|release-tests)\.yml$/, ['roles']],
 ]
 
+const fast = fastFooterAllowed({event: env.EVENT, rc, base: env.BASE_SHA, head: env.HEAD_SHA, repo: env.GITHUB_REPOSITORY, headRepo: env.HEAD_REPO, changed})
 let modules, android
 if (env.EVENT === 'pull_request') {
   if (rc) { modules = [...WEB]; android = true }
+  else if (fast) { modules = []; android = false }
   else {
     modules = [...new Set(changed.flatMap(f => RULES.filter(([re]) => re.test(f)).flatMap(([, m]) => m)))]
     android = false
@@ -38,6 +41,6 @@ if (env.EVENT === 'pull_request') {
 }
 modules = WEB.filter(m => modules.includes(m))   // fixed order: roles, security, hk04, hkfinal, routepdf, em358
 
-const out = { modules: modules.join(','), web: String(modules.length > 0), android: String(android), rc: String(rc) }
+const out = { fast: String(fast), modules: modules.join(','), web: String(modules.length > 0), android: String(android), rc: String(rc) }
 console.log(JSON.stringify({ ...out, changed: changed.length, labels }))
 if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, Object.entries(out).map(([k, v]) => `${k}=${v}`).join('\n') + '\n')
