@@ -90,6 +90,45 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 mkdir database storage
 
+# Test the exact R2 upload/download path before expensive database and Storage dumps.
+# Only a random, synthetic object is written. Never print AWS stderr or credentials.
+target_s3() {
+  env -u AWS_SESSION_TOKEN -u AWS_SECURITY_TOKEN AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null \
+    AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+    aws --region auto --endpoint-url "$R2_ENDPOINT" "$@"
+}
+r2_preflight_error() {
+  if grep -qi SignatureDoesNotMatch "$work/r2-preflight.err"; then
+    echo "::error::R2 preflight: SignatureDoesNotMatch. Check matching S3 Access Key ID and Secret Access Key (not API token value). No database dump started." >&2
+  elif grep -qi InvalidAccessKeyId "$work/r2-preflight.err"; then
+    echo "::error::R2 preflight: InvalidAccessKeyId. Check the bucket-scoped S3 key ID. No database dump started." >&2
+  elif grep -qi AccessDenied "$work/r2-preflight.err"; then
+    echo "::error::R2 preflight: AccessDenied. Check Object Read & Write on the backup bucket. No database dump started." >&2
+  else
+    echo "::error::R2 preflight failed (upload, read-back or cleanup). Check R2 connectivity and permissions. No database dump started." >&2
+  fi
+  exit 3
+}
+probe_key="s3://$bucket/preflight/$(python3 -c 'import uuid; print(uuid.uuid4().hex)').txt"
+printf "XZM R2 synthetic preflight\n" > "$work/r2-preflight.txt"
+if ! target_s3 s3 cp "$work/r2-preflight.txt" "$probe_key" --only-show-errors > /dev/null 2>"$work/r2-preflight.err"; then
+  r2_preflight_error
+fi
+probe_ok=1
+if ! target_s3 s3 cp "$probe_key" "$work/r2-preflight-read.txt" --only-show-errors >/dev/null 2>"$work/r2-preflight.err"; then
+  probe_ok=0
+elif ! cmp -s "$work/r2-preflight.txt" "$work/r2-preflight-read.txt"; then
+  probe_ok=0
+fi
+# Remove only this run's synthetic key, not any real backup.
+if ! target_s3 s3 rm "$probe_key" --only-show-errors >/dev/null 2>"$work/r2-preflight-cleanup.err"; then
+  if [[ $probe_ok == 1 ]]; then cp "$work/r2-preflight-cleanup.err" "$work/r2-preflight.err"; fi
+  probe_ok=0
+fi
+[[ $probe_ok == 1 ]] || r2_preflight_error
+rm -f -- "$work"/r2-preflight*.txt "$work"/r2-preflight*.err
+echo "R2 preflight PASS: synthetic upload, read-back and cleanup verified."
+
 supabase db dump --db-url "$SUPABASE_DB_URL" --role-only --file database/roles.sql
 supabase db dump --db-url "$SUPABASE_DB_URL" --file database/schema.sql
 supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy --file database/data.sql
@@ -126,10 +165,6 @@ grep -q '^CREATE TABLE IF NOT EXISTS "auth"."users"' database/managed_schema.sql
 source_s3() {
   AWS_ACCESS_KEY_ID="$SUPABASE_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$SUPABASE_S3_SECRET_ACCESS_KEY" \
     aws --region "$storage_region" --endpoint-url "$storage_endpoint" "$@"
-}
-target_s3() {
-  AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
-    aws --region auto --endpoint-url "$R2_ENDPOINT" "$@"
 }
 
 source_s3 s3api list-buckets --output json > storage/buckets.json
