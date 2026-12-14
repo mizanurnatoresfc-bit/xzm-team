@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
-import { HUB_SECTION_PERMS, linkAllowed, panelLevel, tabActive } from '../lib/menu'
-import { QUICK, tabsFor } from '../lib/navTabs'
+import { HUB_SECTION_PERMS, linkAllowed, panelLevel } from '../lib/menu'
+import { QUICK } from '../lib/navTabs'
+import { smartMobileSection } from '../lib/smartRoleWorkbench'
+import './smart-mobile-nav.css'
 import { useCurrentPageAction } from '../lib/pageAction'
 import { PulsePopup } from './PulsePopup'
 import { UpdateBar } from './UpdateBar'
@@ -18,7 +20,6 @@ import { hrReq } from '../lib/hrreq'
 import { WorkHubSelector } from './WorkHubSelector'
 import { useWorkHub } from '../lib/workHub'
 import { notifyEmployeeCounts } from '../lib/shellCounts'
-import { getView, type DashView } from '../lib/dashboard'
 import { ViewAsBar, ViewAsPicker } from './ViewAs'
 import { PersonalMenu, WfCountsHost } from './PersonalMenu'
 import { employeePage, useEmployeeManagement } from '../lib/employeeManagement'
@@ -433,11 +434,6 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const cnt = loadedCounts?.scope === countScope ? loadedCounts.values : NO_COUNTS
   const nt = useNotices()
   const notes = nt.list
-  const [dview, setDview] = useState<DashView | null>(getView())
-  useEffect(() => {
-    const f = (e: Event) => setDview((e as CustomEvent<DashView>).detail)
-    window.addEventListener('xzm-view', f); return () => window.removeEventListener('xzm-view', f)
-  }, [])
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>(() => { try { return JSON.parse(sessionStorage.getItem('xzm_ng') || '{}') } catch { return {} } })
   const popRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (user) void myRoles(user).then(setRoles) }, [user])
@@ -556,13 +552,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   const pageAct = useCurrentPageAction()
   const hasPlus = quickItems.length > 0 || !!pageAct
   useEffect(() => { document.body.toggleAttribute('data-plus-action', !!pageAct); return () => document.body.removeAttribute('data-plus-action') }, [pageAct])
-  const navTabs = tabsFor(dview, level).filter(t => linkAllowed(t.to, access, t.perms)).slice(0, hasPlus ? 3 : 4)
+  const smartSection = smartMobileSection(loc.pathname, level)
   // On লোক লাগবে the + is the page's own action (লোক চাই); everywhere else it opens the quick sheet.
   const plusTap = () => quick ? setQuick(false) : pageAct ? pageAct.run() : /^\/app\/manpower/.test(here) && can('hr.request.create') && canOpen('/app/manpower') ? nav('/app/manpower?new=1') : setQuick(true)
   // নদী AI: a floating face on a wide screen; on a phone a small face in the top bar, so nothing floats over the page.
   const showNodi = nodiFab && can('nodi.assistant.view') && !!nodiOn?.chat && canOpen('/app/nodi/chat') && !/^\/app\/nodi\/chat/.test(here)
-  const plusAt = Math.floor((navTabs.length + 1) / 2)   // tabs + আরও, the + in the middle
-  const plusTab = <button key="plus" type="button" className={`bn-plus${quick ? ' on' : ''}`} aria-expanded={quick} aria-label={quick ? L('বন্ধ', 'Close') : pageAct ? pageAct.label : L('দ্রুত যোগ করুন', 'Quick add')} onClick={plusTap}>{pageAct && !quick && <em className="bn-plus-cap" aria-hidden="true">{pageAct.label}</em>}<span><Icon name="plus" size={26} /></span></button>
   return <div className={`app-frame${mini ? ' side-mini' : ''}`}>
     <a href="#main" className="skip-link no-print" onClick={e => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView() }}>{L('মূল অংশে যান', 'Skip to main content')}</a>
     <WfCountsHost />
@@ -675,7 +669,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
       <main className="da-main" id="main" tabIndex={-1}>
         <PulsePopup user={user} />
         <div className="da-head"><div><h1 ref={h1Ref} tabIndex={-1}>{title}</h1>{subtitle && <p className="muted">{subtitle}</p>}</div>
-          {actions && <div className="da-actions no-print">{actions}</div>}</div>
+          {(actions || hasPlus) && <div className="da-actions no-print">{actions}{hasPlus && <button type="button" className="secondary smart-mobile-action" aria-expanded={quick} onClick={plusTap}><Icon name="plus" size={18} /><span className="smart-mobile-action-label">{pageAct && !quick ? pageAct.label : L('দ্রুত কাজ', 'Quick actions')}</span></button>}</div>}</div>
         {children}
       </main>
     </div>
@@ -688,11 +682,11 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
         <span className="nt-x-space" aria-hidden="true" /></button>
       <button type="button" className="nt-x" aria-label={L('নোটিফিকেশন বন্ধ করুন', 'Dismiss notification')} onClick={() => clearFresh()}><Icon name="x" size={14} /></button></div>}
     {showNodi && <NavLink to="/app/nodi/chat" className="nodi-fab no-print" aria-label="নদী AI" title="নদী AI"><NodiAvatar size={52} /></NavLink>}
-    <nav className="bottom-nav no-print" aria-label={L('প্রধান মেনু', 'Main tabs')}>
-      {navTabs.flatMap((t, i) => [...(i === plusAt && hasPlus ? [plusTab] : []), <NavLink key={t.to} to={t.to} end={t.to === '/app'}
-        className={() => tabActive(t, loc.pathname, loc.search) ? 'bn-item on' : 'bn-item'}><Icon name={t.icon} size={22} /><span>{L(t.bn, t.en)}</span></NavLink>])}
-      {hasPlus && plusAt >= navTabs.length && plusTab}
-      <button type="button" className={`bn-item${open ? ' on' : ''}`} aria-expanded={open} aria-controls="xzm-main-menu" onClick={() => { setQuick(false); setOpen(true) }}><span className="rel"><Icon name="menu" size={22} />{totalAlerts > 0 && <span className="bn-dot" />}</span><span>{L('আরও', 'More')}</span>{totalAlerts > 0 && <span className="sr-only">{L(`, ${n(totalAlerts)}টি অপেক্ষায়`, `, ${totalAlerts} waiting`)}</span>}</button>
+    <nav className="bottom-nav smart-mobile-nav no-print" aria-label={L('প্রধান মেনু', 'Main tabs')}>
+      {canOpen('/app') && <Link to="/app" className={smartSection === 'home' && !open ? 'bn-item on' : 'bn-item'} aria-current={smartSection === 'home' && !open ? 'page' : undefined}><Icon name="home" size={22} /><span>{L('হোম', 'Home')}</span></Link>}
+      <button type="button" className={open || smartSection === 'work' ? 'bn-item on' : 'bn-item'} aria-expanded={open} aria-controls="xzm-main-menu" onClick={() => { setQuick(false); setOpen(v => !v) }}><Icon name="tasks" size={22} /><span>{L('আমার কাজ', 'My work')}</span></button>
+      {canOpen('/app/notifications') && <Link to="/app/notifications" className={smartSection === 'notifications' && !open ? 'bn-item on' : 'bn-item'} aria-current={smartSection === 'notifications' && !open ? 'page' : undefined}><span className="rel"><Icon name="bell" size={22} />{totalAlerts > 0 && <span className="bn-dot" />}</span><span>{L('নোটিফিকেশন', 'Notifications')}</span>{totalAlerts > 0 && <span className="sr-only">{L(`, ${n(totalAlerts)}টি অপেক্ষায়`, `, ${totalAlerts} waiting`)}</span>}</Link>}
+      {canOpen('/app/me') && <Link to="/app/me" className={smartSection === 'profile' && !open ? 'bn-item on' : 'bn-item'} aria-current={smartSection === 'profile' && !open ? 'page' : undefined}><Icon name="user" size={22} /><span>{L('প্রোফাইল', 'Profile')}</span></Link>}
     </nav>
     {asRole && <ViewAsPicker onClose={() => setAsRole(false)} />}
     {quick && <div className="sheet-bg quick-bg no-print" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setQuick(false) }}>
