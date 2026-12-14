@@ -5,6 +5,8 @@ on:
       - 'scripts/backup-supabase.sh'
       - 'scripts/test-backup-preflight.sh'
       - '.github/workflows/backup-preflight.yml'
+      - 'scripts/restore-test-supabase.sh'
+      - '.github/workflows/supabase-restore-only.yml'
 permissions:
   contents: read
 jobs:
@@ -17,5 +19,7 @@ jobs:
           persist-credentials: false
       - name: Syntax and offline credential-free regression
         run: |
-          bash -n scripts/backup-supabase.sh scripts/test-backup-preflight.sh
+          bash -n scripts/backup-supabase.sh
+          bash -n scripts/test-backup-preflight.sh
+          bash -n scripts/restore-test-supabase.sh
           bash scripts/test-backup-preflight.sh
