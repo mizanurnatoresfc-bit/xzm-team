@@ -2,7 +2,7 @@ import { clearAllDrafts } from '../lib/draft'
 import { removePushDevice, stopNotices } from '../lib/notices'
 import { pushToken } from '../lib/native'
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type PropsWithChildren,
 } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -10,6 +10,8 @@ import { supabase } from '../lib/supabase'
 import { menuApi } from '../lib/menu'
 import { browserStore, classifyError, withTimeout } from '../lib/routeOffline'
 import { clearAuthSnapshot, readAuthSnapshot, readStoredSession, saveAuthSnapshot } from '../lib/authOffline'
+import { dropCached } from '../lib/shellCache'
+import { createLoadGate } from '../lib/loadGate'
 
 export type PermissionGrant = {
   permission_code: string
@@ -80,6 +82,14 @@ async function currentSession(): Promise<Session | null> {
   } catch (e) { return classifyError(e) === 'network' ? stored() : null }
 }
 
+const SIG_KEY = 'xzm_sc_sig'
+/** A short mark of a long text (not secret, not for security): only to notice "the permissions are not what they were". */
+function shortHash(text: string): string {
+  let a = 5381, b = 52711
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = (a * 33) ^ c; b = (b * 33) ^ c }
+  return `${text.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`
+}
+
 const RECOVER_KEY = 'xzm_recover'
 // The email link lands with "type=recovery" in the address; note it before the sign-in library tidies the address.
 const cameByRecoveryLink = typeof location !== 'undefined' && /type=recovery/.test(location.hash + location.search)
@@ -103,14 +113,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
     try { if (role) sessionStorage.setItem(VIEW_AS_KEY, JSON.stringify(role)); else sessionStorage.removeItem(VIEW_AS_KEY) } catch { /* private mode */ }
   }, [])
 
-  const refreshGrants = useCallback(async () => {
-    const current = await currentSession()
-    if (!current) {
-      setGrants([])
-      setMustChange(false)
-      setOwnMenu(undefined)
-      return
-    }
+  // P0 staging (13 Dec 2026): my_permissions was asked 46,000 times for 13,700 page loads. Start-up asked twice at once
+  // (start + the library's first event) and the library repeats SIGNED_IN every time the tab comes back to the screen.
+  //  * `flight`: loads for the same person that start within 1.5 s share one answer;
+  //  * `loadedFor`: a sign-in event for the person whose permissions were read less than a minute ago does not read them again.
+  // A call a page makes itself (after a password change, a role change …) always reads again.
+  const flight = useRef<{ user: string; at: number; p: Promise<void> } | null>(null)
+  const loadedFor = useRef<{ user: string; at: number; sig: string } | null>(null)
+  const gate = useRef(createLoadGate()).current
+  const loadGrants = useCallback(async (current: Session) => {
+    // An answer is written only for the person signed in now, and never over the answer of a load that started later.
+    const turn = gate.begin(current.user.id)
     try {
       // One failed or hung load used to be final: grants stayed empty (no menu, no manager pages) until a reload.
       // DE-FINAL-01, release run 46677086685: a hub manager's fresh sign-in sent no my_permissions at all and the pickup
@@ -134,6 +147,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const mustChange = Boolean((prof.data as { must_change_password?: boolean } | null)?.must_change_password)
       const loaded = (data ?? []) as PermissionGrant[]
       const menu = await menuApi.mine().catch(() => undefined)
+      // What the page frame kept for this person (hub list, employee pages, menu numbers) follows the permissions: changed → forget it.
+      // The mark is also kept for this tab, so a full page reload notices a change made in between.
+      if (!turn.fresh()) return   // signed out, another person signed in, or a newer load already answered: drop this one
+      turn.commit()
+      const sig = shortHash(current.user.id + JSON.stringify([loaded, menu ?? null]))
+      let before: string | null = loadedFor.current?.sig ?? null
+      try { before ??= sessionStorage.getItem(SIG_KEY); sessionStorage.setItem(SIG_KEY, sig) } catch { /* private window */ }
+      if (before !== null && before !== sig) dropCached()
+      loadedFor.current = { user: current.user.id, at: Date.now(), sig }
       setMustChange(mustChange)
       setGrants(loaded)
       setOwnMenu(menu)
@@ -142,11 +164,36 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // no internet: open with what was loaded last time (the database still refuses anything the person may not do)
       const kept = looksOffline(e) ? readAuthSnapshot<PermissionGrant>(offlineStore, current.user.id) : null
       if (!kept) throw e
+      if (!turn.fresh()) return
       setMustChange(kept.mustChange)
       setGrants(kept.grants)
       setOwnMenu(kept.menu)
     }
-  }, [])
+  }, [gate])
+
+  const shareGrants = useCallback(async (fresh = false) => {
+    const current = await currentSession()
+    gate.setUser(current?.user.id ?? null)
+    if (!current) {
+      loadedFor.current = null
+      setGrants([])
+      setMustChange(false)
+      setOwnMenu(undefined)
+      return
+    }
+    const uid = current.user.id
+    const air = flight.current
+    // Start-up, the sign-in form and the library's own events ask at the same moment: they share one load.
+    // A page that asks after saving something (a role, a password) passes fresh: it gets a load that started after its save.
+    if (air && air.user === uid && Date.now() - air.at < 1500) {
+      if (!fresh) return air.p
+      await air.p.catch(() => undefined)
+    }
+    const p = loadGrants(current).finally(() => { if (flight.current?.p === p) flight.current = null })
+    flight.current = { user: uid, at: Date.now(), p }
+    return p
+  }, [loadGrants, gate])
+  const refreshGrants = useCallback(() => shareGrants(true), [shareGrants])
 
   useEffect(() => {
     let alive = true
@@ -154,7 +201,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!alive) return
       setSession(found)
       if (found) {
-        try { await refreshGrants() } catch { setGrants([]) }
+        try { await shareGrants() } catch { setGrants([]) }
       }
       if (alive) setLoading(false)
     })
@@ -165,17 +212,26 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (event === 'PASSWORD_RECOVERY') markRecovery(true)
       if (event === 'SIGNED_OUT') markRecovery(false)
       setSession(next)
+      gate.setUser(next?.user.id ?? null)
       if (!next) {
+        loadedFor.current = null
+        dropCached()   // signed out here or elsewhere (expired login): nothing kept for the page frame outlives the session
         setGrants([])
         setOwnMenu(undefined)
+        return
       }
-      else queueMicrotask(() => { void refreshGrants().catch(() => setGrants([])) })
+      // The library sends SIGNED_IN again on every return to the tab and TOKEN_REFRESHED every hour: the same person's
+      // permissions, read less than a minute ago, are not read again. Any other event (USER_UPDATED, a new person) reads.
+      const seen = loadedFor.current
+      const repeat = (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED')
+        && !!seen && seen.user === next.user.id && Date.now() - seen.at < 60_000
+      if (!repeat) queueMicrotask(() => { void shareGrants().catch(() => setGrants([])) })
     })
     return () => {
       alive = false
       subscription.unsubscribe()
     }
-  }, [refreshGrants, markRecovery])
+  }, [shareGrants, markRecovery, gate])
 
   // Sign-in goes through the auth-login Edge Function, which counts failed passwords
   // and locks the account (5 failures -> 30 minutes). See supabase/functions/auth-login.
@@ -192,12 +248,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const { error: setErr } = await supabase.auth.setSession({ access_token: tokens.access_token, refresh_token: tokens.refresh_token })
     if (setErr) throw new LoginError(/locked|not active/i.test(setErr.message) ? 'blocked' : 'network')
     try {
-      await refreshGrants()
+      await shareGrants()
     } catch {
       await supabase.auth.signOut({ scope: 'local' })
       throw new LoginError('network')
     }
-  }, [refreshGrants])
+  }, [shareGrants])
 
   const signOut = useCallback(async () => {
     stopNotices()
@@ -207,6 +263,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const me = session?.user.id
     const { error } = await supabase.auth.signOut()
     if (error) throw error
+    dropCached()
     if (me) clearAuthSnapshot(offlineStore, me)
   }, [setViewAs, session])
 

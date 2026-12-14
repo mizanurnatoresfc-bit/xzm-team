@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { da, type MyRiderSend } from '../lib/dailyAccounts'
 import { usePrefs } from '../lib/prefs'
-import { supabase } from '../lib/supabase'
+import { backgroundOk, supabase } from '../lib/supabase'
 import { ErrorNote, useLoad } from '../pages/accounts/ui'
 import { Icon } from './Icon'
 import { askConfirm } from './ask'
@@ -160,7 +160,7 @@ export function RiderInbox({ session, onChange }: { session?: string | null; onC
   const [back, setBack] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   // a rider may send while the manager is looking: check again every minute
-  useEffect(() => { const t = window.setInterval(() => void d.reload(), 60000); return () => window.clearInterval(t) }, [session]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = window.setInterval(() => { if (backgroundOk()) void d.reload() }, 60000); return () => window.clearInterval(t) }, [session]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = d.data ?? []
   if (!rows.length) return null
