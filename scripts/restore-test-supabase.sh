@@ -10,6 +10,7 @@
 #        RESTORE_DB_URL (superuser of the throwaway: RESTORE_TARGET_ROLE=supabase_admin scripts/restore-target.sh up).
 set -euo pipefail
 umask 077
+script_dir=$(cd "$(dirname "$0")" && pwd)
 for name in R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY BACKUP_PASSPHRASE BACKUP_KEY_PREFIX RESTORE_DB_URL; do
   [[ -n "${!name:-}" ]] || { echo "::error title=Restore test::$name is empty" >&2; exit 2; }
 done
@@ -83,6 +84,7 @@ PGOPTIONS='-c client_min_messages=warning' \
 psql -X -q --single-transaction -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate --dbname "$RESTORE_DB_URL" \
   --command 'DROP SCHEMA IF EXISTS auth CASCADE; DROP SCHEMA IF EXISTS storage CASCADE; DROP SCHEMA IF EXISTS supabase_migrations CASCADE' \
   --command "$no_default_grants" \
+  --file "$script_dir/restore-platform-roles.sql" \
   --file database/roles.restore.sql --file database/managed_early.sql --file database/schema.sql --file database/managed_late.sql \
   --command 'SET session_replication_role = replica' --file database/data.sql \
   --command 'SET session_replication_role = replica' --file database/migration_history.sql \
