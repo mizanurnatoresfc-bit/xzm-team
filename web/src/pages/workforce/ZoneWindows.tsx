@@ -5,7 +5,7 @@ import { addDays } from '../../lib/dailyAccounts'
 import { usePrefs } from '../../lib/prefs'
 import { monthLabel, monthOf, useLiveLoad, wf, wfFriendly, type BookMode, type IsoDate, type WindowRow, type WindowsPage } from '../../lib/workforce'
 import { Badge, Field, Modal, useToast } from '../accounts/ui'
-import { shortDate } from './AbsenceApply'
+import { shortDate } from './dates'
 import { Empty, Loading, Section, fmtStamp } from './shared'
 
 /**

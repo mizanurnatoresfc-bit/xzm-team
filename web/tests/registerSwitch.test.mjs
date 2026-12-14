@@ -34,11 +34,12 @@ test('the landing card and the register\'s own page use the same "coming soon" s
 })
 
 test('both writing pages are closed by their own switch, after the data hooks', () => {
-  const pickup = src('pages/hub/HK04Pickup.tsx'), att = src('pages/hub/HK02Attendance.tsx')
+  // #420: attendance is written on the one attendance page; its hub register tabs are closed by the attendance switch
+  const pickup = src('pages/hub/HK04Pickup.tsx'), att = src('pages/workforce/AttendancePage.tsx')
   assert.match(pickup, /!sw\.switches\.pickup_return\) return <RegisterComingSoon/)
-  assert.match(att, /!sw\.switches\.attendance\) return <RegisterComingSoon/)
+  assert.match(att, /!sw\.switches\.attendance \? <Notice>/)
   assert.ok(pickup.indexOf('useRegisterSwitches()') < pickup.indexOf('RegisterComingSoon ready'), 'the hook is called before the early return')
-  assert.ok(att.indexOf('useRegisterSwitches()') < att.indexOf('RegisterComingSoon ready'), 'the hook is called before the early return')
+  assert.ok(att.indexOf('useRegisterSwitches()') < att.indexOf('!sw.switches.attendance'), 'the hook is called before the switch is read')
 })
 
 test('only a person with system.settings.configure sees the switches, and the call is to the database function', () => {

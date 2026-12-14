@@ -158,8 +158,10 @@ test('HK-01 and HK-02 are left alone: the five books, the archive address and th
   assert.deepEqual(BOOKS.map(b => b.kind), ['delivery_cash', 'pickup_return', 'pending_return', 'attendance', 'hub_expense'])
   assert.equal(REGISTER_PAGE, '/app/registers')
   assert.deepEqual([...pageNeeds('/app/hub-registers/attendance')], ['hr.attendance.view'])
-  assert.match(src('App.tsx'), /path="\/app\/hub-registers\/attendance" element=\{<HK02Attendance \/>\}/)
-  for (const f of ['lib/registerBooks.ts', 'pages/hub/HK02Attendance.tsx', 'pages/registers/RegisterArchive.tsx']) {
+  // #420: the HK-02 writing page is merged into the one attendance page; its old address only redirects there
+  assert.match(src('App.tsx'), /path="\/app\/hub-registers\/attendance" element=\{<LegacyHK02Redirect \/>\}/)
+  assert.match(src('App.tsx'), /path="\/app\/attendance" element=\{<AttendancePage \/>\}/)
+  for (const f of ['lib/registerBooks.ts', 'pages/workforce/AttendancePage.tsx', 'pages/workforce/FinalSheet.tsx', 'pages/registers/RegisterArchive.tsx']) {
     assert.doesNotMatch(src(f), /hk04|HK04|hk4_/, `${f} does not mention HK-04`)
   }
 })

@@ -8,7 +8,7 @@
 import { HUBS } from './lib.mjs'
 
 const otherHubs = [HUBS.sameZone, HUBS.otherZone]
-const SAVE = 'খসড়া সংরক্ষণ'   // HK-02 "Save draft" (pages/hub/HK02Attendance.tsx)
+const SAVE = 'সেভ করুন'   // the hub manager's daily register "Save" (pages/workforce/FinalSheet.tsx); HK-02 merged into /app/attendance (#420)
 
 const all = (cell) => ({ staff: cell, hub_mgr: cell, zonal: cell, super_admin: cell, rider: cell })
 const zoneHide = [HUBS.otherZone]   // a zonal manager sees the hubs of the own zone only
@@ -20,9 +20,9 @@ export const MATRIX = [
     staff: { expect: 'closed' }, rider: { expect: 'closed' },
     hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide }, super_admin: { expect: 'open' } },
 
-  // The HK-02 writing page needs hr.attendance.view (lib/navAccess.ts pagePermissions); staff and rider read their own
-  // attendance on /app/attendance instead.
-  { path: '/app/hub-registers/attendance', note: 'HK-02: hub manager writes; staff/rider have no hr.attendance.view',
+  // The old HK-02 address needs hr.attendance.view (lib/navAccess.ts pagePermissions) and redirects to the hub's daily
+  // register on /app/attendance (#420); staff and rider give their SFC report on /app/attendance?view=me instead.
+  { path: '/app/hub-registers/attendance', note: 'HK-02 → /app/attendance?view=hub: hub manager writes; staff/rider have no hr.attendance.view',
     staff: { expect: 'closed' }, rider: { expect: 'closed' },
     hub_mgr: { expect: 'open', write: true, saveLabel: SAVE } },
 

@@ -32,7 +32,7 @@ import { CONDITION, office } from '../../lib/office'
 import { fleet } from '../../lib/fleet'
 import { sorting, type MyRoute } from '../../lib/sorting'
 import { useLiveLoad, wf } from '../../lib/workforce'
-import { selfAtt, selfAttFriendly, type MyAttToday } from '../../lib/selfAtt'
+import { selfAtt, type MyAttToday } from '../../lib/selfAtt'
 import { Badge, Field, Modal, useLoad, useToast } from '../accounts/ui'
 import { AppDownloadCard } from '../../components/AppDownloadCard'
 
@@ -100,7 +100,6 @@ export function StaffPanel() {
   const todayOps = ops.data?.entry ?? null
   const returnsToday = todayOps ? todayOps.pickup_return + todayOps.delivery_return : null
   const wfCounts = useWfCounts().data
-  const wfOpen = wfCounts?.open === true   // the attendance book is open today (days 1-17): "not coming" is given there
   // A login with no active staff profile gets no input card. Only the first load decides: a failed 60-second refresh keeps the card
   // (and what the person is typing in it); DailyOpsCard shows its own error.
   const opsHere = !!ops.data
@@ -146,22 +145,7 @@ export function StaffPanel() {
   // so its section moves to the top and the hero's "not marked" badge takes you straight to the buttons.
   const attPending = !!v?.me && !rec && !waiting
   const shown: StaffSection[] = attPending && order.includes('attendance') ? ['attendance', ...order.filter(k => k !== 'attendance')] : order
-  const toAtt = (e: MouseEvent) => {
-    const el = document.getElementById('sp-att'); if (!el) return
-    e.preventDefault(); el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
-    const first = el.parentElement?.querySelector<HTMLElement>('#sp-att ~ .nv-rows .nv-row:not([disabled])'); first?.focus({ preventScroll: true })
-  }
   const { toast, node } = useToast()
-  const [busy, setBusy] = useState(false)
-  const [absent, setAbsent] = useState<string | null>(null)
-  const [attErr, setAttErr] = useState('')
-  async function give(kind: 'present' | 'absent', note?: string) {
-    setBusy(true); setAttErr('')
-    try {
-      await selfAtt.mark(kind, note); setAbsent(null); await d.reload()
-      toast(kind === 'present' ? L('হাজিরা দেওয়া হয়েছে — ম্যানেজারের অনুমোদনের অপেক্ষায়', 'Given — waiting for the manager') : L('হাব ম্যানেজারকে জানানো হয়েছে', 'Your hub manager has been told'))
-    } catch (e) { setAttErr(selfAttFriendly(e)) } finally { setBusy(false) }
-  }
   const claims = v?.claims ?? []
   const waitingBills = claims.filter(c => (c.status ?? 'submitted') === 'submitted')
   const myIssues = (v?.panels?.mine ?? []).filter(i => i.status === 'open' || i.status === 'in_progress')
@@ -217,18 +201,10 @@ export function StaffPanel() {
         <span className="i"><Icon name={a ? 'check' : returned ? 'alert' : 'clock'} size={24} /></span>
         <div className="tx"><b>{attTitle}</b><span>{attSub}</span></div>
       </div>
-      {attErr && <p className="da-error">{attErr}</p>}
-      {/* Book open (days 1-17): today is given in the attendance book, like every other day. Book closed: this one tap is the only way to give today. */}
+      {/* #420: XZM TEAM takes no second attendance: the staff member only reports what they did on SFC (yes / no / leave). */}
       {!rec && <div className="nv-rows">
-        {wfOpen && v?.me
-          ? row('/app/attendance?give=today', 'g', 'check', L('আজকের হাজিরা দিন — হাজিরা বইয়ে', "Give today's attendance — in the book"),
-            L('এসেছি, না আসব না — দুটোই হাজিরা বই থেকে', 'Came or not coming — both from the attendance book'))
-          : <>
-            {act('g', 'check', waiting?.kind === 'present' ? L('হাজিরা আবার দিন', 'Give it again') : L('হাবে এসেছি — হাজিরা দিই', 'I am at the hub — mark me'),
-              L('চাপলেই হাজিরা যাবে, হাব ম্যানেজার অনুমোদন দেবেন', 'One tap; your hub manager approves it'), () => void give('present'), busy || !v?.me)}
-            {act('p', 'log', L('আজ আসব না — কারণ জানাই', 'Not coming — give the reason'), L('কারণ লিখুন, হাব ম্যানেজার দেখবেন', 'Write the reason for your hub manager'),
-              () => { setAttErr(''); setAbsent(waiting?.kind === 'absent' ? waiting.note ?? '' : '') }, busy || !v?.me)}
-          </>}
+        {row('/app/attendance?view=me', 'g', 'check', waiting ? L('আজকের SFC রিপোর্ট দেখুন / বদলান', "View / change today's SFC report") : L('আজকের SFC হাজিরা রিপোর্ট দিন', "Give today's SFC attendance report"),
+          L('SFC-তে হাজিরা দিয়েছেন? হ্যাঁ / না / আজ ছুটিতে — শুধু রিপোর্ট', 'Gave attendance on SFC? Yes / no / on leave — a report only'))}
       </div>}
       <NodiGaps />
       <MyExplanations />
@@ -310,9 +286,7 @@ export function StaffPanel() {
         <MyAvatarUpload className="sp-av" onDone={m => { toast(m); void d.reload() }} />
         <Link to="/app/me" className="tx"><small>{day}</small><b>{name}</b>{who && <span>{who}</span>}</Link>
         {attPending
-          ? wfOpen
-            ? <Link to="/app/attendance?give=today" className={`sp-att go t-${attTone}`}><Icon name="clock" size={15} />{L('হাজিরা দিন', 'Mark attendance')}<Icon name="chev" size={14} /></Link>
-            : <a href="#sp-att" className={`sp-att go t-${attTone}`} onClick={toAtt}><Icon name="clock" size={15} />{returned ? L('হাজিরা আবার দিন', 'Give it again') : L('হাজিরা দিন', 'Mark attendance')}<Icon name="chev" size={14} /></a>
+          ? <Link to="/app/attendance?view=me" className={`sp-att go t-${attTone}`}><Icon name="clock" size={15} />{returned ? L('SFC রিপোর্ট আবার দিন', 'Report again') : L('SFC রিপোর্ট দিন', 'Give SFC report')}<Icon name="chev" size={14} /></Link>
           : <span className={`sp-att t-${attTone}`}><Icon name={a ? 'check' : 'clock'} size={15} />{a ? L(a[0], a[1]) : waiting ? L('অনুমোদন বাকি', 'Waiting') : L('হাজিরা বাকি', 'Not marked')}</span>}
       </div>
       {v?.me && <RiderToday showAccounts={shown.includes('accounts')} hubId={v.me.hub_id} attDone={!attPending} attTitle={attTitle} attTone={attTone} routes={routes} duties={duties.length}
@@ -335,13 +309,6 @@ export function StaffPanel() {
 
       {shown.map(k => <Fragment key={k}>{SECTION[k]()}</Fragment>)}
       {zmOpen && zm && <ZonalManagerSheet zm={zm} onClose={() => setZmOpen(false)} onSent={k => { setZmOpen(false); toast(L(`জোনাল ম্যানেজারকে জানানো হয়েছে${k > 1 ? ` (${n(k)} জন)` : ''}`, `Sent to the zonal manager${k > 1 ? ` (${k})` : ''}`)); void d.reload() }} />}
-      {absent !== null && <Modal title={L('আজ আসব না', 'Not coming today')} onClose={() => setAbsent(null)}
-        actions={<><button className="secondary" onClick={() => setAbsent(null)}>{L('বাতিল', 'Cancel')}</button>
-          <button disabled={busy || !absent.trim()} onClick={() => void give('absent', absent.trim())}>{busy ? L('পাঠানো হচ্ছে…', 'Sending…') : L('জানিয়ে দিন', 'Send')}</button></>}>
-        <Field label={L('কেন আসছেন না *', 'Why are you not coming *')}><textarea id="sp-absent" rows={3} autoFocus value={absent} placeholder={L('যেমন: জ্বর, ডাক্তার দেখাতে যাচ্ছি', 'e.g. fever, going to the doctor')} onChange={e => setAbsent(e.target.value)} /></Field>
-        <p className="muted small">{L('হাব ম্যানেজার অনুমোদন দিলে আজ "অনুপস্থিত" হিসেবে খাতায় উঠবে।', 'Once your hub manager approves, today goes on the register as absent.')}</p>
-        {attErr && <p className="da-error">{attErr}</p>}
-      </Modal>}
       </MyDataEntryShift>
     </div>
     <AppDownloadCard />

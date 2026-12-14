@@ -230,7 +230,7 @@ try {
   await step('6 manager registers', async () => {
     const p = S.mgr.page; await go(p, `/app/registers?book=pickup_return&hub=${hubId}&d=${today}`)
     check(await until(async () => /DEMO Staff/.test(await main(p))), '6 manager: sees the approved entries in the main register'); await shot(p, '6-manager-archive-day')
-    await go(p, '/app/hub-registers/attendance')
+    await go(p, '/app/attendance?view=hub&tab=final')   // HK-02 merged into the one attendance page (#420)
     const covered = await coveredButtons(p)
     check(covered.length === 0, '6 manager: attendance page — no Save/Submit button hidden under the bottom menu (390 px)', covered.join(' | '))
     check(await noSideScroll(p), '6 manager: attendance page has no sideways scroll'); await shot(p, '6-manager-attendance')

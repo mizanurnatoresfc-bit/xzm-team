@@ -12,6 +12,7 @@ import { Badge, Field, Modal, Stat, useToast } from '../accounts/ui'
 import { askReason } from '../../components/ask'
 import { Empty, KindBadge, Loading, NoteDialog, Notice, Section, Who, exportRows, fmtDay, fmtLong, fmtStamp, fmtTime, fmtWeekday, lastMonths, monthName } from './shared'
 import { SteadfastQuestions } from './SteadfastQuestions'
+import { LIVE_SFC, SFC_ANSWER, sfc, type SfcHubRow } from '../../lib/sfcReport'
 import { StatusPicker } from '../hub/HK02Status'
 import { clockShort } from '../../lib/attClock'
 import { KIND } from '../hub/HK02Month'
@@ -46,6 +47,9 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
   const d = q.data && q.data.hub.id === hubId && q.data.date === date ? q.data : null
   const edit = !!d?.can.edit
   const locked = d?.sheet?.status === 'submitted'
+  // the staff members' own SFC reports for the day (#420): shown beside each person, never written from here
+  const sfcQ = useLiveLoad<{ key: string; rows: SfcHubRow[] }>(async () => ({ key: `${hubId}|${date}`, rows: await sfc.hubDay(hubId, date).catch(() => []) }), [hubId, date], LIVE_SFC)
+  const sfcBy = useMemo(() => new Map((sfcQ.data?.key === `${hubId}|${date}` ? sfcQ.data.rows : []).map(r => [r.employee_id, r])), [sfcQ.data, hubId, date])
 
   // the manager's edits stay on screen while the page refreshes in the background
   const [vals, setVals] = useState<Record<string, LineValue>>({})
@@ -194,7 +198,7 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
 
         <p className="muted small no-print" role="status">{n(shown.length)} / {n(people.length)} {L('জন দেখানো হচ্ছে — জমা দেওয়ার সময় সব সারি যাচাই হবে।', 'shown — all rows are validated on submission.')}</p>
         {!people.length ? <Empty>{L('এই হাবে কোনো সক্রিয় কর্মী নেই।', 'No active staff in this hub.')}</Empty> : !shown.length ? <Empty>{L('এই ফিল্টারে কোনো কর্মী নেই।', 'No staff match this filter.')}</Empty> :
-          <ul className="as-list">{shown.map(p => <PersonLine key={p.employee_id} p={p} v={val(p)} date={date} edit={edit && !locked} problem={problems[p.employee_id]} onChange={patch => set(p.employee_id, patch)}
+          <ul className="as-list">{shown.map(p => <PersonLine key={p.employee_id} p={p} v={val(p)} sfcRow={sfcBy.get(p.employee_id) ?? null} date={date} edit={edit && !locked} problem={problems[p.employee_id]} onChange={patch => set(p.employee_id, patch)}
             actionsDisabled={dirty || busy} mayConfirm={!!locked && !!d.can.confirm_self}
             onReturn={async () => { if (!p.mark || dirty || busy || locked || !edit) return; const why = await askReason(L('কেন ফেরত দিচ্ছেন?', 'Why send back?')); if (why?.trim()) await run(() => att.returnMark(p.mark!.id, p.mark!.marked_at, why.trim()), L('রিপোর্ট ফেরত গেছে', 'Report returned')) }}
             onConfirm={() => { if (p.line_id && p.self_pending && locked && d.can.confirm_self && !dirty && !busy) void run(() => att.confirmSelf(p.line_id!), L('ম্যানেজারের হাজিরা চূড়ান্ত', "Manager attendance finalized")) }} />)}</ul>}
@@ -261,7 +265,7 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
   </>
 }
 
-function PersonLine({ p, v, date, edit, problem, onChange, actionsDisabled, mayConfirm, onReturn, onConfirm }: { p: SheetPerson; v: LineValue; date: IsoDate; edit: boolean; problem: string | null; onChange: (patch: Partial<LineValue>) => void; actionsDisabled: boolean; mayConfirm: boolean; onReturn: () => Promise<void>; onConfirm: () => void }) {
+function PersonLine({ p, v, sfcRow, date, edit, problem, onChange, actionsDisabled, mayConfirm, onReturn, onConfirm }: { p: SheetPerson; v: LineValue; sfcRow: SfcHubRow | null; date: IsoDate; edit: boolean; problem: string | null; onChange: (patch: Partial<LineValue>) => void; actionsDisabled: boolean; mayConfirm: boolean; onReturn: () => Promise<void>; onConfirm: () => void }) {
   const { L, lang } = usePrefs()
   const yesNo = (cur: boolean | null, on: (b: boolean) => void, label: string) => <span className="as-yn" role="group" aria-label={label}>
     <button type="button" className={`wm-chip${cur === true ? ' on ok' : ''}`} aria-pressed={cur === true} disabled={!edit} onClick={() => on(true)}>{L('হ্যাঁ', 'Yes')}</button>
@@ -271,12 +275,16 @@ function PersonLine({ p, v, date, edit, problem, onChange, actionsDisabled, mayC
   return <li className={`as-line${problem && edit ? ' todo' : ''}`}>
     <div className="as-head">
       <Who name={p.name} code={p.code} position={p.position} />
-      <span className="as-given">{p.mark
-        ? <><KindBadge k={p.mark.kind} /><small>{L('নিজে দিয়েছেন', 'gave')} · {fmtTime(p.mark.marked_at, lang)}</small>{p.mark.note && <small className="wm-wrap">“{p.mark.note}”</small>}</>
-        : <Badge tone="neutral">{L('নিজে দেননি', 'Gave nothing')}</Badge>}</span>
+      <span className="as-given">{sfcRow
+        ? <><Badge tone={SFC_ANSWER[sfcRow.answer].tone}>{L(SFC_ANSWER[sfcRow.answer].bn, SFC_ANSWER[sfcRow.answer].en)}</Badge>
+          {sfcRow.answer === 'leave' && <small>{sfcRow.leave_applied ? `${L('SFC আবেদন', 'SFC applied')} ${sfcRow.leave_applied_on ? fmtDay(sfcRow.leave_applied_on, lang) : ''}` : L('SFC আবেদন নেই', 'no SFC application')}</small>}
+          <small>{L('কর্মীর রিপোর্ট', 'staff report')} · {fmtTime(sfcRow.reported_at ?? p.mark?.marked_at ?? '', lang)}</small>{p.mark?.note && <small className="wm-wrap">“{p.mark.note}”</small>}</>
+        : p.mark
+        ? <><KindBadge k={p.mark.kind} /><small>{L('নিজে দিয়েছেন', 'gave')} · {fmtTime(p.mark.marked_at, lang)} · {L('SFC রিপোর্ট নেই', 'no SFC report')}</small>{p.mark.note && <small className="wm-wrap">“{p.mark.note}”</small>}</>
+        : <Badge tone="neutral">{L('SFC রিপোর্ট দেননি', 'No SFC report')}</Badge>}</span>
     </div>
 
-    {p.mark && <div className="as-row"><span className="as-k">{L('কর্মী যা দিয়েছেন — ঠিক আছে?', 'Is what they gave right?')}</span>
+    {p.mark && <div className="as-row"><span className="as-k">{L('কর্মীর রিপোর্ট — ঠিক আছে?', 'Is the staff report right?')}</span>
       {yesNo(v.manager_ok, b => onChange({ manager_ok: b }), L('ঠিক আছে কি না', 'Right or not'))}
       {v.manager_ok === false && <small className="muted">{L('সাবমিটের পর কর্মীর কাছে ব্যাখ্যা চাওয়া হবে', 'They are asked to explain after submitting')}</small>}</div>}
 

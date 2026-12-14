@@ -154,9 +154,9 @@ export const REASON_META: Record<ExplainReason, { bn: string; en: string }> = {
 }
 export const isPresentLike = (s: FinalStatus | null) => s === 'present' || s === 'late' || s === 'half_day'
 
-/** "Gave attendance online on Steadfast Courier?" for a present line: the manager's answer, else the person's own present mark, else not answered yet. */
-export const onlineAnswer = (p: SheetPerson, v: LineValue): boolean | null =>
-  v.online_marked ?? (isPresentLike(v.final_status) && p.mark?.kind === 'present' ? true : null)
+/** "Gave attendance online on Steadfast Courier (SFC)?" for a present line: the manager's answer only. The server prefills it from
+ *  the staff member's explicit SFC report (att_sfc_report); a plain "present" mark is never taken as SFC yes (#420). */
+export const onlineAnswer = (_p: SheetPerson, v: LineValue): boolean | null => v.online_marked ?? null
 
 /** What is still missing on a line — the manager's page makes every answer compulsory (the database also checks the main ones on submit: private.att_line_gap). */
 export function lineProblem(p: SheetPerson, v: LineValue, lang: 'bn' | 'en'): string | null {

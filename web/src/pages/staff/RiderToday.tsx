@@ -69,7 +69,7 @@ export function RiderToday(p: RiderTodayProps) {
 
   // Today's jobs, only the ones that apply today. Done/left drives the progress bar.
   const jobs = [
-    { key: 'att', label: L('হাজিরা', 'Attendance'), done: p.attDone, to: '/app/attendance?give=today' },
+    { key: 'att', label: L('হাজিরা', 'Attendance'), done: p.attDone, to: '/app/attendance?view=me' },
     ...(hk && !hk.on_leave ? [{ key: 'hk', label: L('পিকআপ ও রিটার্ন', 'Pickup & return'), done: !!entry && !returned, to: HK04 }] : []),
     ...(p.showAccounts && v.open.session_id ? [{ key: 'send', label: L('হিসাব পাঠানো', 'Count sent'), done: sent, to: '#rsend' }] : []),
   ]
@@ -92,7 +92,7 @@ export function RiderToday(p: RiderTodayProps) {
     : entry.status === 'approved' ? L('অনুমোদিত', 'Approved') : returned ? L('ফেরত এসেছে', 'Returned') : L('ম্যানেজারের অপেক্ষায়', 'Waiting for manager')
 
   const cards = [
-    !p.attDone && card('attendance', '/app/attendance?give=today', 'b', 'clock', L('হাজিরা দিন', 'Mark attendance'), p.attTitle),
+    !p.attDone && card('attendance', '/app/attendance?view=me', 'b', 'clock', L('হাজিরা দিন', 'Mark attendance'), p.attTitle),
     p.showAccounts && v.open.session_id && card('send', '#rsend', sent ? 'g' : 'b', 'cash',
       sent ? L('পাঠানো হিসাব দেখুন', 'View submissions') : L('হিসাব পাঠান', 'Send counts'),
       L('পিকআপ, ডেলিভারি ও টাকা', 'Pickup, delivery and cash')),

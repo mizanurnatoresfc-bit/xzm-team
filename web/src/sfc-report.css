@@ -1,0 +1,19 @@
+/* SFC হাজিরা রিপোর্ট (#420): staff form, history, and the manager / zonal summary. Prefix: sfc */
+.sfc .wf-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0}
+.sfc button.wf-opt.on{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary) inset}
+.sfc button.wf-opt:not(.yes):not(.no) .wf-opt-i{background:var(--info-bg, #e8f0fe);color:var(--info-fg, #1a56db)}
+.sfc-q{border:0;padding:0;margin:12px 0}
+.sfc-q legend{margin-bottom:6px}
+.sfc-form .as-bar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+.sfc-sum{margin:8px 0}
+.sfc-hist{list-style:none;margin:0;padding:0}
+.sfc-hist li{border-top:1px solid var(--line, #e5e7eb);padding:8px 0}
+.sfc-row{display:grid;grid-template-columns:90px minmax(0,1fr);gap:4px 12px;align-items:center}
+.sfc-row .sfc-v{grid-column:2;font-size:.875rem}
+.sfc-row .neg{color:var(--bad-fg)}
+.sfc-tbl td.num,.sfc-tbl th.num{text-align:right}
+.sfc-tbl td.bad{color:var(--bad-fg);font-weight:600}
+.sfc-tbl td.warn{color:var(--warn-fg, #b45309);font-weight:600}
+.sfc-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0}
+.sfc-mine{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px}
+@media (max-width:420px){.sfc-row{grid-template-columns:70px minmax(0,1fr)}}
