@@ -23,7 +23,7 @@ Safety built into `scripts/release-apply.sh` (tested locally, §5):
 - Only `supabase/migrations/<14-digit version>_<name>.sql` or `docs/<NAME>_ROLLBACK.sql`; any other path is refused.
 - Each file runs in **one transaction** with its history row. If it fails, nothing from it stays and later files don't start.
 - A migration already recorded (same version **or** same name) is refused, so nothing is applied twice.
-- Rehearsal can only target `127.0.0.1`; production only from GitHub Actions and never a local URL.
+- Rehearsal can only target a database on the runner itself (loopback or the private address of the isolated restore target); production only from GitHub Actions and never a local URL.
 - The Summary shows the **restore point** (R2 folder) of the backup taken minutes before.
 
 ### Rollback (two ways)

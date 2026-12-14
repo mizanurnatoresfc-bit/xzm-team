@@ -1,0 +1,25 @@
+name: Backup preflight tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/backup-supabase.sh'
+      - 'scripts/test-backup-preflight.sh'
+      - '.github/workflows/backup-preflight.yml'
+      - 'scripts/restore-test-supabase.sh'
+      - '.github/workflows/supabase-restore-only.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Syntax and offline credential-free regression
+        run: |
+          bash -n scripts/backup-supabase.sh
+          bash -n scripts/test-backup-preflight.sh
+          bash -n scripts/restore-test-supabase.sh
+          bash scripts/test-backup-preflight.sh
