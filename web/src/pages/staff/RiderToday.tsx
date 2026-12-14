@@ -53,10 +53,12 @@ export function RiderToday(p: RiderTodayProps) {
     return () => window.removeEventListener(RIDER_COUNT_CHANGED, onChange)
   }, [reload])
 
-  if (q.loading && !q.data) return <section className="rt" aria-busy="true" aria-label={L('লোড হচ্ছে', 'Loading')}>
+  if (q.loading) return <section className="rt" aria-busy="true" aria-label={L('লোড হচ্ছে', 'Loading')}>
     <div className="rt-sk rt-sk-sum" /><div className="rt-grid">{[0, 1, 2, 3].map(i => <div key={i} className="rt-sk rt-sk-card" />)}</div></section>
-  if (q.error && !q.data) return <section className="rt"><div className="rt-err" role="alert">
-    <Icon name="alert" size={18} /><span>{L('আজকের সারাংশ আনা যায়নি', "Could not load today's summary")}</span>
+  if (q.error) return <section className="rt"><div className="rt-err" role="alert">
+    <Icon name="alert" size={18} /><span>{q.data
+      ? L('আজকের সারাংশ আপডেট হয়নি', "Could not refresh today's summary")
+      : L('আজকের সারাংশ আনা যায়নি', "Could not load today's summary")}</span>
     <button type="button" className="rt-retry" onClick={() => void q.reload()}>{L('আবার চেষ্টা', 'Retry')}</button></div></section>
   const v = q.data
   if (!v) return null   // not a rider: nothing changes on the panel
