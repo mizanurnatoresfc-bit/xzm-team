@@ -45,12 +45,12 @@ export function ZoneFinal({ zone, onOpenHub }: { zone: string; onOpenHub: (hubId
     {q.error && !d ? <p className="da-error" role="alert">{wfFriendly(q.error)}</p> : null}
     {!d && !q.error ? <Loading /> : null}
     {d && <div className={q.loading ? 'wm-stale' : ''}>
-      <div className="hk02-counts" aria-label={L('জোনের দৈনিক সারাংশ', 'Daily zone summary')}>
-        <div><b>{n(d.hubs.reduce((sum, h) => sum + h.staff, 0))}</b><span>{L('মোট কর্মী', 'Total staff')}</span></div>
-        <div><b>{n(d.hubs.reduce((sum, h) => sum + h.given, 0))}</b><span>{L('নিজস্ব রিপোর্ট দিয়েছেন', 'Self-reports given')}</span></div>
-        <div><b>{n(d.hubs.reduce((sum, h) => sum + h.late, 0))}</b><span>{L('দেরিতে এসেছেন', 'Late arrivals')}</span></div>
-        <div><b>{n(d.hubs.reduce((sum, h) => sum + h.unauthorized, 0))}</b><span>{L('না জানিয়ে অনুপস্থিত', 'Unnotified absence')}</span></div>
-      </div>
+      <ul className="wm-sum" aria-label={L('জোনের দৈনিক সারাংশ', 'Daily zone summary')}>
+        <li><b>{n(d.hubs.reduce((sum, h) => sum + h.staff, 0))}</b> <span>{L('মোট কর্মী', 'Total staff')}</span></li>
+        <li><b>{n(d.hubs.reduce((sum, h) => sum + h.given, 0))}</b> <span>{L('নিজস্ব রিপোর্ট দিয়েছেন', 'Self-reports given')}</span></li>
+        <li><b>{n(d.hubs.reduce((sum, h) => sum + h.late, 0))}</b> <span>{L('দেরিতে এসেছেন', 'Late arrivals')}</span></li>
+        <li><b>{n(d.hubs.reduce((sum, h) => sum + h.unauthorized, 0))}</b> <span>{L('না জানিয়ে অনুপস্থিত', 'Unnotified absence')}</span></li>
+      </ul>
       <p className="muted small">{L('নিজস্ব রিপোর্টের সংখ্যা SFC অনলাইন হাজিরার নিশ্চিত সংখ্যা নয়।', 'Self-report counts are not confirmed SFC attendance counts.')}</p>
       <h3 className="wm-sub">{L('হাব অনুযায়ী ম্যানেজারের ফাইনাল খাতা', 'Final registers by hub')} — {fmtLong(date, lang)}</h3>
       <WmTable<ZoneDayHub> cols={cols} rows={d.hubs} rowKey={h => h.hub_id} onRow={open} grid title={L('ফাইনাল হাজিরা খাতা — হাব অনুযায়ী', 'Final registers by hub')}
