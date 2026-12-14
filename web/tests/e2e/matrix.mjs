@@ -22,9 +22,11 @@ export const MATRIX = [
 
   // The old HK-02 address needs hr.attendance.view (lib/navAccess.ts pagePermissions) and redirects to the hub's daily
   // register on /app/attendance (#420); staff and rider give their SFC report on /app/attendance?view=me instead.
-  { path: '/app/hub-registers/attendance', note: 'HK-02 → /app/attendance?view=hub: hub manager writes; staff/rider have no hr.attendance.view',
-    staff: { expect: 'closed' }, rider: { expect: 'closed' },
-    hub_mgr: { expect: 'open', write: true, saveLabel: SAVE } },
+  // The old address itself is only a redirect now, so the hub manager's write check runs on the one attendance page.
+  { path: '/app/hub-registers/attendance', note: 'HK-02 address: redirect only; staff/rider have no hr.attendance.view',
+    staff: { expect: 'closed' }, rider: { expect: 'closed' } },
+  { path: '/app/attendance?view=hub&tab=final', note: 'the one attendance page (#420): hub manager checks, corrects and saves the daily register',
+    hub_mgr: { expect: 'open', write: true, saveLabel: SAVE, orLocked: 'সাবমিট হয়েছে — খাতা লক' } },   // today's register may already be submitted by an earlier run
 
   // pickup-return is on the ALWAYS-open list (lib/navAccess.ts): the page opens for everyone and shows the entry boxes
   // only to someone on duty, so for staff the page renders (it must not show other hubs).
