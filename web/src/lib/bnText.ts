@@ -4,6 +4,7 @@
 // It changes only text on the screen — never form fields, data sent to the server, or downloaded Excel files.
 // Switching the app to English puts the original text back.
 import { supabase } from './supabase'
+import { cached } from './shellCache'
 
 const MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর']
 const bnDigits = (s: string) => s.replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[+d])
@@ -54,14 +55,22 @@ function restore(n: Text) {
   original.delete(n)
 }
 
-async function loadNames() {
+// P0 staging (13 Dec 2026): these two lists were read 64,000 times each for 13,700 page loads — once at start as a visitor
+// (row security returns nothing then), once more on the first sign-in event, and again on every return to the tab.
+// Now: only for a signed-in person, once per person, kept 30 minutes (post and role names change rarely).
+async function loadNames(user: string) {
   try {
-    const [p, r] = await Promise.all([
-      supabase.from('positions').select('name, name_bn'),
-      supabase.from('roles').select('name, name_bn'),
-    ])
+    const rows = await cached(`bn-names|${user}`, 30 * 60_000, async () => {
+      const [p, r] = await Promise.all([
+        supabase.from('positions').select('name, name_bn'),
+        supabase.from('roles').select('name, name_bn'),
+      ])
+      if (p.error) throw p.error
+      if (r.error) throw r.error
+      return [...(p.data ?? []), ...(r.data ?? [])] as Array<{ name: string | null; name_bn: string | null }>
+    }, true)
     const m = new Map<string, string>()
-    for (const x of [...(p.data ?? []), ...(r.data ?? [])] as Array<{ name: string | null; name_bn: string | null }>) {
+    for (const x of rows) {
       if (x.name && x.name_bn && x.name.trim() !== x.name_bn.trim() && /[A-Za-z]/.test(x.name)) m.set(x.name.trim(), x.name_bn.trim())
     }
     names = m
@@ -83,8 +92,8 @@ export function startBanglaText() {
   new MutationObserver(() => walk(document.body, bn() ? fix : restore))
     .observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] })
   if (bn()) walk(document.body, fix)
-  void loadNames()
-  supabase.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') void loadNames() })
+  // INITIAL_SESSION always arrives right after this line, with the stored login if there is one.
+  supabase.auth.onAuthStateChange((ev, session) => { if ((ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') && session) void loadNames(session.user.id) })
 }
 
 /** For tests: the same conversion as on screen. */
