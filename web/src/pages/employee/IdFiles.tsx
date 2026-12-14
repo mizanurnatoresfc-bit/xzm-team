@@ -47,9 +47,14 @@ export function IdFilesHome() {
   const a = access.data
   const open = (to: string) => pageLinkAllowed(to, { can, menu, menuUnavailable })
   const me = session?.user.id
-  const mine = (apps.data ?? []).filter(x => x.application.created_by === me && (x.application.status === 'draft' || x.application.status === 'returned'))
+  const [selectedHub, setSelectedHub] = useState('')
+  const drafts = (apps.data ?? []).filter(x => x.application.created_by === me && (x.application.status === 'draft' || x.application.status === 'returned'))
+  const visible = reqs.data ?? []
+  const hubIds = [...new Set([...drafts.map(x => x.employee.hub_id), ...visible.map(x => x.hub_id)]
+    .filter((id): id is string => !!id))].sort((left, right) => (o.names.hub[left] ?? left).localeCompare(o.names.hub[right] ?? right))
+  const mine = drafts.filter(x => !selectedHub || x.employee.hub_id === selectedHub)
   const [requestFilter, setRequestFilter] = useState<'all' | 'waiting' | 'done' | 'rejected'>('all')
-  const requests = reqs.data ?? []
+  const requests = visible.filter(x => !selectedHub || x.hub_id === selectedHub)
   const isWaiting = (x: IdRequest) => x.status === 'submitted' || x.status === 'processing'
   const waiting = requests.filter(isWaiting).length
   const approvedCount = requests.filter(x => x.status === 'done').length
@@ -76,6 +81,12 @@ export function IdFilesHome() {
     {access.error ? <p className="da-error" role="alert">{newIdFriendly(access.error)}</p> : !a ? <p className="muted" role="status">{L('লোড হচ্ছে…', 'Loading…')}</p> : <>
       <section className="panel" aria-label={L('আবেদনের সারসংক্ষেপ', 'Application overview')}>
         <h2>{L('আবেদনের সারসংক্ষেপ', 'Application overview')}</h2>
+        {(hubIds.length > 1 || selectedHub) && <Field label={L('আবেদনের হাব', 'Application hub')}>
+          <select style={{ width: '100%', minHeight: 44 }} value={selectedHub} onChange={e => { setSelectedHub(e.target.value); setRequestFilter('all') }}>
+            <option value="">{L('সব দৃশ্যমান হাব', 'All visible hubs')}</option>
+            {hubIds.map(id => <option key={id} value={id}>{o.names.hub[id] || id}</option>)}
+          </select>
+        </Field>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 8 }}>
           {[
             { label: L('আমার খসড়া', 'My drafts'), value: appsReady ? n(mine.filter(x => x.application.status === 'draft').length) : '—' },
@@ -91,12 +102,16 @@ export function IdFilesHome() {
       </section>
       <div className="idf-grid">
         {a.can.request_new && card(`${HOME}/new`, 'userplus', 'নতুন আইডি খুলুন', 'New ID Creation', '৭ ধাপের আবেদন · অটো সেভ', '7-step application · auto save', true)}
-        {open('/app/zonal/requests') && card('/app/zonal/requests', 'check', 'আবেদন যাচাই ও অনুমোদন', 'Applications & approval', waiting ? `${n(waiting)}টি অপেক্ষমাণ` : 'জোনাল ইনবক্স', waiting ? `${waiting} waiting` : 'Zonal inbox')}
+        {open('/app/zonal/requests') && card('/app/zonal/requests', 'check', 'আবেদন যাচাই ও অনুমোদন', 'Applications & approval', 'জোনাল ইনবক্স', 'Zonal inbox')}
         {card(`${HOME}/files`, 'file', 'কর্মীর ফাইল', 'Employees Files', 'নতুন আইডির ফাইল, ছবি, NID — দেখা · ডাউনলোড · শেয়ার', 'New ID files, photos, NID — view · download · share')}
         {open('/app/staff/list') && card('/app/staff/list', 'users', 'Active · Inactive · Transfer', 'Active · Inactive · Transfer', 'বিদ্যমান কর্মী তালিকা থেকে', 'From the existing staff list')}
         {open('/app/employee/records') && card('/app/employee/records', 'log', 'সম্পন্ন কাজের রেকর্ড', 'Completed work', 'Active / Inactive / Transfer-এর ফাইল', 'Active / Inactive / Transfer files')}
         {a.can.company_format && open('/app/employee/formats/download') && card('/app/employee/formats/download', 'xls', 'কোম্পানি ফরম্যাট সংগ্রহ', 'Company Format Download', 'মূল কলামের Excel (শুধু জোনাল)', 'Original-column Excel (zonal only)')}
         {a.can.company_format && open('/app/employee/formats') && card('/app/employee/formats', 'form', 'ফরমেট স্টুডিও', 'Format Studio', 'টেমপ্লেট, কলাম ম্যাপিং, ভার্সন', 'Templates, column mapping, versions')}
+        {open('/app/manpower') && card('/app/manpower', 'users', 'লোক লাগবে / লোক আছে', 'Staffing needs', 'চাহিদা ও প্রার্থী দেখুন', 'Requests and candidates')}
+        {open('/app/employee/requests') && card('/app/employee/requests', 'log', 'আবেদন ও আমার লোক', 'Requests and referrals', 'আবেদনের অবস্থা দেখুন', 'Track requests')}
+        {open('/app/employee/referrals') && card('/app/employee/referrals', 'users', 'রেফারেন্সের হিসাব', 'Referral summary', 'কে কাকে এনেছেন', 'Referred employees')}
+        {open('/app/references') && card('/app/references', 'users', 'রেফারেন্স তালিকা', 'References', 'নাম বা নম্বর দিয়ে খুঁজুন', 'Search by name or phone')}
       </div>
       {apps.error || reqs.error ? <p className="da-error" role="alert">{newIdFriendly(apps.error || reqs.error)} <button type="button" onClick={() => { void apps.reload(); void reqs.reload() }}>{L('আবার চেষ্টা করুন', 'Retry')}</button></p> : null}
       {mine.length > 0 && <section className="panel"><h2>{L('আমার অসম্পূর্ণ আবেদন', 'My unfinished applications')} <span className="count-pill">{n(mine.length)}</span></h2>
