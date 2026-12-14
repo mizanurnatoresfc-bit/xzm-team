@@ -73,6 +73,8 @@ export function AttendanceBook() {
   const closedN = book.days.filter(d => d.state === 'closed').length
   const dayOf = (iso: IsoDate) => book.days.find(d => d.date === iso) ?? null
   const sheetDay = sheet ? dayOf(sheet) : null
+  const todayRow = book.month === thisMonth && !mismatch ? dayOf(book.today) : null
+  const todayEditable = todayRow && canGive(book, todayRow) && (todayRow.state === 'missing' || todayRow.state === 'returned' || (todayRow.state === 'waiting' && !todayRow.application_id))
 
   const after = async (msg: string) => { setSheet(null); await q.reload(); announceWfChange(); toast(msg) }
   const openDay = (d: BookDay) => { rows.current[d.date]?.scrollIntoView({ block: 'center', behavior: scrollBehavior() }); setSheet(d.date) }
@@ -101,6 +103,14 @@ export function AttendanceBook() {
       : { cls: 'off', t: L('এই মাসের বই বন্ধ', "This month's book is closed") }
 
   return <div className="wf-bk">
+    {todayRow && <section className="panel wf-bk-top" aria-label={L('আজকের রিপোর্ট', "Today's report")}>
+      <div className="wf-bk-head">
+        <div><h2>{L('আজকের রিপোর্ট', "Today's report")}</h2><p className="muted small">{longDate(book.today, lang)}</p></div>
+        <Badge tone={STATE_META[todayRow.state].tone}>{L(STATE_META[todayRow.state].bn, STATE_META[todayRow.state].en)}</Badge>
+      </div>
+      {todayEditable && <button type="button" className="wf-bk-btn" onClick={() => openDay(todayRow)}>{todayRow.state === 'returned' ? L('সংশোধন করে জমা দিন', 'Correct and submit') : todayRow.state === 'waiting' ? L('রিপোর্ট দেখুন / বদলান', 'View / change report') : L('আজকের রিপোর্ট দিন', "Give today's report")}</button>}
+      <p className="muted small">{L('বর্তমান উপস্থিতি রিপোর্ট। SFC-এর অনলাইন হাজিরা আলাদাভাবে ম্যানেজার যাচাই করেন।', 'Current presence report. SFC online attendance is checked separately by the manager.')}</p>
+    </section>}
     {/* ---- header: month, archive picker, status, summary */}
     <section className="wf-bk-top" aria-label={L('এই মাসের সারাংশ', 'Summary of the month')}>
       <div className="wf-bk-head">
