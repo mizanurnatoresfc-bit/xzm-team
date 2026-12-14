@@ -16,7 +16,7 @@ export const BUCKET_WORD: Record<Bucket, { bn: string; en: string; tone: 'warn' 
 /** One thing waiting for a decision, whatever book it came from. */
 export type Item = {
   key: string                         // `${kind}:${id}` — unique across kinds
-  kind: 'rider' | 'bill'
+  kind: 'rider' | 'bill' | 'limit'   // limit = a sheet expense above its writer's limit, waiting for the zone's approver
   id: string
   hub_id: string
   who: string                         // the person who sent it
@@ -28,6 +28,7 @@ export type Item = {
   evidence: string | null             // storage path of the bill photo / memo
   detail: Array<[string, string]>     // label → value, shown before deciding
   session_id?: string                 // rider lines: the khata they wait in
+  own?: boolean                       // the caller wrote it: someone else must decide (shown, not selectable)
 }
 
 export const itemKey = (kind: Item['kind'], id: string) => `${kind}:${id}`
@@ -36,7 +37,7 @@ export const itemKey = (kind: Item['kind'], id: string) => `${kind}:${id}`
 export function selectionTotal(items: readonly Item[], picked: ReadonlySet<string>): { count: number; amount: number; riders: number; bills: number } {
   let count = 0, amount = 0, riders = 0, bills = 0
   for (const it of items) {
-    if (!picked.has(it.key)) continue
+    if (!picked.has(it.key) || it.own) continue
     count++; amount += Number(it.amount) || 0
     if (it.kind === 'rider') riders++; else bills++
   }

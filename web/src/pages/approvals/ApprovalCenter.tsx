@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { Icon } from '../../components/Icon'
-import { da, dateBn, num, todayDhaka, type Category, type Claim, type DaHub, type SessionRow } from '../../lib/dailyAccounts'
+import { da, dateBn, num, todayDhaka, type Category, type Claim, type DaHub, type PendingExpense, type SessionRow } from '../../lib/dailyAccounts'
 import { dashboard } from '../../lib/dashboard'
 import { myEmployeeId } from '../../lib/myEmployee'
 import { usePrefs } from '../../lib/prefs'
@@ -37,7 +37,8 @@ export function ApprovalCenter() {
   const { L } = usePrefs()
   const hubs = useLoad(() => da.myHubs(), [])
   const list = hubs.data ?? []
-  const manager = list.some(h => h.can_submit)
+  // hub manager (writes the khata) or the zone's approver (verifies sheets, decides over-limit expenses)
+  const manager = list.some(h => h.can_submit || h.can_verify)
   const zonal = list.some(h => h.can_verify) || new Set(list.map(h => h.zone_id)).size > 1 || list.length > 3
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab') as Tab | null
@@ -82,7 +83,7 @@ function ApproveTab({ hubs, zonal, cats }: { hubs: DaHub[]; zonal: boolean; cats
   const d = useLoad(async () => {
     if (!uid) return null
     const since = new Date(Date.parse(today + 'T00:00:00+06:00')).toISOString()
-    const [riders, bills, decided, ridersDone, other, sheets] = await Promise.all([
+    const [riders, bills, decided, ridersDone, other, sheets, limits] = await Promise.all([
       supabase.from('da_rider_lines')
         .select('id, session_id, hub_id, rider_name, employee_code, pickup_qty, delivery_qty, amount, seq, office_deposit, created_at, remarks')
         .eq('created_by', uid).eq('source', 'rider').is('accepted_at', null).is('removed_at', null).order('created_at').limit(300)
@@ -98,8 +99,9 @@ function ApproveTab({ hubs, zonal, cats }: { hubs: DaHub[]; zonal: boolean; cats
         .then(r => { fail(r); return (r.data ?? []) as Array<{ amount: number; accepted_at: string | null; removed_at: string | null }> }),
       dashboard.approvals(can).catch(() => ({ apps: -1, leave: -1, sheets: -1, hrreq: -1 })),
       canVerify ? da.list(addDaysIso(today, -31), today, null, null, 'submitted').catch(() => [] as SessionRow[]) : Promise.resolve([] as SessionRow[]),
+      canVerify ? da.pendingApprovals() : Promise.resolve([] as PendingExpense[]),
     ])
-    return { riders, bills, decided, ridersDone, other, sheets }
+    return { riders, bills, decided, ridersDone, other, sheets, limits }
   }, [uid, today, canVerify])
 
   // riders and staff keep sending through the day: look again every two minutes while the page is on screen
@@ -122,7 +124,17 @@ function ApproveTab({ hubs, zonal, cats }: { hubs: DaHub[]; zonal: boolean; cats
         [L('বিল নম্বর', 'Bill no.'), x.bill_no ?? ''], [L('রেফারেন্স', 'Reference'), x.reference_name ?? ''],
         [L('মন্তব্য', 'Note'), x.remarks ?? ''], [L('জমা নম্বর', 'Claim no.'), n(x.no)],
       ] as Array<[string, string]>).filter(([, val]) => val) }))
-    return [...r, ...b].sort((a, z) => a.at.localeCompare(z.at))
+    const x: Item[] = v.limits.map(e => ({ key: itemKey('limit', e.id), kind: 'limit', id: e.id, hub_id: e.hub_id, session_id: e.session_id,
+      who: e.by_name ?? '—', code: e.by_code, book: L('সীমার বেশি খরচ', 'Over the limit'),
+      what: `${catName(e.category)} · ${e.name}`, amount: Number(e.amount), at: e.created_at, evidence: e.attachment_path ?? e.claim_file,
+      own: e.mine,
+      detail: ([
+        [L('খাতার তারিখ', 'Sheet date'), dateBn(e.date)],
+        [L('লেখকের সীমা', 'Writer’s limit'), e.limit == null ? '' : tk(e.limit)],
+        [L('কার জন্য', 'For'), e.employee ?? ''], [L('রেফারেন্স', 'Reference'), e.reference ?? ''],
+        [L('ভাউচার', 'Voucher'), e.voucher ?? ''], [L('মন্তব্য', 'Note'), e.remarks ?? ''],
+      ] as Array<[string, string]>).filter(([, val]) => val) }))
+    return [...r, ...b, ...x].sort((a, z) => a.at.localeCompare(z.at))
   }, [d.data, cats]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [hubPick, setHubPick] = useState<string>('')
@@ -155,6 +167,7 @@ function ApproveTab({ hubs, zonal, cats }: { hubs: DaHub[]; zonal: boolean; cats
       for (const it of list) {
         setProgress(`${n(ok + 1)}/${n(list.length)}`)
         if (it.kind === 'rider') await da.riderAccept(it.id, approve, approve ? null : why)
+        else if (it.kind === 'limit') await da.expenseApprove(it.id, approve, approve ? null : why)
         else if (approve) await da.addClaim(it.id, await sheetOf(it.hub_id))
         else await da.rejectClaim(it.id, why)
         ok++
@@ -183,9 +196,10 @@ function ApproveTab({ hubs, zonal, cats }: { hubs: DaHub[]; zonal: boolean; cats
     ['/app/accounts/daily', v.other.sheets, L('হিসাব খাতা যাচাই', 'Daily sheets to check'), 'ledger'],
     ['/app/employee/requests?tab=list', v.other.hrreq, L('কর্মী ব্যবস্থাপনা রিকুয়েস্ট', 'Employee requests'), 'users'],
   ] as Array<[string, number, string, string]>).filter(r => r[1] > 0)
-  const allOn = shown.length > 0 && shown.every(i => picked.has(i.key))
+  const pickable = shown.filter(i => !i.own)
+  const allOn = pickable.length > 0 && pickable.every(i => picked.has(i.key))
   const toggle = (k: string) => setPicked(p => { const x = new Set(p); if (x.has(k)) x.delete(k); else x.add(k); return x })
-  const chosen = shown.filter(i => picked.has(i.key))
+  const chosen = shown.filter(i => picked.has(i.key) && !i.own)
 
   return <>
     <section className="apc-kpis" aria-label={L('আজকের চিত্র', 'Today')}>
@@ -208,8 +222,8 @@ function ApproveTab({ hubs, zonal, cats }: { hubs: DaHub[]; zonal: boolean; cats
 
     {shown.length === 0 ? <div className="apc-clear"><Icon name="check" size={28} /><b>{L('সব পরিষ্কার — কিছু অপেক্ষায় নেই', 'All clear — nothing waiting')}</b></div> : <>
       <div className="apc-selall">
-        <label><input type="checkbox" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(shown.map(i => i.key)))} />
-          {L(`সব বাছাই (${n(shown.length)}টি)`, `Select all (${shown.length})`)}</label>
+        <label><input type="checkbox" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(pickable.map(i => i.key)))} />
+          {L(`সব বাছাই (${n(pickable.length)}টি)`, `Select all (${pickable.length})`)}</label>
         <span className="muted small">{L('একটি একটি করে, বা কয়েকটি বেছে একসাথে', 'One by one, or pick several together')}</span>
       </div>
       <ul className="apc-list">{shown.map(it => <ItemCard key={it.key} it={it} hub={hubName.get(it.hub_id) ?? ''} showHub={perHub.length > 1}
@@ -278,7 +292,7 @@ function ItemCard({ it, hub, showHub, current, picked, onPick, busy, onApprove, 
     try { setImg({ url: await da.fileUrl(it.evidence), pdf: /\.pdf$/i.test(it.evidence) }) } catch (e) { setImgErr(e) }
   }
   return <li className={`apc-item${picked ? ' picked' : ''}`} data-kind={it.kind}>
-    <label className="apc-pick"><input type="checkbox" checked={picked} onChange={onPick} aria-label={L('বাছাই', 'Select')} /></label>
+    <label className="apc-pick">{!it.own && <input type="checkbox" checked={picked} onChange={onPick} aria-label={L('বাছাই', 'Select')} />}</label>
     <div className="apc-body">
       <div className="apc-top">
         <span className="apc-who"><b>{it.who}</b><small>{it.code ? `#${n(it.code)}` : ''}{showHub && hub ? <> · <span className={current ? 'hub-mark' : ''}>{hub}</span></> : ''}</small></span>
@@ -287,14 +301,15 @@ function ItemCard({ it, hub, showHub, current, picked, onPick, busy, onApprove, 
       <div className="apc-what"><span className="apc-book">{it.book}</span> {it.what}</div>
       <div className="apc-links">
         {it.evidence ? <button type="button" className="link" onClick={() => void (img ? setImg(null) : showEvidence())}><Icon name="image" size={16} />{img ? L('প্রমাণ বন্ধ', 'Hide proof') : L('প্রমাণ দেখুন', 'See proof')}</button>
-          : it.kind === 'bill' ? <span className="muted small">{L('ছবি/মেমো নেই', 'No photo/memo')}</span> : null}
+          : it.kind !== 'rider' ? <span className="muted small">{L('ছবি/মেমো নেই', 'No photo/memo')}</span> : null}
         {it.detail.length > 0 && <button type="button" className="link" onClick={() => setOpen(o => !o)}><Icon name="eye" size={16} />{open ? L('কম দেখুন', 'Less') : L('বিস্তারিত', 'Details')}</button>}
       </div>
       {open && <dl className="apc-detail">{it.detail.map(([k, val]) => <div key={k}><dt>{k}</dt><dd>{val}</dd></div>)}</dl>}
       <ErrorNote error={imgErr} />
       {img && (img.pdf ? <a href={img.url} target="_blank" rel="noopener noreferrer" className="btn-link">{L('পিডিএফ খুলুন', 'Open PDF')}</a>
         : <a href={img.url} target="_blank" rel="noopener noreferrer"><img className="apc-img" src={img.url} alt={L('বিলের ছবি', 'Bill photo')} loading="lazy" /></a>)}
-      {back ? <div className="apc-backbox">
+      {it.own ? <p className="muted small apc-own">{L('এটি আপনার নিজের লেখা — জোনের অন্য অনুমোদনকারী সিদ্ধান্ত দেবেন।', 'You wrote this — another approver of the zone decides it.')}</p>
+        : back ? <div className="apc-backbox">
         <input autoFocus placeholder={L('ফেরতের কারণ লিখুন', 'Write the reason')} value={why} onChange={e => setWhy(e.target.value)} />
         <div className="apc-acts">
           <button type="button" className="secondary apc-big" onClick={() => { setBack(false); setWhy('') }}>{L('থাক', 'Cancel')}</button>

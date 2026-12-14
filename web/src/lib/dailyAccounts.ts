@@ -234,6 +234,17 @@ export type Claim = {
   status?: 'submitted' | 'added' | 'rejected' | 'withdrawn'; review_note?: string | null; created_at: string
 }
 
+/** A sheet expense above its writer's limit, waiting for a decision (da_pending_approvals). */
+export type PendingExpense = {
+  id: string; session_id: string; date: string; hub_id: string; hub: string; name: string; category: string; amount: number
+  by: string | null; by_name: string | null; by_code: string | null; employee: string | null; limit: number | null
+  reference: string | null; remarks: string | null; bill: boolean; attachment_path: string | null; claim_file: string | null
+  voucher: string | null; created_at: string; mine: boolean
+}
+/** A spending limit (da_approval_rules). */
+export type ApprovalRule = { id: string; zone_id: string | null; hub_id: string | null; user_id: string | null; position_id: string | null
+  self_limit: number; note: string | null; status: 'active' | 'inactive'; updated_at: string }
+
 export type RefPerson = { name: string; phone?: string; position?: string }
 
 export type ReportKind = 'hub_daily' | 'rider' | 'employee_expense' | 'merchant_payment' | 'transport_expense'
@@ -353,6 +364,17 @@ export const da = {
   addClaim: (claim: string, session: string, note?: string) =>
     rpc<string>('da_claim_add', { p_claim: claim, p_session: session, p_note: note ?? null }),
   rejectClaim: (claim: string, note: string) => rpc<void>('da_claim_reject', { p_claim: claim, p_note: note }),
+  // An expense above the writer's own limit waits for an approver (da.sheet.approve) — sheet expenses, not staff claims.
+  pendingApprovals: (zone?: string | null, hub?: string | null) =>
+    rpc<PendingExpense[]>('da_pending_approvals', { p_zone: zone ?? null, p_hub: hub ?? null }),
+  expenseApprove: (expense: string, approve: boolean, note?: string | null) =>
+    rpc<void>('da_expense_approve', { p_expense: expense, p_approve: approve, p_note: note ?? null }),
+  /** Who may spend how much without approval: one person, a position, a hub or a zone (the most exact rule wins). */
+  approvalRuleSave: (r: { limit: number; user?: string | null; position?: string | null; zone?: string | null; hub?: string | null
+                         note?: string | null; status?: 'active' | 'inactive'; id?: string | null }) =>
+    rpc<string>('da_approval_rule_save', { p_self_limit: r.limit, p_user: r.user ?? null, p_position: r.position ?? null,
+      p_zone: r.zone ?? null, p_hub: r.hub ?? null, p_breakdown_required: true, p_note: r.note ?? null,
+      p_status: r.status ?? 'active', p_id: r.id ?? null }),
   makeVoucher: (expense: string) => rpc<string>('da_make_voucher', { p_expense: expense }),
   // ---- accounts centre, bank slips, history ----
   centerOverview: (date?: string | null) => rpc<CenterRow[]>('da_center_overview', { p_date: date ?? null }),

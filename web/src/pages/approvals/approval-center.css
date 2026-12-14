@@ -122,3 +122,5 @@
   .apc-acts .apc-sel { flex: 1 1 100%; }
   .apc-kpi b { font-size: 1.2rem; }
 }
+.apc-item[data-kind=limit] .apc-book { background: var(--warn-bg); color: var(--warn-fg); }
+.apc-own { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--th, rgba(0,0,0,.04)); }

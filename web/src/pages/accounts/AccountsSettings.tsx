@@ -7,6 +7,7 @@ import { AccountsShell, Field, ErrorNote, Badge, Modal, useLoad, useToast } from
 import { BankChargeCard, LayoutCard } from './sheetTools'
 import { HubCollectorsCard } from './sheetFlow'
 import { VoucherCard } from './voucherSettings'
+import { LimitRulesCard } from './limitRules'
 
 // Zonal / Accounts settings for Daily Accounts. Every change is validated and audited in the database.
 export function AccountsSettings() {
@@ -85,6 +86,7 @@ export function AccountsSettings() {
 
     <VoucherCard value={st.data?.['da.voucher']} billOver={s['da.bill_upload'].required_over}
       onSave={async v => { set('da.voucher', v); setErr(null); try { await da.configure('da.voucher', v); toast('ভাউচারের নিয়ম সংরক্ষিত'); await st.reload() } catch (e) { setErr(e) } }} />
+    <LimitRulesCard onSaved={toast} />
     <div className="da-grid2">
       <RefPeopleCard list={s['da.reference_people'] ?? []}
         onSave={async r => { set('da.reference_people', r); setErr(null); try { await da.configure('da.reference_people', r); toast('রেফারেন্স তালিকা সংরক্ষিত'); await st.reload() } catch (e) { setErr(e) } }} />

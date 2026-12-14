@@ -51,6 +51,11 @@ function freshDb() {
       { id: 's1', no: 1, hub_id: 'h1', hub_name: 'DEMO Hub', zone_id: 'z1', zone_name: 'DEMO Zone', account_date: today, status: 'open', started_by_name: 'DEMO Manager', started_at: at(1), submitted_by_name: null, submitted_at: null, verified_by_name: null, verified_at: null, riders: 2, delivery: 35, pickup: 3, amount: 6950, due: 0, mobile_banking: 0, merchant_cash: 0, expense: 0 },
       { id: 's2', no: 2, hub_id: 'h2', hub_name: 'DEMO Hub 2', zone_id: 'z1', zone_name: 'DEMO Zone', account_date: today, status: 'submitted', started_by_name: 'Hub2 Manager', started_at: at(1), submitted_by_name: 'Hub2 Manager', submitted_at: at(6), verified_by_name: null, verified_at: null, riders: 5, delivery: 80, pickup: 9, amount: 15400, due: 0, mobile_banking: 0, merchant_cash: 0, expense: 610 },
     ],
+    // over-limit expenses written into a hub khata, waiting for someone with da.sheet.approve in the zone
+    limits: [
+      { id: 'x1', session_id: 's2', date: today, hub_id: 'h2', hub: 'DEMO Hub 2', name: 'জেনারেটর তেল', category: 'fuel', amount: 1800, by: 'u2', by_name: 'Hub2 Manager', by_code: '6001', employee: null, limit: 500, reference: null, remarks: 'বিদ্যুৎ ছিল না', bill: 'F-12', attachment_path: null, claim_file: 'claims/e8/fuel.jpg', voucher: null, breakdown: null, created_at: at(5), mine: false, state: 'pending' },
+      { id: 'x2', session_id: 's1', date: today, hub_id: 'h1', hub: 'DEMO Hub', name: 'ভ্যান ভাড়া', category: 'conveyance', amount: 900, by: 'z9', by_name: 'DEMO Zonal', by_code: '9001', employee: null, limit: 500, reference: null, remarks: null, bill: null, attachment_path: null, claim_file: null, voucher: null, breakdown: null, created_at: at(6), mine: true, state: 'pending' },
+    ],
     calls: [],
   }
 }
@@ -97,6 +102,16 @@ async function open(browser, viewport, role, db, path) {
       assert.ok(l && l.state === 'wait')
       if (!p_accept) assert.ok(p_note && p_note.trim(), 'a return carries its reason')
       l.state = p_accept ? 'acc' : 'back'; l[p_accept ? 'accepted_at' : 'removed_at'] = new Date().toISOString(); return j(null)
+    }
+    if (rpc === 'da_pending_approvals') {
+      assert.ok(R.perms.includes('da.sheet.approve'), 'only an approver asks for over-limit expenses')
+      return j(db.limits.filter(x => x.state === 'pending'))
+    }
+    if (rpc === 'da_expense_approve') {
+      const { p_expense, p_approve, p_note } = body(); const x = db.limits.find(e => e.id === p_expense)
+      assert.ok(x && x.state === 'pending' && !x.mine, 'never your own over-limit expense')
+      if (!p_approve) assert.ok(p_note && p_note.trim(), 'a return carries its reason')
+      x.state = p_approve ? 'approved' : 'rejected'; return j(null)
     }
     if (rpc === 'da_start_session') return j('snew')
     if (rpc === 'da_list_sessions') {
@@ -215,11 +230,26 @@ try {
     const bg = await page.locator('.apc-hubs button.is-current').evaluate(e => getComputedStyle(e).backgroundColor)
     assert.equal(bg, 'rgb(254, 240, 138)', 'yellow marker')
     assert.match(await page.locator('.apc-sheets').innerText(), /DEMO Hub 2/, 'manager sheet to verify')
+    // over-limit expenses come into the same list
+    const lim = page.locator('.apc-list > li[data-kind=limit]')
+    assert.equal(await lim.count(), 2, 'both over-limit expenses listed')
+    const own = lim.filter({ hasText: 'ভ্যান ভাড়া' })
+    assert.equal(await own.getByRole('button', { name: 'অনুমোদন', exact: true }).count(), 0, 'no decision on your own over-limit expense')
+    assert.equal(await own.locator('input[type=checkbox]').count(), 0, 'and it cannot be picked')
+    assert.match(await own.innerText(), /আপনার নিজের লেখা/)
     await shot(page, '06-zonal-hubwise')
+    const fuel = lim.filter({ hasText: 'জেনারেটর তেল' })
+    assert.match(await fuel.innerText(), /১,৮০০/)
+    await fuel.getByRole('button', { name: 'ফেরত', exact: true }).click()
+    await fuel.locator('input').last().fill('মেমো লাগবে')
+    await shot(page, '06b-zonal-over-limit-return')
+    await fuel.getByRole('button', { name: 'ফেরত দিন' }).click()
+    await lim.filter({ hasText: 'জেনারেটর তেল' }).waitFor({ state: 'detached' })
+    assert.deepEqual(db.calls.filter(c => c[0] === 'da_expense_approve').map(c => c[1]), [{ p_expense: 'x1', p_approve: false, p_note: 'মেমো লাগবে' }])
     await hubs.filter({ hasText: 'DEMO Hub 2' }).click()
     assert.equal(await page.locator('.apc-list > li').count(), 1)
-    await page.locator('.apc-list > li').getByRole('button', { name: 'অনুমোদন', exact: true }).click()
-    await page.locator('.apc-done').waitFor()
+    await page.locator('.apc-list > li').first().getByRole('button', { name: 'অনুমোদন', exact: true }).click()
+    await page.locator('.apc-list > li').first().waitFor({ state: 'detached' })
     assert.deepEqual(db.calls.filter(c => c[0] === 'da_start_session').map(c => c[1].p_hub), ['h2'], 'DEMO Hub 2 had no open khata today: opened first')
     await page.goto(BASE + '/app/approvals?tab=report')
     await page.locator('.apc-sec').first().waitFor()

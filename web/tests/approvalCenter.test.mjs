@@ -18,6 +18,11 @@ test('selection total counts only picked items, splits rider and bill', () => {
   assert.equal(itemKey('rider', '1') === itemKey('bill', '1'), false, 'a rider line and a bill with the same id are different keys')
 })
 
+test('an over-limit expense the caller wrote is never part of a selection (someone else decides it)', () => {
+  const items = [item('limit', 'x', 'h1', 1200), { ...item('limit', 'y', 'h1', 900), own: true }]
+  assert.deepEqual(selectionTotal(items, new Set(['limit:x', 'limit:y'])), { count: 1, amount: 1200, riders: 0, bills: 1 })
+})
+
 test('prune drops keys decided elsewhere', () => {
   const items = [item('bill', 'a', 'h', 1)]
   assert.deepEqual([...prune(new Set(['bill:a', 'bill:gone']), items)], ['bill:a'])
@@ -79,7 +84,7 @@ test('month totals per day and per hub', () => {
 test('the page opens for everybody; it reuses the existing approval functions and adds no new RPC', () => {
   assert.equal(linkAllowed('/app/approvals', { can: () => false, menu: ['/app'] }), true, 'a role limited to the home page still opens it')
   const page = src('pages/approvals/ApprovalCenter.tsx')
-  for (const call of ['da.riderAccept(', 'da.addClaim(', 'da.rejectClaim(', 'da.saveClaim(', 'da.myClaims(', 'da.list(']) assert.ok(page.includes(call), call)
+  for (const call of ['da.riderAccept(', 'da.expenseApprove(', 'da.pendingApprovals(', 'da.addClaim(', 'da.rejectClaim(', 'da.saveClaim(', 'da.myClaims(', 'da.list(']) assert.ok(page.includes(call), call)
   assert.equal(/supabase\.rpc\(/.test(page), false, 'no direct RPC: only the shared da.* calls')
   assert.equal(/\.(insert|update|upsert)\(|'\)\.delete\(/.test(page), false, 'no direct table writes')
   assert.ok(src('App.tsx').includes('path="/app/approvals"'))
