@@ -11,6 +11,7 @@ import { useLiveLoad, wfFriendly } from '../../lib/workforce'
 import { Badge, Field, Stat, useLoad, useToast } from '../accounts/ui'
 import { Empty, Loading, Section, Who, fmtDay, fmtStamp, fmtTime } from './shared'
 import '../../morning.css'
+import { backgroundOk } from '../../lib/supabase'
 
 const TYPED: TypedState[] = ['present', 'absent', 'unknown']
 
@@ -26,7 +27,7 @@ export function MorningTab({ hubId }: { hubId: string }) {
   const dueAt = form ? Date.parse(form.due) : 0
 
   useEffect(() => {
-    const refresh = () => { if (document.visibilityState === 'visible') void reload() }
+    const refresh = () => { if (backgroundOk()) void reload() }
     const poll = window.setInterval(refresh, 60_000)
     document.addEventListener('visibilitychange', refresh)
     return () => {
