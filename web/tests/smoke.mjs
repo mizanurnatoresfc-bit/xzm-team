@@ -1588,10 +1588,11 @@ try {
         && await inPanel('accounts', 'নতুন ভাউচার') === 1 && await inPanel('accounts', 'হিসাব সেটিংস') === 0,
         `${size}: a hub manager has no staff or manager panel; the zonal pages they may open are plain main rows`)
       if (process.env.SHOTS && size === 'pc') await page.locator('.side').screenshot({ path: `${process.env.SHOTS}/menu-manager.png` })
-      { const dl = page.locator('.apk-card'); await dl.waitFor({ timeout: 5000 }).catch(() => {})
-        check(await dl.count() === 1 && await dl.locator('input').count() === 0 && await dl.locator('button').count() === 4,
-          `${size}: the dashboard ends with the Android app card (download, WhatsApp, share, copy link)`)
-        if (process.env.SHOTS) await dl.screenshot({ path: `${process.env.SHOTS}/${size}-app-download.png` }) }
+      { const dl = page.locator('footer:has(button[title="Download APK"])'); await dl.waitFor({ timeout: 5000 }).catch(() => {})
+        check(await dl.count() === 1 && await dl.isVisible() && await dl.locator('input').count() === 0 && await dl.locator('button').count() === 4
+          && await dl.locator('button[title="WhatsApp"]').count() === 1 && await page.locator('.apk-card').count() === 0,
+          `${size}: app home shows one compact Android APK footer with four actions, not the old card`)
+        if (process.env.SHOTS && await dl.count() === 1) await dl.screenshot({ path: `${process.env.SHOTS}/${size}-app-download.png` }) }
       permsNow = ['ops.pickup_as_rider.create', 'ops.route.view', 'org.hub.view', 'nodi.assistant.view']
       await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp')
       await page.waitForSelector('.sp-hero')
@@ -2083,7 +2084,7 @@ try {
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
     await page.waitForFunction(() => document.querySelector('.sp')?.textContent?.includes('১ জন'), null, { timeout: 5000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-panel.png`, fullPage: true })
-    check(await page.locator('.apk-card').count() === 1, `${size}: the staff panel ends with the Android app card`)
+    check(await page.locator('footer:has(button[title="Download APK"]), .apk-card').count() === 0, `${size}: the staff panel has no APK footer or old download card`)
     { const sp = await page.locator('.sp').innerText()
       // Today's attendance is not given yet, so it comes first; the rest keep the owner's order.
       const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => sp.indexOf(x))
