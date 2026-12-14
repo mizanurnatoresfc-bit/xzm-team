@@ -41,3 +41,12 @@ function filterActions(actions: readonly WorkbenchAction[], layout: MenuLayout, 
     .sort((x, y) => (x.o?.order ?? x.index) - (y.o?.order ?? y.index) || x.index - y.index)
     .map(({ a, o }) => ({ ...a, bn: o?.bn || a.bn, en: o?.en || a.en, icon: validIcon(o?.icon) ? o.icon : a.icon }))
 }
+
+/** Four-tab presentation, no permission or route changes. My work uses the existing menu drawer. */
+export function smartMobileSection(pathname: string, level: 0 | 1 | 2): 'home' | 'work' | 'notifications' | 'profile' {
+  const p = pathname.replace(/\/+$/, '')
+  if (p === '/app' || (level === 0 && p === '/app/staff')) return 'home'
+  if (p === '/app/notifications' || p.startsWith('/app/notifications/')) return 'notifications'
+  if (p === '/app/me' || p.startsWith('/app/me/')) return 'profile'
+  return 'work'
+}
