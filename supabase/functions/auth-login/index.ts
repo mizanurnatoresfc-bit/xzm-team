@@ -4,7 +4,8 @@
 // employee ID or a mobile number; login_resolve() turns it into the login e-mail.
 //   1. refuses at once if the account is locked or inactive (no password check),
 //   2. asks Supabase Auth to check the password,
-//   3. records the attempt with record_login_attempt() (5 failures -> 30 min lock),
+//   3. records the attempt with record_login_attempt() (5 failures -> 30 min lock); an attempt the Auth service
+//      could not judge (timeout, 5xx, no answer) is NOT a failed password: it is answered 503 "busy" and not counted,
 //   4. returns the session tokens; the browser calls supabase.auth.setSession().
 // The Custom Access Token hook (migration 20261113001200) blocks locked accounts even
 // if someone calls the Auth API directly, so this function is not the only gate.
@@ -12,9 +13,11 @@
 // Secrets: SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by
 // Supabase automatically. Optional ALLOWED_ORIGINS (comma separated) overrides the list below.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { signInOutcome } from './outcome.ts'
 
 // https://localhost = the Android app (Capacitor), capacitor://localhost = a future iPhone app.
-const DEFAULT_ORIGINS = ['https://xzm-team-erp.netlify.app', 'https://xzmteam.com', 'https://www.xzmteam.com', 'https://localhost', 'capacitor://localhost', 'http://localhost:5173', 'http://127.0.0.1:5173']
+// https://xzm-team.pages.dev = the Cloudflare Pages project behind xzmteam.com (production has allowed it since v11).
+const DEFAULT_ORIGINS = ['https://xzm-team-erp.netlify.app', 'https://xzmteam.com', 'https://www.xzmteam.com', 'https://xzm-team.pages.dev', 'https://localhost', 'capacitor://localhost', 'http://localhost:5173', 'http://127.0.0.1:5173']
 const ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 const allowed = ORIGINS.length ? ORIGINS : DEFAULT_ORIGINS
 
@@ -55,6 +58,7 @@ Deno.serve(async (req) => {
 async function handle(req: Request, headers: Record<string, string>): Promise<Response> {
   const origin = req.headers.get('origin')
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers })
+  const busy = () => new Response(JSON.stringify({ error: 'busy' }), { status: 503, headers: { ...headers, 'Retry-After': '30' } })
   if (req.method === 'OPTIONS') return new Response('ok', { headers })
   if (req.method !== 'POST') return reply(405, { error: 'method' })
   if (origin && !allowed.includes(origin)) return reply(403, { error: 'origin' })
@@ -78,14 +82,15 @@ async function handle(req: Request, headers: Record<string, string>): Promise<Re
 
   // Employee ID or phone -> e-mail. Unknown IDs get the same answer as a wrong password.
   if (!email.includes('@')) {
-    const { data: resolved } = await admin.rpc('login_resolve', { p_identifier: email })
+    const { data: resolved, error: resErr } = await admin.rpc('login_resolve', { p_identifier: email })
+    if (resErr) return busy()          // the lookup itself failed: not "unknown ID"
     if (!resolved) return reply(401, { error: 'invalid' })
     email = String(resolved).toLowerCase()
   }
 
   // Fail closed: if the lock state cannot be read, do not check the password at all.
   const { data: st, error: stErr } = await admin.rpc('login_lock_state', { p_email: email })
-  if (stErr) return reply(503, { error: 'busy' })
+  if (stErr) return busy()
   const state = Array.isArray(st) ? st[0] : st
   if (state?.locked) return reply(423, { error: 'locked', locked_until: state.locked_until })
   if (state && state.active === false) {
@@ -94,7 +99,13 @@ async function handle(req: Request, headers: Record<string, string>): Promise<Re
   }
 
   const { data, error } = await pub.auth.signInWithPassword({ email, password })
-  if (error || !data.session) {
+  const outcome = signInOutcome(!!data?.session, error)
+  // The Auth service did not judge the password (timeout, 5xx, no answer): nothing is counted, nobody is locked.
+  if (outcome === 'unavailable') {
+    console.warn('auth-login: sign-in not judged', error?.status ?? 'no status', (error?.message ?? 'no session').slice(0, 120))
+    return busy()
+  }
+  if (outcome === 'refused') {
     const { data: r } = await admin.rpc('record_login_attempt', {
       p_email: email, p_success: false, p_portal: portal,
       p_failure_reason: (error?.message ?? 'no session').slice(0, 200), p_ip: ip, p_user_agent: ua,
@@ -104,10 +115,11 @@ async function handle(req: Request, headers: Record<string, string>): Promise<Re
     return reply(401, { error: 'invalid' })
   }
 
+  const session = data.session!
   await admin.rpc('record_login_attempt', { p_email: email, p_success: true, p_portal: portal, p_ip: ip, p_user_agent: ua })
   return reply(200, {
-    access_token: data.session.access_token,
-    refresh_token: data.session.refresh_token,
-    expires_in: data.session.expires_in,
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+    expires_in: session.expires_in,
   })
 }
