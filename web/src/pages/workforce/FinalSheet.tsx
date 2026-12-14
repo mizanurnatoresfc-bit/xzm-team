@@ -12,6 +12,9 @@ import { Badge, Field, Modal, Stat, useToast } from '../accounts/ui'
 import { askReason } from '../../components/ask'
 import { Empty, KindBadge, Loading, NoteDialog, Notice, Section, Who, exportRows, fmtDay, fmtLong, fmtStamp, fmtTime, fmtWeekday, lastMonths, monthName } from './shared'
 import { SteadfastQuestions } from './SteadfastQuestions'
+import { StatusPicker } from '../hub/HK02Status'
+import { KIND } from '../hub/HK02Month'
+import '../hub/hub-registers.css'
 import '../../att-sheet.css'
 
 /**
@@ -259,9 +262,6 @@ function PersonLine({ p, v, date, edit, problem, onChange, actionsDisabled, mayC
   const yesNo = (cur: boolean | null, on: (b: boolean) => void, label: string) => <span className="as-yn" role="group" aria-label={label}>
     <button type="button" className={`wm-chip${cur === true ? ' on ok' : ''}`} aria-pressed={cur === true} disabled={!edit} onClick={() => on(true)}>{L('হ্যাঁ', 'Yes')}</button>
     <button type="button" className={`wm-chip${cur === false ? ' on bad' : ''}`} aria-pressed={cur === false} disabled={!edit} onClick={() => on(false)}>{L('না', 'No')}</button></span>
-  // the Steadfast answer means "gave attendance" on a present line and "applied" on an absent one: a new status asks again
-  const pick = (s: FinalStatus) => onChange({ final_status: s, ...(s !== 'late' ? { late_time: null, late_informed: null } : {}),
-    online_marked: null, online_reason: null, absence_app_date: null, absence_app_ref: null, absence_reason: null, unauthorized: false })
   const onLeave = v.final_status === 'leave' && !!v.leave_ref          // approved leave puts itself on the line and cannot be changed here
 
   return <li className={`as-line${problem && edit ? ' todo' : ''}`}>
@@ -286,14 +286,10 @@ function PersonLine({ p, v, date, edit, problem, onChange, actionsDisabled, mayC
     {v.final_status === 'unchecked' && <div className="as-row"><Badge tone="warn">{L('যাচাই বাকি', 'Not checked')}</Badge></div>}
 
     {!onLeave && <div className="as-row"><span className="as-k">{L('বাস্তব উপস্থিতি', 'Actual presence')}</span>
-      {(v.final_status === 'holiday' || v.final_status === 'half_day') && <Badge tone="info">{statusLabel(v.final_status, lang)}</Badge>}
-      <span className="wm-chips">{FINAL_OPTIONS.filter(o => o.key !== 'holiday' && o.key !== 'half_day' && (o.key !== 'leave' || v.final_status === 'leave')).map(o => <button key={o.key} type="button" className={`wm-chip${v.final_status === o.key ? ' on' : ''}`} aria-pressed={v.final_status === o.key}
-        disabled={!edit} onClick={() => pick(o.key)}>{L(o.bn, o.en)}</button>)}</span></div>}
+      <StatusPicker person={p} value={v} editable={edit} today={todayDhaka()} onPatch={onChange} L={L} />
+    </div>}
 
-    {v.final_status === 'late' && <div className="as-row"><span className="as-k">{L('কখন এসেছেন', 'Arrived at')}</span>
-      <input type="time" value={v.late_time ?? ''} disabled={!edit} onChange={e => onChange({ late_time: e.target.value || null })} aria-label={L('আসার সময়', 'Arrival time')} /></div>}
-
-    <SteadfastQuestions person={p} value={v} today={todayDhaka()} workDate={date} edit={edit} onChange={onChange} />
+    <SteadfastQuestions person={p} value={v} today={todayDhaka()} workDate={date} edit={edit} onChange={onChange} withUnauthorized={false} />
     <details className="as-row"><summary>{L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}{v.note ? ' · ' + v.note : ''}</summary><Field label={L('মন্তব্য', 'Note')}><input maxLength={500} value={v.note ?? ''} disabled={!edit} onChange={e => onChange({ note: e.target.value || null })} /></Field></details>
 
     {p.explanations.length > 0 && <div className="as-expl">{p.explanations.map(x => <p key={x.id}>
@@ -312,16 +308,30 @@ const CELL: Record<MonthCell, { bn: string; en: string; cls: string }> = {
 export function MonthSheetTab({ hubId }: { hubId: string }) {
   const { L, n, lang } = usePrefs()
   const today = todayDhaka()
-  const [month, setMonth] = useState<IsoDate>(monthOf(today))
+  const [sp, setSp] = useSearchParams()
+  const requestedMonth = (sp.get('month') ?? '').slice(0, 7)
+  const month: IsoDate = /^\d{4}-\d{2}$/.test(requestedMonth) && requestedMonth >= '2000-01' && requestedMonth <= today.slice(0, 7) && Number(requestedMonth.slice(5)) >= 1 && Number(requestedMonth.slice(5)) <= 12 ? requestedMonth + '-01' : monthOf(today)
+  const setMonth = (m: string) => setSp(p => { const q = new URLSearchParams(p); q.set('month', m.slice(0, 7)); return q }, { replace: true })
+  const openDay = (day: string) => setSp(p => { const q = new URLSearchParams(p); q.set('tab', 'final'); q.set('date', day); return q }, { replace: true })
   const q = useLiveLoad<MonthSheet>(() => att.month(hubId, month), [hubId, month], ['att_day_sheets'])
   const b = q.data && q.data.hub.id === hubId && q.data.month === month ? q.data : null
-  const months = useMemo(() => lastMonths(today, 12), [today])
+  const recentMonths = useMemo(() => lastMonths(today, 12), [today])
+  const months = recentMonths.includes(month) ? recentMonths : [...recentMonths, month]
   const submitted = new Set((b?.days ?? []).filter(x => x.status === 'submitted').map(x => x.date))
 
+  const dayMeta = (p: MonthSheet['people'][number], i: number) => {
+    const k = p.marks?.[i]
+    if (k !== undefined) {
+      const m = KIND[k === 'pending_leave' ? 'unchecked' : k] ?? KIND['']
+      return { text: k === '' ? '' : L(m.bn, m.en), short: m.ch, cls: 'hk02-cell ' + m.cls }
+    }
+    const x = p.cells[i] ?? ''
+    return { text: x === 'P' ? L('উপস্থিত', 'Present') : x === 'A' ? L('অনুপস্থিত', 'Absent') : x === 'O' ? L('ছুটি', 'Off') : x === 'U' ? L('যাচাই বাকি', 'Not checked') : '', short: lang === 'bn' ? CELL[x].bn : CELL[x].en, cls: 'wm-cell ' + CELL[x].cls }
+  }
   function excel() {
     if (!b) return
-    const heads = [L('আইডি', 'ID'), L('নাম', 'Name'), L('পদবী', 'Position'), ...b.dates.map(x => String(Number(x.slice(8)))), L('উপস্থিত', 'Present'), L('অনুপস্থিত', 'Absent'), L('ছুটি', 'Off')]
-    const rows = b.people.map(p => [p.code, p.name, p.position, ...p.cells.map(c => c === 'P' ? L('উপস্থিত', 'Present') : c === 'A' ? L('অনুপস্থিত', 'Absent') : c === 'O' ? L('ছুটি', 'Off') : c === 'U' ? L('যাচাই বাকি', 'Not checked') : ''), p.present, p.absent, p.off])
+    const heads = [L('আইডি', 'ID'), L('নাম', 'Name'), L('পদবী', 'Position'), ...b.dates.map(x => String(Number(x.slice(8)))), L('উপস্থিত', 'Present'), L('অনুপস্থিত', 'Absent'), L('ছুটি', 'Off'), L('লেট', 'Late'), L('না জানিয়ে অনুপস্থিত', 'Unnotified absence'), L('ডাটা এন্ট্রি ডিউটি', 'Data entry duty')]
+    const rows = b.people.map(p => [p.code, p.name, p.position, ...b.dates.map((_, i) => dayMeta(p, i).text), p.present, p.absent, p.off, p.totals?.late ?? '', p.totals?.unauthorized ?? '', p.de_duty_days ?? ''])
     exportRows(L('মাসিক হাজিরা খাতা', 'Monthly attendance register'), `${b.hub.name ?? ''} · ${monthName(b.month, lang)}`, heads, rows, `monthly-attendance-${b.month.slice(0, 7)}`)
   }
 
@@ -346,11 +356,10 @@ export function MonthSheetTab({ hubId }: { hubId: string }) {
           <table className="wm-grid">
             <thead><tr><th scope="col" className="pri">{L('কর্মী', 'Person')}</th>
               {b.dates.map(x => <th key={x} scope="col" className={submitted.has(x) ? '' : 'as-nosub'} title={submitted.has(x) ? '' : L('সাবমিট হয়নি', 'Not submitted')}>
-                <b>{n(Number(x.slice(8)))}</b><small>{fmtWeekday(x, lang)}</small></th>)}
+                <button type="button" className="secondary sm" onClick={() => openDay(x)} aria-label={L('দিনের রিপোর্ট খুলুন', 'Open daily report') + ' ' + x}><b>{n(Number(x.slice(8)))}</b><small>{fmtWeekday(x, lang)}</small></button></th>)}
               <th scope="col" className="sum">{L('উ', 'P')}</th><th scope="col" className="sum">{L('অ', 'A')}</th></tr></thead>
-            <tbody>{b.people.map(p => <tr key={p.employee_id}><th scope="row" className="pri"><Who name={p.name} code={p.code} position={p.position} /></th>
-              {p.cells.map((c, i) => <td key={i}><span className={`wm-cell ${CELL[c].cls}`} role="img" aria-label={c === 'P' ? L('উপস্থিত', 'Present') : c === 'A' ? L('অনুপস্থিত', 'Absent') : c === 'O' ? L('ছুটি', 'Off') : c === 'U' ? L('যাচাই বাকি', 'Not checked') : L('খাতা নেই', 'No register')}>
-                {lang === 'bn' ? CELL[c].bn : CELL[c].en}</span></td>)}
+            <tbody>{b.people.map(p => <tr key={p.employee_id}><th scope="row" className="pri"><Who name={p.name} code={p.code} position={p.position} />{p.de_duty_days != null && <small data-testid="de-duty-days">{L('ডাটা এন্ট্রি ডিউটি', 'Data entry duty')}: {n(p.de_duty_days)}</small>}{p.totals && <small>{L('লেট', 'Late')}: {n(p.totals.late)} · {L('না জানিয়ে অনুপস্থিত', 'Unnotified absence')}: {n(p.totals.unauthorized)}</small>}</th>
+              {b.dates.map((d, i) => { const m = dayMeta(p, i); return <td key={d}><button type="button" className={m.cls} onClick={() => openDay(d)} aria-label={d + ' · ' + (m.text || L('খাতা নেই', 'No register'))}>{m.short}</button></td> })}
               <td className="sum">{n(p.present)}</td><td className="sum bad">{n(p.absent)}</td></tr>)}</tbody>
             <tfoot><tr><th scope="row" className="pri">{L('মোট উপস্থিত', 'Present, total')}</th>
               {b.dates.map((x, i) => <td key={x}>{submitted.has(x) ? n(b.people.filter(p => p.cells[i] === 'P').length) : ''}</td>)}
