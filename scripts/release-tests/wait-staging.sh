@@ -14,6 +14,12 @@
 # answer 200 in under HEALTH_LIMIT seconds (default 3), on two tries in a row; up to 4 tries, 15 s apart.
 # One good answer is not health: on 2026-12-13 two tries timed out, the third answered in 2.96 s, the run started and all five
 # sign-ins got HTTP 503 (run 49171573981) — more load on a starved instance, and nothing was tested.
+# Before the health check, staging gets its REST: STAGING_REST_MINUTES (default 120, repository variable; 0 = off) since the
+# last Web/Android E2E job of another run that used staging ended. Staging is a Free-plan instance with a burst budget: fast
+# answers come back long before it can carry a run (13 Dec: healthy probes 17:16–17:31, run at 17:32 starved by 17:41, after
+# 1 h 59 min idle; 14 Dec: 2 h 08 min idle, run 01:25–01:35 passed, the next run right after it starved it again at 01:39).
+# The job sleeps out the remaining rest itself; the shared queue (concurrency xzm-staging-e2e) keeps the others waiting.
+# If the history cannot be read, it fails closed: unknown is not rested.
 set -u
 fast() { # $1 = "<http code> <seconds>" from curl, $2 = limit in seconds
   [ "${1%% *}" = 200 ] && awk -v t="${1##* }" -v l="$2" 'BEGIN { exit !(t + 0 < l + 0) }'
@@ -32,6 +38,29 @@ probe() {
     if [ "$i" -lt 4 ]; then sleep 15; fi
   done
   echo "::error::staging is not healthy (the API and the Auth service did not both answer 200 in under ${limit} s on two tries in a row, 4 tries). Not starting the tests."; return 1
+}
+last_use() { # newest completed_at of another run's Web/Android E2E job that got past its wait step (= used staging)
+  local runs run
+  runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-tests.yml/runs?status=completed&per_page=15" \
+    --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id" 2>/dev/null)" || return 1
+  for run in $runs; do
+    gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=50" --jq '.jobs[]
+      | select((.name | startswith("Web E2E")) or (.name | startswith("Android E2E")))
+      | select(any(.steps[]?; .name == "Wait until no other release run is using staging" and .conclusion == "success"))
+      | .completed_at // empty' 2>/dev/null || return 1
+  done | sort | tail -n 1
+}
+rest() {
+  local mins="${STAGING_REST_MINUTES:-120}" last end now left
+  case "$mins" in ''|*[!0-9]*) echo "::error::STAGING_REST_MINUTES must be a whole number of minutes, got '$mins'"; return 1;; esac
+  [ "$mins" -gt 0 ] || { echo "staging rest: off (STAGING_REST_MINUTES=0)"; return 0; }
+  if ! last="$(last_use)"; then echo "::error::could not read when staging was last used (GitHub Actions API). Not starting the tests."; return 1; fi
+  if [ -z "$last" ]; then echo "staging rest: no earlier run in the recent history"; return 0; fi
+  if ! end="$(date -u -d "$last" +%s 2>/dev/null)"; then echo "::error::unreadable job end time '$last'"; return 1; fi
+  now="$(date -u +%s)"; left=$(( end + mins * 60 - now ))
+  if [ "$left" -le 0 ]; then echo "staging rest: last used at $last, rested $(( (now - end) / 60 )) min (needs $mins)"; return 0; fi
+  echo "staging rest: last used at $last; waiting $(( (left + 59) / 60 )) min more, until $(date -u -d "@$(( end + mins * 60 ))" +%H:%M) UTC"
+  sleep "$left"
 }
 max="${WAIT_MAX:-2400}"; waited=0
 # A job only USES staging once its wait step has succeeded. A job still inside this loop is only waiting: counting it as busy made
@@ -66,7 +95,7 @@ while :; do
     busy="$(printf '%s\n%s' "$busy" "$own" | sed '/^$/d')"
   fi
   if [ "$lookup_failed" -eq 1 ]; then busy="legacy staging occupancy unavailable (GitHub Actions API)"; fi
-  if [ -z "$busy" ]; then echo "staging is free (waited ${waited}s)"; probe; exit $?; fi
+  if [ -z "$busy" ]; then echo "staging is free (waited ${waited}s)"; rest || exit 1; probe; exit $?; fi
   if [ "$waited" -ge "$max" ]; then echo "::error::staging still busy after ${waited}s, not adding load: $busy"; exit 1; fi
   echo "staging busy, waiting: $busy"; sleep 30; waited=$((waited + 30))
 done
