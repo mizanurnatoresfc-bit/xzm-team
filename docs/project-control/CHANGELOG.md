@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-12-13 — XZM-006B production backup: final audit of #382, restore test made real (no production change)
+
+- Backup files of #382 brought onto `main`'s state, audited against a production-like source and corrected: the backup now carries the structure of `auth`/`storage`, the trigger on `auth.users`, the migration history and the scheduled jobs; the restore test rebuilds from the backup, keeps exact privileges, has no route out and starts no scheduled job.
+- Nightly schedule activates itself after the first green manual run; `supabase-backup-alert.yml` opens/closes one alert issue on failure/recovery.
+- Evidence and Owner steps: `audits/XZM-006B_OWNER_BACKUP_SETUP_2026-12-12.md`. Rehearsal all checks passed; preflight 14/14; actionlint clean.
+- #382 itself was merged to `main` the same day with its original scripts; this audit (#402) is the correction on top of it. `supabase-release.yml` / `release-apply.sh` adjusted to the isolated restore target (grant `actions: read`, restore as superuser, apply as `postgres`, private-address rehearsal target).
+- **Not verified on production yet:** the 7 `production-backup` settings are still empty, so no backup has been taken. No migration may run before the first green backup.
+
 ## 2026-12-09 — TASK_TRACKER status sync (docs only)
 
 - TASK_TRACKER records brought in line with `main` (`ca4ee2f`), GitHub PR states and the staging / production Supabase migration lists.

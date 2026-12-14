@@ -2,7 +2,7 @@
 # Apply ONLY the named migration / rollback files to one database, each in its own transaction, in the order given.
 #   RELEASE_DB_URL     target database
 #   RELEASE_FILES      space-separated paths: supabase/migrations/<version>_<name>.sql or docs/<NAME>_ROLLBACK.sql
-#   RELEASE_TARGET     rehearsal (target must be 127.0.0.1: the restored copy of production) | production
+#   RELEASE_TARGET     rehearsal (target must be on this host: the restored copy of production) | production
 # Per migration file, in one transaction: refuse if its version or name is already recorded in
 # supabase_migrations.schema_migrations, run the file, record it (version, name). A rollback file is run as it is and
 # is not recorded (its header says what it undoes). Stops at the first failure; earlier files stay applied, later are
@@ -10,11 +10,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${RELEASE_DB_URL:?RELEASE_DB_URL required}" "${RELEASE_FILES:?RELEASE_FILES required}" "${RELEASE_TARGET:?RELEASE_TARGET required}"
-local_url='@(127\.0\.0\.1|localhost)(:|/)'
+# local = loopback or a private address: the throwaway restore target sits on an internal Docker network of this host.
+target_is_local() { RELEASE_DB_URL="$RELEASE_DB_URL" python3 -c 'import ipaddress, os, sys
+from urllib.parse import urlsplit
+host = urlsplit(os.environ["RELEASE_DB_URL"]).hostname or ""
+try: local = host == "localhost" or ipaddress.ip_address(host).is_private
+except ValueError: local = False
+sys.exit(0 if local else 1)'; }
 case $RELEASE_TARGET in
-  rehearsal) [[ $RELEASE_DB_URL =~ $local_url ]] || { echo "::error::rehearsal target must be the local restored copy" >&2; exit 2; } ;;
+  rehearsal) target_is_local || { echo "::error::rehearsal target must be the local restored copy" >&2; exit 2; } ;;
   production) [[ ${GITHUB_ACTIONS:-} == true ]] || { echo "::error::production is applied only by the release workflow" >&2; exit 2; }
-              [[ $RELEASE_DB_URL =~ $local_url ]] && { echo "::error::production target points at a local database" >&2; exit 2; } ;;
+              ! target_is_local || { echo "::error::production target points at a local database" >&2; exit 2; } ;;
   *) echo "::error::RELEASE_TARGET must be rehearsal or production" >&2; exit 2 ;;
 esac
 
