@@ -68,7 +68,7 @@ export function HK02Attendance() {
 
   if (!sw.ready || !sw.switches.attendance) return <RegisterComingSoon ready={sw.ready} title={L('হাজিরা খাতা', 'Attendance register')} />
 
-  return <AppShell title={L('হাজিরা খাতা লেখা', 'Write attendance register')} subtitle={hub?.name}>
+  return <AppShell title={L('হাবের হাজিরা রিপোর্ট', 'Hub attendance report')} subtitle={hub?.name}>
     <p className="reg-write-note muted small">
       <Icon name="table" size={15} />
       {L('ম্যানেজার জমা দিলেই দিন চূড়ান্ত ও মূল হাজিরা খাতায় উঠে যায় — আলাদা Final Submit নেই। সব পুরোনো খাতা দেখতে ',
@@ -276,13 +276,17 @@ function PersonCard({ person, value, times, today, date, editable, locked, canCo
     </div>}
     {err && <p className="da-error" role="alert">{err}</p>}
 
+    <h4>{L('বাস্তব উপস্থিতি', 'Actual presence')}</h4>
     <ArrivalNote person={person} value={value} times={times} lang={lang} L={L} />
     <StatusPicker person={person} value={value} editable={editable} today={today} onPatch={onPatch} L={L} />
     <SteadfastQuestions person={person} value={value} today={today} workDate={date} edit={editable} onChange={onPatch} withUnauthorized={false} />
-    <label className="hk02-row"><span>{L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}</span>
-      <input type="text" maxLength={500} value={value.note ?? ''} disabled={!editable}
-        onChange={e => onPatch({ note: e.target.value || null })} />
-    </label>
+    <details className="hk02-row" open={value.note ? true : undefined}>
+      <summary>{L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}</summary>
+      <label className="hk02-row"><span className="visually-hidden">{L('মন্তব্য', 'Note')}</span>
+        <input type="text" maxLength={500} value={value.note ?? ''} disabled={!editable}
+          onChange={e => onPatch({ note: e.target.value || null })} />
+      </label>
+    </details>
 
     {person.explanations.length > 0 && <ul className="hk02-explain small">
       {person.explanations.map(x => <li key={x.id}>
