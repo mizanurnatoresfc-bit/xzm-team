@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { cached as keep, dropCached } from './shellCache'
 
 /** নদী AI. The Anthropic key lives only in the Edge Function secret; the browser never sees it. */
 export type NodiSettings = { enabled: boolean; model: string; daily_limit: number; max_tokens: number; features?: NodiFeatures }
@@ -42,8 +43,14 @@ export const nodi = {
 // One read per page load, shared by every component; the settings page refreshes it after a change.
 let cached: Promise<NodiFeatures> | null = null
 const listeners = new Set<(f: NodiFeatures) => void>()
+// The switches are the same for everyone and change only on the settings page (which asks with fresh = true):
+// a real answer is kept 10 minutes for this tab, so a full reload does not ask again. A failed read is not kept.
 export function loadNodiFeatures(fresh = false): Promise<NodiFeatures> {
-  if (!cached || fresh) { cached = nodi.features(); void cached.then(f => listeners.forEach(l => l(f))) }
+  if (!cached || fresh) {
+    if (fresh) dropCached('nodi-features')
+    cached = keep('nodi-features', 10 * 60_000, () => rpc<NodiFeatures>('nodi_features'), true).then(f => ({ ...ALL_ON, ...f })).catch(() => ALL_ON)
+    void cached.then(f => listeners.forEach(l => l(f)))
+  }
   return cached
 }
 export function subscribeNodiFeatures(l: (f: NodiFeatures) => void) { listeners.add(l); return () => { listeners.delete(l) } }

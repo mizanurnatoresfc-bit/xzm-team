@@ -10,7 +10,7 @@ import { da, todayDhaka } from '../lib/dailyAccounts'
 import { dashboard } from '../lib/dashboard'
 import { org } from '../lib/hr'
 import { usePrefs } from '../lib/prefs'
-import { supabase } from '../lib/supabase'
+import { backgroundOk, supabase } from '../lib/supabase'
 import { ErrorNote, useLoad } from '../pages/accounts/ui'
 import { Icon } from './Icon'
 
@@ -49,7 +49,7 @@ export function MyApprovalCard() {
   const [done, setDone] = useState<string | null>(null)
   useEffect(() => { if (!done) return; const t = window.setTimeout(() => setDone(null), 3500); return () => window.clearTimeout(t) }, [done])
   // riders keep sending through the day: look again every minute
-  useEffect(() => { const t = window.setInterval(() => void d.reload(), 60000); return () => window.clearInterval(t) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = window.setInterval(() => { if (backgroundOk()) void d.reload() }, 60000); return () => window.clearInterval(t) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (d.error) return <section className="panel">
     <h2>{L('আমার অনুমোদন', 'My approvals')}</h2>

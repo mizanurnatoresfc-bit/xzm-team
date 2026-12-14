@@ -8,7 +8,7 @@
 // Nothing new is stored twice: a staff member's per-date input is a row of the existing `attendance_self_marks`
 // (the same row the hub manager already approves on the hub page); the register stays `attendance_records`.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { supabase } from './supabase'
+import { backgroundOk, realtimeOn, supabase } from './supabase'
 import { HrError } from './hr'
 
 // ------------------------------------------------------------------ small shared things
@@ -429,12 +429,35 @@ export const dayLabel = (iso: string, lang: 'bn' | 'en') =>
 export const monthOf = (iso: string) => `${iso.slice(0, 7)}-01`
 
 // ------------------------------------------------------------------ live data
+// One Realtime channel per set of tables for the whole tab, shared by every card that listens to it. Before (P0 staging,
+// 13 Dec 2026) each card opened its own: the attendance page alone held 8 subscriptions for 4 tables, and the database
+// checks every change once per subscription.
+type LiveHub = { ch: ReturnType<typeof supabase.channel> | null; change: Set<() => void>; status: Set<(on: boolean) => void>; on: boolean }
+const liveHubs = new Map<string, LiveHub>()
+function joinLive(key: string, tables: string[], change: () => void, status: (on: boolean) => void): () => void {
+  let hub = liveHubs.get(key)
+  if (!hub) {
+    const made: LiveHub = { ch: null, change: new Set(), status: new Set(), on: false }
+    made.ch = tables.reduce((c, t) => c.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => made.change.forEach(f => f())),
+      supabase.channel(`wf-${key}-${Math.random().toString(36).slice(2, 8)}`)).subscribe(st => { made.on = st === 'SUBSCRIBED'; made.status.forEach(f => f(made.on)) })
+    liveHubs.set(key, made)
+    hub = made
+  }
+  const mine = hub
+  mine.change.add(change); mine.status.add(status)
+  if (mine.on) status(true)
+  return () => {
+    mine.change.delete(change); mine.status.delete(status)
+    if (!mine.change.size && liveHubs.get(key) === mine) { liveHubs.delete(key); if (mine.ch) void supabase.removeChannel(mine.ch) }
+  }
+}
+
 /**
  * Load + live refresh. `tables` are the database tables whose changes matter; Supabase Realtime applies each table's row
  * security, so a person hears only about rows they may read. Reloads quietly (the old data stays on screen), is debounced,
  * and also refreshes every 60 s and when the app comes back to the screen — so it still works where Realtime is not on.
  */
-export function useLiveLoad<T>(fn: () => Promise<T>, deps: unknown[], tables: string[] = []) {
+export function useLiveLoad<T>(fn: () => Promise<T>, deps: unknown[], tables: string[] = [], pollMs = 60000) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [loading, setLoading] = useState(true)
@@ -453,18 +476,28 @@ export function useLiveLoad<T>(fn: () => Promise<T>, deps: unknown[], tables: st
   useEffect(() => { void run() }, [run])
   const key = tables.join(',')
   useEffect(() => {
-    let timer = 0
-    const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void run(true), 500) }
-    const ch = key
-      ? tables.reduce((c, t) => c.on('postgres_changes', { event: '*', schema: 'public', table: t }, soon),
-          supabase.channel(`wf-${key}-${Math.random().toString(36).slice(2, 8)}`)).subscribe(s => setLive(s === 'SUBSCRIBED'))
-      : null
-    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void run(true) }, 60000)
-    const onShow = () => { if (document.visibilityState === 'visible') void run(true) }
+    let timer = 0, away = 0, lastRun = Date.now()
+    const quiet = () => { lastRun = Date.now(); void run(true) }
+    const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(quiet, 500) }
+    // P0 staging (13 Dec 2026): a hidden tab kept its Realtime subscription (the database checks every change against every
+    // listener's row security) and timers went on asking while the server was failing. Now the subscription is dropped after
+    // a minute off screen and made again on return, and the timer waits while the server is failing (lib/netGuard.ts).
+    let leave: (() => void) | null = null
+    const listen = () => { if (!leave && key && realtimeOn) leave = joinLive(key, tables, soon, setLive) }
+    const hush = (tell = true) => { if (leave) { leave(); leave = null; if (tell) setLive(false) } }
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') listen()
+    const poll = window.setInterval(() => { if (backgroundOk()) quiet() }, pollMs)
+    const onShow = () => {
+      window.clearTimeout(away)
+      if (document.visibilityState !== 'visible') { away = window.setTimeout(hush, 60_000); return }
+      listen()
+      // back on screen: read again, unless it was read a moment ago (a quick tab flip) or the server is failing
+      if (Date.now() - lastRun > 10_000 && backgroundOk()) quiet()
+    }
     document.addEventListener('visibilitychange', onShow)
-    return () => { window.clearTimeout(timer); window.clearInterval(poll); document.removeEventListener('visibilitychange', onShow); if (ch) void supabase.removeChannel(ch) }
+    return () => { window.clearTimeout(timer); window.clearTimeout(away); window.clearInterval(poll); document.removeEventListener('visibilitychange', onShow); hush(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, key])
+  }, [run, key, pollMs])
   return { data, error, loading, live, reload: () => run(true), reloadLoud: () => run(false), setData }
 }
 

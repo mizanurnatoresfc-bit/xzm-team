@@ -8,7 +8,8 @@ import './smart-mobile-nav.css'
 import { useCurrentPageAction } from '../lib/pageAction'
 import { PulsePopup } from './PulsePopup'
 import { UpdateBar } from './UpdateBar'
-import { supabase } from '../lib/supabase'
+import { backgroundOk, supabase } from '../lib/supabase'
+import { cached, dropCached } from '../lib/shellCache'
 import { isDark, usePrefs } from '../lib/prefs'
 import { NodiAvatar } from './NodiAvatar'
 import { useNodiFeatures } from '../lib/useNodiFeatures'
@@ -302,31 +303,36 @@ const SORT_DUTY: Item = { to: '/app/fleet/mine', icon: 'box', bn: 'আমার 
 let dutyCache: { user: string; at: number; p: Promise<boolean> } | null = null
 export function onSortingDuty(user: string): Promise<boolean> {
   if (dutyCache && dutyCache.user === user && Date.now() - dutyCache.at < 300_000) return dutyCache.p
-  const p = sorting.myRoutes().then(r => r.length > 0).catch(() => false)
+  // a failed read is not kept (it used to stay "not on duty" for 5 minutes)
+  const p = cached(`sort-duty|${user}`, 300_000, () => sorting.myRoutes().then(r => r.length > 0)).catch(() => false)
   dutyCache = { user, at: Date.now(), p }
   return p
 }
 export function myRoles(user: string): Promise<MyRole[]> {
   if (rolesCache && rolesCache.user === user && Date.now() - rolesCache.at < 300_000) return rolesCache.p
-  const p = (async () => {
-    const { data } = await supabase.from('user_roles').select('scope_type, zone_id, hub_id, revoked_at, roles(code, name), zones(name), hubs(name)').eq('user_id', user).is('revoked_at', null)
+  // kept 5 minutes for this tab too, so a full page reload does not ask again; a failed read is not kept
+  const p = cached<MyRole[]>(`my-roles|${user}`, 300_000, async () => {
+    const { data, error } = await supabase.from('user_roles').select('scope_type, zone_id, hub_id, revoked_at, roles(code, name), zones(name), hubs(name)').eq('user_id', user).is('revoked_at', null)
+    if (error) throw error
     return ((data ?? []) as Array<Record<string, unknown>>).map(r => {
       const role = (r.roles ?? {}) as { code?: string; name?: string }
       return { code: role.code ?? '', name: role.name ?? '', scope_type: String(r.scope_type ?? ''),
         zone: ((r.zones ?? null) as { name?: string } | null)?.name ?? null, hub: ((r.hubs ?? null) as { name?: string } | null)?.name ?? null }
     })
-  })().catch(() => [])
+  }, true).catch(() => [])
   rolesCache = { user, at: Date.now(), p }; return p
 }
+// A count that could not be read throws (the caller shows "no number"), so a failed answer is never kept as a real 0.
 async function countOf(table: string, col: string, val: string): Promise<number> {
   const res = await supabase.from(table).select('id', { count: 'exact', head: true }).eq(col, val) as { count?: number | null; data?: unknown[] | null; error?: unknown }
-  if (res.error) return 0
+  if (res.error) throw res.error
   return res.count ?? (Array.isArray(res.data) ? res.data.length : 0)
 }
 async function teamCount(hub: string): Promise<number> {
   if (!hub) return 0
   const res = await supabase.from('employees').select('id', { count: 'exact', head: true }).eq('hub_id', hub).eq('status', 'active').is('archived_at', null)
-  return res.error ? 0 : res.count ?? 0
+  if (res.error) throw res.error
+  return res.count ?? 0
 }
 /** Active employees (Employee Management menu): all, or one category, optionally one hub. The database already limits what a login may count. */
 async function activeCount(hub: string, category?: 'staff' | 'official'): Promise<number> {
@@ -334,7 +340,8 @@ async function activeCount(hub: string, category?: 'staff' | 'official'): Promis
   if (hub) q = q.eq('hub_id', hub)
   if (category) q = q.eq('positions.employee_category', category)
   const res = await q
-  return res.error ? -1 : res.count ?? 0
+  if (res.error) throw res.error
+  return res.count ?? 0
 }
 /** The hub the employee counts follow: a Manager → the own hub; a Zonal Manager → the hub chosen in the header, else the whole permitted zone. null = no employee counts. */
 export function countHub(access: { view: string; scope: { hubs: Array<{ id: string }> } } | null | undefined, workHub: string): string | null {
@@ -348,20 +355,26 @@ const NO_COUNTS: Counts = { sheets: 0, team: 0, hrreq: 0, active: -1, staff: -1,
 function counts(user: string, can: (p: string) => boolean, workHub: string, empHub: string | null): Promise<Counts> {
   const hub = can('hr.employee.view') ? workHub : ''
   const key = [user, can('da.sheet.approve'), can('hr.request.approve'), hub, empHub ?? '-'].join('|')
-  if (countCache && countCache.key === key && Date.now() - countCache.at < 60_000) return countCache.p
+  if (countCache && countCache.key === key && Date.now() - countCache.at < COUNT_TTL) return countCache.p
   const none = Promise.resolve(-1)
-  const p = Promise.all([
+  // Up to six count queries, each checked row by row against the person's permissions: the most expensive part of the frame
+  // (P0 staging, 13 Dec 2026: 40,000 employee counts, second only to wf_pending_counts). Kept one minute in memory, so moving
+  // between pages inside the minute reuses them; a full page load always counts again. A failed read is not kept and shows no number.
+  const p: Promise<Counts> = cached<Counts>(`shell-counts|${key}`, COUNT_TTL, () => Promise.all([
     can('da.sheet.approve') ? countOf('da_sessions', 'status', 'submitted') : 0,
     teamCount(hub),
     can('hr.request.approve') ? hrReq.openCount() : 0,
     empHub === null ? none : activeCount(empHub),
     empHub === null ? none : activeCount(empHub, 'staff'),
     empHub === null ? none : activeCount(empHub, 'official'),
-  ]).then(([sheets, team, hrreq, active, staff, official]) => ({ sheets, team, hrreq, active, staff, official })).catch(() => NO_COUNTS)
+  ]).then(([sheets, team, hrreq, active, staff, official]) => ({ sheets, team, hrreq, active, staff, official })))
+    .catch(() => { if (countCache?.p === p) countCache = null; return NO_COUNTS })
   countCache = { key, at: Date.now(), p }; return p
 }
+const COUNT_TTL = 60_000
+const forgetCounts = () => { countCache = null; dropCached('shell-counts|') }
 /** Call after anything that changes who is active (add, inactive, transfer, approval): the menu numbers are read again at once. */
-export function refreshShellCounts() { countCache = null; notifyEmployeeCounts() }
+export function refreshShellCounts() { forgetCounts(); notifyEmployeeCounts() }
 
 export { refreshMyPhoto, useMyPhoto } from '../lib/myPhoto'
 
@@ -445,14 +458,16 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
     void counts(user, can, workHub, empHub).then(result => { if (current) setLoadedCounts({ scope: countScope, values: result }) })
     return () => { current = false }
   }, [user, can, workHub, empHub, countScope, countTick])
-  // The employee numbers follow the data: a change made here (refreshShellCounts), a return to the tab, or a minute passing reads them again.
+  // The employee numbers follow the data: a change made here (refreshShellCounts) reads them again at once. Otherwise they are
+  // read again when the kept answer is older than a minute: on a return to the tab, and every 3 minutes while the tab is on
+  // screen (it was every minute, also in hidden tabs, and went on asking while the server was failing — P0 staging, 13 Dec 2026).
   useEffect(() => {
     if (!user) return
-    const again = () => { countCache = null; setCountTick(t => t + 1) }
-    const visible = () => { if (document.visibilityState === 'visible') { countCache = null; again() } }
-    const timer = window.setInterval(() => { countCache = null; again() }, 60_000)
-    window.addEventListener('xzm-counts', again); document.addEventListener('visibilitychange', visible)
-    return () => { window.clearInterval(timer); window.removeEventListener('xzm-counts', again); document.removeEventListener('visibilitychange', visible) }
+    const changed = () => { forgetCounts(); setCountTick(t => t + 1) }
+    const stale = () => { if (backgroundOk()) setCountTick(t => t + 1) }
+    const timer = window.setInterval(stale, 180_000)
+    window.addEventListener('xzm-counts', changed); document.addEventListener('visibilitychange', stale)
+    return () => { window.clearInterval(timer); window.removeEventListener('xzm-counts', changed); document.removeEventListener('visibilitychange', stale) }
   }, [user])
   const [photoTick, setPhotoTick] = useState(0)
   useEffect(() => onMyPhotoChange(() => setPhotoTick(t => t + 1)), [])
@@ -556,7 +571,6 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
   // A page with one main action of its own (নতুন কর্মী, হিসাব শুরু) hands it to the + instead of floating a button above the menu.
   const pageAct = useCurrentPageAction()
   const hasPlus = quickItems.length > 0 || !!pageAct
-  useEffect(() => { document.body.toggleAttribute('data-plus-action', !!pageAct); return () => document.body.removeAttribute('data-plus-action') }, [pageAct])
   const smartSection = smartMobileSection(loc.pathname, level)
   // On লোক লাগবে the + is the page's own action (লোক চাই); everywhere else it opens the quick sheet.
   const plusTap = () => quick ? setQuick(false) : pageAct ? pageAct.run() : /^\/app\/manpower/.test(here) && can('hr.request.create') && canOpen('/app/manpower') ? nav('/app/manpower?new=1') : setQuick(true)
