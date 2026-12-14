@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { sorting } from '../../lib/sorting'
 import { Field, Modal, useLoad } from '../accounts/ui'
+import { backgroundOk } from '../../lib/supabase'
 
 const time = (value: string) => new Date(value).toLocaleTimeString('bn-BD', {
   timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit',
@@ -24,7 +25,7 @@ export function DispatchBoard() {
   const [message, setMessage] = useState('')
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void reload()
+      if (backgroundOk()) void reload()
     }, 30_000)
     return () => window.clearInterval(timer)
   }, [reload])

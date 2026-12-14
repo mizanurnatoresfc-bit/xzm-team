@@ -28,6 +28,8 @@
     "test:hk04": "node --experimental-strip-types --test tests/hk04Pickup.test.mjs",
     "test:sfc": "node --experimental-strip-types --test tests/sfcAttendance.test.mjs",
     "test:checkin": "node --experimental-strip-types --test tests/routeOffline.test.mjs",
+    "test:net": "node --experimental-strip-types --test tests/netGuard.test.mjs",
+    "test:netbudget": "node tests/netBudget.browser.mjs",
     "test:offline": "node tests/offline.mjs",
     "test:rider": "node tests/riderToday.browser.mjs",
     "test:grants": "node tests/authGrants.browser.mjs",
