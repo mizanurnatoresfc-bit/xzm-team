@@ -55,7 +55,7 @@ export function RiderToday(p: RiderTodayProps) {
 
   if (q.loading && !q.data) return <section className="rt" aria-busy="true" aria-label={L('লোড হচ্ছে', 'Loading')}>
     <div className="rt-sk rt-sk-sum" /><div className="rt-grid">{[0, 1, 2, 3].map(i => <div key={i} className="rt-sk rt-sk-card" />)}</div></section>
-  if (q.error && !q.data) return <section className="rt"><div className="rt-err" role="alert">
+  if (q.error) return <section className="rt"><div className="rt-err" role="alert">
     <Icon name="alert" size={18} /><span>{L('আজকের সারাংশ আনা যায়নি', "Could not load today's summary")}</span>
     <button type="button" className="rt-retry" onClick={() => void q.reload()}>{L('আবার চেষ্টা', 'Retry')}</button></div></section>
   const v = q.data
@@ -66,6 +66,10 @@ export function RiderToday(p: RiderTodayProps) {
   const returned = entry?.status === 'returned'
   const hkNeeded = !!hk && !hk.on_leave && !!hk.can_write
   const sent = v.open.my_times > 0
+  // Status counts describe only the rider's own sent lines, not manager-entered figures.
+  const ownLines = (v.open.mine ?? []).filter(x => x.source === 'rider')
+  const waitingCount = ownLines.filter(x => x.status === 'pending').length
+  const acceptedCount = ownLines.filter(x => x.status === 'accepted').length
 
   // Today's jobs, only the ones that apply today. Done/left drives the progress bar.
   const jobs = [
@@ -105,7 +109,8 @@ export function RiderToday(p: RiderTodayProps) {
   ].filter(Boolean)
 
   return <section className="rt" aria-label={L('আজকের রাইডার সারাংশ', "Rider's day")}>
-    <div className="rt-sum">
+    <div className="rt-sum" aria-busy={q.loading}>
+      {q.loading && <p className="rt-refresh" role="status">{L('সর্বশেষ তথ্য আনা হচ্ছে…', 'Refreshing latest information…')}</p>}
       <div className="rt-row">
         <span className={`rt-pill t-${p.attTone}`}><Icon name={p.attDone ? 'check' : 'clock'} size={14} />{p.attTitle}</span>
         {v.open.hub && <span className="rt-pill t-n"><Icon name="home" size={14} />{v.open.hub}</span>}
@@ -119,6 +124,11 @@ export function RiderToday(p: RiderTodayProps) {
         </details> : <span><Icon name="map" size={14} />{L('রুট দেওয়া নেই', 'No route')}</span>}
         <span><Icon name="tasks" size={14} />{p.duties ? L(`${n(p.duties)}টি দায়িত্ব`, `${p.duties} duties`) : L('দায়িত্ব নেই', 'No duties')}</span>
       </div>
+      {p.showAccounts && v.open.session_id && <div className="rt-ledger-status" aria-label={L('আমার জমার অবস্থা', 'My submission status')}>
+        <div><small>{L('আজ জমা দেওয়ার সংখ্যা', 'Submissions today')}</small><b>{n(v.open.my_times)} / {n(v.open.max_times)}</b></div>
+        <div><small>{L('গ্রহণের অপেক্ষায়', 'Awaiting acceptance')}</small><b data-rider-waiting>{n(waitingCount)}</b></div>
+        <div><small>{L('ম্যানেজার গ্রহণ করেছেন', 'Accepted by manager')}</small><b data-rider-accepted>{n(acceptedCount)}</b></div>
+      </div>}
       {jobs.length > 0 && <div className="rt-prog">
         <div className="rt-prog-h"><b>{L(`আজকের কাজ ${n(done)}/${n(jobs.length)}`, `Today ${done}/${jobs.length}`)}</b>
           <small>{pending.length ? L(`${n(pending.length)}টি বাকি`, `${pending.length} left`) : L('সব শেষ', 'All done')}</small></div>

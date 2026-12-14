@@ -92,12 +92,14 @@ try {
         const routeNames = (await routesRes.json()).map(r => r.hub_routes?.name).filter(Boolean)
         if (!ledger.is_rider || !/^DEMO Hub$/i.test(ledger.hub ?? '')) throw new Error('Expected the seeded DEMO Hub Rider')
         const summary = page.locator('.rt-sum')
-        const route = summary.locator('.rt-meta > span').first()
+        const route = routeNames.length ? summary.locator('.rt-meta > details > summary') : summary.locator('.rt-meta > span').first()
         const count = page.locator('.rsend')
         await route.waitFor({ timeout: 15000 })
         await count.waitFor({ timeout: 15000 })
         const shown = (await route.innerText()).trim()
-        if (routeNames.length ? shown !== routeNames.join(', ') : !/রুট দেওয়া নেই|No route/.test(shown)) {
+        const expectedRoutes = [...routeNames].sort()
+        const shownRoutes = routeNames.length ? (await summary.locator('.rt-meta > details > p > b').allTextContents()).map(x => x.trim()).sort() : []
+        if (routeNames.length ? JSON.stringify(shownRoutes) !== JSON.stringify(expectedRoutes) : !/রুট দেওয়া নেই|No route/.test(shown)) {
           throw new Error('Route summary does not match the signed-in Rider’s assigned-route response')
         }
         if (!ledger.session_id && !(await count.locator('.rs-note').isVisible())) {
