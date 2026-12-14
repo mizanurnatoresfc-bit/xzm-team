@@ -108,6 +108,8 @@ function Body({ hub, hubName, date, today, onDate, lang, n, L }: BodyProps) {
   const q = useLiveLoad(() => att.sheet(hub, date), [hub, date], LIVE_SHEET)
   const data = q.data
   const [draft, setDraft] = useState<Map<string, LineValue>>(new Map())
+  const [filter, setFilter] = useState<'all' | 'review' | 'late' | 'unnotified' | 'missing'>('all')
+  const [search, setSearch] = useState('')
   const [busy, setBusy] = useState<'save' | 'submit' | 'unlock' | null>(null)
   const [err, setErr] = useState('')
   const [why, setWhy] = useState('')
@@ -126,6 +128,16 @@ function Body({ hub, hubName, date, today, onDate, lang, n, L }: BodyProps) {
   const valueOf = (p: SheetPerson): LineValue => draft.get(p.employee_id) ?? p.value
   const linesForWrite = (): LineInput[] => data.people.map(p => ({ employee_id: p.employee_id, ...valueOf(p) }))
   const problems = data.people.map(p => ({ p, why: lineProblem(p, valueOf(p), lang) })).filter(x => x.why)
+  const matchesFilter = (p: SheetPerson) => {
+    const v = valueOf(p)
+    if (filter === 'review') return !!lineProblem(p, v, lang) || !!p.self_pending
+    if (filter === 'late') return v.final_status === 'late'
+    if (filter === 'unnotified') return (v.final_status === 'late' && v.late_informed === false) || (v.final_status === 'absent' && v.unauthorized)
+    if (filter === 'missing') return !p.mark
+    return true
+  }
+  const term = search.trim().toLocaleLowerCase()
+  const shownPeople = data.people.filter(p => matchesFilter(p) && (!term || [p.name, p.code, p.position].some(v => v?.toLocaleLowerCase().includes(term))))
   // an error is shown once; the next action clears it
   const run = async (kind: 'save' | 'submit' | 'unlock', job: () => Promise<void>) => {
     setBusy(kind); setErr('')
@@ -195,10 +207,25 @@ function Body({ hub, hubName, date, today, onDate, lang, n, L }: BodyProps) {
       {L('এই দিন পরিবর্তনের অনুমতি আপনার রোলে নেই বা দিনটি বন্ধ — শুধু দেখা যাবে।', 'Your role may not edit this day, or it is closed — view only.')}
     </p>}
 
+    {data.people.length > 0 && <section className="panel hk02-head">
+      <label className="hk02-row"><span>{L('কর্মী খুঁজুন', 'Find staff')}</span>
+        <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder={L('নাম / আইডি / পদবী', 'Name / ID / designation')} />
+      </label>
+      <label className="hk02-row"><span>{L('রিপোর্ট ফিল্টার', 'Report filter')}</span>
+        <select value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
+          <option value="all">{L('সব কর্মী', 'All staff')}</option>
+          <option value="review">{L('যাচাই বাকি', 'Review due')}</option>
+          <option value="late">{L('লেট হাজিরা', 'Late arrivals')}</option>
+          <option value="unnotified">{L('না জানিয়ে দেরি / অনুপস্থিত', 'Unnotified late / absent')}</option>
+          <option value="missing">{L('নিজস্ব রিপোর্ট নেই', 'No self-report')}</option>
+        </select>
+      </label>
+      <p className="muted small" role="status">{n(shownPeople.length)} / {n(data.people.length)} {L('জন দেখানো হচ্ছে। জমা দেওয়ার সময় সব কর্মীর তথ্য যাচাই হবে।', 'shown. Submission still validates every staff record.')}</p>
+    </section>}
     <div className="hk02-list">
       {data.people.length === 0 ? <p className="notice" role="status">
         {L('এই হাবে এখনো কোনো সক্রিয় কর্মী নেই।', 'No active staff at this hub yet.')}
-      </p> : data.people.map(p => <PersonCard key={p.employee_id} person={p} value={valueOf(p)} times={data.times} today={today} date={date} editable={editable}
+      </p> : !shownPeople.length ? <p className="notice" role="status">{L('এই ফিল্টারে কোনো কর্মী নেই।', 'No staff match this filter.')}</p> : shownPeople.map(p => <PersonCard key={p.employee_id} person={p} value={valueOf(p)} times={data.times} today={today} date={date} editable={editable}
         locked={locked} canConfirm={!!data.can.confirm_self}
         onPatch={patch => update(p.employee_id, patch)} onReturn={reason => returnMark(p, reason)} onConfirm={() => confirmSelf(p)} L={L} lang={lang} />)}
     </div>
