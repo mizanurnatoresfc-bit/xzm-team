@@ -9,20 +9,29 @@
 # run's Android job, so the two cannot wait for each other.
 # Gives up after WAIT_MAX seconds (default 2400) and FAILS: going on into a busy staging is what overloaded it on 2026-12-01
 # (about 25 overlapping runs from 04:19 to 07:29 UTC → statement timeouts, pg_cron "job startup timeout", auth-login 546/503).
-# Then checks staging is healthy (a cheap public RPC must answer within 5 s, 3 tries) and fails fast if it is not, instead of
-# adding five sign-ins and an emulator to a database that is already struggling.
+# Then checks staging is healthy and fails fast if it is not, instead of adding five sign-ins and an emulator to a database
+# that is already struggling. Healthy = the API (a cheap public RPC) AND the Auth service (it signs the five roles in) both
+# answer 200 in under HEALTH_LIMIT seconds (default 3), on two tries in a row; up to 4 tries, 15 s apart.
+# One good answer is not health: on 2026-12-13 two tries timed out, the third answered in 2.96 s, the run started and all five
+# sign-ins got HTTP 503 (run 49171573981) — more load on a starved instance, and nothing was tested.
 set -u
+fast() { # $1 = "<http code> <seconds>" from curl, $2 = limit in seconds
+  [ "${1%% *}" = 200 ] && awk -v t="${1##* }" -v l="$2" 'BEGIN { exit !(t + 0 < l + 0) }'
+}
 probe() {
   local url="${E2E_SUPABASE_URL:-https://mbpjvqeizwjjsvnbjerb.supabase.co}" key="${E2E_SUPABASE_ANON_KEY:-sb_publishable_77AVbOVWM6_9sxwUcNjSOQ_zwAWXxq3}"
+  local limit="${HEALTH_LIMIT:-3}" good=0 i api auth
   case "$url" in *ndgnhvbpmtxrpplgsslz*) echo "::error::refusing to probe production"; return 1;; esac
-  for i in 1 2 3; do
-    code="$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 5 -X POST "$url/rest/v1/rpc/branding" \
+  for i in 1 2 3 4; do
+    api="$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 5 -X POST "$url/rest/v1/rpc/branding" \
       -H "apikey: $key" -H "authorization: Bearer $key" -H 'content-type: application/json' -d '{}')"
-    echo "staging health try $i: $code"
-    case "$code" in 200\ *) return 0;; esac
-    sleep 20
+    auth="$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 5 "$url/auth/v1/health" -H "apikey: $key")"
+    echo "staging health try $i: api $api, auth $auth"
+    if fast "$api" "$limit" && fast "$auth" "$limit"; then good=$((good + 1)); else good=0; fi
+    if [ "$good" -ge 2 ]; then return 0; fi
+    if [ "$i" -lt 4 ]; then sleep 15; fi
   done
-  echo "::error::staging is not healthy (rpc/branding did not answer 200 within 5 s, 3 tries). Not starting the tests."; return 1
+  echo "::error::staging is not healthy (the API and the Auth service did not both answer 200 in under ${limit} s on two tries in a row, 4 tries). Not starting the tests."; return 1
 }
 max="${WAIT_MAX:-2400}"; waited=0
 # A job only USES staging once its wait step has succeeded. A job still inside this loop is only waiting: counting it as busy made

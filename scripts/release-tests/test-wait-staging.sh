@@ -14,10 +14,21 @@ case "$*" in
     case "$MODE" in jobs_down) exit 89;; older) echo '99 waiting Web E2E';; younger) echo '101 waiting Web E2E';; holder) echo '101 holding Android E2E';; esac;;
 esac
 GH
+# Each health try makes two calls: the API first, then the Auth service. $try = which try this call belongs to.
 cat > "$d/curl" <<'CURL'
 #!/usr/bin/env bash
+n="$(wc -l < "$MARK")"; try=$((n / 2 + 1))
 echo probed >> "$MARK"
-if [ "$MODE" = health_down ]; then printf '503 0.100'; else printf '200 0.100'; fi
+auth=0; case "$*" in *auth/v1/health*) auth=1;; esac
+case "$MODE" in
+  health_down) printf '503 0.100';;
+  timeout)     printf '000 5.001';;
+  slow)        printf '200 4.200';;                                             # answers, but far too slowly
+  auth_down)   if [ "$auth" = 1 ]; then printf '504 0.100'; else printf '200 0.100'; fi;;
+  lucky)       if [ "$try" = 3 ]; then printf '200 2.960'; else printf '000 5.001'; fi;;   # 2026-12-13: one good answer
+  recovers)    if [ "$try" = 1 ]; then printf '503 0.100'; else printf '200 0.300'; fi;;
+  *)           printf '200 0.100';;
+esac
 CURL
 cat > "$d/sleep" <<'SLEEP'
 #!/usr/bin/env bash
@@ -37,12 +48,17 @@ run_case() {
   fi
   printf 'PASS %s\n' "$scenario"
 }
-run_case free 0 1 'staging is free'
-run_case younger 0 1 'staging is free'
+run_case free 0 4 'staging is free'
+run_case younger 0 4 'staging is free'
 run_case older 1 0 '99 waiting'
 run_case holder 1 0 '101 holding'
 run_case list_down 1 0 'occupancy unavailable'
 run_case jobs_down 1 0 'occupancy unavailable'
 run_case own_down 1 0 'occupancy unavailable'
-run_case health_down 1 3 'staging is not healthy'
+run_case health_down 1 8 'staging is not healthy'
+run_case timeout 1 8 'staging is not healthy'
+run_case slow 1 8 'staging is not healthy'
+run_case auth_down 1 8 'staging is not healthy'
+run_case lucky 1 8 'staging is not healthy'
+run_case recovers 0 6 'staging is free'
 run_case prod 1 0 'refusing to probe production'
