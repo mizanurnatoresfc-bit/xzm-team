@@ -17,6 +17,16 @@ Format:
 
 ---
 
+## 2026-12-14 — LOGIN-LOCK-01 — staging `auth-login` v8 (staging only); production NOT changed
+
+- Environment: **staging** (`mbpjvqeizwjjsvnbjerb`). Production `auth-login` is still **v11** and was not touched.
+- Why: when the staging database was slow (13–14 Dec, HTTP 503/504) the Auth service timed out and `auth-login` wrote every timeout to `login_events` as a failed password (`failure_reason = 'Gateway Timeout'`, 15 rows, 11–14 Dec). `1@xzm.com` and `5@xzm.com` stood at 3 of 5; two more timeouts would have locked a correct DEMO account for 30 minutes and failed every Release Gate run in that time. Production v11 has the same rule.
+- What: Edge Function `auth-login` v7 → **v8** (verify_jwt off, as before), built from staging's own deployed v7 (staging-only origin list kept) plus: (1) a sign-in the Auth service did not judge — no answer, 5xx, 408, 429 — is answered 503 `busy` + `Retry-After: 30` and is **not** recorded as a failed attempt; (2) a failed `login_resolve` lookup is 503, not "unknown ID". A password the Auth service refused (4xx) is counted exactly as before; five still lock; a locked or inactive account still never reaches the password check.
+- Files: `supabase/functions/auth-login/index.ts`, `outcome.ts` (the rule), `auth-login.test.mjs` (13 tests; the real function under Deno against a local stand-in; 7 of them fail on the old function). Workflow `Sign-in function` runs them on every change to the function.
+- Verified: tests 13/13 on the repo file and on the staging variant; `deno check` clean; after deploy the function answers `OPTIONS` 200, bad request 400, `GET` 405. **Not verified:** a real sign-in on staging — the staging instance itself did not answer at deploy time (`rpc/branding` > 40 s).
+- Rollback: redeploy v7 (the previous content is in this repository's history plus the staging origin block shown in `LOGIN-LOCK-01`'s pull request).
+- Production: needs the Owner's approval. The repo file is now what production should run (v11's extra origin `https://xzm-team.pages.dev` is in the default list), and it also brings the 25 s deadline and the fail-closed lock check that production still lacks.
+
 ## 2026-12-01 — DE-FINAL-01 — staging `auth-login` v5 (staging only); production NOT changed
 - Environment: **staging** `mbpjvqeizwjjsvnbjerb` only.
 - Owner approval: "Staging auth-login fix deploy করার অনুমোদন দিলাম" (2026-12-01).
