@@ -21,7 +21,9 @@ concurrency:
 jobs:
   website:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15 until the request-budget step was added: the job already took 12.5 – 13 minutes (smoke alone 9) and the new step
+    # needs 2.5 more, so run 49167174777 was cut off at 15:00 in the step after it with every check passed.
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: web
@@ -62,6 +64,8 @@ jobs:
         run: npm run test:hk02
       - name: Pickup and merchant return register rules (HK-04)
         run: npm run test:hk04
+      - name: Request limiter and page-frame cache (P0 performance)
+        run: npm run test:net
       # TypeScript was already checked by npm run typecheck above; keep the same Vite build.
       - name: Build app
         run: npx --no-install vite build
@@ -95,5 +99,8 @@ jobs:
         run: |
           test -s node_modules/.rider-dist/index.html
           SKIP_BUILD=1 npm run test:smoke
+      - name: API request and live-subscription budget per page, five roles (P0 performance, mocked browser)
+        timeout-minutes: 12
+        run: SKIP_BUILD=1 npm run test:netbudget   # the same-run mock build (node_modules/.rider-dist)
       - name: Offline check-in in a browser
         run: npm run test:offline
