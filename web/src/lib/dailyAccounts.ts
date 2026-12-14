@@ -231,7 +231,7 @@ export type Claim = {
   bill_no: string | null; reference_no: string | null
   reference_name: string | null; reference_phone: string | null; reference_position: string | null
   vehicle_id: string | null; vehicle_name?: string | null; attachment_path: string | null; remarks: string | null
-  status?: 'submitted' | 'added' | 'rejected' | 'withdrawn'; review_note?: string | null; created_at: string
+  status?: 'submitted' | 'added' | 'rejected' | 'withdrawn'; review_note?: string | null; resubmitted_as?: string | null; created_at: string
 }
 
 export type RefPerson = { name: string; phone?: string; position?: string }
@@ -340,6 +340,7 @@ export const da = {
   releaseVehicle: (vehicle: string, reason: string) => rpc<void>('vehicle_release', { p_vehicle: vehicle, p_reason: reason }),
   myVehicles: () => rpc<MyVehicle[]>('da_my_vehicles', {}),
   myClaims: (days = 90) => rpc<Claim[]>('da_my_claims', { p_days: days }),
+  myClaimsWithResubmission: (days = 90) => rpc<Claim[]>('da_my_claims_with_resubmission', { p_days: days }),
   sheetClaims: (session: string) => rpc<Claim[]>('da_sheet_claims', { p_session: session }),
   saveClaim: (c: { name: string; category: string; amount: number; date: string; kind?: 'transport' | 'employee'
                    billNo?: string | null; ref?: string | null; refName?: string | null; refPhone?: string | null
@@ -349,6 +350,10 @@ export const da = {
       p_bill_date: c.date, p_kind: c.kind ?? 'employee', p_bill_no: c.billNo ?? null, p_reference_no: c.ref ?? null,
       p_reference_name: c.refName ?? null, p_reference_phone: c.refPhone ?? null, p_reference_position: c.refPosition ?? null,
       p_vehicle: c.vehicle ?? null, p_attachment_path: c.path ?? null, p_remarks: c.remarks ?? null, p_claim: c.claim ?? null }),
+  resubmitClaim: (original: string, c: { name: string; category: string; amount: number; date: string
+                      kind: 'transport' | 'employee'; path: string | null; remarks: string | null }) =>
+    rpc<string>('da_claim_resubmit', { p_original: original, p_expense_name: c.name, p_category: c.category,
+      p_amount: c.amount, p_bill_date: c.date, p_kind: c.kind, p_attachment_path: c.path, p_remarks: c.remarks }),
   withdrawClaim: (claim: string, reason: string) => rpc<void>('da_claim_withdraw', { p_claim: claim, p_reason: reason }),
   addClaim: (claim: string, session: string, note?: string) =>
     rpc<string>('da_claim_add', { p_claim: claim, p_session: session, p_note: note ?? null }),

@@ -85,15 +85,9 @@ export function bucketsOf<T extends { status?: ClaimStatus | null; created_at: s
   return out
 }
 
-/** A returned claim is put up again as a NEW claim (the returned one stays as it was — nothing is overwritten).
- *  It is offered only while no newer claim with the same name, amount and bill date is already waiting or approved,
- *  so pressing "আবার জমা দিন" twice cannot put the same bill up twice. */
-export function canResubmit<T extends { id: string; status?: ClaimStatus | null; expense_name: string; amount: number; bill_date: string; created_at: string }>(
-  claim: T, all: readonly T[]): boolean {
-  if ((claim.status ?? 'submitted') !== 'rejected') return false
-  return !all.some(o => o.id !== claim.id && o.created_at > claim.created_at
-    && (o.status === 'submitted' || o.status === 'added')
-    && o.expense_name.trim() === claim.expense_name.trim() && Number(o.amount) === Number(claim.amount) && o.bill_date === claim.bill_date)
+// The server link, not a guess from the bill's name/date/amount, decides this.
+export function canResubmit(claim: { status?: ClaimStatus | null; resubmitted_as?: string | null }): boolean {
+  return claim.status === 'rejected' && !claim.resubmitted_as
 }
 
 /** The daily sheets of a month, summed per day and per hub (accounts' own figures, read-only). */

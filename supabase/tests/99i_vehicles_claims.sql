@@ -131,4 +131,35 @@ select tests.throws(format($$select public.da_claim_reject(%L, 'না')$$, (sel
 select tests.ok((select count(*) = 1 and bool_and(expense_name = 'Van fuel') from public.da_my_claims()),
   'a rider sees only the bill he submitted himself, not the ones the hub manager sent');
 
+-- Correct a returned claim using the old ID, not its editable description or amount.
+select tests.throws(format($$select public.da_claim_resubmit(%L, 'Corrected bus', 'transport', 61, private.da_today())$$,
+  (select v from t where k = 'c2')), 'a different employee cannot correct the returned bill', '42501');
+select tests.login(tests.id('hub_mgr'));
+select tests.throws(format($$select public.da_claim_resubmit(%L, 'Corrected bus', 'transport', 61, private.da_today())$$,
+  (select v from t where k = 'c3')), 'a pending claim is not a returned bill', '22023');
+select tests.throws(format($$select public.da_claim_resubmit(%L, 'Corrected bus', 'no_such_category', 61, private.da_today())$$,
+  (select v from t where k = 'c2')), 'a correction must still pass normal category validation', '22023');
+select tests.ok((select resubmitted_as is null from public.da_expense_claims where id = (select v::uuid from t where k = 'c2')),
+  'a rejected correction does not consume the returned claim');
+insert into t values ('corrected', public.da_claim_resubmit(
+  (select v::uuid from t where k = 'c2'), 'Corrected bus', 'transport', 61, private.da_today())::text);
+select tests.ok(public.da_claim_resubmit(
+  (select v::uuid from t where k = 'c2'), 'Another description', 'transport', 62, private.da_today())
+  = (select v::uuid from t where k = 'corrected'), 'retry with changed details returns the same correction');
+select tests.ok((select status = 'rejected' and review_note = 'হাবের খরচে পড়ে না'
+    and resubmitted_as = (select v::uuid from t where k = 'corrected')
+    from public.da_my_claims_with_resubmission() where id = (select v::uuid from t where k = 'c2')),
+  'the returned bill and its reason stay visible, with a durable successor link');
+select tests.ok((select count(*) = 0 from public.da_expenses
+    where claim_id in (select v::uuid from t where k in ('c2', 'corrected'))),
+  'neither the old return nor the pending correction is posted yet');
+select public.da_claim_add((select v::uuid from t where k = 'corrected'), (select v::uuid from t where k = 's1'));
+select tests.throws(format($$select public.da_claim_add(%L, %L)$$, (select v from t where k = 'corrected'), (select v from t where k = 's1')),
+  'a second approval cannot post the same correction', '22023');
+select tests.ok((select count(*) = 1 and sum(amount) = 61 and bool_and(category = 'transport') from public.da_expenses
+    where claim_id in (select v::uuid from t where k in ('c2', 'corrected'))),
+  'exactly one corrected amount is posted to the right category');
+select tests.ok(not has_function_privilege('anon', 'public.da_claim_resubmit(uuid,text,text,numeric,date,text,text,text)', 'EXECUTE'),
+  'anonymous callers cannot run the resubmit function');
+
 rollback;

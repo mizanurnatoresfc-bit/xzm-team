@@ -53,15 +53,12 @@ test('worker buckets: submitted → pending, added → approved, rejected → re
   assert.deepEqual(b.returned.map(x => x.id), ['3'])
 })
 
-test('a returned claim can be put up again only once (no duplicate entry)', () => {
-  const back = { id: 'r', status: 'rejected', expense_name: 'রিকশা', amount: 60, bill_date: '2026-12-10', created_at: '2026-12-10T05:00Z' }
-  assert.equal(canResubmit(back, [back]), true)
-  const again = { ...back, id: 'n', status: 'submitted', created_at: '2026-12-11T05:00Z' }
-  assert.equal(canResubmit(back, [back, again]), false, 'already put up again and waiting')
-  assert.equal(canResubmit(back, [back, { ...again, status: 'added' }]), false, 'already put up again and approved')
-  assert.equal(canResubmit(back, [back, { ...again, status: 'rejected' }]), true, 'the second try came back too: the first may still be fixed')
-  assert.equal(canResubmit(back, [back, { ...again, amount: 70 }]), true, 'a different bill does not block it')
-  assert.equal(canResubmit({ ...back, status: 'submitted' }, [back]), false, 'only returned ones')
+test('a returned claim can be corrected once, regardless of its replacement details or visibility', () => {
+  const back = { id: 'r', status: 'rejected' }
+  assert.equal(canResubmit(back), true)
+  assert.equal(canResubmit({ ...back, resubmitted_as: 'n' }), false, 'the original stays locked even if the successor is returned or off-screen')
+  assert.equal(canResubmit({ ...back, id: 'n', resubmitted_as: null }), true, 'a separately returned successor can be corrected itself')
+  assert.equal(canResubmit({ ...back, status: 'submitted' }), false, 'only returned ones')
 })
 
 test('month totals per day and per hub', () => {
@@ -76,10 +73,10 @@ test('month totals per day and per hub', () => {
   assert.deepEqual(m.hubs.map(h => [h.hub_id, h.expense, h.waiting, h.approved]), [['b', 300, 1, 0], ['a', 100, 0, 1]])
 })
 
-test('the page opens for everybody; it reuses the existing approval functions and adds no new RPC', () => {
+test('the page opens for everybody; it reuses the shared approval functions', () => {
   assert.equal(linkAllowed('/app/approvals', { can: () => false, menu: ['/app'] }), true, 'a role limited to the home page still opens it')
   const page = src('pages/approvals/ApprovalCenter.tsx')
-  for (const call of ['da.riderAccept(', 'da.addClaim(', 'da.rejectClaim(', 'da.saveClaim(', 'da.myClaims(', 'da.list(']) assert.ok(page.includes(call), call)
+  for (const call of ['da.riderAccept(', 'da.addClaim(', 'da.rejectClaim(', 'da.saveClaim(', 'da.resubmitClaim(', 'da.myClaimsWithResubmission(', 'da.list(']) assert.ok(page.includes(call), call)
   assert.equal(/supabase\.rpc\(/.test(page), false, 'no direct RPC: only the shared da.* calls')
   assert.equal(/\.(insert|update|upsert)\(|'\)\.delete\(/.test(page), false, 'no direct table writes')
   assert.ok(src('App.tsx').includes('path="/app/approvals"'))
