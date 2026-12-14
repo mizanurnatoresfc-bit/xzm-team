@@ -1314,7 +1314,7 @@ try {
     // the hub manager's and the zonal manager's SFC report: daily counts, by person / by hub, and the exception list
     for (const [view, who] of [['hub', 'by person'], ['zone', 'by hub']]) {
       await page.goto(`${BASE}/app/attendance?view=${view}&tab=sfc`); await page.waitForSelector('.sfc-tbl', { timeout: 10000 }).catch(() => {})
-      const t = await page.locator('.wm').innerText().catch(() => '')
+      const t = await page.locator('.wm-sec', { hasText: 'SFC হাজিরা রিপোর্ট' }).first().innerText().catch(() => '')
       check(t.includes('না জানিয়ে দেরি') && t.includes('Alamin Sarker') && t.includes('10:40'), `${size}: ${view} SFC report ${who} with the late-without-telling list`)
       await fits(`${view} SFC report`)
     }
