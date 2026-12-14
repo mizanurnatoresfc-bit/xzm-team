@@ -6,10 +6,24 @@ trap 'rm -rf -- "$d"' EXIT
 cat > "$d/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
-  *"status=completed"*)                                   # rest: recently completed runs
-    case "$MODE" in rest_down) exit 86;; resting|rested|rest_off) echo 7;; esac;;
-  *"/runs/7/jobs"*)                                       # rest: when that run's E2E job ended
-    case "$MODE" in resting|rest_off) echo "$RECENT";; rested) printf '%s\n%s\n' "$OLD" "$OLDER";; esac;;
+  *"status=completed"*) exit 84;;                         # the old 15-completed-runs lookup must not come back
+  *"created=>="*)                                         # rest: runs of the last 24 h, "<id> <status> <updated_at>"
+    all="$*"; page="${all##*page=}"; page="${page%% *}"
+    case "$MODE" in
+      rest_down) exit 86;;
+      resting|rest_off) [ "$page" = 1 ] && echo "7 completed $NOW";;
+      rested)      [ "$page" = 1 ] && echo "7 in_progress $NOW";;          # still running, its staging job ended 3 h ago
+      old_done)    [ "$page" = 1 ] && echo "7 completed $OLD";;            # finished before the cutoff: not read at all
+      many_drafts) if [ "$page" = 1 ]; then for i in $(seq 1000 1099); do echo "$i completed $NOW"; done
+                   elif [ "$page" = 2 ]; then echo "7 completed $NOW"; fi;;
+      masked)      [ "$page" = 1 ] && printf '7 completed %s\n8 completed %s\n' "$NOW" "$NOW";;
+      own_rest)    [ "$page" = 1 ] && echo "100 in_progress $NOW";;        # this run: its own Web job just finished
+      flood)       for i in $(seq 1 100); do echo "$((page * 1000 + i)) completed $NOW"; done;;
+    esac; exit 0;;
+  *"/runs/7/jobs"*)                                       # rest: when that run's E2E jobs ended
+    case "$MODE" in resting|rest_off|many_drafts|masked|old_done) echo "$RECENT";; rested) printf '%s\n%s\n' "$OLD" "$OLDER";; esac; exit 0;;
+  *"/runs/8/jobs"*) [ "$MODE" != masked ] || exit 85;;    # one failing lookup among several must not be masked
+  *"/runs/100/jobs"*completed_at*) [ "$MODE" != own_rest ] || echo "$RECENT"; exit 0;;
   *"/actions/workflows/"*)
     [[ "$*" == *--paginate* ]] || exit 97
     case "$MODE" in list_down) exit 88;; free|health_down|prod|own_down) exit 0;; older) echo 99;; *) echo 101;; esac;;
@@ -40,7 +54,7 @@ echo "slept $1" >> "$SLEPT"
 SLEEP
 chmod +x "$d"/{gh,curl,sleep}
 export PATH="$d:$PATH" WAIT_MAX=0 GITHUB_RUN_ID=100 GITHUB_REPOSITORY=unit/test MARK="$d/calls" SLEPT="$d/slept"
-export RECENT="$(date -u -d '30 minutes ago' +%Y-%m-%dT%H:%M:%SZ)" OLD="$(date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ)" \
+export NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)" RECENT="$(date -u -d '30 minutes ago' +%Y-%m-%dT%H:%M:%SZ)" OLD="$(date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ)" \
   OLDER="$(date -u -d '5 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
 run_case() {
   local scenario="$1" expected="$2" probes="$3" label="$4" actual=0 count=0
@@ -78,3 +92,8 @@ run_case rested 0 4 'rested 180 min'
 run_case rest_off 0 4 'staging rest: off'
 run_case rest_down 1 0 'could not read when staging was last used'
 run_case rest_bad 1 0 'must be a whole number'
+run_case old_done 0 4 'no earlier run in the recent history'
+run_case many_drafts 0 4 'waiting 90 min more'      # 100 newer draft runs do not hide the staging job behind them
+run_case masked 1 0 'could not read when staging was last used'
+run_case own_rest 0 4 'waiting 90 min more'         # Android rests after this run's own Web job as well
+run_case flood 1 0 'more than 500 release runs'
