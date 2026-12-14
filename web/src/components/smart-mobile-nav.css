@@ -1,0 +1,7 @@
+/* Four fixed mobile destinations; page-specific action remains accessible above the content. */
+.smart-mobile-action { display: none !important; }
+@media (max-width: 960px) {
+  .smart-mobile-nav .bn-item { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
+  .smart-mobile-nav .bn-item > span:not(.rel):not(.sr-only) { font-size: clamp(10px, 2.9vw, 12px); overflow-wrap: anywhere; }
+  .da-actions .smart-mobile-action { display: inline-flex !important; align-items: center; gap: 5px; min-height: 44px; }
+}
