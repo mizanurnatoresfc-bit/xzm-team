@@ -91,7 +91,6 @@ const MyWorkforce = lazy(() => import('./pages/workforce/MyWorkforce').then(m =>
 const HubRegisters = lazy(() => import('./pages/hub/HubRegisters').then(m => ({ default: m.HubRegisters })))
 const RegisterArchive = lazy(() => import('./pages/registers/RegisterArchive').then(m => ({ default: m.RegisterArchive })))
 const RegisterDuties = lazy(() => import('./pages/hub/RegisterDuties').then(m => ({ default: m.RegisterDuties })))
-const HK02Attendance = lazy(() => import('./pages/hub/HK02Attendance').then(m => ({ default: m.HK02Attendance })))
 const HK04Pickup = lazy(() => import('./pages/hub/HK04Pickup').then(m => ({ default: m.HK04Pickup })))
 const AttendancePage = lazy(() => import('./pages/workforce/AttendancePage').then(m => ({ default: m.AttendancePage })))
 
@@ -207,6 +206,15 @@ function RouteRedirect({ tab }: { tab?: string }) {
   if (tab) q.set('tab', tab)
   const qs = q.toString()
   return <Navigate to={`/app/routes${qs ? `?${qs}` : ''}${hash}`} replace />
+}
+/** HK-02 bookmarks now open the same role-based attendance page. Preserve hub/date/month. */
+function LegacyHK02Redirect() {
+  const { search, hash } = useLocation()
+  const q = new URLSearchParams(search)
+  const old = q.get('tab')
+  q.set('view', 'hub')
+  q.set('tab', old === 'times' ? 'times' : old === 'month' || old === 'old' ? 'month' : 'final')
+  return <Navigate to={`/app/attendance?${q.toString()}${hash}`} replace />
 }
 function LegacyAttendanceRedirect({ view }: { view: 'me' | 'hub' | 'zone' }) {
   const q = new URLSearchParams(useLocation().search)
@@ -333,7 +341,7 @@ export default function App() {
           The old addresses (also inside saved notifications) lead here. */}
       <Route path="/app/hub-registers" element={<HubRegisters />} />
       <Route path="/app/hub-registers/duties" element={<RegisterDuties />} />
-      <Route path="/app/hub-registers/attendance" element={<HK02Attendance />} />
+      <Route path="/app/hub-registers/attendance" element={<LegacyHK02Redirect />} />
       <Route path="/app/hub-registers/pickup-return" element={<HK04Pickup />} />
       {/* HK-01: the five main registers, read only (year → month → date). The writing page above stays separate. */}
       <Route path="/app/registers" element={<RegisterArchive />} />
