@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { usePrefs } from '../../lib/prefs'
-import { supabase } from '../../lib/supabase'
+import { backgroundOk, supabase } from '../../lib/supabase'
 import './data-entry.css'
 
 /** Shared bits of the Part 02 screens (SmartLive, Duties, OwnOps). Kept apart from DataEntryShift so there is no import cycle. */
@@ -17,10 +17,10 @@ export const numberOrNull = (data: FormData, key: string) => {
 }
 export const text = (data: FormData, key: string) => String(data.get(key) ?? '').trim()
 
-/** Reload every minute while mounted. */
+/** Reload every minute while mounted; the timer waits while the tab is hidden or the server is failing (lib/netGuard.ts). */
 export function usePoll(reload: () => unknown, ms = 60_000) {
   useEffect(() => {
-    const timer = window.setInterval(() => { void reload() }, ms)
+    const timer = window.setInterval(() => { if (backgroundOk()) void reload() }, ms)
     return () => window.clearInterval(timer)
   }, [reload, ms])
 }
