@@ -2,6 +2,7 @@
 //  - হাব ম্যানেজার (hr.employee.edit নেই): শুধু নিজ হাবের active staff; "চাকরি ছেড়েছে"/"নতুন স্টাফ" → request flow (jonal approves)
 //  - জোনাল ম্যানেজার / HR / Admin (hr.employee.edit আছে): পুরো তালিকা, bulk actions, হাব-ম্যাট্রিক্স, direct change
 // Old files replaced: pages/manager/ManagerStaff.tsx, pages/zonal/ZonalStaff.tsx, pages/hr/Employees.tsx
+import { PageAction } from '../../lib/pageAction'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
@@ -275,6 +276,7 @@ function FullStaffView({ category, access }: ManagementProps) {
             <button type="button" className="sm" onClick={() => nav(`/app/employee/profile/${e.id}`)}>দেখুন</button></span> },
         ]} />
     </section>
+    <PageAction label="নতুন কর্মী" run={() => setNewApp(true)} on={!!(access.can.request_new || access.can.add_new_direct)} />
     {(access.can.request_new || access.can.add_new_direct) && <button type="button" className="nv-fab no-print" onClick={() => setNewApp(true)}><Icon name="plus" size={22} /> নতুন কর্মী</button>}
     {act?.kind === 'transfer' && <TransferAction list={act.list} hubs={access.scope.hubs} onClose={() => setAct(null)} onDone={done} />}
     {act?.kind === 'status' && <StatusAction list={act.list} onClose={() => setAct(null)} onDone={done} />}

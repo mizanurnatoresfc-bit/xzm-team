@@ -4,6 +4,7 @@ import { hubLabel, org, type Hub, type Zone } from '../lib/hr'
 import { usePrefs } from '../lib/prefs'
 import { isWorkHubBlocked, resolveWorkHub, saveWorkHub, useWorkHub } from '../lib/workHub'
 import { hubAfterZoneChange, hubsInZone, zoneIdsOf } from '../lib/workScope'
+import { cached } from '../lib/shellCache'
 import './work-hub-selector.css'
 
 export function WorkHubSelector() {
@@ -22,7 +23,13 @@ export function WorkHubSelector() {
     const load = () => {
       const id = ++request
       // The zone list only supplies zone names; if it fails the zone selector falls back to a numbered label.
-      void Promise.all([org.hubs(), org.zones().catch(() => [] as Zone[])]).then(([hubs, zones]) => {
+      // Every page frame mounts this, and it asks again whenever the window gets focus: the two lists are kept 2 minutes
+      // per person for this tab (P0 staging, 13 Dec 2026: 35,000 hub and 30,000 zone reads). A hub or zone saved on this
+      // device, and any change of the person's permissions, forgets them at once.
+      void Promise.all([
+        cached(`hdr-hubs|${user}`, 120_000, () => org.hubs(), true),
+        cached(`hdr-zones|${user}`, 120_000, () => org.zones(), true).catch(() => [] as Zone[]),
+      ]).then(([hubs, zones]) => {
         if (!active || request !== id) return
         setResult({ user, grants, hubs: hubs.filter(hub => !hub.archived_at), zones })
         setFailed(false)

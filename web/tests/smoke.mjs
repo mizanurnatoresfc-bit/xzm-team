@@ -1544,10 +1544,11 @@ try {
         && await inPanel('accounts', 'নতুন ভাউচার') === 1 && await inPanel('accounts', 'হিসাব সেটিংস') === 0,
         `${size}: a hub manager has no staff or manager panel; the zonal pages they may open are plain main rows`)
       if (process.env.SHOTS && size === 'pc') await page.locator('.side').screenshot({ path: `${process.env.SHOTS}/menu-manager.png` })
-      { const dl = page.locator('.apk-card'); await dl.waitFor({ timeout: 5000 }).catch(() => {})
-        check(await dl.count() === 1 && await dl.locator('input').count() === 0 && await dl.locator('button').count() === 4,
-          `${size}: the dashboard ends with the Android app card (download, WhatsApp, share, copy link)`)
-        if (process.env.SHOTS) await dl.screenshot({ path: `${process.env.SHOTS}/${size}-app-download.png` }) }
+      { const dl = page.locator('footer:has(button[title="Download APK"])'); await dl.waitFor({ timeout: 5000 }).catch(() => {})
+        check(await dl.count() === 1 && await dl.isVisible() && await dl.locator('input').count() === 0 && await dl.locator('button').count() === 4
+          && await dl.locator('button[title="WhatsApp"]').count() === 1 && await page.locator('.apk-card').count() === 0,
+          `${size}: app home shows one compact Android APK footer with four actions, not the old card`)
+        if (process.env.SHOTS && await dl.count() === 1) await dl.screenshot({ path: `${process.env.SHOTS}/${size}-app-download.png` }) }
       permsNow = ['ops.pickup_as_rider.create', 'ops.route.view', 'org.hub.view', 'nodi.assistant.view']
       await page.goto(`${BASE}/app`); await page.waitForSelector('.side .ngrp')
       await page.waitForSelector('.sp-hero')
@@ -1583,12 +1584,16 @@ try {
     { const order = async () => (await page.locator('.da-main section.panel > .da-bar h2').allInnerTexts()).filter(t => t === 'আজকের হিসাব খাতা' || t === 'টাকার হিসাব').join(' > ')
       const ready = () => page.waitForFunction(() => { const h = [...document.querySelectorAll('.da-main section.panel > .da-bar h2')].map(e => e.textContent?.trim()); return h.includes('আজকের হিসাব খাতা') && h.includes('টাকার হিসাব') })
       homePanels = ['accounts_today', 'cash_today']; await page.evaluate(() => localStorage.setItem('xzm_view', 'hub'))
+      // The headings can be in the page a moment before they are drawn (innerText is empty until then), so read the
+      // order until it settles on what is expected — or give up after 5 seconds and report what is there.
+      const settled = async want => { let got = ''; for (let i = 0; i < 25; i++) { got = await order(); if (got === want) break; await page.waitForTimeout(200) } return got }
       await page.goto(`${BASE}/app`); await page.waitForSelector('.da-main .greet h2'); await ready()
-      const first = await order()
+      const first = await settled('আজকের হিসাব খাতা > টাকার হিসাব')
       check(await page.locator('.dash-edit').count() === 1, `${size}: the Super Admin's home has a shortcut to arrange dashboards`)
       homePanels = ['cash_today', 'accounts_today']
       await page.goto(`${BASE}/app`); await page.waitForSelector('.da-main .greet h2'); await ready()
-      check(first === 'আজকের হিসাব খাতা > টাকার হিসাব' && await order() === 'টাকার হিসাব > আজকের হিসাব খাতা', `${size}: the home page shows panels in the saved order`)
+      { const second = await settled('টাকার হিসাব > আজকের হিসাব খাতা')
+        check(first === 'আজকের হিসাব খাতা > টাকার হিসাব' && second === 'টাকার হিসাব > আজকের হিসাব খাতা', `${size}: the home page shows panels in the saved order (first: ${first}; then: ${second})`) }
       homePanels = ['my_work', 'quick_links']; await page.evaluate(() => localStorage.removeItem('xzm_view')) }
     // arranging the staff panel for a role: hide a part, change the order, save
     await page.goto(`${BASE}/app/role-dashboards`); await page.waitForSelector('#staff-panel h2', { timeout: 10000 }).catch(() => {})
@@ -1621,6 +1626,16 @@ try {
     await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-team.png` })
     check(await page.locator('.eb-chips .chip-toggle').count() >= 2, `${size}: the staff list opens from a limited menu and shows a chip per post`)
+    // audit M3: on a phone the page's main action rides the middle + of the bottom menu — no floating button of its own, and নদী sits in the top bar
+    if (phone) {
+      await page.waitForSelector('body[data-plus-action]', { timeout: 5000 }).catch(() => {})
+      const seen = sel => page.locator(sel).evaluateAll(a => a.filter(x => x.offsetParent !== null || getComputedStyle(x).position === 'fixed' && getComputedStyle(x).display !== 'none').length)
+      const cap = (await page.locator('.bn-plus-cap').textContent().catch(() => '')) ?? ''
+      check(await seen('.nv-fab') === 0 && await seen('.nodi-fab') === 0 && cap.includes('নতুন কর্মী'), `${size}: the staff list has no floating button — the bottom + carries "নতুন কর্মী" (${await seen('.nv-fab')} ${await seen('.nodi-fab')} "${cap}")`)
+      await page.locator('.bn-plus').click(); await page.waitForSelector('[role="dialog"]', { timeout: 5000 }).catch(() => {})
+      check(await page.locator('[role="dialog"]').count() === 1 && await page.locator('.quick-grid').count() === 0, `${size}: the bottom + on the staff list opens the new-staff form, not the quick sheet`)
+      await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
+    } else check(await page.locator('.bn-plus-cap').evaluateAll(a => a.filter(x => x.offsetParent !== null).length) === 0, `${size}: on a wide screen the + label is not shown`)
     const sideLinks = await page.locator('aside.side a[href^="/app/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))])
     const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
     check(sideLinks.length === expectedSideLinks.length && expectedSideLinks.every(path => sideLinks.includes(path)),
@@ -2025,7 +2040,7 @@ try {
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
     await page.waitForFunction(() => document.querySelector('.sp')?.textContent?.includes('১ জন'), null, { timeout: 5000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-panel.png`, fullPage: true })
-    check(await page.locator('.apk-card').count() === 1, `${size}: the staff panel ends with the Android app card`)
+    check(await page.locator('footer:has(button[title="Download APK"]), .apk-card').count() === 0, `${size}: the staff panel has no APK footer or old download card`)
     { const sp = await page.locator('.sp').innerText()
       // Today's attendance is not given yet, so it comes first; the rest keep the owner's order.
       const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => sp.indexOf(x))
