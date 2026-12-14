@@ -7,6 +7,7 @@
 //        PLAN, WEB, APK, DROID (job results)
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { releaseDecision } from './gate-decision.mjs'
 
 const env = process.env
 const EV = env.EVIDENCE ?? 'evidence'
@@ -32,7 +33,7 @@ if (existsSync(junit)) {
   for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
     const attr = k => (m[1].match(new RegExp(`${k}="([^"]*)"`)) ?? [])[1] ?? ''
     const body = m[3] ?? ''
-    const fail = /<(failure|error)\b/.test(body)
+    const fail = /<(failure|error|skipped)\b/.test(body)
     const msg = fail ? (body.match(/<(?:failure|error)[^>]*message="([^"]*)"/) ?? [])[1] ?? 'failed' : ''
     flows.push({ name: attr('name'), ok: !fail, seconds: Math.round(Number(attr('time')) || 0), message: msg.slice(0, 300) })
   }
@@ -49,22 +50,7 @@ for (const [dir, prefix] of [[join(droidDir, 'screenshots'), 'android'], [webDir
 shots.sort()
 
 // ---- the gate decision (the same rules the Decide step enforces) ----
-const planned = { fast: env.FAST_PLANNED === 'true', web: env.WEB_PLANNED === 'true', android: env.ANDROID_PLANNED === 'true' }
-const rc = env.RC === 'true'
-const bad = []
-if (env.PLAN !== 'success') bad.push(`plan: ${env.PLAN || 'missing'}`)
-if (env.DRAFT === 'true') bad.push('draft: mark Ready for review; no staging was used')
-if (!['fast:true','standard:false','secure:false'].includes(`${env.LANE}:${env.FAST_PLANNED}`)) bad.push('invalid release lane')
-if (!['true', 'false'].includes(env.FAST_PLANNED)) bad.push('missing Fast UI decision')
-if (planned.fast && (env.FAST_UI !== 'success' || planned.web || planned.android || rc)) bad.push(`Fast UI: ${env.FAST_UI || 'missing'} or invalid plan`)
-if (planned.web && env.WEB !== 'success') bad.push(`web E2E: ${env.WEB || 'missing'}`)
-if (planned.android) {
-  if (env.APK !== 'success') bad.push(`Android APK: ${env.APK || 'missing'}`)
-  if (env.DROID !== 'success') bad.push(`Android E2E: ${env.DROID || 'missing'}`)
-  if (!env.RC_BUILD) bad.push('Android: the APK did not report which pages it carries')
-} else if (rc) bad.push('Release Candidate without the Android test')
-if (planned.android && env.DROID === 'success' && !flows.length) bad.push('Android passed but no Maestro report was found')
-const open = bad.length === 0
+const { planned, rc, bad, open } = releaseDecision(env, web, flows)
 
 const report = {
   at: new Date().toISOString(), pr: env.PR || null, head: env.HEAD_SHA || null, run: env.RUN_URL || null,
