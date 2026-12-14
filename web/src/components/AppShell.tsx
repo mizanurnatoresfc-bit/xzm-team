@@ -37,6 +37,9 @@ type Item = { to: string; icon: string; bn: string; en: string; perms: string[] 
   /** The longer description, shown when the mouse rests on the menu row (the row itself keeps a short name). */ hint?: { bn: string; en: string }
   /** 'web' = the website only, 'app' = the Android app only (see advancedAccessHere). */ only?: 'web' | 'app' }
 type Sec = { bn: string; en: string; items: Item[] }
+/** সহজ অনুমোদন কেন্দ্র: everyone's own expense submit + whatever they may approve (the page and the database decide what shows). */
+const APPROVAL_CENTRE: Item = { to: '/app/approvals', icon: 'check', bn: 'অনুমোদন কেন্দ্র', en: 'Approval centre', perms: null,
+  hint: { bn: 'খরচ জমা, অপেক্ষায় / অনুমোদিত / ফেরত, এবং যা আপনি অনুমোদন করতে পারেন — এক জায়গায়', en: 'Submit expenses, see pending / approved / returned, and approve what is yours to approve — in one place' } }
 type Group = { key: string; icon: string; bn: string; en: string; secs: Sec[]; items: Item[] }
 type CountKey = 'sheets' | 'team' | 'hrreq' | 'active' | 'staff' | 'official'
 /** Head counts of active employees (Employee Management only) — everything else in CountKey is "waiting on you". */
@@ -596,6 +599,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
         <div style={{ minWidth: 0 }}><b>{name}</b><div style={{ marginTop: 3, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {roles.slice(0, 2).map((r, i) => <span key={i} className={`rb ${roleClass(r.code)}`}><Icon name="shield" size={12} />{r.name}</span>)}</div></div></div>
       <PersonalMenu variant="side" hideAttendance={nativeApp} onNavigate={() => setOpen(false)} />
+      {hit(APPROVAL_CENTRE) && link(APPROVAL_CENTRE)}
       {attendanceWork.filter(hit).map(link)}
       {canOpen(dailyRegister.to) && hit(dailyRegister) && link(dailyRegister)}
       {(() => { const rows = bookRows.filter(i => forMe(i) && hit(i))

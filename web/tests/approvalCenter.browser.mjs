@@ -198,6 +198,17 @@ try {
     assert.match(kpi2, /আজ অনুমোদিত\s*\S*\s*৳৪,৪৩০/, 'approved today: 80 + 4200 + 150')
     assert.match(kpi2, /৳২,৭৫০/, 'returned today: 2750')
     await shot(page, '05-manager-all-clear')
+    // bottom nav (#418): the page belongs to "আমার কাজ", and its panel carries the link
+    const work = page.locator('nav.bottom-nav button', { hasText: 'আমার কাজ' })
+    assert.match(await work.getAttribute('class'), /\bon\b/, 'আমার কাজ lit on the Approval Centre')
+    assert.equal(await page.locator('nav.bottom-nav > *').count(), 4, 'four tabs only: Home, My work, Notifications, Profile')
+    await work.click()
+    const entry = page.locator('#xzm-main-menu a[href="/app/approvals"]')
+    await entry.waitFor()
+    assert.match(await entry.innerText(), /অনুমোদন কেন্দ্র/)
+    await page.waitForTimeout(500)   // the panel slides in
+    await shot(page, '05b-my-work-approval-link')
+    await entry.click()
     await noSideways(page, 390)
     assert.deepEqual(errors, [])
     await ctx.close()
