@@ -64,7 +64,7 @@ try {
     $db=$app['db']->connection();
     if (!$db->table('xzm_companies')->exists())$db->table('xzm_companies')->insert(['name'=>'XZM TEAM','created_at'=>now(),'updated_at'=>now()]);
     if($db->table('xzm_admins')->exists())throw new RuntimeException('Expected empty account table');
-    $html=view('xzm-panel',['admin'=>null,'en'=>false])->render();
+    $html=view('xzm-panel',['admin'=>null,'en'=>false,'errors'=>new \Illuminate\Support\ViewErrorBag()])->render();
     if(!str_contains($html,'অ্যাডমিন লগইন'))throw new RuntimeException('login view failed');
     savePanel('routes/web.php',$routes."\nrequire __DIR__.'/panel.php';\n");
     artisanPanel('route:list --path=admin');
