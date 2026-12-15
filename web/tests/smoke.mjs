@@ -118,6 +118,7 @@ try {
     let permittedHubs = hubRows
     let scopedGrants = null
     let holdMorningSave = null
+    let failClaims = false
     let morningDone = false
     let morningWindow = 'open'
     let morningBoundary = 0
