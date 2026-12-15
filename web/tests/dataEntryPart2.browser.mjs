@@ -78,7 +78,7 @@ try {
     await ctx.addInitScript(({ key, data }) => { localStorage.setItem(key, data) }, { key: authKey, data: JSON.stringify(session) })
     // Deny every external request by default; the later mock route handles database calls.
     await ctx.route('**/*', r => new URL(r.request().url()).origin === BASE ? r.continue() : r.abort())
-    let staff = false, planDefault = false, staffShift = mine
+    let failShift = false, staff = false, planDefault = false, staffShift = mine
     await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, async r => {
       const u = r.request().url()
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
@@ -87,6 +87,7 @@ try {
       if (u.includes('/auth/v1/user')) return j(session.user)
       const fn = u.includes('/rpc/') ? u.split('/rpc/')[1].split('?')[0] : null
       if (fn) calls.push({ fn, body: r.request().postDataJSON() })
+      if (failShift && fn === 'data_entry_shift_mine') return r.fulfill({ status: 503, headers: cors, json: { message: 'offline' } })
       if (fn === 'my_permissions') return j(staff ? [{ permission_code: 'hr.attendance.self', scope_type: 'global', zone_id: null, hub_id: null, is_super: false }] : [{ permission_code: '*', scope_type: 'global', zone_id: null, hub_id: null, is_super: true }])
       if (u.includes('/rest/v1/hubs')) return j(hubs)
       const answers = {
@@ -291,7 +292,13 @@ try {
 
     // Staff panel
     staff = true
+    failShift = true
     await page.goto(`${BASE}/app/staff`)
+    const retryShift = page.getByRole('button', { name: 'শিফট আবার আনুন' })
+    await retryShift.waitFor()
+    failShift = false
+    await retryShift.click()
+    await retryShift.waitFor({ state: 'hidden' })
     await page.waitForSelector('.de2', { timeout: 15000 })
     check(await page.getByText('আমার টার্গেট (তিনটি আলাদা)').count() === 1, `${size}: the worker sees their own three targets`)
     check(await page.getByText('ফেরত এসেছে').count() >= 1, `${size}: a returned report shows the verifier's note and can be corrected`)
