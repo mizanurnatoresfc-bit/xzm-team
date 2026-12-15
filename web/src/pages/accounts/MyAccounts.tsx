@@ -118,7 +118,7 @@ function MyClaims() {
   const cats: Category[] = settings.data?.['da.expense_categories'] ?? []
   const refList = useLoad(() => refs.approved(), [])
   const refPeople = refList.data?.length ? refList.data.map(r => ({ name: r.name, phone: r.phone ?? undefined, position: [r.position, r.hub_name].filter(Boolean).join(' · ') || undefined })) : settings.data?.['da.reference_people'] ?? []
-  const list = claims.error || claims.loading ? [] : claims.data ?? []
+  const list = claims.data ?? []
   const blank = (): CDraft => ({ kind: 'employee', name: '', category: cats[0]?.code ?? 'other', amount: '', date: today,
     billNo: '', refName: '', refPhone: '', refPosition: '', vehicle: '', remarks: '' })
   // A shortcut link (/app/accounts/mine?bill=1) opens the bill form at once.
@@ -156,7 +156,7 @@ function MyClaims() {
     {claims.loading && <p role="status">বিলের তালিকা লোড হচ্ছে…</p>}
     <div className="da-table-wrap"><table className="da-table">
       <thead><tr><th>তারিখ</th><th>খরচ</th><th>খাত</th><th className="r">টাকা</th><th>অবস্থা</th><th>মন্তব্য</th><th className="no-print" /></tr></thead>
-      <tbody>{list.map(c => <tr key={c.id}>
+      <tbody>{!claims.error && !claims.loading && list.map(c => <tr key={c.id}>
         <td data-l="তারিখ">{dateBn(c.bill_date)}</td>
         <td data-l="খরচ"><b>{c.expense_name}</b><span className="sec">{c.kind === 'transport' ? 'যাতায়াত' : 'কর্মী'}</span></td>
         <td data-l="খাত">{cats.find(x => x.code === c.category)?.bn ?? c.category}</td>
