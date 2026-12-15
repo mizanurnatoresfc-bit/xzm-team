@@ -907,10 +907,15 @@ function OwnShift({ children }: { children: ReactNode }) {
   const unmatched = (targets.data ?? []).filter(report =>
     !state.data?.hubs.some(hub => hub.id === report.hub_id && hub.day === report.date))
   if (state.loading && !state.data && !state.error) return <p role="status">{L('লোড হচ্ছে…', 'Loading…')}</p>
-  if (!state.data?.hubs.length && !state.data?.heads.length && !unmatched.length) return <>{children}</>
+  const retryShift = state.error ? <div className="panel" role="alert">
+    <p>{L('শিফটের সর্বশেষ তথ্য আনা যায়নি।', 'Could not refresh shift details.')}</p>
+    <button type="button" disabled={state.loading} onClick={() => void reload()}>{L('শিফট আবার আনুন', 'Retry shift')}</button>
+  </div> : null
+  if (!state.data?.hubs.length && !state.data?.heads.length && !unmatched.length) return <>{retryShift}{children}</>
   const save = (hub: OwnHub): Action => async (name,values) => { await action(hub.id,hub.day,name,values); await Promise.all([reload(), reloadTargets(), reloadPart2()]) }
   const refreshAll = async () => { await Promise.all([reload(), reloadTargets(), reloadPart2()]) }
   return <>
+  {retryShift}
   <section className="panel data-entry-panel de-staff">
     <h2>{L('আজকের ডাটা এন্ট্রি', 'Today’s data entry')}</h2>
     {targets.error ? <p role="status">{L('সর্বশেষ টার্গেট লোড হয়নি।', 'Could not refresh the target.')}</p> : null}
