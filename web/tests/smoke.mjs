@@ -121,6 +121,11 @@ try {
     let morningDone = false
     let morningWindow = 'open'
     let morningBoundary = 0
+    let fleetPersona = 'driver'  // separate fixture response; this is not a DEMO account login
+    let fleetLoadFails = false
+    let fleetFlow = false, fleetFuel = null, fleetFuelApproved = false
+    const tripTime = dhakaToday + 'T06:00:00Z'
+    let tripArrived = false, tripReceived = false, tripCompleted = false
     const created = [], accounts = [], mobiles = [], removed = [], recoded = [], exported = [], acted = [], posted = [], started = [], pwChanged = [], flowCalls = [], hkCalls = []
     let asEmployee = false, withGaps = false, mineOpen = false, menuNow = null, menuFail = false, plainStaff = false, permsNow = null, homePanels = ['my_work', 'quick_links'], ownInstalled = false, staffSecs = null
     let opsDeadlines = { zone_id: 'z1', pickup: '18:00', pickup_return: null, delivery_return: '19:20', delivery: '21:00' }
@@ -170,12 +175,16 @@ try {
       rq('q2', 'HR-00002', 'e02', 'h4', 'processing', { employee_code: '5002', full_name: 'Karim Ali', from_hub: 'Boraigram', to_hub: 'h1', effective_date: '2026-11-22', reason: 'Punishment transfer', new_basic: '14000' }),
       rq('q1', 'HR-00001', 'e01', 'h4', 'submitted', { employee_code: '5001', full_name: 'Rahim Sheikh', from_hub: 'Boraigram', to_hub: 'h2', effective_date: '2026-11-20', reason: 'Lalpur service better' }, { ref_name: 'Zonal Karim', ref_code: '777' }),
       { ...rq('q3', 'HR-00003', 'e03', 'h1', 'submitted', { full_name: 'Someone Else' }), kind: 'id_active', format_id: 'f-active' }]
-    const mockSupabase = async r => {
+    const mockSupabase = async (r, fleetApprover = null) => {
       const u = r.request().url()
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
       const j = d => r.fulfill({ status: 200, contentType: 'application/json', headers: { ...cors, 'content-range': '0-0/0' }, body: JSON.stringify(d) })
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors })
-      if (u.includes('/auth/v1/user')) return j(authenticatedUser)
+      if (u.includes('/auth/v1/user')) return j(fleetApprover ?? authenticatedUser)
+      // Use a separate browser identity with only hub-scoped Fleet grants for the approval handoff.
+      if (fleetApprover && u.includes('rpc/my_permissions')) return j(['vehicle.vehicle.view', 'vehicle.log.approve']
+        .map(permission_code => ({ permission_code, scope_type: 'hub', zone_id: null, hub_id: 'h1', is_super: false })))
+      if (fleetApprover && u.includes('rpc/my_menu')) return j(['/app/fleet'])
       if (u.includes('/auth/v1/logout')) return r.fulfill({ status: 204, headers: cors })
       // HK-01: the five main registers (read-only archive). One hub, a few days; pickup/return has no data, expenses are readable but empty.
       if (/rpc\/hk_register_/.test(u)) {
@@ -359,6 +368,23 @@ try {
       if (u.includes('rpc/my_menu')) return j(menuNow)
       if (u.includes('rpc/role_menu_list')) return j([{ role_id: 'r2', code: 'hub_manager', name: 'Hub Manager', name_bn: null, is_super: false, menu: null, user_count: 4 }])
       if (u.includes('rpc/role_menu_save')) { flowCalls.push({ fn: 'role_menu_save', ...r.request().postDataJSON() }); return j(null) }
+      if (fleetFlow && u.includes('rpc/vehicle_log_save')) {
+        fleetFuel = r.request().postDataJSON()
+        flowCalls.push({ fn: 'vehicle_log_save', ...fleetFuel })
+        return j('fleet-fuel-fixture')
+      }
+      if (fleetFlow && u.includes('rpc/fleet_approve')) {
+        const body = r.request().postDataJSON()
+        flowCalls.push({ fn: 'fleet_approve', ...body })
+        if (!fleetApprover) return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'fixture approver required' }) })
+        if (body.p_log === 'fleet-fuel-fixture' && fleetFuel) fleetFuelApproved = true
+        return j({ posted: fleetFuelApproved, voucher: fleetFuelApproved ? 'FLEET-FIXTURE-001' : null })
+      }
+      if (fleetFlow && u.includes('rpc/fleet_waiting')) return j({
+        logs: !fleetFuel || fleetFuelApproved ? [] : [{ id: 'fleet-fuel-fixture', vehicle_id: fleetFuel.p_vehicle, vehicle: 'লালপুর অটো',
+          hub_name: 'Natore Sadar', kind: 'fuel', log_date: dhakaToday, amount: fleetFuel.p_amount, status: 'submitted', by_name: 'Fixture Driver' }],
+        requests: [],
+      })
       if (/rpc\/(fleet_set_crew|fleet_garage_save|fleet_approve|fleet_hub_report|fleet_request|vehicle_log_save|vehicle_configure|fleet_vehicle_save)(\?|$)/.test(u)) {
         flowCalls.push({ fn: u.split('rpc/')[1].split('?')[0], ...r.request().postDataJSON() }); return j({ posted: true, voucher: 'V-2611-00007' }) }
       if (u.includes('rpc/fleet_khoraki_post')) { flowCalls.push({ fn: 'fleet_khoraki_post', ...r.request().postDataJSON() }); return j([{ name: 'Rahim', role: 'driver', amount: 150, posted: true, voucher: 'V-2611-00008' }]) }
@@ -379,6 +405,26 @@ try {
         vehicle_id: 'v1', vehicle: 'নাটোর ট্রাক', by_name: 'Alamin Sarker', by_code: '7982', created_at: '2026-11-16T06:00:00Z', updated_at: '2026-11-16T06:00:00Z' }])
       if (u.includes('rpc/fleet_events')) return j([{ id: 'ev1', at: '2026-11-16T03:00:00Z', action: 'crew_set', role: 'driver', detail: 'খোরাকি ৳150', vehicle_id: 'v1', vehicle: 'নাটোর ট্রাক', employee: 'Alamin Sarker', employee_code: '7982', by_name: 'Owner' }])
       if (u.includes('rpc/fleet_approvers')) return j([{ code: 'vehicle.log.approve', description: null, roles: ['হাব ম্যানেজার', 'জোনাল ম্যানেজার'] }])
+      if (fleetFlow && u.includes('rpc/sorting_dispatch_board') && fleetPersona !== 'unassigned') return j([{
+        id: 'trip-fleet', route: 'Fleet fixture route', vehicle: 'Fleet fixture truck', driver: 'Fixture Driver', helper: 'Fixture Helper',
+        departed_at: tripTime, completed_at: tripCompleted ? tripTime : null, can_step: true,
+        stops: [{ position: 1, hub: 'Natore Sadar', arrived_at: tripArrived ? tripTime : null,
+          received: tripReceived, departed_at: tripCompleted ? tripTime : null, parcels: 12, bags: 2 }],
+      }])
+      if (fleetFlow && u.includes('rpc/sorting_dispatch_step')) {
+        const body = r.request().postDataJSON()
+        flowCalls.push({ fn: 'sorting_dispatch_step', ...body })
+        if (body.p_arrive && fleetPersona === 'driver' && !tripArrived) tripArrived = true
+        else if (!body.p_arrive && fleetPersona === 'helper' && tripReceived) tripCompleted = true
+        else return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'fixture step not allowed' }) })
+        return j(null)
+      }
+      if (u.includes('rpc/fleet_mine') && fleetLoadFails) return r.fulfill({ status: 503, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'PGRST000', message: 'DEMO fleet temporarily unavailable' }) })
+      if (u.includes('rpc/fleet_mine') && fleetPersona === 'unassigned') return j({ functions: {}, formats: {}, vehicles: [] })
+      if (u.includes('rpc/fleet_mine') && fleetPersona === 'helper') return j({ functions: { service: false, hub_report: false }, formats: {},
+        vehicles: [{ id: 'v-helper', name: 'DEMO সহায়ক ট্রাক', reg_no: null, kind: 'truck', status: 'active', hub_id: 'h1', hub_name: 'Natore Sadar', zone_id: 'z1',
+          role: 'helper', allowance: 100, since: '2026-11-01', crew: [], zone_hubs: [{ id: 'h1', name: 'Natore Sadar' }],
+          garage: [], costs: [], requests: [], reports: [] }] })
       if (u.includes('rpc/fleet_mine')) return j({ functions: {}, formats: { service: [{ key: 'what', label: 'কী সার্ভিসিং', type: 'select', required: true, options: ['ব্রেক', 'ইঞ্জিন অয়েল'] }] },
         vehicles: [{ id: 'v2', name: 'লালপুর অটো', reg_no: null, kind: 'auto', status: 'active', hub_id: 'h1', hub_name: 'Natore Sadar', zone_id: 'z1', role: 'driver', allowance: 120, since: '2026-11-01', crew: [],
           zone_hubs: [{ id: 'h1', name: 'Natore Sadar' }, { id: 'h2', name: 'Lalpur' }],
@@ -623,7 +669,7 @@ try {
       if (u.includes('/rest/v1/office_assets') && r.request().method() === 'GET') return j(officeAssets.filter(a => !u.includes('property_id=eq.') || u.includes('property_id=eq.' + a.property_id)))
       return j([])
     }
-    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, mockSupabase)
+    await ctx.route(/supabase\.co|xzm-hub-test\.invalid/, r => mockSupabase(r))
     const page = await ctx.newPage()
     const errors = []; page.on('pageerror', e => errors.push(String(e)))
     // The app asks with its own boxes (components/ask.tsx); a browser prompt / confirm / alert is a mistake.
@@ -640,7 +686,7 @@ try {
       const workCtx = await browser.newContext({ viewport, serviceWorkers: 'block' })
       await workCtx.addInitScript(({ key, data }) => localStorage.setItem(key, data), { key: authStorageKey, data: JSON.stringify(session) })
       await workCtx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net/, r => r.abort())
-      await workCtx.route(/supabase\.co|xzm-hub-test\.invalid/, mockSupabase)
+      await workCtx.route(/supabase\.co|xzm-hub-test\.invalid/, r => mockSupabase(r))
       const linkPage = await workCtx.newPage()
       await linkPage.addInitScript(() => {
         const scroll = Element.prototype.scrollIntoView
@@ -2074,15 +2120,53 @@ try {
       await page.locator('#sp-absent').fill('জ্বর'); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(400)
       check(flowCalls.at(-1)?.fn === 'att_self_mark' && flowCalls.at(-1)?.p_kind === 'absent' && flowCalls.at(-1)?.p_note === 'জ্বর', `${size}: "not coming" is sent with the reason`) }
     await fits('staff panel home')
-    // আমার গাড়ি: the auto driver reports a hub, puts up fuel, asks for service in the set format, and sees the garage bill
-    await page.goto(`${BASE}/app/fleet/mine`); await page.waitForSelector('.fl-act', { timeout: 10000 }).catch(() => {})
+    // আমার গাড়ি: exercise the assigned crew and manager UI with synthetic server responses.
+    fleetFlow = true
+    fleetLoadFails = true
+    await page.goto(`${BASE}/app/fleet/mine`)
+    const fleetRetry = page.getByRole('button', { name: 'গাড়ির তথ্য আবার আনুন' })
+    await fleetRetry.waitFor()
+    check(await page.locator('.fleet-mine-metrics').count() === 0, `${size}: failed vehicle load does not display vehicle data`)
+    fleetLoadFails = false
+    await fleetRetry.click()
+    const fleetTabs = page.locator('.fleet-mine-tabs')
+    const fleetTab = (name) => fleetTabs.getByRole('button', { name, exact: true })
+    await page.waitForSelector('.fleet-mine-metrics')
+    check(await fleetTabs.getByRole('button').count() === 4 && await fleetTab('হোম').getAttribute('aria-pressed') === 'true',
+      `${size}: the vehicle panel opens on Home with four tabs`)
+    await fits('my vehicle home')
+    if (phone) {
+      const bar = await fleetTabs.boundingBox(), nav = await page.locator('.bottom-nav').boundingBox()
+      check(!!bar && !!nav && bar.y + bar.height <= nav.y + 1, `${size}: vehicle tabs stay above the main menu`)
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-mine.png`, fullPage: true })
+    await page.getByRole('button', { name: 'ট্রিপের কাজ দেখুন' }).click()
+    await page.getByRole('heading', { name: 'শুটিং ট্রিপ' }).waitFor()
+    check(await fleetTab('ট্রিপ').getAttribute('aria-pressed') === 'true', `${size}: Home opens the existing dispatch board`)
+    await page.getByRole('button', { name: 'পৌঁছেছি' }).click()
+    const waitingReceipt = page.getByRole('button', { name: 'হাবের রিসিভ বাকি' })
+    await waitingReceipt.waitFor()
+    check(await waitingReceipt.isDisabled() && flowCalls.at(-1)?.p_trip === 'trip-fleet' && flowCalls.at(-1)?.p_arrive === true,
+      `${size}: driver records arrival and cannot finish before hub receipt`)
+    await page.getByRole('button', { name: 'ভুল হাবের পার্সেল জানান' }).click()
+    await page.locator('.da-modal select').waitFor()
+    check(await page.locator('.da-modal select').inputValue() === 'wrong_hub' && await page.locator('.da-modal-acts button').last().isDisabled(),
+      `${size}: the wrong-hub shortcut opens the zonal report with that problem chosen, and nothing is sent without the details`)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-trips-report.png`, fullPage: true })
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.da-modal', { state: 'hidden' })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-trips.png`, fullPage: true })
+    await fits('my vehicle trips')
+    await fleetTab('গাড়ি ও খরচ').click()
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-vehicle.png`, fullPage: true })
     check((await page.locator('.fl').innerText()).includes('রহিম গ্যারেজ') && (await page.locator('.fl').innerText()).includes('V-2611-00004'), `${size}: the driver sees the garage bill and the allowance voucher`)
     await fits('my vehicle')
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-mine.png`, fullPage: true })
+    await fleetTab('রিপোর্ট').click()
     await page.locator('.fl-act', { hasText: 'হাব রিপোর্ট' }).click(); await page.waitForSelector('#fl-hub')
     await page.locator('#fl-hub').selectOption('h2'); await page.locator('.fl-st', { hasText: 'আনলোডে দেরি' }).click(); await page.locator('.da-modal input[type=number]').fill('30')
     await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
     { const c = flowCalls.at(-1) ?? {}; check(c.fn === 'fleet_hub_report' && c.p_hub === 'h2' && c.p_status === 'unload_late' && c.p_minutes === 30, `${size}: the driver reports late unloading at a hub`) }
+    await fleetTab('গাড়ি ও খরচ').click()
     await page.locator('.fl-act', { hasText: 'তেল' }).click(); await page.waitForSelector('#fl-amount')
     await page.locator('#fl-amount').fill('1050'); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
     { const c = flowCalls.at(-1) ?? {}; check(c.fn === 'vehicle_log_save' && c.p_kind === 'fuel' && c.p_amount === 1050, `${size}: the driver puts up fuel for approval`) }
@@ -2092,6 +2176,62 @@ try {
       check(flowCalls.length === before, `${size}: a request is not sent without the required box`)
       await page.locator('.da-modal .nv-chip', { hasText: 'ব্রেক' }).click(); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(300)
       const c = flowCalls.at(-1) ?? {}; check(c.fn === 'fleet_request' && c.p_kind === 'service' && c.p_data?.what === 'ব্রেক', `${size}: the driver asks for service in the set format`) }
+    // Separate panel fixtures: a helper's truck and the unassigned state. Do not present these as signed-in DEMO identities.
+    fleetPersona = 'helper'
+    await page.goto(`${BASE}/app/fleet/mine`)
+    await page.locator('.fl-hero b', { hasText: 'DEMO সহায়ক ট্রাক' }).waitFor()
+    check((await page.locator('.fl-hero').innerText()).includes('হেল্পার') && !(await page.locator('.fl-hero').innerText()).includes('লালপুর অটো'),
+      `${size}: the helper sees the assigned truck and helper label, not the driver fixture`)
+    await fits('helper vehicle home')
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-helper.png`, fullPage: true })
+    await fleetTab('ট্রিপ').click()
+    await waitingReceipt.waitFor()
+    check(await waitingReceipt.isDisabled(), `${size}: helper also waits for hub receipt`)
+    tripReceived = true // simulates the Hub Manager receipt coming back from the server
+    await page.getByRole('button', { name: 'আপডেট দেখুন' }).click()
+    await page.getByRole('button', { name: 'ট্রিপ শেষ করুন' }).click()
+    await page.getByText(/স্টপ সম্পন্ন/).waitFor()
+    check(flowCalls.at(-1)?.p_trip === 'trip-fleet' && flowCalls.at(-1)?.p_arrive === false,
+      `${size}: helper completes the trip after hub receipt`)
+    await fleetTab('রিপোর্ট').click()
+    check(await page.getByRole('button', { name: 'হাব রিপোর্ট দিন' }).count() === 0, `${size}: disabled hub report is hidden for helper fixture`)
+    await fleetTab('গাড়ি ও খরচ').click()
+    check(await page.getByRole('button', { name: 'সার্ভিস / পার্টস চাই' }).count() === 0, `${size}: disabled service request is hidden for helper fixture`)
+    await page.locator('.fl-act', { hasText: 'তেল' }).click()
+    await page.waitForSelector('#fl-amount')
+    await fleetTab('রিপোর্ট').evaluate(button => button.click())
+    await page.waitForSelector('.da-modal', { state: 'hidden' })
+    await fleetTab('গাড়ি ও খরচ').click()
+    check(await page.locator('.da-modal').count() === 0, `${size}: changing tabs does not reopen an older vehicle form`)
+    fleetPersona = 'unassigned'
+    await page.goto(`${BASE}/app/fleet/mine`)
+    await page.getByText('আপনার নামে এখন কোনো গাড়ি নেই।', { exact: true }).waitFor()
+    await fleetTab('গাড়ি ও খরচ').click()
+    check(await page.locator('.fl-act').count() === 0, `${size}: someone without a vehicle assignment is not shown expense forms`)
+    const approver = { ...session.user, id: 'u-fleet-approver', email: 'fleet-approver@example.test', user_metadata: { full_name: 'Fixture Hub Manager' } }
+    const approverJwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: approver.id, role: 'authenticated', exp: 4102444800 })}.sig`
+    const approvalCtx = await browser.newContext({ viewport, serviceWorkers: 'block' })
+    try {
+      await approvalCtx.addInitScript(({ key, data }) => { localStorage.setItem(key, data) },
+        { key: authStorageKey, data: JSON.stringify({ ...session, access_token: approverJwt, user: approver }) })
+      await approvalCtx.route(/fonts\.(googleapis|gstatic)|cdn\.jsdelivr\.net/, r => r.abort())
+      await approvalCtx.route(/supabase\.co|xzm-hub-test\.invalid/, r => mockSupabase(r, approver))
+      const approvalPage = await approvalCtx.newPage()
+      approvalPage.on('pageerror', e => errors.push(String(e)))
+      await approvalPage.goto(`${BASE}/app/fleet?tab=approve`)
+      const waitingFuel = approvalPage.locator('.fl-wait', { hasText: 'Fixture Driver' })
+      await waitingFuel.waitFor()
+      check(fleetFuel?.p_vehicle === 'v2' && fleetFuel?.p_amount === 1050, `${size}: the manager queue shows the driver's submitted fuel`)
+      await waitingFuel.getByRole('button', { name: 'অনুমোদন', exact: true }).click()
+      await approvalPage.getByText(/FLEET-FIXTURE-001/).waitFor()
+      await waitingFuel.waitFor({ state: 'hidden' })
+      check(fleetFuelApproved && flowCalls.at(-1)?.p_log === 'fleet-fuel-fixture', `${size}: approving the submitted fuel shows its voucher`)
+      if (process.env.SHOTS) await approvalPage.screenshot({ path: `${process.env.SHOTS}/${size}-fleet-approval.png`, fullPage: true })
+    } finally {
+      await approvalCtx.close()
+    }
+    fleetFlow = false
+    fleetPersona = 'driver'
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-staff-panel.png`, fullPage: true })
     await page.locator('.sp-cta').click(); await page.waitForSelector('.da-modal', { timeout: 8000 }).catch(() => {})
