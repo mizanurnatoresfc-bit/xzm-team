@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
+bash "$src/test-receiver.sh"
 app="$(mktemp -d)"
 composer create-project laravel/laravel "$app" '^12.0' --no-interaction --prefer-dist
 cp -R "$src/overlay/." "$app/"
