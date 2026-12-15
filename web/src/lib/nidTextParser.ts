@@ -1,6 +1,6 @@
 // EM-358: conservative extraction from locally recognized text, NOT an OCR engine or NID verification.
 // Never log or persist raw recognition text. Every extracted field requires human confirmation.
-export type NidField = 'nid_number' | 'full_name' | 'full_name_bn' | 'date_of_birth' | 'permanent_address'
+export type NidField = 'nid_number' | 'full_name' | 'full_name_bn' | 'father_name' | 'mother_name' | 'date_of_birth' | 'permanent_address'
 export type NidSuggestion = { value: string; source: 'front' | 'back' }
 export type NidTextResult = { suggestions: Partial<Record<NidField, NidSuggestion>>; conflicts: NidField[] }
 const digits = (s: string) => s.replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
@@ -16,9 +16,14 @@ const labels: Array<[NidField, RegExp]> = [
   ['date_of_birth', /^(?:DATE\s*OF\s*BIRTH|DOB|জন্ম\s*তারিখ)\s*[:ঃ.\-]?\s*(.*)$/i],
   ['full_name', /^(?:NAME(?:\s*\(ENGLISH\))?)\s*[:ঃ.\-]?\s*(.*)$/i],
   ['full_name_bn', /^(?:নাম)\s*[:ঃ.\-]?\s*(.*)$/],
+  // the card prints the parents' names in Bangla ("পিতা", "মাতা"); only these two labels are read — a husband's or wife's name is not a parent
+  // the label must end there: a name that only begins with the same letters ("মাতাব্বর …") is a value, not a label
+  ['father_name', /^(?:পিতা(?:র\s*নাম)?|FATHER(?:'?S)?(?:\s*NAME)?)(?![\p{L}\p{M}])\s*[:ঃ.\-]?\s*(.*)$/iu],
+  ['mother_name', /^(?:মাতা(?:র\s*নাম)?|MOTHER(?:'?S)?(?:\s*NAME)?)(?![\p{L}\p{M}])\s*[:ঃ.\-]?\s*(.*)$/iu],
   ['permanent_address', /^(?:PERMANENT\s*ADDRESS|ADDRESS|স্থায়ী\s*ঠিকানা|স্থায়ী\s*ঠিকানা|ঠিকানা)\s*[:ঃ.\-]?\s*(.*)$/i],
 ]
-const stop = /^(?:পিতা|মাতা|স্বামী|স্ত্রী|মুদ্রণ|FATHER|MOTHER|HUSBAND|BLOOD\s*GROUP|রক্তের\s*গ্রুপ|PLACE\s*OF\s*BIRTH|জন্মস্থান|ISSUE\s*DATE|প্রদানের\s*তারিখ|SIGNATURE|স্বাক্ষর|GOVERNMENT|গণপ্রজাতন্ত্রী|এই\s*কার্ড|THIS\s*CARD|QR\s*CODE|BARCODE|CARD\s*NO)/i
+// (the parents' lines are labels of their own above, so they end a value the same way)
+const stop = /^(?:স্বামী|স্ত্রী|মুদ্রণ|HUSBAND|BLOOD\s*GROUP|রক্তের\s*গ্রুপ|PLACE\s*OF\s*BIRTH|জন্মস্থান|ISSUE\s*DATE|প্রদানের\s*তারিখ|SIGNATURE|স্বাক্ষর|GOVERNMENT|গণপ্রজাতন্ত্রী|এই\s*কার্ড|THIS\s*CARD|QR\s*CODE|BARCODE|CARD\s*NO)/i
 const matchLabel = (line: string) => {
   for (const [field, pattern] of labels) {
     const m = pattern.exec(line)
@@ -61,6 +66,10 @@ function validated(field: NidField, raw: string, today: string): string {
   }
   if (field === 'full_name') return /^[A-Za-z][A-Za-z .'\-]{1,119}$/.test(s) ? s : ''
   if (field === 'full_name_bn') return /[\u0980-\u09FF]/.test(s) && /^[\p{L}\p{M} .:\-'’]+$/u.test(s) && s.length <= 120 ? s : ''
+  if (field === 'father_name' || field === 'mother_name') {
+    if (BN.test(s)) { s = bnEdges(s); return /^[\p{L}\p{M} .:\-'’]+$/u.test(s) && s.length >= 2 && s.length <= 120 ? s : '' }
+    return /^[A-Za-z][A-Za-z .'\-]{1,119}$/.test(s) ? s : ''
+  }
   return s.length >= 5 && s.length <= 500 && /[\p{L}]/u.test(s) ? s : ''
 }
 export function extractNidText(front: string, back: string, today: string): NidTextResult {
