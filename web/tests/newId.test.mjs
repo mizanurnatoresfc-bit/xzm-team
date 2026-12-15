@@ -252,3 +252,15 @@ test('a draft made on the server is used again after a failed first save; the la
   const hub = wiz.slice(wiz.indexOf('const hubKey'), wiz.indexOf('export function NewIdWizard'))
   assert.ok(/localStorage\.setItem\(hubKey\(me\), hub\)/.test(hub) && !/full_name|mobile|nid/.test(hub), 'only the hub id is remembered on the device')
 })
+
+test('New ID submit capability does not grant company-format exports; submitted applications allow scoped zonal exports', () => {
+  const wizard = src('pages/employee/NewIdWizard.tsx')
+  const dialog = src('components/CompanyFormatDialog.tsx')
+  assert.ok(wizard.includes("access.view !== 'zonal' || !access.can.company_format || busy"))
+  assert.ok(wizard.includes("stage === 'submitted' && canFormat"))
+  const guard = dialog.slice(dialog.indexOf('export function CompanyFormatDialog'), dialog.indexOf('function AuthorizedCompanyFormatDialog'))
+  assert.ok(guard.includes("props.access.view !== 'zonal' || !props.access.can.company_format"))
+  assert.ok(guard.includes('props.access.scope.hubs.some(h => h.id === p.hub_id)'))
+  assert.ok(guard.indexOf('return null') < guard.indexOf('<AuthorizedCompanyFormatDialog'))
+  assert.ok(!guard.includes('request_new'), 'submit permission never unlocks export')
+})
