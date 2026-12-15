@@ -525,6 +525,7 @@ try {
       if (u.includes('rpc/da_flow_list')) return j([{ session_id: 's1', hub_id: 'h1', needed: 2, people: 2, submitted: 2, accepted: 2, checked_at: '2026-11-15T13:00:00Z', report_ok_at: null, report_diff: null, bank_done_at: null },
         { session_id: 's2', hub_id: 'h2', needed: 1, people: 2, submitted: 2, accepted: 1, checked_at: null, report_ok_at: null, report_diff: null, bank_done_at: null }])
       if (/rpc\/(da_close_part_for|da_close_my_part|da_parts_accept|da_check|da_report_ok|da_hub_collectors_set)/.test(u)) { flowCalls.push({ fn: u.split('rpc/')[1].split('?')[0], ...r.request().postDataJSON() }); return j({}) }
+      if (failClaims && u.includes('rpc/da_my_claims')) return r.fulfill({ status: 503, headers: cors, json: { message: 'offline' } })
       if (u.includes('rpc/da_sheet_claims') || u.includes('rpc/da_my_claims') || u.includes('rpc/da_my_handovers') || u.includes('rpc/da_my_vehicles') || u.includes('rpc/da_collectors')) return j([])
       if (u.includes('rpc/da_sheet')) { const okd = r.request().postDataJSON()?.p_session === 's3'; return j({ can_edit: true, can_verify: true, can_reopen: false, can_layout: true,
         session: { id: 's2', no: 11, hub_id: 'h2', zone_id: 'z1', account_date: '2026-11-15', status: 'open', started_by: session.user.id, started_by_name: 'Owner', started_by_code: '1', started_at: '2026-11-15T03:00:00Z',
@@ -1802,8 +1803,16 @@ try {
     await unfold(page, '#da-set-collectors'); await page.waitForSelector('#da-set-collectors .nv-row', { timeout: 10000 }).catch(() => {})
     await page.locator('#da-set-collectors .nv-row input').first().fill('3'); await page.locator('#da-set-collectors > button').click(); await page.waitForTimeout(400)
     check(await page.locator('#da-set-collectors .nv-row').count() === 4 && flowCalls.some(c => c.fn === 'da_hub_collectors_set' && c.p_hub === 'h1' && c.p_count === 3), `${size}: settings keep how many people take the accounts at each hub`)
+    failClaims = true
     await page.goto(`${BASE}/app/accounts/mine`); await page.waitForSelector('.da-stats, .panel', { timeout: 10000 }).catch(() => {})
     check((await page.locator('.nv-mine').innerText().catch(() => '')).includes('Bagatipara') && await page.locator('.nv-mine .nv-chip').count() >= 3, `${size}: "my accounts" shows the person's own lines and sheets`)
+    const retryClaims = page.getByRole('button', { name: 'বিলের তালিকা আবার আনুন' })
+    await retryClaims.waitFor()
+    const emptyClaims = page.getByText('এখনো কোনো বিল জমা দেননি।')
+    check(await emptyClaims.count() === 0, `${size}: failed claims request is not an empty list`)
+    failClaims = false
+    await retryClaims.click()
+    await emptyClaims.waitFor()
     await fits('my accounts')
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-mine.png`, fullPage: true })
     // arriving through the email link: only the new-password screen opens until a password is saved

@@ -26,6 +26,7 @@ export function MyAccounts() {
       <Field label="শেষ তারিখ"><input type="date" value={to} min={from} max={today} onChange={e => setTo(e.target.value)} /></Field>
     </section>}
     <ErrorNote error={me.error} />
+    {!!me.error && <button type="button" className="secondary" onClick={() => void me.reload()}>হিসাব আবার আনুন</button>}
     {me.loading && !m && <p className="muted">লোড হচ্ছে…</p>}
     {m && <>
       <section className="da-stats">
@@ -117,7 +118,7 @@ function MyClaims() {
   const cats: Category[] = settings.data?.['da.expense_categories'] ?? []
   const refList = useLoad(() => refs.approved(), [])
   const refPeople = refList.data?.length ? refList.data.map(r => ({ name: r.name, phone: r.phone ?? undefined, position: [r.position, r.hub_name].filter(Boolean).join(' · ') || undefined })) : settings.data?.['da.reference_people'] ?? []
-  const list = claims.data ?? []
+  const list = claims.error || claims.loading ? [] : claims.data ?? []
   const blank = (): CDraft => ({ kind: 'employee', name: '', category: cats[0]?.code ?? 'other', amount: '', date: today,
     billNo: '', refName: '', refPhone: '', refPosition: '', vehicle: '', remarks: '' })
   // A shortcut link (/app/accounts/mine?bill=1) opens the bill form at once.
@@ -151,6 +152,8 @@ function MyClaims() {
       <button onClick={() => { setErr(null); setD(blank()) }}>＋ বিল জমা দিন</button></div>
     <p className="muted small">নিজের খরচ এখানে জমা দিন — হাব ম্যানেজার দেখে আজকের হিসাব খাতায় তুলে নেবেন।</p>
     <ErrorNote error={claims.error} />
+    {!!claims.error && <button type="button" className="secondary" onClick={() => void claims.reload()}>বিলের তালিকা আবার আনুন</button>}
+    {claims.loading && <p role="status">বিলের তালিকা লোড হচ্ছে…</p>}
     <div className="da-table-wrap"><table className="da-table">
       <thead><tr><th>তারিখ</th><th>খরচ</th><th>খাত</th><th className="r">টাকা</th><th>অবস্থা</th><th>মন্তব্য</th><th className="no-print" /></tr></thead>
       <tbody>{list.map(c => <tr key={c.id}>
@@ -166,7 +169,7 @@ function MyClaims() {
             refPhone: c.reference_phone ?? '', refPosition: c.reference_position ?? '', vehicle: c.vehicle_id ?? '', remarks: c.remarks ?? '' })}>এডিট</button>
           <button className="danger sm" onClick={() => { setDrop(c); setReason('') }}>ফিরিয়ে নিন</button></span>}</td>
       </tr>)}
-        {list.length === 0 && <tr><td colSpan={7} className="muted">এখনো কোনো বিল জমা দেননি।</td></tr>}</tbody></table></div>
+        {!claims.error && !claims.loading && list.length === 0 && <tr><td colSpan={7} className="muted">এখনো কোনো বিল জমা দেননি।</td></tr>}</tbody></table></div>
 
     {d && <Modal wide title={d.claim ? 'বিল এডিট' : 'নিজের খরচ জমা দিন'} onClose={() => setD(null)}
       actions={<><button className="secondary" onClick={() => setD(null)}>বাতিল</button>
