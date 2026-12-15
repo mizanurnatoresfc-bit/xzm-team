@@ -1,0 +1,30 @@
+name: Laravel V2 isolated demo tests
+on:
+  push:
+    branches: ['laravel/v2-foundation']
+    paths:
+      - 'laravel-v2/**'
+      - '.github/workflows/laravel-v2-demo.yml'
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: laravel-v2
+      - name: Verify CLI and shared hosting prerequisites
+        run: |
+          php -v
+          composer --version
+          php -r 'foreach (["pdo_mysql","pdo_sqlite","mbstring","openssl","fileinfo","xml","zip"] as $ext) if (!extension_loaded($ext)) {fwrite(STDERR,"Missing $ext\n"); exit(1);}'
+      - name: Create disposable Laravel application
+        run: bash laravel-v2/setup.sh
+      - name: Test routes and employee permissions
+        working-directory: laravel-v2/local-app
+        run: |
+          composer check-platform-reqs
+          php artisan test
