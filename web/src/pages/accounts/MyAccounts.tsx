@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { refs } from '../../lib/refs'
 import { Link, useSearchParams } from 'react-router-dom'
 import { da, num, taka, dateBn, timeBn, todayDhaka, addDays, EVENT_LABEL,
-  type SheetEvent, type Claim, type Category, type Handover, NOTE_METHOD } from '../../lib/dailyAccounts'
+  type SheetEvent, type Claim, type Category, type DaSettings, type Handover, NOTE_METHOD } from '../../lib/dailyAccounts'
 import { AccountsShell, Stat, StatusBadge, Badge, Field, Modal, ErrorNote, useLoad } from './ui'
 
 // আমার হিসাব / My Accounts — for staff, riders, hub managers and accounts managers alike
 export function MyAccounts() {
   const today = todayDhaka()
+  const settings = useLoad(() => da.settings(), [])
+  const cats: Category[] = settings.data?.['da.expense_categories'] ?? []
   const [from, setFrom] = useState(addDays(today, -30))
   const [to, setTo] = useState(today)
   const [range, setRange] = useState<'7' | '30' | 'month' | 'custom'>('30')
@@ -74,7 +76,7 @@ export function MyAccounts() {
       <div className="da-grid2">
         <section className="panel"><h2>আমার খরচ</h2>
           <div className="da-table-wrap"><table className="da-table"><thead><tr><th>তারিখ</th><th>খরচ</th><th className="r">টাকা</th><th>অবস্থা</th></tr></thead>
-            <tbody>{m.my_expenses.map(x => <tr key={x.id}><td data-l="তারিখ">{dateBn(x.bill_date)}</td><td data-l="খরচ">{x.expense_name}<span className="sec">{x.kind === 'transport' ? 'যাতায়াত' : 'কর্মী'}</span></td>
+            <tbody>{m.my_expenses.map(x => <tr key={x.id}><td data-l="তারিখ">{dateBn(x.bill_date)}</td><td data-l="খরচ">{x.expense_name}<span className="sec">{cats.find(c => c.code === x.category)?.bn ?? x.category}</span></td>
               <td data-l="টাকা" className="r">{taka(x.amount)}</td><td data-l="অবস্থা"><StatusBadge status={x.status} /></td></tr>)}
               {m.my_expenses.length === 0 && <tr><td colSpan={4} className="muted">কোনো খরচ নেই।</td></tr>}</tbody></table></div></section>
         <section className="panel"><h2>আমার এন্ট্রি করা পেমেন্ট</h2>
@@ -84,9 +86,9 @@ export function MyAccounts() {
               {m.my_payments.length === 0 && <tr><td colSpan={4} className="muted">কোনো পেমেন্ট নেই।</td></tr>}</tbody></table></div></section>
       </div>
 
-      <MyClaims />
+      <MyClaims settings={settings} />
       <MyHandovers />
-      <MyVehicles />
+      <MyVehicles cats={cats} />
 
       {corrections.length === 0 && m.notes.length > 0 && <section className="panel"><h2>ম্যানেজারের মন্তব্য ও অনুমোদন</h2>
         <ul className="da-notes">{m.notes.map((n, i) => <li key={i} className={`ev-${n.action}`}><b>{EVENT_LABEL[n.action as SheetEvent['action']] ?? n.action}</b> · {n.hub} · {dateBn(n.account_date)}{n.note ? ` — “${n.note}”` : ''} <span className="muted">({n.by}, {timeBn(n.at)})</span></li>)}</ul></section>}
@@ -104,10 +106,14 @@ type CDraft = { claim?: string; kind: 'transport' | 'employee'; name: string; ca
   date: string; billNo: string; refName: string; refPhone: string; refPosition: string; vehicle: string; remarks: string }
 
 /** Bills a person puts up themselves, for the manager to take into the day's sheet. */
-function MyClaims() {
+// Keep the legacy accounting kind internal; the company category is the only user choice.
+function claimKind(category: string): CDraft['kind'] {
+  return ['transport', 'conveyance', 'fuel', 'vehicle_parts', 'penalties', 'toll'].includes(category) ? 'transport' : 'employee'
+}
+
+function MyClaims({ settings }: { settings: { data: DaSettings | null; error: unknown; loading: boolean; reload: () => Promise<void> } }) {
   const today = todayDhaka()
   const claims = useLoad(() => da.myClaims(90), [])
-  const settings = useLoad(() => da.settings().catch(() => null), [])
   const vehicles = useLoad(() => da.myVehicles().catch(() => []), [])
   const [d, setD] = useState<CDraft | null>(null)
   const [err, setErr] = useState<unknown>(null)
@@ -118,7 +124,8 @@ function MyClaims() {
   const refList = useLoad(() => refs.approved(), [])
   const refPeople = refList.data?.length ? refList.data.map(r => ({ name: r.name, phone: r.phone ?? undefined, position: [r.position, r.hub_name].filter(Boolean).join(' · ') || undefined })) : settings.data?.['da.reference_people'] ?? []
   const list = claims.data ?? []
-  const blank = (): CDraft => ({ kind: 'employee', name: '', category: cats[0]?.code ?? 'other', amount: '', date: today,
+  const categoriesReady = !settings.loading && !settings.error && cats.length > 0
+  const blank = (): CDraft => ({ kind: 'employee', name: '', category: '', amount: '', date: today,
     billNo: '', refName: '', refPhone: '', refPosition: '', vehicle: '', remarks: '' })
   // A shortcut link (/app/accounts/mine?bill=1) opens the bill form at once.
   const [sp, setSp] = useSearchParams()
@@ -130,7 +137,7 @@ function MyClaims() {
   }, [sp, settings.loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
-    if (!d) return
+    if (!d || busy || !categoriesReady || !cats.some(c => c.code === d.category) || d.name.trim().length < 2 || !Number.isFinite(+d.amount) || !(+d.amount > 0)) return
     setBusy(true); setErr(null)
     try {
       await da.saveClaim({ name: d.name, category: d.category, amount: +d.amount, date: d.date, kind: d.kind,
@@ -155,7 +162,7 @@ function MyClaims() {
       <thead><tr><th>তারিখ</th><th>খরচ</th><th>খাত</th><th className="r">টাকা</th><th>অবস্থা</th><th>মন্তব্য</th><th className="no-print" /></tr></thead>
       <tbody>{list.map(c => <tr key={c.id}>
         <td data-l="তারিখ">{dateBn(c.bill_date)}</td>
-        <td data-l="খরচ"><b>{c.expense_name}</b><span className="sec">{c.kind === 'transport' ? 'যাতায়াত' : 'কর্মী'}</span></td>
+        <td data-l="খরচ"><b>{c.expense_name}</b></td>
         <td data-l="খাত">{cats.find(x => x.code === c.category)?.bn ?? c.category}</td>
         <td data-l="টাকা" className="r">{taka(c.amount)}</td>
         <td data-l="অবস্থা"><Badge tone={CLAIM_STATUS[c.status ?? 'submitted']?.[1]}>{CLAIM_STATUS[c.status ?? 'submitted']?.[0] ?? c.status}</Badge></td>
@@ -170,13 +177,13 @@ function MyClaims() {
 
     {d && <Modal wide title={d.claim ? 'বিল এডিট' : 'নিজের খরচ জমা দিন'} onClose={() => setD(null)}
       actions={<><button className="secondary" onClick={() => setD(null)}>বাতিল</button>
-        <button disabled={busy || !d.name || !(+d.amount > 0)} onClick={() => void save()}>{busy ? 'জমা হচ্ছে…' : 'জমা দিন'}</button></>}>
+        <button disabled={busy || !categoriesReady || !cats.some(c => c.code === d.category) || d.name.trim().length < 2 || !Number.isFinite(+d.amount) || !(+d.amount > 0)} onClick={() => void save()}>{busy ? 'জমা হচ্ছে…' : 'জমা দিন'}</button></>}>
+      {!settings.loading && !categoriesReady && <div role="alert" className="da-error">খরচের ক্যাটাগরি পাওয়া যায়নি। আবার চেষ্টা করুন অথবা ম্যানেজারের সঙ্গে যোগাযোগ করুন। <button type="button" className="secondary sm" onClick={() => void settings.reload()}>আবার চেষ্টা</button></div>}
       <div className="da-grid3">
-        <Field label="খরচের ধরন"><select value={d.kind} onChange={e => setD({ ...d, kind: e.target.value as CDraft['kind'] })}>
-          <option value="employee">কর্মীর খরচ</option><option value="transport">যাতায়াত</option></select></Field>
-        <Field label="খরচের নাম *"><input autoFocus value={d.name} onChange={e => setD({ ...d, name: e.target.value })} /></Field>
-        <Field label="খাত *"><select value={d.category} onChange={e => setD({ ...d, category: e.target.value })}>
+        <Field label="খরচের ক্যাটাগরি *"><select autoFocus disabled={!categoriesReady} value={d.category} onChange={e => setD({ ...d, category: e.target.value, kind: claimKind(e.target.value) })}>
+          <option value="">{settings.loading ? 'লোড হচ্ছে…' : '— ক্যাটাগরি বেছে নিন —'}</option>
           {cats.map(c => <option key={c.code} value={c.code}>{c.bn} ({c.en})</option>)}</select></Field>
+        <Field label="খরচের নাম *"><input value={d.name} onChange={e => setD({ ...d, name: e.target.value })} /></Field>
         <Field label="টাকা *"><input type="number" min={1} value={d.amount} onChange={e => setD({ ...d, amount: e.target.value })} /></Field>
         <Field label="বিলের তারিখ *"><input type="date" max={today} value={d.date} onChange={e => setD({ ...d, date: e.target.value })} /></Field>
         <Field label="বিল নম্বর"><input value={d.billNo} onChange={e => setD({ ...d, billNo: e.target.value })} /></Field>
@@ -230,10 +237,8 @@ function MyHandovers() {
 }
 
 /** The vehicle a person holds, and what has been spent on it. */
-function MyVehicles() {
+function MyVehicles({ cats }: { cats: Category[] }) {
   const mine = useLoad(() => da.myVehicles().catch(() => []), [])
-  const settings = useLoad(() => da.settings().catch(() => null), [])
-  const cats: Category[] = settings.data?.['da.expense_categories'] ?? []
   const list = mine.data ?? []
   if (list.length === 0) return null
   return <section className="panel">

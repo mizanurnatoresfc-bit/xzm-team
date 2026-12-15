@@ -66,6 +66,8 @@ jobs:
         run: npm run test:hk04
       - name: Request limiter and page-frame cache (P0 performance)
         run: npm run test:net
+      - name: Easy approval centre rules (totals, buckets, no duplicate resubmit)
+        run: npm run test:approvals
       # TypeScript was already checked by npm run typecheck above; keep the same Vite build.
       - name: Build app
         run: npx --no-install vite build
@@ -104,3 +106,13 @@ jobs:
         run: SKIP_BUILD=1 npm run test:netbudget   # the same-run mock build (node_modules/.rider-dist)
       - name: Offline check-in in a browser
         run: npm run test:offline
+      - name: Easy approval centre in a browser — Manager, Zonal, Staff at 320–430px
+        run: mkdir -p approval-screens && SHOTS=approval-screens npm run test:approvals-ui
+      - name: Keep the approval centre screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: approval-centre-screens
+          path: web/approval-screens
+          if-no-files-found: ignore
+          retention-days: 14

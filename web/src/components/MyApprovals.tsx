@@ -101,7 +101,8 @@ export function MyApprovalCard() {
 
   return <section className="panel rinbox myapp">
     <div className="da-bar"><h2 style={{ margin: 0 }}>{L('আমার অনুমোদন', 'My approvals')} {total > 0 && <span className="ap-total">{n(total)}</span>}</h2>
-      <button type="button" className="link small" onClick={() => void d.reload()} disabled={d.loading}>{L('আবার দেখুন', 'Refresh')}</button></div>
+      <span className="row"><Link className="btn-link small" to="/app/approvals">{L('অনুমোদন কেন্দ্র →', 'Approval centre →')}</Link>
+        <button type="button" className="link small" onClick={() => void d.reload()} disabled={d.loading}>{L('আবার দেখুন', 'Refresh')}</button></span></div>
 
     {total === 0 ? <div className="ap-clear"><Icon name="check" size={20} />{L('সব পরিষ্কার — কিছু বাকি নেই', 'All clear — nothing waiting')}</div> : <>
       <div className="ma-sum">
