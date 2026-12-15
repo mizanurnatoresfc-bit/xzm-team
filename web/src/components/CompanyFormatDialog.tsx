@@ -17,7 +17,15 @@ import './company-format.css'
 
 const sheetTitle = (s: Pick<CompanySheet, 'name' | 'name_bn'>) => s.name_bn?.trim() || s.name
 
-export function CompanyFormatDialog({
+// All company-format exports must use the existing zonal capability, not the New ID submit permission.
+// Keep the check outside the inner component so denied callers never load format data.
+export function CompanyFormatDialog(props: Parameters<typeof AuthorizedCompanyFormatDialog>[0]) {
+  if (props.access.view !== 'zonal' || !props.access.can.company_format) return null
+  if (!props.access.scope.global && props.people.some(p => !props.access.scope.hubs.some(h => h.id === p.hub_id))) return null
+  return <AuthorizedCompanyFormatDialog {...props} />
+}
+
+function AuthorizedCompanyFormatDialog({
   people, action: first = 'employee_list', title, access, onClose, downloadOnly, fill, onDownloaded,
 }: {
   people: CompanyFormatPerson[]; action?: SheetAction; title: string; access: EmployeeManagementAccess

@@ -74,7 +74,7 @@ export function NewIdWizard() {
 
   const app = data?.application
   const open = !id || (!!data?.mine && (!app || app.status === 'draft' || app.status === 'returned'))
-  if (!open && data) return shell(<StatusView data={data} boxes={base.data.boxes} canDecide={access.data.can.decide_requests} canFormat={access.data.can.company_format} canNew={access.data.can.request_new}
+  if (!open && data) return shell(<StatusView data={data} boxes={base.data.boxes} canDecide={access.data.view === 'zonal' && access.data.can.decide_requests} access={access.data} canNew={access.data.can.request_new}
     onChanged={() => void got.reload()} />)
   if (!access.data.can.request_new) return shell(<p className="da-error" role="alert">{L('নতুন আইডির আবেদন করার অনুমতি আপনার নেই।', 'You may not open a New ID application.')}</p>)
   return shell(<WizardForm key={id ?? 'new'} id={id} loaded={data} allBoxes={base.data.boxes} myEmployee={base.data.myEmployee}
@@ -357,7 +357,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
   }
 
   async function openExcel() {
-    if (!id) return
+    if (!id || access.view !== 'zonal' || !access.can.company_format || busy) return
     setErr(''); setBusy('excel')
     try {
       await newIdApi.save(id, f, department, boxes, values.current)
@@ -367,7 +367,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
     } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy('') }
   }
   async function openPdf() {
-    if (!id || !access.can.company_format || busy) return
+    if (!id || access.view !== 'zonal' || !access.can.company_format || busy) return
     setErr(''); setBusy('pdf')
     try {
       const yes = await confirm.ask({ title: L('গোপনীয় PDF ডাউনলোড', 'Confidential PDF download'),
@@ -551,7 +551,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
           <Field wide label={L('কারণ (Reason)', 'Reason')} required error={E('reason')}><textarea rows={2} value={f.reason} onChange={e => set('reason', e.target.value)} placeholder={L('যেমন: নতুন রুটে রাইডার দরকার', 'e.g. a rider is needed for a new route')} /></Field>
           <Field wide label={L('মন্তব্য (Remarks)', 'Remarks')}><textarea rows={2} value={f.remarks} onChange={e => set('remarks', e.target.value)} /></Field>
         </div>
-        {access.can.company_format && id && <div className="nid-excel">
+        {access.view === 'zonal' && access.can.company_format && id && <div className="nid-excel">
           <button type="button" className="secondary" disabled={!!busy} onClick={() => void openExcel()}><Icon name="xls" size={16} />{busy === 'excel' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('কোম্পানির ২৫ কলামের Excel ডাউনলোড', 'Download company 25-column Excel')}</button>
           <button type="button" className="secondary" disabled={!!busy || reading} onClick={() => void openPdf()}><Icon name="file" size={16} />{busy === 'pdf' ? L('তৈরি হচ্ছে…', 'Preparing…') : L('খসড়া আবেদন PDF ডাউনলোড', 'Download draft application PDF')}</button>
           <span className="muted small">{L('শুধু ডাউনলোড — এতে আবেদন জমা হয় না। PDF-এ পরিচয় নম্বর আংশিক ঢাকা এবং মূল ছবি সংযুক্ত নয়।', 'Download only — this does not submit the application. PDF masks the identity number and excludes original images.')}</span></div>}
@@ -578,7 +578,7 @@ function WizardForm({ id, loaded, allBoxes, myEmployee, access, hubIds, onSent }
       onTurn={() => void look(check.type, check.label, check.original, check.turns + 1, check.crop)}
       onUncut={() => void look(check.type, check.label, check.original, check.turns, false)}
       onRetake={x => { if (x) void look(check.type, check.label, x) }} />}
-    {excel && <CompanyFormatDialog people={[excel]} action="add_new" downloadOnly access={access} fill={payCell}
+    {excel && access.view === 'zonal' && access.can.company_format && <CompanyFormatDialog people={[excel]} action="add_new" downloadOnly access={access} fill={payCell}
       title={L('নতুন আইডি — কোম্পানি ফরমেট (জমার আগে)', 'New ID — company format (before submit)')} onClose={() => setExcel(null)}
       onDownloaded={() => toast(L('Excel নামানো হয়েছে — আবেদন এখনো জমা হয়নি', 'Excel downloaded — the application is not submitted yet'))} />}
   </div>
@@ -656,7 +656,7 @@ function PaperTile({ type, label, doc, local, busy, error, onPick }: { type: str
 }
 
 /** Step 7 and the reviewer's view: what was sent, the papers the viewer is allowed to open, and where the application stands. */
-function StatusView({ data, boxes, canDecide, canFormat, canNew, onChanged }: { data: Loaded; boxes: Awaited<ReturnType<typeof customFields>>; canDecide: boolean; canFormat: boolean; canNew: boolean; onChanged: () => void }) {
+function StatusView({ data, boxes, canDecide, access, canNew, onChanged }: { data: Loaded; boxes: Awaited<ReturnType<typeof customFields>>; canDecide: boolean; access: EmployeeManagementAccess; canNew: boolean; onChanged: () => void }) {
   const { L, n } = usePrefs()
   const o = useOrg()
   const today = todayDhaka()
@@ -664,12 +664,23 @@ function StatusView({ data, boxes, canDecide, canFormat, canNew, onChanged }: { 
   const f = mergeForm(today, data.form)
   const stage = stageOf(app?.status, request?.status, e.status)
   const track = approvalTrack(stage, !!request, e.employee_code)
+  const canFormat = access.view === 'zonal' && access.can.company_format && (access.scope.global || access.scope.hubs.some(h => h.id === e.hub_id))
+  const [excel, setExcel] = useState<CompanyFormatPerson | null>(null)
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   const blood = pickBoxes(boxes, e.zone_id).blood?.options.find(x => x.value === f.blood_group)?.label ?? f.blood_group
   const names = { position: o.names.posEn[e.position_id ?? ''] ?? '', hub: o.names.hub[e.hub_id ?? ''] ?? '' }
   async function resend() {
     setBusy(true); setErr('')
     try { await newIdApi.ensureRequest(e.id, f, names); onChanged() } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy(false) }
+  }
+  async function openSubmittedExcel() {
+    if (!canFormat || stage !== 'submitted' || busy) return
+    setBusy(true); setErr('')
+    try {
+      const person = await newIdApi.person(e.id)
+      if (!person) throw new Error(L('আবেদনটি পাওয়া যায়নি', 'Application not found'))
+      setExcel(person)
+    } catch (x) { setErr(newIdFriendly(x)) } finally { setBusy(false) }
   }
   const types = [...new Set(data.documents.map(d => d.doc_type))]
   return <div className="nid">
@@ -700,8 +711,11 @@ function StatusView({ data, boxes, canDecide, canFormat, canNew, onChanged }: { 
         <Link className="btn-ghost" to={HOME}>{L('সব আবেদন', 'All applications')}</Link>
         {canNew && data.mine && stage !== 'draft' && <Link className="btn-cta" to={`${HOME}/new`} data-another>{L('+ আরেকটি নতুন আইডি', '+ Create another ID')}</Link>}
         {canDecide && stage === 'submitted' && request && <Link className="btn-cta" to={`/app/zonal/requests?id=${request.id}`}>{L('যাচাই করে সিদ্ধান্ত দিন', 'Review & decide')}</Link>}
+        {stage === 'submitted' && canFormat && <button type="button" className="secondary" disabled={busy} onClick={() => void openSubmittedExcel()}>{L('কোম্পানির Excel ডাউনলোড', 'Download company Excel')}</button>}
         {stage === 'approved' && canFormat && <Link className="btn-cta" to={`${HOME}/files?emp=${e.id}`}>{L('ফাইল ও Excel', 'Files & Excel')}</Link>}
       </div>
     </section>
+    {excel && canFormat && stage === 'submitted' && <CompanyFormatDialog people={[excel]} action="add_new" downloadOnly access={access}
+      title={L('জমা দেওয়া আবেদন — কোম্পানির Excel', 'Submitted application — company Excel')} onClose={() => setExcel(null)} />}
   </div>
 }
