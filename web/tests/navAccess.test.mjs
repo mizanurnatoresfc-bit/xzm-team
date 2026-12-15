@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PAGE_PERMISSION_PATHS, hasPageAccess, linkAllowed, pageLinkAllowed, pageNeeds, pageState, panelLevel, tabActive } from '../src/lib/navAccess.ts'
 import { QUICK, TABS, VIEW_TABS, tabsFor } from '../src/lib/navTabs.ts'
+import { workbenchActions, staffWorkbenchActions, smartMobileSection } from '../src/lib/smartRoleWorkbench.ts'
 
 const src = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
 const canOf = (...p) => x => p.includes(x)
@@ -255,4 +256,53 @@ test('company downloads and completed employee records follow separate access gr
   assert.equal(pageState(download, approvalsOnly), 'no-permission')
   assert.equal(pageState(records, approvalsOnly), 'open')
   assert.equal(pageState(download, { ...formatOnly, menu: [records] }), 'not-listed')
+})
+
+test('smart workbench uses existing permissions and menu layout, not new grants', () => {
+  const layout = { items: {
+    '/app/attendance': { bn: 'আজকের হাজিরা', order: -1, icon: 'clock' },
+    '/app/accounts/daily': { hide: true },
+    '/app/zonal/requests': { bn: 'Must not grant access', order: -2 },
+  }, groups: {}, secs: {} }
+  const validIcon = x => x === 'clock'
+  const manager = workbenchActions('hub', layout, to => pageLinkAllowed(to, acc('hubManager')), validIcon)
+  assert.equal(manager[0].to, '/app/attendance?view=hub')
+  assert.equal(manager[0].bn, 'আজকের হাজিরা')
+  assert.equal(manager[0].icon, 'clock')
+  assert.ok(!manager.some(x => x.to === '/app/accounts/daily'))
+  const denied = workbenchActions('zone', layout, to => pageLinkAllowed(to, acc('rider')), validIcon)
+  assert.ok(!denied.some(x => x.to === '/app/zonal/requests'))
+  const unavailable = workbenchActions('hub', layout, to => pageLinkAllowed(to, acc('hubManager', null, { menuUnavailable: true })), validIcon)
+  assert.deepEqual(unavailable, [])
+  const limited = workbenchActions('hub', layout, to => pageLinkAllowed(to, acc('hubManager', ['/app/staff/list'])), validIcon)
+  // Attendance and hub registers are always-listed operational pages in the existing page contract.
+  assert.deepEqual(limited.map(x => x.to), ['/app/attendance?view=hub', '/app/hub-registers', '/app/staff/list'])
+  assert.ok(!limited.some(x => x.to === '/app/accounts/daily'))
+})
+
+test('four mobile sections keep profile and notification routes distinct from work', () => {
+  for (const level of [0, 1, 2]) {
+    assert.equal(smartMobileSection('/app', level), 'home')
+    assert.equal(smartMobileSection('/app/', level), 'home')
+    assert.equal(smartMobileSection('/app/me/permissions', level), 'profile')
+    assert.equal(smartMobileSection('/app/notifications', level), 'notifications')
+    assert.equal(smartMobileSection('/app/staff/list', level), 'work')
+    assert.equal(smartMobileSection('/app/attendance', level), 'work')
+    assert.equal(smartMobileSection('/app/employee/profile/e01', level), 'work')
+  }
+  assert.equal(smartMobileSection('/app/staff', 0), 'home')
+  assert.equal(smartMobileSection('/app/staff', 1), 'work')
+})
+test('staff shortcuts depend on loaded assignments, menu layout and existing route access', () => {
+  const empty = { items: {}, groups: {}, secs: {} }, role = acc('staff')
+  const allowed = to => pageLinkAllowed(to, role)
+  const valid = x => typeof x === 'string'
+  const actions = (assignment, layout=empty, permission=allowed) => staffWorkbenchActions(assignment, layout, permission, valid)
+  assert.ok(!actions({vehicle:false,sorting:false}).some(x=>x.to==='/app/fleet/mine'))
+  assert.equal(actions({vehicle:true,sorting:false}).find(x=>x.to==='/app/fleet/mine')?.en,'My vehicle')
+  assert.equal(actions({vehicle:false,sorting:true}).find(x=>x.to==='/app/fleet/mine')?.en,'My sorting duty')
+  assert.ok(!actions({vehicle:true,sorting:true},{...empty,items:{'/app/fleet/mine':{hide:true}}}).some(x=>x.to==='/app/fleet/mine'))
+  assert.deepEqual(actions({vehicle:true,sorting:true},empty,()=>false),[])
+  const limited = to => pageLinkAllowed(to, acc('staff', ['/app/staff']))
+  assert.ok(!actions({vehicle:false,sorting:false},empty,limited).some(x=>x.to.startsWith('/app/issues')))
 })

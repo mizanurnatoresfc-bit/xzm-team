@@ -3,10 +3,13 @@ import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type R
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { browserStore, readMine } from '../../lib/routeOffline'
-import { pageAllowed } from '../../lib/menu'
+import { pageAllowed, pageLinkAllowed } from '../../lib/menu'
+import { useMenuLayout } from '../../lib/menuLayout'
+import { staffWorkbenchActions } from '../../lib/smartRoleWorkbench'
+import '../smart-role-workbench.css'
 import { AppShell } from '../../components/AppShell'
 import { MyDataEntryShift } from '../data-entry/DataEntryShift'
-import { Icon } from '../../components/Icon'
+import { Icon, hasIcon } from '../../components/Icon'
 import { OperationsQuestions } from '../zonal/OperationsCollection'
 import { NodiGaps } from '../../components/NodiGaps'
 import { MyExplanations } from '../workforce/MyExplanations'
@@ -64,7 +67,8 @@ function WorkCountSection({ children }: { children: ReactNode }) {
 
 export function StaffPanel() {
   const { L, n, lang } = usePrefs()
-  const { session, menu } = useAuth()
+  const { session, menu, can, menuUnavailable, viewAs } = useAuth()
+  const menuLayout = useMenuLayout()
   // with no internet the list of own routes cannot be read: a route kept on the phone still shows the route card (and check-in)
   const hasSavedRoute = useMemo(() => !!session && !!readMine(browserStore(), session.user.id), [session])
   // A role limited to a list of pages: rows that lead off the list are left out.
@@ -91,6 +95,7 @@ export function StaffPanel() {
     return { home, me, acc, claims, panels, groups, att, duties, routes, hand, brought, car, zones, zm, sort }
   }, [])
   const v = d.data
+  const smartLinks = !viewAs && !d.error && v?.me ? staffWorkbenchActions({ vehicle: (v.car?.vehicles.length ?? 0) > 0, sorting: (v.sort?.length ?? 0) > 0 }, menuLayout, to => pageLinkAllowed(to, { can, menu, menuUnavailable }), hasIcon) : []
   const layout = useLoad(() => staffPanel.mine(), [])
   const chosen: StaffSection[] = layout.loading && !layout.data ? [] : layout.data ?? STAFF_DEFAULT   // wait for it, so nothing jumps
   // Today's four numbers (My Workforce): the returns tile reads them; the input card below saves them. Live, so a submit shows here at once.
@@ -317,6 +322,12 @@ export function StaffPanel() {
       </div>
       {v?.me && <RiderToday showAccounts={shown.includes('accounts')} hubId={v.me.hub_id} attDone={!attPending} attTitle={attTitle} attTone={attTone} routes={routes} duties={duties.length}
         waitingBills={waitingBills.length} openIssues={myIssues.length} ok={ok} />}
+      {!!smartLinks.length && <section className="panel smart-role-workbench" aria-label={L('দ্রুত কাজ', 'Quick work')}>
+        <h2>{L('দ্রুত কাজ', 'Quick work')}</h2>
+        <div className="smart-role-grid">{smartLinks.map(({ to, icon, bn, en }) => <Link key={to} to={to} className="smart-role-action">
+          <span className="smart-role-icon"><Icon name={icon} size={22} /></span><span>{L(bn, en)}</span><Icon name="chev" size={16} />
+        </Link>)}</div>
+      </section>}
       <div className="wf-under"><PersonalMenu variant="card" /><WorkforceAlerts /></div>
       {!!deskAssets.data?.length && <section className="panel">
         <h2>{L('আমার কাছে থাকা সম্পদ', 'Assets assigned to me')}</h2>

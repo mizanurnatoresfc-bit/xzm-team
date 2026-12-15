@@ -1498,7 +1498,12 @@ try {
         const got = await Promise.all(want.map(t => inPanel('accounts', t)))
         check(await page.locator('.side .ngrp[data-panel=accounts] .nsec').count() === 5 && await page.locator('.side .ngrp[data-panel=accounts] a.nl').count() === 20 && got.every(c => c === 1),
           `${size}: accounts has a menu of its own, every part one tap away${got.every(c => c === 1) ? '' : ' — missing: ' + want.filter((_, i) => got[i] !== 1).join(', ')}`) }
-      if (size === 'phone') await page.locator('.bottom-nav button.bn-item').last().click()
+      if (size === 'phone') {
+        const nav = page.locator('.bottom-nav')
+        check(await nav.locator('.bn-item').count() === 4 && JSON.stringify(await nav.locator('.bn-item').evaluateAll(items => items.map(x => x.getAttribute('href') ?? 'work'))) === '["/app","work","/app/notifications","/app/me"]', `${size}: four fixed mobile destinations`)
+        await nav.getByRole('button', { name: 'আমার কাজ', exact: true }).click()
+        check(await page.locator('.side.open').count() === 1, `${size}: My Work opens the existing permission-filtered drawer`)
+      }
       const accountsToggle = page.locator('.side .ngrp[data-panel=accounts] button.ngh')
       if (await accountsToggle.getAttribute('aria-expanded') === 'false') await accountsToggle.click()
       await page.locator('.side .ngrp[data-panel=accounts] a.nl', { hasText: 'ব্যাংকে জমা' }).click()
@@ -1626,18 +1631,18 @@ try {
     await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-team.png` })
     check(await page.locator('.eb-chips .chip-toggle').count() >= 2, `${size}: the staff list opens from a limited menu and shows a chip per post`)
-    // audit M3: on a phone the page's main action rides the middle + of the bottom menu — no floating button of its own, and নদী sits in the top bar
+    // audit M3: on a phone the page's main action rides the mobile page header — no floating button of its own, and নদী sits in the top bar
     if (phone) {
       await page.waitForSelector('body[data-plus-action]', { timeout: 5000 }).catch(() => {})
       const seen = sel => page.locator(sel).evaluateAll(a => a.filter(x => x.offsetParent !== null || getComputedStyle(x).position === 'fixed' && getComputedStyle(x).display !== 'none').length)
-      const cap = (await page.locator('.bn-plus-cap').textContent().catch(() => '')) ?? ''
-      check(await seen('.nv-fab') === 0 && await seen('.nodi-fab') === 0 && cap.includes('নতুন কর্মী'), `${size}: the staff list has no floating button — the bottom + carries "নতুন কর্মী" (${await seen('.nv-fab')} ${await seen('.nodi-fab')} "${cap}")`)
-      await page.locator('.bn-plus').click(); await page.waitForSelector('[role="dialog"]', { timeout: 5000 }).catch(() => {})
-      check(await page.locator('[role="dialog"]').count() === 1 && await page.locator('.quick-grid').count() === 0, `${size}: the bottom + on the staff list opens the new-staff form, not the quick sheet`)
+      const cap = (await page.locator('.smart-mobile-action-label').textContent().catch(() => '')) ?? ''
+      check(await seen('.nv-fab') === 0 && await seen('.nodi-fab') === 0 && cap.includes('নতুন কর্মী'), `${size}: the staff list has no floating button — the page quick action carries "নতুন কর্মী" (${await seen('.nv-fab')} ${await seen('.nodi-fab')} "${cap}")`)
+      await page.locator('.smart-mobile-action').click(); await page.waitForSelector('[role="dialog"]', { timeout: 5000 }).catch(() => {})
+      check(await page.locator('[role="dialog"]').count() === 1 && await page.locator('.quick-grid').count() === 0, `${size}: the page quick action on the staff list opens the new-staff form, not the quick sheet`)
       await page.goto(`${BASE}/app/staff/list`); await page.waitForSelector('.eb-chips .chip-toggle', { timeout: 10000 }).catch(() => {})
-    } else check(await page.locator('.bn-plus-cap').evaluateAll(a => a.filter(x => x.offsetParent !== null).length) === 0, `${size}: on a wide screen the + label is not shown`)
+    } else check(await page.locator('.smart-mobile-action-label').evaluateAll(a => a.filter(x => x.offsetParent !== null).length) === 0, `${size}: on a wide screen the mobile action label is not shown`)
     const sideLinks = await page.locator('aside.side a[href^="/app/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))])
-    const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices']
+    const expectedSideLinks = ['/app/staff/list/staff', '/app/staff/list/official', '/app/accounts/khata', '/app/hub-registers', '/app/references', '/app/notices', '/app/attendance?view=hub']
     check(sideLinks.length === expectedSideLinks.length && expectedSideLinks.every(path => sideLinks.includes(path)),
       `${size}: the limited menu shows its assigned pages, hub registers and personal shortcuts (${sideLinks.join(' ')})`)
     { await page.goto(`${BASE}/app/hub/days`); await page.waitForURL(/\/app\/attendance/, { timeout: 10000 }).catch(() => {})
@@ -1668,20 +1673,20 @@ try {
       permsNow = ['hr.employee.view', 'hr.attendance.view', 'hr.attendance.create', 'org.hub.view']
       await page.goto(`${BASE}/app/attendance?view=hub`); await page.waitForSelector('.wm .wm-tabs', { timeout: 10000 }).catch(() => {})
       check(/হাব/.test(await page.locator('.wm .wm-tabs').first().innerText().catch(() => '')) && !/জোন/.test(await page.locator('.wm .wm-tabs').first().innerText().catch(() => '')), `${size}: a hub manager sees my attendance and the hub part, not the zone part`)
-      check(await attLinks() > 0, `${size}: a hub manager gets an attendance link in the navigation`)
+      check(await page.locator('aside.side a[href="/app/attendance?view=hub"]').count() === 1 && await attLinks() > 0, `${size}: a hub manager gets a hub attendance link in My Work`)
       await page.goto(`${BASE}/app/training`); await settle()
       check(await noticeOf() === 1, `${size}: a hub manager cannot open the zonal-only Training page by its address`)
       // phone tabs: a deep link lights its own tab (a profile opened from the staff list -> the team tab, a hub sub-page -> the hub tab)
       if (phone) {
-        const lit = async () => page.locator('.bottom-nav a.bn-item.on').evaluateAll(a => a.map(x => x.getAttribute('href')))
+        const lit = async () => page.locator('.bottom-nav .bn-item.on').evaluateAll(a => a.map(x => x.getAttribute('href') ?? 'work'))
         await page.goto(`${BASE}/app/hr/employees/e01`); await page.waitForSelector('.emp-head, .center-screen', { timeout: 10000 }).catch(() => {}); await page.waitForTimeout(300)
-        check(JSON.stringify(await lit()) === '["/app/staff/list"]', `${size}: a person's profile lights the team tab (${await lit()})`)
+        check(JSON.stringify(await lit()) === '["work"]', `${size}: a person's profile lights My Work (${await lit()})`)
         await page.goto(`${BASE}/app/attendance?view=hub&tab=month`); await settle()
-        check(JSON.stringify(await lit()) === '["/app/attendance?view=hub"]', `${size}: the hub part of attendance lights the hub tab (${await lit()})`)
+        check(JSON.stringify(await lit()) === '["work"]', `${size}: the hub part of attendance lights My Work (${await lit()})`)
       }
       // the quick action "হাজিরা দিন" leads to the hub part, so it is offered only with a hub attendance grant (create alone would land on the own page)
       { const quickLinks = async () => { await page.goto(`${BASE}/app`); await settle()
-          await page.locator(phone ? '.bn-plus' : '.quick-btn').click().catch(() => {}); await page.waitForSelector('.quick-grid', { timeout: 5000 }).catch(() => {})
+          await page.locator(phone ? '.smart-mobile-action' : '.quick-btn').click().catch(() => {}); await page.waitForSelector('.quick-grid', { timeout: 5000 }).catch(() => {})
           const n = await page.locator('.quick-grid a[href^="/app/attendance"]').count(); await page.keyboard.press('Escape'); return n }
         check(await quickLinks() === 1, `${size}: a hub manager is offered the attendance quick action`)
         permsNow = ['hr.attendance.create', 'hr.employee.view', 'org.hub.view']
@@ -1712,7 +1717,7 @@ try {
       const settle = async () => { await page.waitForSelector('.center-screen, .app-frame', { timeout: 10000 }).catch(() => {}); await page.waitForTimeout(500) }
       const ROLE = { staff: ['hr.attendance.self'], manager: ['hr.employee.view', 'hr.attendance.view', 'hr.attendance.create', 'org.hub.view'],
         zonal: ['zonal.dashboard.view', 'hr.attendance.view', 'hr.employee.view', 'org.hub.view', 'nodi.assistant.view'] }
-      const lit = async () => page.locator('.bottom-nav a.bn-item.on').evaluateAll(a => a.map(x => x.getAttribute('href')))
+      const lit = async () => page.locator('.bottom-nav .bn-item.on').evaluateAll(a => a.map(x => x.getAttribute('href') ?? 'work'))
       // [old address, where it lands (path), query parts that must survive, who may open it, the tab that is on for a manager on a phone]
       const OLD = [
         ['/app/workforce/attendance', '/app/attendance', 'view=me', 'all', null],
@@ -1741,7 +1746,7 @@ try {
           const keeps = keep.split('&').filter(Boolean).every(kv => u.searchParams.get(kv.split('=')[0]) === kv.split('=')[1] || (role === 'staff' && /^(view|tab|hub)$/.test(kv.split('=')[0]) && who === 'all'))
           check(open ? u.pathname === path && keeps && notice === 0 : notice === 1,
             `${size}: ${role} opens the old address ${from} -> ${u.pathname}${u.search}${open ? '' : ' (no permission, as it should)'}`)
-          if (phone && open && role === 'manager' && tab) check(JSON.stringify(await lit()) === JSON.stringify([tab]), `${size}: ${role} on ${from}: the tab that is on is ${await lit()}`)
+          if (phone && open && role === 'manager' && tab) check(JSON.stringify(await lit()) === '["work"]', `${size}: ${role} on ${from}: the tab that is on is ${await lit()}`)
         }
       }
       // notification links that did not move: still the same page, and a staff member's home tab stays on at the panel
@@ -2043,7 +2048,8 @@ try {
     check(await page.locator('footer:has(button[title="Download APK"]), .apk-card').count() === 0, `${size}: the staff panel has no APK footer or old download card`)
     { const sp = await page.locator('.sp').innerText()
       // Today's attendance is not given yet, so it comes first; the rest keep the owner's order.
-      const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => sp.indexOf(x))
+      const headings = await page.locator('.sp h2.sd-h').allTextContents()
+      const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => headings.findIndex(h => h.trim() === x))
       check(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && ['আজকের পিকআপ', 'আজকের ডেলিভারি', 'আজকের রিটার্ন', 'আজকের টাকা', 'আমাকে দেওয়া ইস্যু', 'হাব গ্রুপ', 'জোন গ্রুপ', 'জোনাল ম্যানেজার', 'আমার হাতে লোক আছে'].every(x => sp.includes(x)),
         `${size}: the staff panel shows attendance (not given yet) first, then accounts, bill, route, complaint, issues and my people, in that order`)
       check(await page.locator('.sp-hero a.sp-att.go[href="#sp-att"]', { hasText: 'হাজিরা দিন' }).count() === 1, `${size}: the hero's "give attendance" badge takes you to the attendance buttons`)
