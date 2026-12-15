@@ -2120,6 +2120,7 @@ try {
       await page.locator('#sp-absent').fill('জ্বর'); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(400)
       check(flowCalls.at(-1)?.fn === 'att_self_mark' && flowCalls.at(-1)?.p_kind === 'absent' && flowCalls.at(-1)?.p_note === 'জ্বর', `${size}: "not coming" is sent with the reason`) }
     await fits('staff panel home')
+    // আমার গাড়ি: the auto driver reports a hub, puts up fuel, asks for service in the set format, and sees the garage bill
     // আমার গাড়ি: exercise the assigned crew and manager UI with synthetic server responses.
     fleetFlow = true
     fleetLoadFails = true
