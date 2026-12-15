@@ -60,6 +60,8 @@ export type LaidSheet = {
   rows: Array<Array<string | number | null>>
   /** Column widths in Excel's units; missing ones are worked out from the text. */
   widths?: Array<number | null | undefined>
+  /** Company New ID uses plain white headings, without changing other reports. */
+  plainHeader?: boolean
 }
 
 export function laidXlsxBlob(sheets: LaidSheet[]): Blob {
@@ -99,7 +101,7 @@ export function laidXlsxBlob(sheets: LaidSheet[]): Blob {
       for (let r = 1; r <= s.topRows; r++)
         band += `<row r="${r}" ht="${s.topRows > 1 ? 18 : 26}" customHeight="1">${Array.from({ length: n }, (_, c) => (under.has(c) ? cell(r === 1 ? at.get(c) ?? '' : '', r, c, 1) : '')).join('')}</row>`
     }
-    const body = band + `<row r="${hr}" ht="32" customHeight="1">${s.heads.map((h, i) => cell(h, hr, i, 2)).join('')}</row>`
+    const body = band + `<row r="${hr}" ht="32" customHeight="1">${s.heads.map((h, i) => cell(h, hr, i, s.plainHeader ? 5 : 2)).join('')}</row>`
       + s.rows.map((r, ri) => `<row r="${hr + 1 + ri}">${Array.from({ length: n }, (_, ci) => cell(r[ci], hr + 1 + ri, ci, ci === 0 ? 4 : 3)).join('')}</row>`).join('')
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${ns}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`
       + `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${hr}" topLeftCell="A${hr + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
@@ -112,12 +114,13 @@ export function laidXlsxBlob(sheets: LaidSheet[]): Blob {
     + '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
     + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill></fills>'
     + `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${edge}</border></borders>`
-    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5">'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     + '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
     + '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+    + '<xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
   return zip([
     ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
