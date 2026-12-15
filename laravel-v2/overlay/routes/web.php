@@ -28,3 +28,5 @@ Route::get('/api/v1/health', fn () => response()->json([
     'production_ready' => false,
     'database_connected' => false,
 ]));
+
+require __DIR__.'/panel.php';
