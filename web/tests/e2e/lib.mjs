@@ -102,7 +102,8 @@ export async function visit(page, path) {
   const at = new URL(page.url()).pathname
   const h1 = (await page.locator('section.notice h1').allInnerTexts().catch(() => [])).join(' ')
   if (DENIED.some(d => h1.includes(d))) return { state: 'denied', at }
-  if (at !== path && !at.startsWith(`${path}/`)) return { state: 'redirect', at }
+  const want = path.split('?')[0]   // a query (?view=hub&tab=final) is not part of the address the page lands on
+  if (at !== want && !at.startsWith(`${want}/`)) return { state: 'redirect', at }
   return { state: 'open', at }
 }
 
@@ -110,7 +111,11 @@ export async function visit(page, path) {
 export const bodyText = page => page.locator('body').innerText()
 
 /** True when a button with this exact visible label is shown and enabled (never clicked). */
-export async function canPress(page, label) {
+export async function canPress(page, label, orText) {
+  // Shown = the role may write here. The daily register's Save stays disabled until a line changes (FinalSheet.tsx), so
+  // "enabled" would wrongly read as no write. `orText`: a state in which nobody writes (a submitted, locked register).
   const b = page.getByRole('button', { name: label, exact: true })
-  return (await b.count()) > 0 && await b.first().isEnabled()
+  const alt = orText ? page.getByText(orText) : null
+  await Promise.race([b.first().waitFor({ timeout: 15000 }), ...(alt ? [alt.first().waitFor({ timeout: 15000 })] : [])]).catch(() => {})
+  return (await b.count()) > 0 || (!!alt && (await alt.count()) > 0)
 }

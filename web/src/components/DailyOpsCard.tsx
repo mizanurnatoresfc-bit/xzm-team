@@ -4,7 +4,7 @@ import { usePrefs, type Lang } from '../lib/prefs'
 import { toLatinDigits } from '../lib/validate'
 import { announceWfChange, useLiveLoad, wf, wfFriendly, type DailyOps, type OpsInput } from '../lib/workforce'
 import { Badge, Field, Modal, useLoad, useToast } from '../pages/accounts/ui'
-import { clock } from '../pages/workforce/AbsenceApply'
+import { clock } from '../pages/workforce/dates'
 import { Icon } from './Icon'
 import '../workforce-book.css'
 

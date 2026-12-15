@@ -8,7 +8,7 @@
   border-left: 4px solid var(--border);
   transition: border-color .15s ease;
 }
-.hub-register-card.hub-reg-live { border-left-color: var(--ok-fg, #16A34A); }
+.hub-register-card.hub-reg-live { border-left-color: var(--border); }
 .hub-register-card.hub-reg-coming { border-left-color: var(--info-fg, #0284C7); }
 .hub-register-card.hub-reg-legacy { border-left-color: var(--muted, #9CA3AF); }
 .hub-reg-head {
@@ -27,7 +27,7 @@
   background: var(--canvas);
   color: var(--text);
 }
-.hub-reg-live .hub-reg-icon { background: var(--ok-bg, #DCFCE7); color: var(--ok-fg, #16A34A); }
+.hub-reg-live .hub-reg-icon { background: var(--canvas); color: var(--primary, var(--text)); }
 .hub-register-card h2 {
   margin: 0;
   font-size: 1rem;
@@ -522,3 +522,13 @@
 .hub-duty-rule { margin: 4px 0 8px; line-height: 1.5; }
 .hub-duty-empty-warn { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: #fde5e5; color: #9b1c1c; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .hub-duty-empty-warn { background: #3d1515; color: #ffb4b4; } }
+
+/* Reporting-first landing: do not imply a finished report from the module switch. */
+.hub-register-grid { align-items: start; }
+.hub-reg-head { grid-template-columns: auto minmax(0, 1fr) auto; }
+.hub-register-card .hub-register-progress { margin: .5rem 0; padding: .6rem; box-shadow: none; }
+.hub-register-card .hub-progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 420px) {
+  .hub-reg-links { grid-template-columns: minmax(0, 1fr); }
+  .hub-reg-links > .hub-register-link > span { overflow-wrap: normal; }
+}

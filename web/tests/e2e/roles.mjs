@@ -39,7 +39,7 @@ try {
       if (leaked.length) { fail(role, row.path, `shows other hub(s): ${leaked.join(', ')}`); await after(); continue }
 
       if (cell.write !== undefined) {
-        const can = await canPress(page, cell.saveLabel)
+        const can = await canPress(page, cell.saveLabel, cell.orLocked)
         if (can !== cell.write) { fail(role, row.path, `save button ${can ? 'shown' : 'missing'}, expected ${cell.write ? 'shown' : 'hidden'}`); await after(); continue }
       }
       pass(role, row.path, 'open')

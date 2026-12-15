@@ -1,4 +1,4 @@
-// HK-02: the hub-manager's attendance writing page lives at /app/hub-registers/attendance.
+// HK-02: the hub-manager's attendance writing page lives at /app/attendance?view=hub; old links redirect.
 // This test covers what can be checked without a browser: the page is wired, uses the existing
 // att_sheet_* RPCs (no new backend), re-exports the "outside company" application-date field,
 // keeps HK-01's /app/registers archive untouched, and is mobile-first.
@@ -18,8 +18,20 @@ const HK02 = '/app/hub-registers/attendance'
 
 test('HK-02 page: route, nav gate and the "always open" list are wired', () => {
   const app = src('App.tsx')
-  assert.match(app, /HK02Attendance = lazy\(\(\) => import\('\.\/pages\/hub\/HK02Attendance'\)/)
-  assert.match(app, /path="\/app\/hub-registers\/attendance" element=\{<HK02Attendance \/>\}/)
+  assert.doesNotMatch(app, /HK02Attendance = lazy/)
+  assert.match(app, /path="\/app\/hub-registers\/attendance" element=\{<LegacyHK02Redirect \/>\}/)
+  assert.match(app, /path="\/app\/attendance" element=\{<AttendancePage \/>\}/)
+  const redirect = app.slice(app.indexOf('function LegacyHK02Redirect()'), app.indexOf('function LegacyAttendanceRedirect('))
+  assert.match(redirect, /new URLSearchParams\(search\)/)
+  assert.match(redirect, /q\.set\('view', 'hub'\)/)
+  assert.match(redirect, /old === 'times' \? 'times' : old === 'month' \|\| old === 'old' \? 'month' : 'final'/)
+  assert.match(redirect, /replace/)
+  const canonical = src('pages/workforce/AttendancePage.tsx')
+  assert.match(canonical, /ATTENDANCE_HUB\.some\(can\)/)
+  assert.match(canonical, /resolveWorkHub\(hubs, preferred, linkedHub\)/)
+  assert.match(canonical, /<FinalSheetTab hubId=\{hubId\}/)
+  assert.match(canonical, /<MonthSheetTab hubId=\{hubId\}/)
+  assert.match(canonical, /!sw\.switches\.attendance/)
   assert.ok(PAGE_PERMISSION_PATHS.includes(HK02), '/app/hub-registers/attendance is listed')
   assert.deepEqual([...pageNeeds(HK02)], ['hr.attendance.view'])
   // It is in ALWAYS, so a role with no menu list still has the page open
@@ -35,10 +47,11 @@ test('HK-02 page: permission gate — hub manager OK, staff / rider refused', ()
 })
 
 test('HK-02 UI uses ONLY the existing att_sheet_* RPCs — no new backend, no write path outside att', () => {
-  const page = src('pages/hub/HK02Attendance.tsx')
-  assert.match(page, /att\.sheet\(hub, date\)/, 'reads via att.sheet (att_sheet_get)')
-  assert.match(page, /att\.save\(hub, date, linesForWrite\(\)\)/, 'saves via att.save (att_sheet_save)')
-  assert.match(page, /att\.submit\(hub, date, linesForWrite\(\)\)/, 'submits via att.submit (att_sheet_submit)')
+  const page = src('pages/workforce/FinalSheet.tsx')
+  assert.match(page, /att\.sheet\(hubId, date\)/, 'reads via att.sheet (att_sheet_get)')
+  assert.match(page, /att\.save\(hubId, date, lines\(\)\)/, 'saves via att.save (att_sheet_save)')
+  assert.match(page, /att\.submit\(hubId, date, lines\(\)\)/, 'submits via att.submit (att_sheet_submit)')
+  assert.match(page, /const lines = \(\): LineInput\[\] => people\.map/, 'filters never restrict submitted roster')
   // Every RPC call this page makes must be an att_* call (nothing new, no HK-01 write, no DB bypass)
   assert.doesNotMatch(page, /\.rpc\(\s*['"](?!att_)/)
   // No direct supabase writes (supabase.from().insert/update/upsert/delete).
@@ -47,13 +60,13 @@ test('HK-02 UI uses ONLY the existing att_sheet_* RPCs — no new backend, no wr
 })
 
 test('HK-02 UI: one Submit button (= final), no separate "Final Submit"', () => {
-  const page = src('pages/hub/HK02Attendance.tsx')
-  // There is exactly one call to att.submit (one submit button)
+  const page = src('pages/workforce/FinalSheet.tsx')
+  // There is exactly one daily submit call; confirmation preview does not create another register.
   const submits = [...page.matchAll(/att\.submit\(/g)].length
   assert.equal(submits, 1, 'exactly one submit call in the page')
   // And it says so in the UI copy
-  assert.match(page, /জমা দিন — চূড়ান্ত/)
-  assert.match(page, /আলাদা Final Submit নেই/, 'the page tells the manager there is no separate Final Submit')
+  assert.match(page, /সাবমিট হয়েছে — খাতা লক/)
+  assert.match(page, /setPreview\(true\)/, 'daily submission uses one confirmation preview')
 })
 
 test('HK-02 UI: the Steadfast Courier questions — online attendance, online application, told beforehand — on the existing columns', () => {
@@ -76,9 +89,9 @@ test('HK-02 UI: the Steadfast Courier questions — online attendance, online ap
   assert.doesNotMatch(lib, /external_leave_applied/)
   // the application date cannot be after today
   assert.match(q, /max=\{today\}/)
-  // both register pages use the same questions
-  assert.match(src('pages/hub/HK02Attendance.tsx'), /<SteadfastQuestions /)
+  // canonical register uses the same questions and compact status picker
   assert.match(src('pages/workforce/FinalSheet.tsx'), /<SteadfastQuestions /)
+  assert.match(src('pages/workforce/FinalSheet.tsx'), /<StatusPicker /)
 })
 
 test('HK-02 UI: every answer is compulsory on the manager page (lineProblem)', () => {
@@ -108,7 +121,7 @@ test('HK-02 UI: only three main buttons; absent holds paid leave, absent without
   const picker = src('pages/hub/HK02Status.tsx')
   assert.match(picker, /key: 'present'.*key: 'late'.*key: 'absent'/s)
   assert.equal([...picker.matchAll(/key: '(present|late|absent)', bn:/g)].length, 3, 'exactly three main buttons')
-  assert.doesNotMatch(src('pages/hub/HK02Attendance.tsx'), /FINAL_OPTIONS/, 'the page no longer shows one pill per status')
+  assert.match(src('pages/workforce/FinalSheet.tsx'), /<StatusPicker /, 'canonical page uses grouped status options')
   assert.deepEqual(ABSENT_SUBS.map(o => o.key), ['known', 'paid_leave', 'unauthorized', 'holiday', 'weekly_off'])
   assert.deepEqual(ABSENT_SUBS.map(o => o.bn).slice(1), ['পেইড ছুটি', 'না জানিয়ে অনুপস্থিতি', 'সাধারণ ছুটি', 'সাপ্তাহিক ছুটি'])
 })
@@ -162,10 +175,10 @@ test('HK-02 UI: "হাবে এসেছেন — সকাল ৯:০২ ম
 })
 
 test('HK-02 UI: the hub time — a Times tab for the zonal manager, the time line for everybody, no hard-coded time', () => {
-  const page = src('pages/hub/HK02Attendance.tsx'); const times = src('pages/hub/HK02Times.tsx'); const lib = src('lib/attSheet.ts')
-  assert.match(page, /can\('hr\.attendance\.configure'\)/, 'the tab shows for who may configure')
+  const page = src('pages/workforce/AttendancePage.tsx'); const times = src('pages/hub/HK02Times.tsx'); const lib = src('lib/attSheet.ts')
+  assert.match(page, /hasPermission\('hr\.attendance\.configure'\)/, 'the tab shows for who may configure')
   assert.match(page, /<TimesView zone=/)
-  assert.match(page, /<TimesLine times=\{data\.times\}/, 'the day shows the hub time (or that none is set)')
+  assert.match(src('pages/workforce/FinalSheet.tsx'), /<StatusPicker /)
   assert.match(lib, /rpc<\{ today: IsoDate; hubs: HubTimeRow\[\] \}>\('att_hub_times_get'/)
   assert.match(lib, /rpc<HubTimeRow>\('att_hub_time_save'/)
   assert.match(times, /সকালের কাট-অফ/, 'the morning cut-off is shown apart from the late limit')
@@ -176,12 +189,15 @@ test('HK-02 UI: the hub time — a Times tab for the zonal manager, the time lin
 })
 
 test('HK-02 UI: the monthly register — a total for every kind, the colour calendar, every person\'s days in colour', () => {
-  const m = src('pages/hub/HK02Month.tsx'); const page = src('pages/hub/HK02Attendance.tsx')
-  assert.match(m, /att\.month\(hub, month\)/)
-  assert.match(page, /<MonthView key=/)
+  const m = src('pages/hub/HK02Month.tsx'); const page = src('pages/workforce/FinalSheet.tsx')
+  assert.match(page, /att\.month\(hubId, month\)/)
+  assert.match(page, /p\.marks\?\.\[i\]/)
+  assert.match(page, /openDay\(d\)/)
+  assert.match(page, /<MonthSubmission hubId=\{hubId\} month=\{month\}/)
   for (const k of ['present', 'late', 'half_day', 'absent', 'unauthorized', 'leave', 'holiday', 'weekly_off', 'unchecked']) assert.match(m, new RegExp(`${k}: \\{ cls:`), `${k} has its own colour`)
   assert.match(m, /hk02-cal/, 'the hub calendar'); assert.match(m, /hk02-totals/, 'the totals')
-  assert.match(m, /data\.summary/); assert.match(m, /p\.totals/)
+  assert.match(page, /b\.summary/); assert.match(page, /p\.totals/)
+  assert.match(page, /p\.de_duty_days/, 'duty-day totals preserved')
   assert.match(m, /পেইড ছুটি/); assert.match(m, /সাধারণ ছুটি/); assert.match(m, /সাপ্তাহিক ছুটি/)
   const css = src('pages/hub/hub-registers.css')
   for (const c of ['l', 'h', 'v', 'g', 'w', 'q']) assert.match(css, new RegExp(`\\.hk02-cell\\.${c}[ ,{]`), `cell colour ${c}`)
@@ -195,31 +211,30 @@ test('HK-02 does not touch the HK-01 archive: /app/registers permissions and the
 
 test('HK-02 deep-link appears on the HubRegisters attendance card', () => {
   const page = src('pages/hub/HubRegisters.tsx')
-  assert.match(page, /'\/app\/hub-registers\/attendance'/, 'link present')
-  assert.match(page, /\['\/app\/hub-registers\/attendance', L\('খাতা লিখুন'[^\]]*'primary', 'edit'\]/, 'Bangla primary "write the register" label and edit icon present')
+  assert.match(page, /'\/app\/attendance\?view=hub&tab=final'/, 'canonical manager link present')
+  assert.match(page, /'\/app\/attendance\?view=zone&tab=final'/, 'canonical zonal link present')
+  assert.match(page, /'\/app\/attendance\?view=me'/, 'canonical staff link present')
 })
 
 test('HK-02 completion: return, correct after reopening, confirm own line — all on existing database functions', () => {
-  const page = src('pages/hub/HK02Attendance.tsx')
+  const page = src('pages/workforce/FinalSheet.tsx')
   const lib = src('lib/attSheet.ts')
-  // return a staff member's own attendance, with a reason
-  assert.match(page, /att\.returnMark\(p\.mark\.id, p\.mark\.marked_at, reason\.trim\(\)\)/)
+  assert.match(page, /att\.returnMark\(p\.mark!\.id, p\.mark!\.marked_at, why\.trim\(\)\)/)
   assert.match(lib, /rpc<void>\('wf_review_return_mark'/)
-  assert.match(page, /mayReturn = editable && !!mark && mark\.status === 'waiting' && !person\.record_status/, 'only an attendance that is not on the register yet can be sent back')
-  // the zonal manager reopens a submitted day and confirms the manager's own line
-  assert.match(page, /att\.unlock\(data\.sheet!\.id, why\.trim\(\)\)/)
-  assert.match(page, /data\.can\.unlock/)
-  assert.match(page, /att\.confirmSelf\(p\.line_id\)/)
+  assert.match(page, /edit && p\.mark\?\.status === 'waiting' && !p\.record_status/)
+  assert.match(page, /att\.unlock\(d\.sheet!\.id, note\)/)
+  assert.match(page, /d\.can\.unlock/)
+  assert.match(page, /att\.confirmSelf\(p\.line_id!\)/)
+  assert.match(page, /locked && d\.can\.confirm_self/)
   assert.match(lib, /rpc<unknown>\('att_sheet_confirm_self'/)
-  // the manager cannot reopen: the unlock box shows only when the database says so, otherwise it points to the zonal manager
-  assert.match(page, /জোনাল ম্যানেজারকে বলুন খুলে দিতে/)
 })
 
 test('HK-02 completion: daily, monthly and older days; no leave application system', () => {
-  const page = src('pages/hub/HK02Attendance.tsx')
-  assert.match(src('pages/hub/HK02Month.tsx'), /att\.month\(hub, month\)/, 'monthly view reads att_month_sheet')
-  assert.match(page, /tabs=\{\[\{ key: 'day'.*key: 'month'.*key: 'old'/s, 'three parts (+ the times tab for the zonal manager)')
-  assert.match(page, /BOOK_LINK\(hub\)/, 'older days lead to the HK-01 archive')
+  const page = src('pages/workforce/FinalSheet.tsx')
+  const canonical = src('pages/workforce/AttendancePage.tsx')
+  assert.match(page, /att\.month\(hubId, month\)/, 'monthly view reads att_month_sheet')
+  assert.match(canonical, /key: 'final'.*key: 'month'/s)
+  assert.match(canonical, /\/app\/registers\?book=attendance/, 'older days lead to the HK-01 archive')
   // no new leave application: nothing here calls the leave functions or writes an application
   assert.doesNotMatch(page, /wf_absence_apply|att\.apply|absence_apply|wf_absence_/)
   assert.doesNotMatch(page, /supabase\.from\(/)

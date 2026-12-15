@@ -8,7 +8,7 @@
 import { HUBS } from './lib.mjs'
 
 const otherHubs = [HUBS.sameZone, HUBS.otherZone]
-const SAVE = 'খসড়া সংরক্ষণ'   // HK-02 "Save draft" (pages/hub/HK02Attendance.tsx)
+const SAVE = 'সেভ করুন'   // the hub manager's daily register "Save" (pages/workforce/FinalSheet.tsx); HK-02 merged into /app/attendance (#420)
 
 const all = (cell) => ({ staff: cell, hub_mgr: cell, zonal: cell, super_admin: cell, rider: cell })
 const zoneHide = [HUBS.otherZone]   // a zonal manager sees the hubs of the own zone only
@@ -20,11 +20,13 @@ export const MATRIX = [
     staff: { expect: 'closed' }, rider: { expect: 'closed' },
     hub_mgr: { expect: 'open', hideHubs: otherHubs }, zonal: { expect: 'open', hideHubs: zoneHide }, super_admin: { expect: 'open' } },
 
-  // The HK-02 writing page needs hr.attendance.view (lib/navAccess.ts pagePermissions); staff and rider read their own
-  // attendance on /app/attendance instead.
-  { path: '/app/hub-registers/attendance', note: 'HK-02: hub manager writes; staff/rider have no hr.attendance.view',
-    staff: { expect: 'closed' }, rider: { expect: 'closed' },
-    hub_mgr: { expect: 'open', write: true, saveLabel: SAVE } },
+  // The old HK-02 address needs hr.attendance.view (lib/navAccess.ts pagePermissions) and redirects to the hub's daily
+  // register on /app/attendance (#420); staff and rider give their SFC report on /app/attendance?view=me instead.
+  // The old address itself is only a redirect now, so the hub manager's write check runs on the one attendance page.
+  { path: '/app/hub-registers/attendance', note: 'HK-02 address: redirect only; staff/rider have no hr.attendance.view',
+    staff: { expect: 'closed' }, rider: { expect: 'closed' } },
+  { path: '/app/attendance?view=hub&tab=final', note: 'the one attendance page (#420): hub manager checks, corrects and saves the daily register',
+    hub_mgr: { expect: 'open', write: true, saveLabel: SAVE, orLocked: 'সাবমিট হয়েছে — খাতা লক' } },   // today's register may already be submitted by an earlier run
 
   // pickup-return is on the ALWAYS-open list (lib/navAccess.ts): the page opens for everyone and shows the entry boxes
   // only to someone on duty, so for staff the page renders (it must not show other hubs).

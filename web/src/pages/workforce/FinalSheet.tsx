@@ -12,6 +12,11 @@ import { Badge, Field, Modal, Stat, useToast } from '../accounts/ui'
 import { askReason } from '../../components/ask'
 import { Empty, KindBadge, Loading, NoteDialog, Notice, Section, Who, exportRows, fmtDay, fmtLong, fmtStamp, fmtTime, fmtWeekday, lastMonths, monthName } from './shared'
 import { SteadfastQuestions } from './SteadfastQuestions'
+import { LIVE_SFC, SFC_ANSWER, sfc, type SfcHubRow } from '../../lib/sfcReport'
+import { StatusPicker } from '../hub/HK02Status'
+import { clockShort } from '../../lib/attClock'
+import { KIND } from '../hub/HK02Month'
+import '../hub/hub-registers.css'
 import '../../att-sheet.css'
 
 /**
@@ -42,6 +47,9 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
   const d = q.data && q.data.hub.id === hubId && q.data.date === date ? q.data : null
   const edit = !!d?.can.edit
   const locked = d?.sheet?.status === 'submitted'
+  // the staff members' own SFC reports for the day (#420): shown beside each person, never written from here
+  const sfcQ = useLiveLoad<{ key: string; rows: SfcHubRow[] }>(async () => ({ key: `${hubId}|${date}`, rows: await sfc.hubDay(hubId, date).catch(() => []) }), [hubId, date], LIVE_SFC)
+  const sfcBy = useMemo(() => new Map((sfcQ.data?.key === `${hubId}|${date}` ? sfcQ.data.rows : []).map(r => [r.employee_id, r])), [sfcQ.data, hubId, date])
 
   // the manager's edits stay on screen while the page refreshes in the background
   const [vals, setVals] = useState<Record<string, LineValue>>({})
@@ -63,14 +71,24 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
   const [unlock, setUnlock] = useState(false)
   const [sendAsk, setSendAsk] = useState(false)
   const [old, setOld] = useState<VersionLines | null>(null)
-  const [filter, setFilter] = useState<'all' | 'todo' | 'gave' | 'notgave'>('all')
+  const [filter, setFilter] = useState<'all' | 'todo' | 'gave' | 'notgave' | 'late' | 'unnotified'>('all')
+  const [search, setSearch] = useState('')
 
   const people = d?.people ?? []
   const val = (p: SheetPerson): LineValue => vals[p.employee_id] ?? { ...EMPTY, ...p.value }
   const set = (id: string, patch: Partial<LineValue>) => { setDirty(true); setVals(v => ({ ...v, [id]: { ...(v[id] ?? EMPTY), ...patch } })) }
   const problems = useMemo(() => Object.fromEntries(people.map(p => [p.employee_id, lineProblem(p, val(p), lang)])), [people, vals, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const todo = people.filter(p => problems[p.employee_id]).length
-  const shown = people.filter(p => filter === 'all' || (filter === 'todo' ? !!problems[p.employee_id] : filter === 'gave' ? !!p.mark : !p.mark))
+  const unnotified = (p: SheetPerson) => {
+    const v = val(p)
+    return (v.final_status === 'late' && v.late_informed === false) || (v.final_status === 'absent' && v.unauthorized)
+  }
+  const term = search.trim().toLocaleLowerCase()
+  const shown = people.filter(p => {
+    const match = filter === 'all' || (filter === 'todo' ? !!problems[p.employee_id] || !!p.self_pending
+      : filter === 'gave' ? !!p.mark : filter === 'notgave' ? !p.mark : filter === 'late' ? val(p).final_status === 'late' : unnotified(p))
+    return match && (!term || [p.name, p.code, p.position].some(v => v?.toLocaleLowerCase().includes(term)))
+  })
   const lines = (): LineInput[] => people.map(p => ({ employee_id: p.employee_id, ...val(p) }))
 
   // counts by position from what is on screen now (the database sends the same numbers for the saved state)
@@ -120,6 +138,9 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
       {!d && !q.error ? <Loading /> : null}
 
       {d && <>
+        {d.times && <p className="muted small" role="note"><Icon name="clock" size={14} /> {d.times.set
+          ? L(`হাজিরার সময় ${clockShort(d.times.start, 'bn')} · দেরির সীমা ${clockShort(d.times.limit, 'bn')} · অতিরিক্ত ${n(d.times.grace)} মিনিট`, `Attendance time ${clockShort(d.times.start, 'en')} · late after ${clockShort(d.times.limit, 'en')} · grace ${d.times.grace} minutes`)
+          : L('হাজিরার সময় নির্ধারণ করা হয়নি।', 'Attendance time is not configured.')}</p>}
         <div className={`as-state ${locked ? 'lock' : 'open'}`} role="status">
           <Icon name={locked ? 'shield' : 'edit'} size={18} />
           <span>{locked
@@ -166,16 +187,21 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
         </div>
 
         <div className="wm-filters no-print">
+          <Field label={L('কর্মী খুঁজুন', 'Find staff')}><input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder={L('নাম / আইডি / পদবী', 'Name / ID / designation')} /></Field>
           <div className="wm-chips" role="group" aria-label={L('ফিল্টার', 'Filter')}>
-            {([['all', 'সবাই', 'All', people.length], ['todo', 'অসম্পূর্ণ', 'Incomplete', todo], ['gave', 'নিজে দিয়েছেন', 'Gave', people.filter(p => p.mark).length],
-              ['notgave', 'নিজে দেননি', 'Gave nothing', people.filter(p => !p.mark).length]] as const).map(([k, bn, en, c]) =>
+            {([['all', 'সবাই', 'All', people.length], ['todo', 'যাচাই বাকি', 'Review due', people.filter(p => problems[p.employee_id] || p.self_pending).length], ['gave', 'নিজে দিয়েছেন', 'Gave', people.filter(p => p.mark).length],
+              ['notgave', 'নিজস্ব রিপোর্ট নেই', 'No self-report', people.filter(p => !p.mark).length], ['late', 'লেট হাজিরা', 'Late arrivals', people.filter(p => val(p).final_status === 'late').length], ['unnotified', 'না জানিয়ে দেরি / অনুপস্থিত', 'Unnotified late / absent', people.filter(unnotified).length]] as const).map(([k, bn, en, c]) =>
               <button key={k} type="button" className={`wm-chip${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{L(bn, en)}<b className="plain">{n(c)}</b></button>)}
           </div>
           {edit && tot.blank > 0 && <button type="button" className="secondary sm" onClick={restPresent}><Icon name="checkall" size={15} />{L('বাকি সবাই উপস্থিত', 'Rest present')}</button>}
         </div>
 
-        {!people.length ? <Empty>{L('এই হাবে কোনো সক্রিয় কর্মী নেই।', 'No active staff in this hub.')}</Empty> :
-          <ul className="as-list">{shown.map(p => <PersonLine key={p.employee_id} p={p} v={val(p)} date={date} edit={edit} problem={problems[p.employee_id]} onChange={patch => set(p.employee_id, patch)} />)}</ul>}
+        <p className="muted small no-print" role="status">{n(shown.length)} / {n(people.length)} {L('জন দেখানো হচ্ছে — জমা দেওয়ার সময় সব সারি যাচাই হবে।', 'shown — all rows are validated on submission.')}</p>
+        {!people.length ? <Empty>{L('এই হাবে কোনো সক্রিয় কর্মী নেই।', 'No active staff in this hub.')}</Empty> : !shown.length ? <Empty>{L('এই ফিল্টারে কোনো কর্মী নেই।', 'No staff match this filter.')}</Empty> :
+          <ul className="as-list">{shown.map(p => <PersonLine key={p.employee_id} p={p} v={val(p)} sfcRow={sfcBy.get(p.employee_id) ?? null} date={date} edit={edit && !locked} problem={problems[p.employee_id]} onChange={patch => set(p.employee_id, patch)}
+            actionsDisabled={dirty || busy} mayConfirm={!!locked && !!d.can.confirm_self}
+            onReturn={async () => { if (!p.mark || dirty || busy || locked || !edit) return; const why = await askReason(L('কেন ফেরত দিচ্ছেন?', 'Why send back?')); if (why?.trim()) await run(() => att.returnMark(p.mark!.id, p.mark!.marked_at, why.trim()), L('রিপোর্ট ফেরত গেছে', 'Report returned')) }}
+            onConfirm={() => { if (p.line_id && p.self_pending && locked && d.can.confirm_self && !dirty && !busy) void run(() => att.confirmSelf(p.line_id!), L('ম্যানেজারের হাজিরা চূড়ান্ত', "Manager attendance finalized")) }} />)}</ul>}
 
         {err ? <p className="da-error" role="alert">{err}</p> : null}
 
@@ -239,28 +265,31 @@ export function FinalSheetTab({ hubId }: { hubId: string }) {
   </>
 }
 
-function PersonLine({ p, v, date, edit, problem, onChange }: { p: SheetPerson; v: LineValue; date: IsoDate; edit: boolean; problem: string | null; onChange: (patch: Partial<LineValue>) => void }) {
+function PersonLine({ p, v, sfcRow, date, edit, problem, onChange, actionsDisabled, mayConfirm, onReturn, onConfirm }: { p: SheetPerson; v: LineValue; sfcRow: SfcHubRow | null; date: IsoDate; edit: boolean; problem: string | null; onChange: (patch: Partial<LineValue>) => void; actionsDisabled: boolean; mayConfirm: boolean; onReturn: () => Promise<void>; onConfirm: () => void }) {
   const { L, lang } = usePrefs()
   const yesNo = (cur: boolean | null, on: (b: boolean) => void, label: string) => <span className="as-yn" role="group" aria-label={label}>
     <button type="button" className={`wm-chip${cur === true ? ' on ok' : ''}`} aria-pressed={cur === true} disabled={!edit} onClick={() => on(true)}>{L('হ্যাঁ', 'Yes')}</button>
     <button type="button" className={`wm-chip${cur === false ? ' on bad' : ''}`} aria-pressed={cur === false} disabled={!edit} onClick={() => on(false)}>{L('না', 'No')}</button></span>
-  // the Steadfast answer means "gave attendance" on a present line and "applied" on an absent one: a new status asks again
-  const pick = (s: FinalStatus) => onChange({ final_status: s, ...(s !== 'late' ? { late_time: null, late_informed: null } : {}),
-    online_marked: null, online_reason: null, absence_app_date: null, absence_app_ref: null, absence_reason: null, unauthorized: false })
   const onLeave = v.final_status === 'leave' && !!v.leave_ref          // approved leave puts itself on the line and cannot be changed here
 
   return <li className={`as-line${problem && edit ? ' todo' : ''}`}>
     <div className="as-head">
       <Who name={p.name} code={p.code} position={p.position} />
-      <span className="as-given">{p.mark
-        ? <><KindBadge k={p.mark.kind} /><small>{L('নিজে দিয়েছেন', 'gave')} · {fmtTime(p.mark.marked_at, lang)}</small>{p.mark.note && <small className="wm-wrap">“{p.mark.note}”</small>}</>
-        : <Badge tone="neutral">{L('নিজে দেননি', 'Gave nothing')}</Badge>}</span>
+      <span className="as-given">{sfcRow
+        ? <><Badge tone={SFC_ANSWER[sfcRow.answer].tone}>{L(SFC_ANSWER[sfcRow.answer].bn, SFC_ANSWER[sfcRow.answer].en)}</Badge>
+          {sfcRow.answer === 'leave' && <small>{sfcRow.leave_applied ? `${L('SFC আবেদন', 'SFC applied')} ${sfcRow.leave_applied_on ? fmtDay(sfcRow.leave_applied_on, lang) : ''}` : L('SFC আবেদন নেই', 'no SFC application')}</small>}
+          <small>{L('কর্মীর রিপোর্ট', 'staff report')} · {fmtTime(sfcRow.reported_at ?? p.mark?.marked_at ?? '', lang)}</small>{p.mark?.note && <small className="wm-wrap">“{p.mark.note}”</small>}</>
+        : p.mark
+        ? <><KindBadge k={p.mark.kind} /><small>{L('নিজে দিয়েছেন', 'gave')} · {fmtTime(p.mark.marked_at, lang)} · {L('SFC রিপোর্ট নেই', 'no SFC report')}</small>{p.mark.note && <small className="wm-wrap">“{p.mark.note}”</small>}</>
+        : <Badge tone="neutral">{L('SFC রিপোর্ট দেননি', 'No SFC report')}</Badge>}</span>
     </div>
 
-    {p.mark && <div className="as-row"><span className="as-k">{L('কর্মী যা দিয়েছেন — ঠিক আছে?', 'Is what they gave right?')}</span>
+    {p.mark && <div className="as-row"><span className="as-k">{L('কর্মীর রিপোর্ট — ঠিক আছে?', 'Is the staff report right?')}</span>
       {yesNo(v.manager_ok, b => onChange({ manager_ok: b }), L('ঠিক আছে কি না', 'Right or not'))}
       {v.manager_ok === false && <small className="muted">{L('সাবমিটের পর কর্মীর কাছে ব্যাখ্যা চাওয়া হবে', 'They are asked to explain after submitting')}</small>}</div>}
 
+    {edit && p.mark?.status === 'waiting' && !p.record_status && <div className="as-row"><button type="button" className="secondary sm" disabled={actionsDisabled} onClick={() => void onReturn()}>{L('রিপোর্ট ফেরত দিন', 'Return report')}</button>{actionsDisabled && <small className="muted">{L('আগে খসড়া সংরক্ষণ করুন।', 'Save the draft first.')}</small>}</div>}
+    {p.self_pending && <div className="as-row"><Badge tone="warn">{L('জোনাল যাচাই বাকি', 'Zonal confirmation due')}</Badge>{mayConfirm && p.line_id && <button type="button" disabled={actionsDisabled} onClick={onConfirm}>{L('ম্যানেজারের হাজিরা চূড়ান্ত করুন', 'Finalize manager attendance')}</button>}</div>}
     {onLeave && <div className="as-row"><span className="as-k">{L('হাজিরা', 'Attendance')}</span>
       <Badge tone="info">{L('অনুমোদিত ছুটি', 'Approved leave')}</Badge>
       <small className="muted">{v.leave_ref}{v.leave_applied_on ? ` · ${L('আবেদনের তারিখ', 'applied on')} ${fmtDay(v.leave_applied_on, lang)}` : ''}</small></div>}
@@ -268,15 +297,12 @@ function PersonLine({ p, v, date, edit, problem, onChange }: { p: SheetPerson; v
       <Badge tone="warn">{L('বিচারাধীন', 'Waiting')}</Badge><small className="muted">{v.leave_pending.ref} · {L('আবেদনের তারিখ', 'applied on')} {fmtDay(v.leave_pending.applied_on, lang)} — {L('অনুমোদন না হওয়া পর্যন্ত নিজে হাজিরা বাছুন', 'choose the attendance yourself until it is decided')}</small></div>}
     {v.final_status === 'unchecked' && <div className="as-row"><Badge tone="warn">{L('যাচাই বাকি', 'Not checked')}</Badge></div>}
 
-    {!onLeave && <div className="as-row"><span className="as-k">{L('হাজিরা', 'Attendance')}</span>
-      {(v.final_status === 'holiday' || v.final_status === 'half_day') && <Badge tone="info">{statusLabel(v.final_status, lang)}</Badge>}
-      <span className="wm-chips">{FINAL_OPTIONS.filter(o => o.key !== 'holiday' && o.key !== 'half_day' && (o.key !== 'leave' || v.final_status === 'leave')).map(o => <button key={o.key} type="button" className={`wm-chip${v.final_status === o.key ? ' on' : ''}`} aria-pressed={v.final_status === o.key}
-        disabled={!edit} onClick={() => pick(o.key)}>{L(o.bn, o.en)}</button>)}</span></div>}
+    {!onLeave && <div className="as-row"><span className="as-k">{L('বাস্তব উপস্থিতি', 'Actual presence')}</span>
+      <StatusPicker person={p} value={v} editable={edit} today={todayDhaka()} onPatch={onChange} L={L} />
+    </div>}
 
-    {v.final_status === 'late' && <div className="as-row"><span className="as-k">{L('কখন এসেছেন', 'Arrived at')}</span>
-      <input type="time" value={v.late_time ?? ''} disabled={!edit} onChange={e => onChange({ late_time: e.target.value || null })} aria-label={L('আসার সময়', 'Arrival time')} /></div>}
-
-    <SteadfastQuestions person={p} value={v} today={todayDhaka()} workDate={date} edit={edit} onChange={onChange} />
+    <SteadfastQuestions person={p} value={v} today={todayDhaka()} workDate={date} edit={edit} onChange={onChange} withUnauthorized={false} />
+    <details className="as-row"><summary>{L('মন্তব্য (ঐচ্ছিক)', 'Note (optional)')}{v.note ? ' · ' + v.note : ''}</summary><Field label={L('মন্তব্য', 'Note')}><input maxLength={500} value={v.note ?? ''} disabled={!edit} onChange={e => onChange({ note: e.target.value || null })} /></Field></details>
 
     {p.explanations.length > 0 && <div className="as-expl">{p.explanations.map(x => <p key={x.id}>
       <Badge tone={x.reply ? 'info' : 'warn'}>{L(REASON_META[x.reason].bn, REASON_META[x.reason].en)}</Badge>{' '}
@@ -294,16 +320,30 @@ const CELL: Record<MonthCell, { bn: string; en: string; cls: string }> = {
 export function MonthSheetTab({ hubId }: { hubId: string }) {
   const { L, n, lang } = usePrefs()
   const today = todayDhaka()
-  const [month, setMonth] = useState<IsoDate>(monthOf(today))
+  const [sp, setSp] = useSearchParams()
+  const requestedMonth = (sp.get('month') ?? '').slice(0, 7)
+  const month: IsoDate = /^\d{4}-\d{2}$/.test(requestedMonth) && requestedMonth >= '2000-01' && requestedMonth <= today.slice(0, 7) && Number(requestedMonth.slice(5)) >= 1 && Number(requestedMonth.slice(5)) <= 12 ? requestedMonth + '-01' : monthOf(today)
+  const setMonth = (m: string) => setSp(p => { const q = new URLSearchParams(p); q.set('month', m.slice(0, 7)); return q }, { replace: true })
+  const openDay = (day: string) => setSp(p => { const q = new URLSearchParams(p); q.set('tab', 'final'); q.set('date', day); return q }, { replace: true })
   const q = useLiveLoad<MonthSheet>(() => att.month(hubId, month), [hubId, month], ['att_day_sheets'])
   const b = q.data && q.data.hub.id === hubId && q.data.month === month ? q.data : null
-  const months = useMemo(() => lastMonths(today, 12), [today])
+  const recentMonths = useMemo(() => lastMonths(today, 12), [today])
+  const months = recentMonths.includes(month) ? recentMonths : [...recentMonths, month]
   const submitted = new Set((b?.days ?? []).filter(x => x.status === 'submitted').map(x => x.date))
 
+  const dayMeta = (p: MonthSheet['people'][number], i: number) => {
+    const k = p.marks?.[i]
+    if (k !== undefined) {
+      const m = KIND[k === 'pending_leave' ? 'unchecked' : k] ?? KIND['']
+      return { text: k === '' ? '' : L(m.bn, m.en), short: m.ch, cls: 'hk02-cell ' + m.cls }
+    }
+    const x = p.cells[i] ?? ''
+    return { text: x === 'P' ? L('উপস্থিত', 'Present') : x === 'A' ? L('অনুপস্থিত', 'Absent') : x === 'O' ? L('ছুটি', 'Off') : x === 'U' ? L('যাচাই বাকি', 'Not checked') : '', short: lang === 'bn' ? CELL[x].bn : CELL[x].en, cls: 'wm-cell ' + CELL[x].cls }
+  }
   function excel() {
     if (!b) return
-    const heads = [L('আইডি', 'ID'), L('নাম', 'Name'), L('পদবী', 'Position'), ...b.dates.map(x => String(Number(x.slice(8)))), L('উপস্থিত', 'Present'), L('অনুপস্থিত', 'Absent'), L('ছুটি', 'Off')]
-    const rows = b.people.map(p => [p.code, p.name, p.position, ...p.cells.map(c => c === 'P' ? L('উপস্থিত', 'Present') : c === 'A' ? L('অনুপস্থিত', 'Absent') : c === 'O' ? L('ছুটি', 'Off') : c === 'U' ? L('যাচাই বাকি', 'Not checked') : ''), p.present, p.absent, p.off])
+    const heads = [L('আইডি', 'ID'), L('নাম', 'Name'), L('পদবী', 'Position'), ...b.dates.map(x => String(Number(x.slice(8)))), L('উপস্থিত', 'Present'), L('অনুপস্থিত', 'Absent'), L('ছুটি', 'Off'), L('লেট', 'Late'), L('না জানিয়ে অনুপস্থিত', 'Unnotified absence'), L('ডাটা এন্ট্রি ডিউটি', 'Data entry duty')]
+    const rows = b.people.map(p => [p.code, p.name, p.position, ...b.dates.map((_, i) => dayMeta(p, i).text), p.present, p.absent, p.off, p.totals?.late ?? '', p.totals?.unauthorized ?? '', p.de_duty_days ?? ''])
     exportRows(L('মাসিক হাজিরা খাতা', 'Monthly attendance register'), `${b.hub.name ?? ''} · ${monthName(b.month, lang)}`, heads, rows, `monthly-attendance-${b.month.slice(0, 7)}`)
   }
 
@@ -323,16 +363,20 @@ export function MonthSheetTab({ hubId }: { hubId: string }) {
         <Stat icon="check" tone="ok" label={L('মোট উপস্থিত', 'Present')} value={n(b.people.reduce((a, p) => a + p.present, 0))} />
         <Stat icon="x" tone="bad" label={L('মোট অনুপস্থিত', 'Absent')} value={n(b.people.reduce((a, p) => a + p.absent, 0))} />
       </div>
+      {b.summary && <section className="panel hk02-head">
+        <h3>{L('মাসের বিস্তারিত সারাংশ', 'Monthly detail summary')}</h3>
+        <dl className="hk02-totals">{(['present', 'late', 'half_day', 'absent', 'unauthorized', 'leave', 'holiday', 'weekly_off', 'unchecked'] as const).map(k =>
+          <div key={k} className={`hk02-total ${KIND[k].cls}`}><dt>{L(KIND[k].bn, KIND[k].en)}</dt><dd>{n(b.summary![k])}</dd></div>)}</dl>
+      </section>}
       {!b.people.length ? <Empty>{L('এই হাবে কোনো কর্মী নেই।', 'No staff.')}</Empty> : !b.dates.length ? <Notice>{L('এই মাসের কোনো দিন এখনো আসেনি।', 'No day of this month yet.')}</Notice> :
         <div className="wm-scroll wm-book" tabIndex={0} role="region" aria-label={L('মাসিক খাতার ছক', 'Monthly grid')}>
           <table className="wm-grid">
             <thead><tr><th scope="col" className="pri">{L('কর্মী', 'Person')}</th>
               {b.dates.map(x => <th key={x} scope="col" className={submitted.has(x) ? '' : 'as-nosub'} title={submitted.has(x) ? '' : L('সাবমিট হয়নি', 'Not submitted')}>
-                <b>{n(Number(x.slice(8)))}</b><small>{fmtWeekday(x, lang)}</small></th>)}
+                <button type="button" className="secondary sm" onClick={() => openDay(x)} aria-label={L('দিনের রিপোর্ট খুলুন', 'Open daily report') + ' ' + x}><b>{n(Number(x.slice(8)))}</b><small>{fmtWeekday(x, lang)}</small></button></th>)}
               <th scope="col" className="sum">{L('উ', 'P')}</th><th scope="col" className="sum">{L('অ', 'A')}</th></tr></thead>
-            <tbody>{b.people.map(p => <tr key={p.employee_id}><th scope="row" className="pri"><Who name={p.name} code={p.code} position={p.position} /></th>
-              {p.cells.map((c, i) => <td key={i}><span className={`wm-cell ${CELL[c].cls}`} role="img" aria-label={c === 'P' ? L('উপস্থিত', 'Present') : c === 'A' ? L('অনুপস্থিত', 'Absent') : c === 'O' ? L('ছুটি', 'Off') : c === 'U' ? L('যাচাই বাকি', 'Not checked') : L('খাতা নেই', 'No register')}>
-                {lang === 'bn' ? CELL[c].bn : CELL[c].en}</span></td>)}
+            <tbody>{b.people.map(p => <tr key={p.employee_id}><th scope="row" className="pri"><Who name={p.name} code={p.code} position={p.position} />{p.de_duty_days != null && <small data-testid="de-duty-days">{L('ডাটা এন্ট্রি ডিউটি', 'Data entry duty')}: {n(p.de_duty_days)}</small>}{p.totals && <small>{L('লেট', 'Late')}: {n(p.totals.late)} · {L('না জানিয়ে অনুপস্থিত', 'Unnotified absence')}: {n(p.totals.unauthorized)}</small>}</th>
+              {b.dates.map((d, i) => { const m = dayMeta(p, i); return <td key={d}><button type="button" className={m.cls} onClick={() => openDay(d)} aria-label={d + ' · ' + (m.text || L('খাতা নেই', 'No register'))}>{m.short}</button></td> })}
               <td className="sum">{n(p.present)}</td><td className="sum bad">{n(p.absent)}</td></tr>)}</tbody>
             <tfoot><tr><th scope="row" className="pri">{L('মোট উপস্থিত', 'Present, total')}</th>
               {b.dates.map((x, i) => <td key={x}>{submitted.has(x) ? n(b.people.filter(p => p.cells[i] === 'P').length) : ''}</td>)}

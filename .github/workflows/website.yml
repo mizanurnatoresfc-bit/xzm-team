@@ -64,6 +64,8 @@ jobs:
         run: npm run test:hk02
       - name: Pickup and merchant return register rules (HK-04)
         run: npm run test:hk04
+      - name: SFC attendance report rules (#420)
+        run: npm run test:sfc
       - name: Request limiter and page-frame cache (P0 performance)
         run: npm run test:net
       # TypeScript was already checked by npm run typecheck above; keep the same Vite build.

@@ -387,6 +387,18 @@ try {
                   { id: 'c2', kind: 'khoraki', date: '2026-11-15', amount: 120, litres: null, status: 'approved', note: null, posted: true, voucher: 'V-2611-00004', mine: true }],
           requests: [], reports: [] }] })
       if (/rpc\/(att_self_mark|att_self_decide)/.test(u)) { flowCalls.push({ fn: u.split('rpc/')[1].split('?')[0], ...r.request().postDataJSON() }); return j(1) }
+      // #420 SFC attendance report: the staff member reports, the manager / zonal manager read the summary
+      if (u.includes('rpc/att_sfc_report')) { const body = r.request().postDataJSON(); flowCalls.push({ fn: 'att_sfc_report', ...body }); return j({ id: 'sfc1', date: '2026-11-16', answer: body.p_answer, changed: true }) }
+      if (u.includes('rpc/att_sfc_my')) return j({ today: '2026-11-16', today_open: true, employee: { id: 'e02', name: 'Alamin Sarker', code: '7982', hub: 'Natore Sadar' },
+        days: [{ date: '2026-11-15', answer: 'yes', leave_applied: null, leave_applied_on: null, reported_at: '2026-11-15T03:00:00Z', kind: 'present', status: 'approved', note: null, decide_note: null,
+          final: { status: 'late', late_time: '10:20', late_informed: false, unauthorized: false, sfc_verified: true }, record: 'late' }] })
+      if (u.includes('rpc/att_sfc_hub_day')) return j([{ employee_id: 'e02', answer: 'no', leave_applied: null, leave_applied_on: null, reported_at: '2026-11-24T03:00:00Z' }])
+      if (u.includes('rpc/att_sfc_summary')) { const z = { reported: 2, sfc_yes: 1, sfc_no: 1, sfc_leave: 1, leave_not_applied: 1, present: 2, late: 1, late_uninformed: 1, absent: 1, unauthorized: 1, leave: 0 }
+        return j({ from: r.request().postDataJSON()?.p_from, to: r.request().postDataJSON()?.p_to, today: '2026-11-24',
+          totals: { ...z, leave_applied: 0, verified: 3, unverified: 0, on_time: 1, late_informed: 0, sfc_confirmed_yes: 1, sfc_confirmed_no: 1, mismatch: 0 },
+          hubs: [{ ...z, hub_id: 'h1', name: 'Natore Sadar', zone_id: 'z1', staff: 3, days_submitted: 1, days_draft: 0, unverified: 0 }],
+          people: [{ ...z, employee_id: 'e02', name: 'Alamin Sarker', code: '7982', position: 'Rider' }],
+          exceptions: [{ date: '2026-11-24', hub_id: 'h1', hub: 'Natore Sadar', employee_id: 'e02', name: 'Alamin Sarker', code: '7982', kind: 'late_uninformed', answer: 'yes', final_status: 'late', late_time: '10:40', leave_applied_on: null, note: null }] }) }
       if (u.includes('rpc/my_att_today')) return j({ work_date: '2026-11-16', record: null, mark: null })
       if (u.includes('rpc/att_self_list')) return j([
         { id: 'sm1', employee_id: 'e02', employee_code: '7982', full_name: 'Alamin Sarker', kind: 'present', note: null, marked_at: '2026-11-16T03:05:00Z', status: 'waiting', decided_as: null, decide_note: null, decided_at: null, decided_by_name: null },
@@ -1226,7 +1238,7 @@ try {
     { const parts = await page.locator('.wm .wm-tabs').first().innerText().catch(() => '')
       const tabs = await page.locator('.wm .wm-tabs').last().innerText().catch(() => '')
       check(['আমার হাজিরা', 'হাব', 'জোন'].every(x => parts.includes(x)), `${size}: the attendance page offers my attendance, hub and zone to a person who may see them (${parts.replace(/\s+/g, ' ')})`)
-      check(['অনুমোদনের তালিকা', 'ফাইনাল খাতা', 'মাসিক খাতা', 'আবেদন', 'দৈনিক রিপোর্ট'].every(x => tabs.includes(x)) && !tabs.includes('হাজিরা বই') && !tabs.includes('ইতিহাস') && !tabs.includes('সকালের জনবল'),
+      check(['অনুমোদনের তালিকা', 'দৈনিক হাজিরা', 'মাসিক খাতা', 'আবেদন', 'দৈনিক রিপোর্ট'].every(x => tabs.includes(x)) && !tabs.includes('হাজিরা বই') && !tabs.includes('ইতিহাস') && !tabs.includes('সকালের জনবল'),
         `${size}: the hub part has the queue, final register, monthly register, applications and daily report (${tabs.replace(/\s+/g, ' ')})`)
       await page.waitForSelector('.wm-chip b.plain', { timeout: 10000 }).catch(() => {})
       const chips = await page.locator('section[aria-label="ফাইনাল খাতা বাকি"] .wm-chip').allInnerTexts().catch(() => [])
@@ -1299,6 +1311,13 @@ try {
     check(await page.locator('.wm-sec', { hasText: 'মাসের খাতা জমা' }).locator('text=২২ নভেম্বর').count() > 0 && await page.locator('.wm-sec', { hasText: 'মাসের খাতা জমা' }).locator('button[disabled]', { hasText: 'মাসের খাতা জমা দিন' }).count() === 1,
       `${size}: the monthly register names the missing day and its submit button is off`)
     await fits('monthly register')
+    // the hub manager's and the zonal manager's SFC report: daily counts, by person / by hub, and the exception list
+    for (const [view, who] of [['hub', 'by person'], ['zone', 'by hub']]) {
+      await page.goto(`${BASE}/app/attendance?view=${view}&tab=sfc`); await page.waitForSelector('.sfc-tbl', { timeout: 10000 }).catch(() => {})
+      const t = await page.locator('.wm-sec', { hasText: 'SFC হাজিরা রিপোর্ট' }).first().innerText().catch(() => '')
+      check(t.includes('না জানিয়ে দেরি') && t.includes('Alamin Sarker') && t.includes('10:40'), `${size}: ${view} SFC report ${who} with the late-without-telling list`)
+      await fits(`${view} SFC report`)
+    }
     // the zonal manager opens a hub for correction: a reason is needed, the call carries hub, days, minutes and reason
     await page.goto(`${BASE}/app/attendance?view=zone&tab=final`); await page.waitForSelector('text=সংশোধনের জন্য খুলুন', { timeout: 10000 }).catch(() => {})
     { const panel = page.locator('.wm-sec', { hasText: 'সংশোধনের জন্য খুলুন' }).last()
@@ -1722,6 +1741,8 @@ try {
         ['/app/hub/days', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hub/late', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
         ['/app/hr/attendance', '/app/attendance', 'view=hub', 'all', '/app/attendance?view=hub'],
+        ['/app/hub-registers/attendance?date=2026-11-03', '/app/attendance', 'view=hub&tab=final&date=2026-11-03', 'work', '/app/attendance?view=hub'],
+        ['/app/hub-registers/attendance?tab=month&month=2026-11', '/app/attendance', 'view=hub&tab=month&month=2026-11', 'work', '/app/attendance?view=hub'],
         ['/app/hub/team', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
         ['/app/hr/employees', '/app/staff/list/staff', '', 'work', '/app/staff/list'],
         ['/app/manager/staff?tab=pending', '/app/staff/list/staff', 'tab=pending', 'work', '/app/staff/list'],
@@ -2046,7 +2067,7 @@ try {
       const order = ['আজকের হাজিরা', 'আমার হিসাব', 'আমার বিল', 'আমার রুট ও দায়িত্ব', 'আমার অভিযোগ', 'ইস্যু ও যোগাযোগ', 'আমার লোক'].map(x => sp.indexOf(x))
       check(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && ['আজকের পিকআপ', 'আজকের ডেলিভারি', 'আজকের রিটার্ন', 'আজকের টাকা', 'আমাকে দেওয়া ইস্যু', 'হাব গ্রুপ', 'জোন গ্রুপ', 'জোনাল ম্যানেজার', 'আমার হাতে লোক আছে'].every(x => sp.includes(x)),
         `${size}: the staff panel shows attendance (not given yet) first, then accounts, bill, route, complaint, issues and my people, in that order`)
-      check(await page.locator('.sp-hero a.sp-att.go[href="#sp-att"]', { hasText: 'হাজিরা দিন' }).count() === 1, `${size}: the hero's "give attendance" badge takes you to the attendance buttons`)
+      check(await page.locator('.sp-hero a.sp-att.go[href="/app/attendance?view=me"]', { hasText: 'SFC রিপোর্ট দিন' }).count() === 1, `${size}: the hero's "give SFC report" badge opens the SFC report (#420)`)
       check(await page.locator('.sp-hero .hoodie-av').count() === 1 && await page.locator('.sp-hero .my-av-cam input[type=file][accept="image/*"]').count() === 1,
         `${size}: with no photo the staff panel shows the hoodie avatar, with a button to put up my own photo`)
       check(await page.locator('.sp a.nv-row[href="/app/workforce/hand"]').count() === 1 && await page.locator('.sp a.nv-row[href="/app/workforce/given"]').count() === 1 && await page.locator('.sp .nv-row.none', { hasText: 'হাবে এসেছি' }).count() === 0, `${size}: staff panel people rows open their personal workforce pages`)
@@ -2066,14 +2087,25 @@ try {
     check((await page.locator('.sp h2.sd-h').allInnerTexts()).join(' > ') === 'আমার বিল > আমার হিসাব', `${size}: the staff panel shows only the parts set for the role, in that order`)
     staffSecs = null
     await page.goto(`${BASE}/app/staff`); await page.waitForSelector('.sp .nv-row')
-    { const before = flowCalls.length
-      await page.locator('.sp button.nv-row', { hasText: 'হাবে এসেছি' }).click(); await page.waitForTimeout(400)
-      check(flowCalls.length === before + 1 && flowCalls.at(-1)?.fn === 'att_self_mark' && flowCalls.at(-1)?.p_kind === 'present', `${size}: one tap gives today's attendance for the manager to approve`)
-      await page.locator('.sp button.nv-row', { hasText: 'আজ আসব না' }).click(); await page.waitForSelector('#sp-absent')
-      check(await page.locator('.da-modal-acts button').last().isDisabled(), `${size}: "not coming" needs a reason`)
-      await page.locator('#sp-absent').fill('জ্বর'); await page.locator('.da-modal-acts button').last().click(); await page.waitForTimeout(400)
-      check(flowCalls.at(-1)?.fn === 'att_self_mark' && flowCalls.at(-1)?.p_kind === 'absent' && flowCalls.at(-1)?.p_note === 'জ্বর', `${size}: "not coming" is sent with the reason`) }
+    check(await page.locator('.sp button.nv-row', { hasText: 'হাবে এসেছি' }).count() === 0 && await page.locator('.sp a.nv-row[href="/app/attendance?view=me"]').count() === 1,
+      `${size}: the staff panel has no second attendance — one row leads to the SFC report`)
     await fits('staff panel home')
+    await page.goto(`${BASE}/app/attendance?view=me`); await page.waitForSelector('.sfc .wf-opt', { timeout: 10000 })
+    { const before = flowCalls.length
+      check((await page.locator('.sfc').innerText()).includes('যাচাই') && (await page.locator('.sfc').innerText()).includes('10:20'), `${size}: the staff member sees the verified result of an earlier day`)
+      await page.locator('.sfc button.wf-opt', { hasText: 'আজ ছুটিতে আছি' }).click()
+      check(await page.locator('.sfc-form .as-bar button').last().isDisabled(), `${size}: leave needs the SFC application answer first`)
+      await page.locator('.sfc .wm-chip', { hasText: 'হ্যাঁ, করেছি' }).click()
+      check(await page.locator('.sfc input[type=date]').count() === 1 && await page.locator('.sfc-form .as-bar button').last().isDisabled(), `${size}: applied on SFC asks for the application date`)
+      await page.locator('.sfc .wm-chip', { hasText: 'না, করিনি' }).click()
+      await page.locator('.sfc-form .as-bar button').last().click(); await page.waitForTimeout(400)
+      const c = flowCalls.at(-1)
+      check(flowCalls.length === before + 1 && c?.fn === 'att_sfc_report' && c.p_answer === 'leave' && c.p_leave_applied === false && c.p_leave_applied_on === null,
+        `${size}: leave without an SFC application is reported (no XZM leave application)`)
+      await page.locator('.sfc button.wf-opt', { hasText: 'না' }).first().click(); await page.locator('.sfc-form .as-bar button').last().click(); await page.waitForTimeout(400)
+      check(flowCalls.at(-1)?.fn === 'att_sfc_report' && flowCalls.at(-1)?.p_answer === 'no' && flowCalls.at(-1)?.p_leave_applied === null, `${size}: SFC "no" is reported`) }
+    await fits('SFC report')
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-sfc-report.png`, fullPage: true })
     // আমার গাড়ি: the auto driver reports a hub, puts up fuel, asks for service in the set format, and sees the garage bill
     await page.goto(`${BASE}/app/fleet/mine`); await page.waitForSelector('.fl-act', { timeout: 10000 }).catch(() => {})
     check((await page.locator('.fl').innerText()).includes('রহিম গ্যারেজ') && (await page.locator('.fl').innerText()).includes('V-2611-00004'), `${size}: the driver sees the garage bill and the allowance voucher`)

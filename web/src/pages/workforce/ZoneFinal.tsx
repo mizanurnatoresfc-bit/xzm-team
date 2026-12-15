@@ -45,11 +45,18 @@ export function ZoneFinal({ zone, onOpenHub }: { zone: string; onOpenHub: (hubId
     {q.error && !d ? <p className="da-error" role="alert">{wfFriendly(q.error)}</p> : null}
     {!d && !q.error ? <Loading /> : null}
     {d && <div className={q.loading ? 'wm-stale' : ''}>
-      <h3 className="wm-sub">{L('৩. হাব অনুযায়ী ম্যানেজারের ফাইনাল খাতা', '3. Each hub’s final register')} — {fmtLong(date, lang)}</h3>
+      <ul className="wm-sum" aria-label={L('জোনের দৈনিক সারাংশ', 'Daily zone summary')}>
+        <li><b>{n(d.hubs.reduce((sum, h) => sum + h.staff, 0))}</b> <span>{L('মোট কর্মী', 'Total staff')}</span></li>
+        <li><b>{n(d.hubs.reduce((sum, h) => sum + h.given, 0))}</b> <span>{L('নিজস্ব রিপোর্ট দিয়েছেন', 'Self-reports given')}</span></li>
+        <li><b>{n(d.hubs.reduce((sum, h) => sum + h.late, 0))}</b> <span>{L('দেরিতে এসেছেন', 'Late arrivals')}</span></li>
+        <li><b>{n(d.hubs.reduce((sum, h) => sum + h.unauthorized, 0))}</b> <span>{L('না জানিয়ে অনুপস্থিত', 'Unnotified absence')}</span></li>
+      </ul>
+      <p className="muted small">{L('নিজস্ব রিপোর্টের সংখ্যা SFC অনলাইন হাজিরার নিশ্চিত সংখ্যা নয়।', 'Self-report counts are not confirmed SFC attendance counts.')}</p>
+      <h3 className="wm-sub">{L('হাব অনুযায়ী ম্যানেজারের ফাইনাল খাতা', 'Final registers by hub')} — {fmtLong(date, lang)}</h3>
       <WmTable<ZoneDayHub> cols={cols} rows={d.hubs} rowKey={h => h.hub_id} onRow={open} grid title={L('ফাইনাল হাজিরা খাতা — হাব অনুযায়ী', 'Final registers by hub')}
         file={`final-registers-${date}`} sub={fmtDay(date, lang)} empty={<Empty>{L('দেখার মতো কোনো হাব নেই।', 'No hub.')}</Empty>} />
 
-      <h3 className="wm-sub">{L('১. স্টাফের নিজের দেওয়া হাজিরা', '1. What staff gave themselves')}</h3>
+      <h3 className="wm-sub">{L('কর্মীর নিজস্ব রিপোর্ট', 'Staff self-reports')}</h3>
       <WmTable cols={[
         { key: 'who', label: L('কর্মী', 'Person'), primary: true, sort: true, text: m => m.name, cell: m => <Who name={m.name} code={m.code} position={m.position} /> },
         { key: 'hub', label: L('হাব', 'Hub'), sort: true, text: m => m.hub ?? '', cell: m => m.hub ?? '—' },
@@ -60,7 +67,7 @@ export function ZoneFinal({ zone, onOpenHub }: { zone: string; onOpenHub: (hubId
       ] as Array<WCol<ZoneDay['marks'][number]>>} rows={d.marks} rowKey={m => m.employee_id} title={L('স্টাফের নিজের দেওয়া হাজিরা', 'Staff inputs')} file={`staff-inputs-${date}`}
         empty={<Empty>{L('এই তারিখে কেউ নিজে হাজিরা দেননি।', 'No one gave their own attendance on this date.')}</Empty>} />
 
-      <h3 className="wm-sub">{L('২. যাঁরা নিজে হাজিরা দেননি — পদবী অনুযায়ী', '2. Who gave nothing — by position')}</h3>
+      <h3 className="wm-sub">{L('নিজস্ব রিপোর্ট দেননি — পদবী অনুযায়ী', 'Missing self-reports by position')}</h3>
       {!d.missing.length ? <Empty>{L('সবাই নিজে হাজিরা দিয়েছেন।', 'Everyone gave.')}</Empty> :
         <ul className="wm-sum">{d.missing.map(m => <li key={m.position}><b>{m.position}: {n(m.count)} {L('জন', '')}</b>
           <details><summary className="muted small">{L('নাম দেখুন', 'Show names')}</summary>
