@@ -16,7 +16,7 @@ $msg=['saved'=>$t('সংরক্ষণ হয়েছে','Saved'),'duplicate'=>
 @endif
 </header><main>
 @if(session('notice'))<div class="note" role="status">{{ $msg[session('notice')]??'' }}</div>@endif
-@if($errors->any())<div class="note" role="alert">{{ $t('তথ্য যাচাই করে আবার চেষ্টা করুন।','Please check your details and try again.') }} {{ $errors->first() }}</div>@endif
+@if(isset($errors) && $errors->any())<div class="note" role="alert">{{ $t('তথ্য যাচাই করে আবার চেষ্টা করুন।','Please check your details and try again.') }} {{ $errors->first() }}</div>@endif
 @if(!$admin)
 <div class="login">
 <section id="entry" class="box"><small>SUPER ADMIN</small><h1>{{ $t('অ্যাডমিন লগইন','Admin login') }}</h1>
