@@ -76,7 +76,7 @@ async function open(browser, viewport, { rider = true, failFirst = false, inbox 
       return j(null)
     }
     if (u.includes('rpc/da_rider_open_managers')) {
-      if (fails > 0) { fails--; return r.fulfill({ status: 500, contentType: 'application/json', headers: cors, body: '{"message":"boom"}' }) }
+      if (fails > 0 || db.failRiderOpen) { if (fails > 0) fails--; return r.fulfill({ status: 500, contentType: 'application/json', headers: cors, body: '{"message":"boom"}' }) }
       return j({ session_id: 's1', date: '2026-12-01', hub: 'DEMO Hub', is_rider: rider && !inbox, my_times: db.sent.length, max_times: 3, managers: [{ user_id: 'm1', name: 'DEMO Manager', code: '3003', closed: false }], mine: db.sent })
     }
     if (u.includes('rpc/hk4_my')) return j({ assigned: true, date: '2026-12-01', today: '2026-12-01', hub: { id: 'h1', name: 'DEMO Hub' }, on_leave: false, entry, can_write: true, why: 'ok' })
@@ -210,5 +210,34 @@ try {
     await retry.click()
     await page.locator('section.rt .rt-sum').waitFor({ timeout: 10000 })
     await ctx.close(); ok('load error shows retry, retry recovers') }
+  // A refresh can fail after a good read. Do not show the old number as current.
+  {
+    const db = { sent: [], next: 1, failRiderOpen: false }
+    const { ctx, page, errors } = await open(browser, { width: 390, height: 860 }, { db })
+    try {
+      const summary = page.locator('section.rt')
+      const progress = summary.getByRole('progressbar')
+      await progress.waitFor({ timeout: 10000 })
+      const before = Number(await progress.getAttribute('aria-valuenow'))
+      db.sent.push({ id: 'corrected', at: '2026-12-01T07:00:00Z', delivery: 1, pickup: 0, amount: 61,
+        manager: 'DEMO Manager', status: 'pending', can_change: true, office_deposit: false, source: 'rider' })
+      db.failRiderOpen = true
+      const failedRead = page.waitForResponse(r => r.url().endsWith('/rpc/da_rider_open_managers') && r.status() === 500)
+      await page.evaluate(() => window.dispatchEvent(new Event('rider:count-changed')))
+      await failedRead
+      const retry = summary.getByRole('button', { name: 'আবার চেষ্টা' })
+      await retry.waitFor({ timeout: 2500 })
+      assert.equal(await progress.count(), 0, 'the previous count is not shown as current on failure')
+      assert.match(await summary.getByRole('alert').innerText(), /সারাংশ আপডেট হয়নি/)
+      if (process.env.SHOTS) await summary.screenshot({ path: process.env.SHOTS + '/Rider-summary-retry.png' })
+      db.failRiderOpen = false
+      await retry.click()
+      await page.waitForFunction(prev => Number(document.querySelector('section.rt [role=progressbar]')?.getAttribute('aria-valuenow')) > prev, before)
+      assert.equal(await summary.getByRole('alert').count(), 0)
+      assert.deepEqual(errors, [])
+    } finally { await ctx.close() }
+    ok('a failed Rider refresh hides stale progress, and retry reveals the latest progress')
+  }
+
 } finally { await browser.close(); srv.kill() }
 console.log(`\n${passed} passed`)
