@@ -1,0 +1,36 @@
+name: XZM Laravel login V3
+on:
+  push:
+    branches: [codex/laravel-login-v3-ci, laravel/v2-foundation]
+    paths: ['laravel-login-v3/**']
+permissions:
+  contents: read
+concurrency:
+  group: login-v3-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: laravel-login-v3
+      - run: bash laravel-login-v3/verify.sh
+  deploy:
+    if: github.ref == 'refs/heads/laravel/v2-foundation' && vars.XZM_V3_DEPLOY == 'enabled'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: new.xzmteam.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: laravel-login-v3
+      - run: bash laravel-login-v3/deploy.sh
+        env:
+          SSH_KEY: ${{ secrets.XZM_DEPLOY_KEY }}
+          HOST_KEYS: ${{ secrets.XZM_KNOWN_HOSTS }}
+          TARGET: ${{ vars.XZM_SSH_TARGET }}
