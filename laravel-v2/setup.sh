@@ -17,4 +17,7 @@ php -r '$p=".env"; $s=file_get_contents($p); $s=preg_replace("/^APP_NAME=.*$/m",
 touch database/database.sqlite
 php artisan package:discover --ansi
 php artisan key:generate
-echo "Local read-only prototype created. Run: cd $target && php artisan test && php artisan serve --host=127.0.0.1"
+echo "require __DIR__.'/console-panel.php';" >> routes/console.php
+php artisan migrate --force
+php artisan tinker --execute="DB::table('xzm_companies')->insert(['name'=>'XZM TEAM']);"
+echo "Local isolated prototype created. Run php artisan xzm:owner in local-app to provision the first owner. Run: cd $target && php artisan test && php artisan serve --host=127.0.0.1"
