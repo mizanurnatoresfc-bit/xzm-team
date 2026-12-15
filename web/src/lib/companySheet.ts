@@ -369,12 +369,12 @@ export function bandOf(sheet: Pick<CompanySheet, 'title' | 'title_at' | 'columns
 }
 
 /** Downloads the sheet with these rows; SL is counted again so a sheet with some rows left out still runs 1, 2, 3. */
-export function downloadSheet(sheet: Pick<CompanySheet, 'name' | 'title' | 'title_at' | 'columns' | 'file_name'>, rows: Array<Array<string | number>>): string {
+export function downloadSheet(sheet: Pick<CompanySheet, 'name' | 'title' | 'title_at' | 'columns' | 'file_name'> & Partial<Pick<CompanySheet, 'action'>>, rows: Array<Array<string | number>>): string {
   const slCols = sheet.columns.map((c, i) => (srcParts(c.src)[0] === 'sl' ? i : -1)).filter(i => i >= 0)
   const body = rows.map((r, ri) => r.map((v, ci) => (slCols.includes(ci) ? ri + 1 : v)))
   const base = (sheet.file_name || sheet.name).replace(/\.xlsx$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'company-sheet'
   const file = `${base} ${today()}.xlsx`
-  download(laidXlsxBlob([{ name: 'Sheet1', ...bandOf(sheet), heads: sheet.columns.map(c => c.head), rows: body, widths: sheet.columns.map(c => c.w) }]), file)
+  download(laidXlsxBlob([{ name: 'Sheet1', ...bandOf(sheet), heads: sheet.columns.map(c => c.head), rows: body, widths: sheet.columns.map(c => c.w), plainHeader: sheet.action === 'add_new' }]), file)
   return file
 }
 
