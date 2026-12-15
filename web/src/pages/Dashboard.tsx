@@ -9,7 +9,9 @@ import { AppShell, useMyPhoto } from '../components/AppShell'
 import { org } from '../lib/hr'
 import { resolveWorkHub, useWorkHub } from '../lib/workHub'
 import { MorningTab } from './workforce/Morning'
-import { Icon } from '../components/Icon'
+import { Icon, hasIcon } from '../components/Icon'
+import { useMenuLayout } from '../lib/menuLayout'
+import { workbenchActions, type WorkbenchView } from '../lib/smartRoleWorkbench'
 import { NetworkPanel } from '../components/NetworkPanel'
 import { OfficeItemsPanel } from '../components/OfficeItemsPanel'
 import { HrReqPanel } from '../components/HrReqPanel'
@@ -25,9 +27,10 @@ import { AppDownloadCard } from '../components/AppDownloadCard'
 import { reportImport } from '../lib/reportImport'
 import { todayDhaka } from '../lib/dailyAccounts'
 import { pageLinkAllowed } from '../lib/menu'
+import './smart-role-workbench.css'
 
 export function Dashboard() {
-  const { session, grants, can, viewAs, isSuperAdmin, menu } = useAuth()
+  const { session, grants, can, viewAs, isSuperAdmin, menu, menuUnavailable } = useAuth()
   const { L, n, lang } = usePrefs()
   const home = useLoad(() => dashboard.home(), [])
   const d = home.data
@@ -57,7 +60,7 @@ export function Dashboard() {
     subtitle={d?.me?.employee_code ? `${L('আইডি', 'ID')} ${n(d.me.employee_code)}` : L('আপনার রোল অনুযায়ী আজকের চিত্র', 'Today at a glance, for your role')}>
     <div className="home-dash">
     {grants.length === 0 && <p className="notice">{L('আপনার অ্যাকাউন্টে এখনো কোনো রোল দেওয়া হয়নি। সিস্টেম অ্যাডমিনের সঙ্গে যোগাযোগ করুন।', 'No role has been given to your account yet. Contact your system administrator.')}</p>}
-    {home.error ? <p className="da-error">{dashboardFriendly(home.error)}</p> : null}
+    {home.error ? <div className="panel"><p className="da-error" role="alert">{dashboardFriendly(home.error)}</p><button type="button" className="secondary" disabled={home.loading} onClick={() => void home.reload()}>{L('আবার চেষ্টা করুন', 'Try again')}</button></div> : null}
     {firstSteps && <FirstSteps photo={photo} />}
     <NodiGaps />
     <OperationsQuestions />
@@ -86,6 +89,7 @@ export function Dashboard() {
       <span>{L('প্রোফাইলের ছবি নেই — নিজেই ছবি দিন', 'No profile photo — add it yourself')}</span></Link>}
     {/* one card for everything waiting on me: riders' pickup, delivery and money, staff bills, other approvals */}
     <MyApprovalCard />
+    {!viewAs && !home.error && d && cur && cur !== 'self' && <RoleWorkbench view={cur} allowed={to => pageLinkAllowed(to, { can, menu, menuUnavailable })} />}
     <RiderSendCard />
     {pageLinkAllowed('/app/accounts/report-import', { can, menu: menu ?? null }) && <ReportUploadCard />}
     {/* Panels come in the order saved for the person's role (রোল অনুযায়ী ড্যাশবোর্ড). */}
@@ -248,4 +252,19 @@ function DashboardMorning({ user }: { user: string }) {
     {linkedHub && linkedHub !== savedHub && <p className="notice">{L('রেকর্ডের হাব', 'Record hub')} · {hub.name}</p>}
     <MorningTab key={hub.id} hubId={hub.id} />
   </> : null
+}
+
+
+/** Existing pages only; the same access predicate as navigation. No extra RPCs or grants. */
+function RoleWorkbench({ view, allowed }: { view: WorkbenchView; allowed: (to: string) => boolean }) {
+  const { L } = usePrefs()
+  const layout = useMenuLayout()
+  const links = workbenchActions(view, layout, allowed, hasIcon)
+  if (!links.length) return null
+  return <section className="panel smart-role-workbench" aria-label={L('দ্রুত কাজ', 'Quick work')}>
+    <h2>{view === 'hub' ? L('হাব পরিচালনা', 'Hub operations') : L('জোন পরিচালনা', 'Zone operations')}</h2>
+    <div className="smart-role-grid">{links.map(({ to, icon, bn, en }) => <Link key={to} to={to} className="smart-role-action">
+      <span className="smart-role-icon"><Icon name={icon} size={22} /></span><span>{L(bn, en)}</span><Icon name="chev" size={16} />
+    </Link>)}</div>
+  </section>
 }

@@ -1,0 +1,12 @@
+/* Compact, permission-filtered dashboard shortcuts; shared theme tokens for day/night. */
+.smart-role-workbench { display: grid; gap: 12px; min-width: 0; }
+.smart-role-workbench h2 { margin: 0; font-size: 1.05rem; }
+.smart-role-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.smart-role-action { display: flex; align-items: center; gap: 8px; min-height: 62px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); text-decoration: none; min-width: 0; touch-action: manipulation; }
+.smart-role-action > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 650; font-size: .9rem; overflow-wrap: anywhere; }
+.smart-role-action > svg { flex: none; color: var(--muted); }
+.smart-role-icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--primary); background: var(--primary-50); }
+.smart-role-action:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.smart-role-action:hover { border-color: var(--primary); }
+@media (max-width: 350px) { .smart-role-grid { grid-template-columns: 1fr; } }
+@media (min-width: 900px) { .smart-role-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
