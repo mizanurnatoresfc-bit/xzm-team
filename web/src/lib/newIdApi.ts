@@ -7,7 +7,7 @@ import { supabase } from './supabase'
 import { HrError, docs, hr, hrFriendly, pay, type Application, type Compensation, type CompanyFormatPerson, type DocAction, type EmpDocument, type Employee } from './hr'
 import { fields, referrals, type CField, type FieldValue } from './extra'
 import { hrReq, type HrRequest } from './hrreq'
-import { ALT_MOBILE_BOX, BLOOD_BOX, NEW_ID_PLACEHOLDER, PAY_EXTRAS, REASON_BOX, REMARKS_BOX, amount, blankForm, cleanPhone, findBox, referenceLine, requestData, type NewIdForm } from './newId'
+import { ALT_MOBILE_BOX, BLOOD_BOX, NEW_ID_PLACEHOLDER, PAY_EXTRAS, REASON_BOX, REMARKS_BOX, amount, blankForm, cleanPhone, findBox, idDigits, referenceLine, requestData, type NewIdForm } from './newId'
 
 const fail = (e: { message: string; code?: string } | null) => { if (e) throw new HrError(e.message, e.code) }
 const text = (v: unknown) => (v === null || v === undefined ? '' : String(v))
@@ -58,9 +58,14 @@ export const newIdApi = {
   load: async (id: string, me: string | undefined, boxes: (zone: string | null) => Boxes): Promise<Loaded | null> => {
     const employee = await hr.employee(id)
     if (!employee) return null
-    const [application, sens, documents, comps, values, request] = await Promise.all([
-      hr.applicationOf(id), hr.sensitive(id).catch(() => null), docs.list(id).catch(() => [] as EmpDocument[]),
-      pay.list(id).catch(() => [] as Compensation[]), fields.values(id).catch(() => [] as FieldValue[]), requestOf(id).catch(() => null)])
+    const application = await hr.applicationOf(id)
+    const editable = !!me && application?.created_by === me && (application.status === 'draft' || application.status === 'returned')
+    // An editable draft must never silently replace a failed read with empty values: a later save
+    // can overwrite saved identity/pay answers. Read-only viewers retain the existing limited view.
+    const read = <T,>(p: Promise<T>, fallback: T): Promise<T> => editable ? p : p.catch(() => fallback)
+    const [sens, documents, comps, values, request] = await Promise.all([
+      read(hr.sensitive(id), null), read(docs.list(id), [] as EmpDocument[]),
+      read(pay.list(id), [] as Compensation[]), read(fields.values(id), [] as FieldValue[]), read(requestOf(id), null)])
     const b = boxes(employee.zone_id)
     const val = (f?: CField) => (f ? text(values.find(v => v.field_id === f.id)?.value) : '')
     const salary = comps.find(c => c.status === 'pending' || c.status === 'approved') ?? null
@@ -71,7 +76,8 @@ export const newIdApi = {
       full_name: employee.full_name === NEW_ID_PLACEHOLDER ? '' : employee.full_name ?? '', full_name_bn: employee.full_name_bn ?? '', mobile: employee.mobile ?? '', email: employee.email ?? '',
       alt_mobile: employee.emergency_contact_phone ?? val(b.alt), blood_group: val(b.blood),
       ref_name: ref ? ref[1] : employee.reference_info ?? '', ref_code: ref ? ref[2] : '',
-      ...(sens ? { date_of_birth: sens.date_of_birth ?? '', permanent_address: sens.permanent_address ?? '', nid_number: sens.nid_number ?? '' } : {}),
+      ...(sens ? { date_of_birth: sens.date_of_birth ?? '', permanent_address: sens.permanent_address ?? '', nid_number: sens.nid_number ?? '',
+        father_name: sens.father_name ?? '', mother_name: sens.mother_name ?? '' } : {}),
       ...(documents.some(d => d.doc_type === 'birth_certificate') && !documents.some(d => d.doc_type === 'nid_front') ? { identity: 'birth' as const } : {}),
       ...(salary ? { basic: String(salary.basic_salary), conveyance: String(salary.transport_allowance), commission: String(salary.commission) } : {}),
     }
@@ -106,8 +112,9 @@ export const newIdApi = {
       ...given('hub_id', f.hub), ...given('position_id', f.position), ...given('department_id', department),
       joining_date: n(f.joining_date), reporting_manager_id: n(f.manager),
       emergency_contact_phone: n(cleanPhone(f.alt_mobile)), reference_info: n(referenceLine(f)) })
-    if (f.date_of_birth || f.permanent_address.trim() || f.nid_number.trim()) {
-      await hr.saveSensitive(id, { nid_number: n(f.nid_number.replace(/\D/g, '')), date_of_birth: n(f.date_of_birth), permanent_address: n(f.permanent_address) })
+    if (f.date_of_birth || f.permanent_address.trim() || f.nid_number.trim() || f.father_name.trim() || f.mother_name.trim()) {
+      await hr.saveSensitive(id, { nid_number: n(idDigits(f.nid_number)), date_of_birth: n(f.date_of_birth), permanent_address: n(f.permanent_address),
+        father_name: n(f.father_name), mother_name: n(f.mother_name) })
     }
     const put = async (box: CField | undefined, raw: string) => {
       if (!box || raw.trim() === '') return
@@ -144,8 +151,16 @@ export const newIdApi = {
     if (have && REQ_OPEN.includes(have.status)) return have
     const format = (await hrReq.formats()).filter(x => x.kind === 'id_create').sort((a, b) => Number(b.code === 'ID_CREATE') - Number(a.code === 'ID_CREATE'))[0]
     if (!format) throw new HrError('“নতুন আইডি” রিকুয়েস্ট ফরম্যাট পাওয়া যায়নি — জোনাল ম্যানেজারকে জানান')
-    await hrReq.submit({ format: format.id, employee: id, hub: f.hub, data: requestData(f, names), note: f.reason.trim(),
-      ref: { employee: f.ref_id || null, name: f.ref_name.trim(), code: f.ref_code.trim() } })
+    try {
+      await hrReq.submit({ format: format.id, employee: id, hub: f.hub, data: requestData(f, names), note: f.reason.trim(),
+        ref: { employee: f.ref_id || null, name: f.ref_name.trim(), code: f.ref_code.trim() } })
+    } catch (e) {
+      // Refused, yet an open request is there: another phone (or an earlier press whose answer was lost) filed it a moment ago.
+      // The database keeps one open request per applicant — that one is this application's request.
+      const other = await requestOf(id).catch(() => null)
+      if (other && REQ_OPEN.includes(other.status)) return other
+      throw e
+    }
     const made = await requestOf(id)
     if (!made) throw new HrError('রিকুয়েস্ট পাঠানো যায়নি — আবার চেষ্টা করুন')
     return made
@@ -197,6 +212,9 @@ const BN: Array<[RegExp, string]> = [
   [/NID|nid_pattern/i, 'এনআইডি / জন্ম নিবন্ধন নম্বর সঠিক নয়'],
   [/Failed to fetch|NetworkError|network/i, 'ইন্টারনেট সংযোগ নেই — লেখা এই ফোনে সেভ আছে, সংযোগ এলে আবার চেষ্টা করুন'],
 ]
+const DUPLICATE_NID = /employee_sensitive_nid_number_key|nid_number.*(unique|duplicate)|duplicate.*nid/i
+/** The database refused the identity number because it is already on file (unique key). The page then goes back to the number's own step. */
+export const isDuplicateNid = (err: unknown) => DUPLICATE_NID.test(err instanceof Error ? err.message : typeof err === 'object' && err && 'message' in err ? String((err as { message: unknown }).message) : String(err))
 /** Database messages in plain Bangla. A duplicate says only that one exists — never whose it is. */
 export function newIdFriendly(err: unknown): string {
   const msg = err instanceof Error ? err.message : typeof err === 'object' && err && 'message' in err ? String((err as { message: unknown }).message) : String(err)

@@ -34,15 +34,17 @@ const accessOf = zonal => ({ employee_id: 'e3', view: zonal ? 'zonal' : 'manager
     change_status: zonal, transfer: zonal, delete_wrong_entry: zonal, bring_people: true, company_format: zonal, export_list: false, manage_formats: zonal } })
 
 /** One browser context with its own fake database. `seed` puts rows in before the page opens. */
-async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false, realOcr = false, device = {} } = {}) {
+async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = false, realOcr = false, device = {}, noEarly = false, twoHubs = false, lastHub = '', slowSubmit = 0, raceRequest = false, ocrDown = false, ocrDelay = 0 } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: 'block', locale: 'bn-BD', timezoneId: 'Asia/Dhaka', ...device })
   await ctx.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: KEY, v: JSON.stringify(session) })
+  if (lastHub) await ctx.addInitScript(h => { if (!localStorage.getItem('xzm_new_id_hub:u3')) localStorage.setItem('xzm_new_id_hub:u3', h) }, lastHub)
   // OCR on the phone, faked: synthetic card text by side (no real person). Records which languages were asked.
   if (!realOcr) await ctx.addInitScript(() => {
     window.__ocr = []
     window.Tesseract = { createWorker: async (langs, _oem, opts) => ({ terminate: async () => {}, recognize: async file => {
       window.__ocr.push(langs.join('+')); opts?.logger?.({ status: 'recognizing text', progress: 0.5 })
       if (/slow/.test(file.name)) await new Promise(r => setTimeout(r, 1500))
+      const wait = /wait(\d+)/.exec(file.name); if (wait) await new Promise(r => setTimeout(r, Number(wait[1])))
       const text = /clash/.test(file.name) ? 'NID No: 0987654321\nঠিকানা: অন্য গ্রাম, নাটোর'
         : /front-other/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nName: Other Sample\nNID No: ১১১২ ২২৩ ৩৩৪'
         : /back-other/.test(file.name) ? 'ঠিকানা: দ্বিতীয় নমুনা পাড়া, বাগাতিপাড়া, নাটোর' : /front/.test(file.name) ? 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার\nনাম: নমুনা ব্যক্তি\nName: Sample Rider\nপিতা: অন্য ব্যক্তি\nDate of Birth: 02 Jan 1997\nNID No: ১২৩৪ ৫৬৭ ৮৯০'
@@ -76,7 +78,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     if (u.includes('rpc/my_permissions')) return j((zonal ? ZONAL : MANAGER).map(permission_code => ({ permission_code, scope_type: zonal ? 'zone' : 'hub', zone_id: 'z1', hub_id: zonal ? null : 'h1', is_super: false })))
     if (u.includes('rpc/my_menu')) return j(null)
     if (u.includes('rpc/my_employee_id')) return j('e3')
-    if (u.includes('rpc/employee_mgmt_access')) return j(accessOf(zonal))
+    if (u.includes('rpc/employee_mgmt_access')) { if (db.failAccess) return j({ code: 'PGRST000', message: 'DEMO access unavailable' }, 503); const a = accessOf(zonal); if (twoHubs) a.scope.hubs.push({ id: 'h2', zone_id: 'z1', code: 'DEMO-HUB-2', name: 'DEMO Same Zone Hub' }); return j(a) }
     if (u.includes('rpc/hr_document_access')) { const b = body(); (calls.access ??= []).push(b?.p_action); return j(true) }
     if (u.includes('rpc/hr_lookup_employee')) return j(body()?.p_code === '1023' ? [{ id: 'e9', employee_code: '1023', full_name: 'DEMO Referrer', position_name: 'Rider', hub_name: 'DEMO Hub', status: 'active' }] : [])
     if (u.includes('rpc/hr_start_application')) {
@@ -87,6 +89,7 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       return j(NEW)
     }
     if (u.includes('rpc/hr_new_id_draft')) {   // EM-358: a one-hub preparer's server draft, made when step 1 is saved
+      if (noEarly) return j({ code: 'PGRST202', message: 'Could not find the function public.hr_new_id_draft(p_hub) in the schema cache', details: null, hint: null }, 404)   // production today
       const b = body(); calls.draft.push(b)
       db.emp = { id: NEW, employee_code: null, full_name: 'নতুন আবেদন (খসড়া)', full_name_bn: null, mobile: null, email: null, hub_id: b.p_hub, zone_id: 'z1', position_id: null, department_id: null,
         reporting_manager_id: null, emergency_contact_phone: null, reference_info: null, joining_date: null, status: 'applicant', status_since: null, archived_at: null, profile_id: null, created_at: '2026-12-09T04:00:00Z', updated_at: '2026-12-09T04:00:00Z' }
@@ -98,12 +101,14 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       if (db.comp.length) { calls.refused++; return j({ code: 'P0001', message: 'This employee already has a pending salary proposal.', details: null, hint: null }, 400) }
       calls.propose.push(b)
       db.comp = [{ id: 'c1', effective_from: b.p_effective_from, effective_to: null, basic_salary: b.p_basic, transport_allowance: b.p_transport, commission: b.p_commission, status: 'pending', reason: b.p_reason }]; return j('c1') }
-    if (u.includes('rpc/hr_submit_application')) { calls.submit.push(body())
+    if (u.includes('rpc/hr_submit_application')) { calls.submit.push(body()); if (slowSubmit) await new Promise(ok => setTimeout(ok, slowSubmit))
       if (failing) { failing = false; return r.abort('internetdisconnected') }   // the network drops exactly here
       db.app.status = 'submitted'; return j(null) }
     if (u.includes('rpc/hr_request_submit')) { const b = body(); calls.request.push(b)
+      const raced = raceRequest && calls.request.length === 1   // another phone filed the request first: the database refuses the second
       db.reqs = [{ id: 'r1', request_no: 'REQ-000358', format_id: 'f1', kind: 'id_create', employee_id: b.p_employee, zone_id: 'z1', hub_id: b.p_hub, data: b.p_data, note: b.p_note, status: 'submitted', submitted_by: 'u3',
-        decided_at: null, decision_note: null, result: null, ref_name: b.p_ref_name, ref_code: b.p_ref_code, created_at: '2026-12-09T05:00:00Z' }]; return j('r1') }
+        decided_at: null, decision_note: null, result: null, ref_name: b.p_ref_name, ref_code: b.p_ref_code, created_at: '2026-12-09T05:00:00Z' }]
+      return raced ? j({ code: '23505', message: 'duplicate key value violates unique constraint "hr_requests_one_open_id_create"', details: null, hint: null }, 409) : j('r1') }
     if (u.includes('rpc/hr_reference_request')) return j('rr1')
     if (u.includes('rpc/hr_sheet_people')) { const b = body(); calls.sheet = (calls.sheet ?? 0) + 1
       if (!zonal) return j({ code: '42501', message: 'Company-format files are available to zonal management only.' }, 403)
@@ -116,11 +121,11 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
     const table = /\/rest\/v1\/([a-z_]+)/.exec(u)?.[1]
     if (m !== 'GET' && m !== 'HEAD') calls.writes.push(`${m} ${table}`)
     if (table === 'zones') return j([{ id: 'z1', name: 'DEMO Zone', archived_at: null }])
-    if (table === 'hubs') return j([{ id: 'h1', zone_id: 'z1', code: 'DEMO-HUB', name: 'DEMO Hub', archived_at: null }])
+    if (table === 'hubs') return j([{ id: 'h1', zone_id: 'z1', code: 'DEMO-HUB', name: 'DEMO Hub', archived_at: null }, ...(twoHubs ? [{ id: 'h2', zone_id: 'z1', code: 'DEMO-HUB-2', name: 'DEMO Same Zone Hub', archived_at: null }] : [])])
     if (table === 'departments') return j([{ id: 'd1', organization_id: 'o1', code: 'OPS', name: 'Operations', name_bn: null, status: 'active', archived_at: null }])
     if (table === 'positions') return j([{ id: 'p-rider', employee_category: 'staff', department_id: 'd1', code: 'RIDER', name: 'Rider', name_bn: 'রাইডার', status: 'active', archived_at: null },
       { id: 'p-mgr', employee_category: 'official', department_id: 'd1', code: 'MANAGER', name: 'Hub Manager', name_bn: 'হাব ম্যানেজার', status: 'active', archived_at: null }])
-    if (table === 'employee_custom_fields') return j([{ id: 'cf1', section_id: 's1', code: 'alt_mobile', label: 'Alternative phone number', label_bn: null, field_type: 'text', is_required: true, is_visible: true, options: [], sort_order: 1, zone_id: null, archived_at: null },
+    if (table === 'employee_custom_fields') return j([{ id: 'cf1', section_id: 's1', code: 'alt_mobile', label: 'Alternative phone number', label_bn: null, field_type: 'text', is_required: false, is_visible: true, options: [], sort_order: 1, zone_id: null, archived_at: null },
       { id: 'cf2', section_id: 's1', code: 'blood_group', label: 'Blood group', label_bn: null, field_type: 'dropdown', is_required: true, is_visible: true, options: [{ value: 'a_pos', label: 'A+' }, { value: 'o_pos', label: 'O+' }], sort_order: 2, zone_id: null, archived_at: null }])
     if (table === 'hr_request_formats') return j([{ id: 'f1', code: 'ID_CREATE', kind: 'id_create', name: 'ID CREATE', name_bn: null, fields: [], needs_employee: false, self_service: false, sort_order: 1, archived_at: null }])
     if (table === 'employees') {
@@ -129,7 +134,10 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
       if (/status=eq\.active/.test(u)) return j([{ id: 'e3', employee_code: '3003', full_name: 'DEMO Manager', hub_id: 'h1', status: 'active' }, { id: 'e4', employee_code: '3004', full_name: 'DEMO Staff', hub_id: 'h1', status: 'active' }])
       return j(db.emp && (u.includes(NEW) || /hub_id=eq\.h1/.test(u)) ? [db.emp] : [])
     }
-    if (table === 'employee_sensitive') { if (m === 'POST') { db.sens = { ...(db.sens ?? {}), ...body() }; return j([]) } return j(db.sens ? [db.sens] : []) }
+    if (table === 'employee_sensitive') { if (m === 'GET' && db.failSensitive) return j({ code: 'PGRST000', message: 'DEMO draft read unavailable' }, 503); if (m === 'POST') {
+      // the database's unique key on the identity number: says only that the number is on file, never whose
+      if (db.takenNid && body().nid_number === db.takenNid) { calls.dup = (calls.dup ?? 0) + 1; return j({ code: '23505', message: 'duplicate key value violates unique constraint "employee_sensitive_nid_number_key"', details: null, hint: null }, 409) }
+      db.sens = { ...(db.sens ?? {}), ...body() }; return j([]) } return j(db.sens ? [db.sens] : []) }
     if (table === 'employee_custom_field_values') { if (m === 'POST') { db.values.push(body()); return j([]) } if (m === 'PATCH') return j([]); return j(db.values) }
     if (table === 'employee_documents') { if (m === 'POST') { db.docs.unshift({ id: 'doc' + db.docs.length, verified_at: null, archived_at: null, created_at: '2026-12-09T04:30:00Z', ...body() }); return j([]) } return j(db.docs) }
     if (table === 'employee_compensation') return j(db.comp)
@@ -142,8 +150,11 @@ async function open(browser, path, { zonal = false, seed = {}, failSubmitOnce = 
   const page = await ctx.newPage()
   const errors = []
   page.on('pageerror', e => errors.push(String(e)))
+  const engine = []; page.on('response', r => { if (/\/ocr\//.test(r.url())) engine.push(`${r.status()} ${r.url().split('/').pop()}`) })   // every engine file the page or its worker asks for
+  if (ocrDelay) await ctx.route('**/ocr/**', async r => { await new Promise(ok => setTimeout(ok, ocrDelay)); await r.continue() })   // a slow connection: every engine file is late
+  if (ocrDown) await ctx.route('**/ocr/**', r => r.abort('internetdisconnected'))   // before the page: the engine is asked for as soon as step 1 shows
   await page.goto(BASE + path)
-  return { ctx, page, db, calls, errors, hosts }
+  return { ctx, page, db, calls, errors, hosts, engine }
 }
 
 if (!process.env.SKIP_BUILD) await run(['vite', 'build', '--outDir', 'node_modules/.rider-dist'])
@@ -166,6 +177,20 @@ const send = (page) => page.locator('.nid-actions').getByRole('button', { name: 
 const box = (page, label) => page.locator('.nid-step label.da-field', { hasText: label }).locator('input,select,textarea').first()
 
 try {
+  { // Independent regression: temporary access API failure never grants access or writes a draft.
+    const { ctx, page, db, calls, errors } = await open(browser, HOME + '/new', { seed: { failAccess: true } })
+    try {
+      const retry = page.getByRole('button', { name: /আবার চেষ্টা করুন|Try again/ })
+      await retry.waitFor({ timeout: 15000 })
+      assert.equal(await page.locator('.nid-step').count(), 0, 'no form while access is unavailable')
+      db.failAccess = false
+      await retry.click()
+      await step(page, '১').waitFor({ timeout: 15000 })
+      assert.deepEqual([calls.start.length, calls.draft.length, calls.submit.length, calls.request.length], [0, 0, 0, 0])
+      assert.deepEqual(errors, [])
+      ok('temporary access failure: retry opens the allowed wizard, without creating an application')
+    } finally { await ctx.close() }
+  }
   { // 1. the section's home: the manager gets "new ID", not the zonal tools
     const { ctx, page, errors } = await open(browser, HOME)
     await page.locator('a.idf-card.main').waitFor({ timeout: 15000 })
@@ -235,7 +260,7 @@ try {
     await page.locator('.nid-paper[data-doc=nid_back] input[capture=environment]').setInputFiles({ name: 'nid-back.png', mimeType: 'image/png', buffer: PNG })
     await keep(page)
     await page.locator('.nid-scan[data-scan=back][data-result=ok]').waitFor({ timeout: 15000 })
-    assert.match(await page.locator('.nid-scan[data-scan=front]').innerText(), /৪টি তথ্য পাওয়া গেছে/, 'what was read from the front is listed')
+    assert.match(await page.locator('.nid-scan[data-scan=front]').innerText(), /৫টি তথ্য পাওয়া গেছে/, 'what was read from the front is listed (names, father, date of birth, number)')
     assert.deepEqual(await page.evaluate(() => window.__ocr), ['ben+eng', 'ben+eng'], 'Bangla + English, read on the phone')
     assert.equal(calls.upload.length + calls.start.length + calls.draft.length, 0, 'nothing leaves the phone before step 1 is saved')
     await narrow(page, 'step 1'); await shot(page, '1-nid-ocr')
@@ -256,6 +281,8 @@ try {
     await step(page, '৩').waitFor()
     assert.equal(await box(page, 'নাম (ইংরেজি)').inputValue(), 'Sample Rider', 'English name from the card')
     assert.equal(await box(page, 'নাম (বাংলা)').inputValue(), 'নমুনা ব্যক্তি', 'Bangla name from the card')
+    assert.equal(await box(page, 'পিতার নাম').inputValue(), 'অন্য ব্যক্তি', "father's name from the card, in its own box")
+    assert.equal(await box(page, 'মাতার নাম').inputValue(), '', 'a name the card did not give is left empty, and is not required')
     assert.equal(await box(page, 'জন্মতারিখ').inputValue(), '1997-01-02')
     assert.equal(await box(page, 'স্থায়ী ঠিকানা').inputValue(), 'নমুনা গ্রাম, নাটোর সদর, নাটোর', 'address from the back')
     await box(page, 'নাম (ইংরেজি)').fill('Sample Rider Uddin')     // a manual correction
@@ -290,6 +317,8 @@ try {
     assert.deepEqual([db.emp.full_name, db.emp.mobile, db.emp.hub_id, db.emp.position_id, db.emp.department_id], ['Sample Rider Uddin', '01799000003', 'h1', 'p-rider', 'd1'], 'the manual correction reached the draft')
     assert.deepEqual([db.emp.full_name_bn, db.emp.emergency_contact_phone, db.emp.reporting_manager_id, db.emp.reference_info], ['নমুনা ব্যক্তি', '01899000003', 'e3', 'DEMO Referrer (ID: 1023)'])
     assert.deepEqual([db.sens.nid_number, db.sens.date_of_birth, db.sens.permanent_address], ['1234567890', '1997-01-02', 'নমুনা গ্রাম, নাটোর সদর, নাটোর'])
+    assert.deepEqual([db.sens.father_name, db.sens.mother_name], ['অন্য ব্যক্তি', null], 'the parents are kept with the private details (employee_sensitive)')
+    assert.equal(await page.evaluate(() => localStorage.getItem('xzm_new_id_hub:u3')), 'h1', 'the hub is remembered for the next application (an id, nothing personal)')
     assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'], 'the three pictures are in the draft')
     assert.ok(calls.upload.every(p => p.startsWith(`employee-docs/employee/${NEW}/`)), 'pictures go to the private bucket, under the applicant')
     await next(page)
@@ -305,7 +334,7 @@ try {
     assert.equal(await page.locator('.nid-excel').count(), 0, 'no company Excel for a hub manager (zonal permission)')
     // A failed save must not navigate away, whichever backward control was used.
     const backButton = page.locator('.nid-actions').getByRole('button', { name: /আগের ধাপ/ })
-    const editButton = page.locator('.nid-sum button', { hasText: 'বদলান' }).nth(4)
+    const editButton = page.locator('.nid-sum > div', { hasText: 'হাব ও পদবি' }).getByRole('button', { name: 'বদলান' })   // the employment row's own Edit
     for (const control of [backButton, editButton]) {
       db.failNextSave = true
       await control.click()
@@ -321,10 +350,11 @@ try {
     await step(page, '৬').waitFor()
     await box(page, 'কারণ (Reason)').fill('DEMO new route')
     await box(page, 'মন্তব্য (Remarks)').fill('DEMO remark')
+    assert.match(await page.locator('[data-submit-note]').innerText(), /একবার চাপুন/, 'the preview says one press sends it')
     await narrow(page, 'step 6'); await shot(page, '6-preview')
-    await send(page)
-    await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
+    await send(page)                                                 // one press: the preview is the check, no second dialog
     await step(page, '৭').waitFor({ timeout: 15000 })
+    assert.equal(await page.locator('.da-modal').count(), 0, 'no confirmation dialog stands between the preview and sending')
     const end = await page.locator('.nid-step').innerText()
     assert.match(end, /REQ-000358/); assert.match(end, /যাচাইয়ের অপেক্ষায়/); assert.match(end, /অনুমোদনের সময় বসবে/, 'no official ID before approval')
     assert.deepEqual([calls.draft.length + calls.start.length, calls.propose.length, calls.submit.length, calls.request.length], [1, 1, 1, 1], 'one draft, one salary proposal, one application, one request')
@@ -337,6 +367,7 @@ try {
     assert.deepEqual([...new Set(calls.writes.map(w => w.split(' ')[1]).filter(t => /^(employee|hr_|company)/.test(t ?? '')))].sort(),
       ['employee_custom_field_values', 'employee_documents', 'employee_sensitive', 'employees'], 'of the employee tables, only the draft\'s own rows are written')
     assert.equal(await page.locator('.nid-actions').getByRole('button', { name: /আবেদন জমা দিন/ }).count(), 0, 'a sent application cannot be sent again')
+    assert.equal(await page.locator('.nid-actions a[data-another]').getAttribute('href'), `${HOME}/new`, 'Create another ID is one tap away')
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('xzm_draft:')).length), 0, 'nothing of the form is left on the device after sending')
     await narrow(page, 'step 7'); assert.deepEqual(errors, [])
     await shot(page, '7-approval-status'); await ctx.close()
@@ -361,18 +392,18 @@ try {
     await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([capture])').setInputFiles({ name: 'nid-back.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
     await done('back', 'image')
     assert.doesNotMatch(await page.locator('.nid-step').innerText(), /অন্য গ্রাম/, 'a PDF in place of the back takes the old address back')
-    // one reading at a time: while the front is read the back cannot be given; "start over" in the middle leaves an empty form
+    // the engine reads one side at a time, but nothing on the page waits for it; "start over" in the middle leaves an empty form
     await box(page, 'এনআইডি নম্বর').fill('')
     await pick('front', 'nid-front-slow.png')
     await page.locator('.nid-scan[data-scan=front] progress').waitFor({ timeout: 5000 })
-    assert.equal(await page.locator('.nid-paper[data-doc=nid_back] input[type=file]').count(), 0, 'the other side waits while one side is read')
+    assert.equal(await page.locator('.nid-paper[data-doc=nid_back] input[type=file]:not([disabled])').count(), 2, 'the other side can be given while one side is read')
     await page.getByRole('button', { name: 'নতুন করে শুরু' }).click()
     await page.waitForTimeout(2500)                                                 // the slow reading ends after the form was emptied
     assert.equal(await number(), '', 'a reading that ended after "start over" fills nothing')
     assert.equal(await page.locator('.nid-scan').count(), 0, 'and shows no result')
     assert.deepEqual(errors, [])
     await ctx.close()
-    ok('#383 audit: replaced side and conflict take stale values back, typed value kept, obsolete reading ignored, one reading at a time') }
+    ok('#383 audit: replaced side and conflict take stale values back, typed value kept, obsolete reading ignored, the other side stays open') }
 
   // 6c. #384: a replaced card picture, side by side, in an open draft (synthetic sample text, no real card).
   //     A new picture that is saved takes back what the old one filled (typed boxes stay); a new picture whose upload fails is not read,
@@ -395,6 +426,25 @@ try {
     return v
   }
   const toCard = async page => { await back(page); await step(page, '২').waitFor({ timeout: 15000 }); await back(page); await step(page, '১').waitFor({ timeout: 15000 }) }
+
+  { // A failed sensitive read must not expose an editable draft with empty private values.
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}?step=1`, {
+      seed: { ...halfDraft('nid_front', 'nid_back', 'photo'), sens: { nid_number: '1234567890', date_of_birth: '1997-01-02', permanent_address: 'DEMO saved address', father_name: 'DEMO parent' }, failSensitive: true }
+    })
+    try {
+      const retry = page.getByRole('button', { name: /আবার চেষ্টা করুন|Try again/ })
+      await retry.waitFor({ timeout: 15000 })
+      assert.equal(await page.locator('.nid-step').count(), 0, 'no editing after a failed draft read')
+      assert.deepEqual(calls.writes, [], 'no writes before recovery')
+      db.failSensitive = false
+      await retry.click()
+      await step(page, '১').waitFor({ timeout: 15000 })
+      assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890', 'saved number survives retry')
+      assert.deepEqual(calls.writes, [], 'no writes during read retry')
+      assert.deepEqual(errors, [])
+      ok('editable draft recovery: private answers survive a temporary read failure')
+    } finally { await ctx.close() }
+  }
 
   { // 6c-front
     const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new/${NEW}?step=1`, { seed: halfDraft('photo', 'nid_back') })
@@ -473,6 +523,156 @@ try {
     await ctx.close()
     ok('#384 back: a failed upload is not read and leaves the saved address; a saved replacement takes the old address back, typed address kept') }
 
+  // ---- 6d–6h. Owner request 13 Dec 2026 (New ID fast): nothing waits for the card reading, one press sends once, the hub is remembered,
+  //      a number already on file is corrected where it was given, and the first try's draft is used again (synthetic text only)
+  const pickFile = async (page, doc, name) => { await page.locator(`.nid-paper[data-doc=${doc}] input[type=file]:not([capture])`).setInputFiles({ name, mimeType: 'image/png', buffer: PNG }); await keep(page) }
+  const typed = (page, value) => page.waitForFunction(v => [...document.querySelectorAll('.nid-step input, .nid-step textarea')].some(i => i.value.includes(v)), value, { timeout: 20000 })
+
+  { // 6d. the other side, the photo and the next steps go on while the card is read; what the reading gives fills the empty boxes only
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new`)
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await pickFile(page, 'nid_front', 'nid-front-wait8000.png')                     // a slow phone: the front takes eight seconds
+    await page.locator('.nid-scan[data-scan=front] progress').waitFor({ timeout: 5000 })
+    await pickFile(page, 'nid_back', 'nid-back.png')                                // given while the front is still being read
+    assert.equal(await page.locator('.nid-scan[data-scan=back][data-reading=wait]').count(), 1, 'the back waits its turn in the engine, not on the page')
+    assert.match(await page.locator('[data-ocr-go]').innerText(), /অপেক্ষা করতে হবে না/)
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '', 'the number is not there yet')
+    await next(page)                                                                // the number is not asked for while its card is being read
+    await step(page, '২').waitFor({ timeout: 5000 })
+    assert.equal(calls.draft.length + calls.start.length, 0, 'the server draft waits for the reading, so the page never starts again under it')
+    assert.match(await page.locator('[data-ocr-bg]').innerText(), /এখনো পড়া হচ্ছে/, 'the later step says the card is still being read')
+    await pickFile(page, 'photo', 'photo.png')                                      // the employee photo, during the reading
+    await page.locator('.nid-paper[data-doc=photo].has').waitFor()
+    await next(page)
+    await step(page, '৩').waitFor()
+    assert.equal(await page.locator('[data-ocr-bg]').count(), 1, 'still reading when the person starts to type')
+    await box(page, 'নাম (ইংরেজি)').fill('Typed By Hand')
+    await box(page, /^ফোন নম্বর/).fill('01799000013')
+    await box(page, 'বিকল্প ফোন').fill('01899000013')
+    await box(page, 'রক্তের গ্রুপ').selectOption('a_pos')
+    await typed(page, 'নমুনা ব্যক্তি'); await typed(page, 'নমুনা গ্রাম')              // both readings ended: the empty boxes filled by themselves
+    await page.locator('[data-ocr-bg]').waitFor({ state: 'detached', timeout: 20000 })
+    assert.equal(await box(page, 'নাম (ইংরেজি)').inputValue(), 'Typed By Hand', 'what the person typed during the reading is not overwritten')
+    assert.equal(await box(page, 'পিতার নাম').inputValue(), 'অন্য ব্যক্তি')
+    assert.equal(await box(page, 'জন্মতারিখ').inputValue(), '1997-01-02')
+    await next(page)
+    assert.match(await page.locator('.nid-step').innerText(), /কার্ডের সাথে মিলিয়ে দেখে টিক দিন/, 'what the reading filled must still be checked by a person')
+    await page.locator('.nid-check input').check()
+    await shot(page, '16-filled-while-working')
+    await next(page)
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`)); await step(page, '৪').waitFor({ timeout: 15000 })
+    assert.deepEqual([calls.draft.length, calls.start.length, db.sens?.nid_number, db.emp.full_name, db.emp.full_name_bn], [1, 0, '1234567890', 'Typed By Hand', 'নমুনা ব্যক্তি'], 'one draft, made once the reading had ended, with everything')
+    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'])
+    assert.deepEqual(errors, []); await ctx.close()
+    ok('fast: the other side, the photo and the typing go on while the card is read; typed boxes kept; the check tick still asked') }
+
+  { // 6e. a reading that ends without the number: the person is taken back to the number's own step before the work goes further
+    const { ctx, page, calls, errors } = await open(browser, `${HOME}/new`)
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await pickFile(page, 'nid_front', 'card-nothing-wait1500.png')                  // no text at all (read twice: the second time turned round)
+    await pickFile(page, 'nid_back', 'nid-back.png')
+    await next(page)
+    await step(page, '২').waitFor({ timeout: 5000 })
+    await pickFile(page, 'photo', 'photo.png')
+    await page.locator('[data-ocr-bg]').waitFor({ state: 'detached', timeout: 20000 })
+    await next(page)
+    await step(page, '১').waitFor({ timeout: 5000 })
+    assert.match(await page.locator('.nid-step').innerText(), /এনআইডি নম্বর ১০, ১৩ বা ১৭ অঙ্কের হবে/, 'the number the card did not give is asked for')
+    assert.equal(calls.draft.length + calls.start.length, 0)
+    await box(page, 'এনআইডি নম্বর').fill('২২৩৩৪৪৫৫৬৬')                               // typed in Bangla digits
+    await next(page)
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`)); await step(page, '২').waitFor({ timeout: 15000 })
+    assert.equal(calls.draft.length, 1)
+    assert.deepEqual(errors, []); await ctx.close()
+    ok('fast: a card that gave no number sends the person back to step 1 before anything is saved') }
+
+  { // 6f. production today (no hr_new_id_draft): the draft opens at step 4. A number that is already on file is refused there by the
+    //     database's own unique key — the page goes back to step 1, and the corrected try uses the SAME draft (no second applicant)
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new`, { noEarly: true, seed: { takenNid: '1234567890' } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await pickFile(page, 'nid_front', 'nid-front.png'); await pickFile(page, 'nid_back', 'nid-back.png')
+    await page.locator('.nid-scan[data-scan=back][data-result=ok]').waitFor({ timeout: 15000 })
+    await next(page); await step(page, '২').waitFor()
+    await pickFile(page, 'photo', 'photo.png'); await page.locator('.nid-paper[data-doc=photo].has').waitFor()
+    await next(page); await step(page, '৩').waitFor()
+    await box(page, /^ফোন নম্বর/).fill('01799000014'); await box(page, 'বিকল্প ফোন').fill('01899000014'); await box(page, 'রক্তের গ্রুপ').selectOption('o_pos')
+    await page.locator('.nid-check input').check()
+    await next(page); await step(page, '৪').waitFor()
+    assert.equal(calls.start.length + calls.draft.length + calls.upload.length, 0, 'nothing has left the phone before step 4 on a server without the early draft')
+    await box(page, 'পদবি').selectOption('p-rider')
+    await page.waitForFunction(() => [...document.querySelectorAll('.nid-step select')].some(x => x.value === 'e3'), null, { timeout: 10000 })
+    await box(page, 'রেফারেন্সের নাম').fill('DEMO Referrer')
+    await next(page)
+    await step(page, '১').waitFor({ timeout: 15000 })
+    const said = await page.locator('.nid-step .da-error').innerText()
+    assert.match(said, /এই এনআইডি \/ জন্ম নিবন্ধন নম্বরে আগে থেকেই একটি আবেদন বা কর্মী আছে/, 'the duplicate is named on the number\'s own step')
+    assert.doesNotMatch(said, /Sample|DEMO|0179|hub/i, 'the message never says whose number it is')
+    assert.deepEqual([calls.start.length, calls.dup], [1, 1])
+    await shot(page, '17-duplicate-nid-step1')
+    await box(page, 'এনআইডি নম্বর').fill('১২৩৪৫৬৭৮৯১')                               // corrected, in Bangla digits
+    await next(page)
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`)); await step(page, '২').waitFor({ timeout: 15000 })
+    assert.equal(calls.start.length, 1, 'the draft made by the first try is used again — no second applicant, no "mobile already used"')
+    assert.equal(db.sens.nid_number, '1234567891', 'Bangla digits are kept as the same number, not dropped')
+    assert.deepEqual(db.docs.map(d => d.doc_type).sort(), ['nid_back', 'nid_front', 'photo'], 'the pictures held in memory went up with the corrected try')
+    assert.deepEqual(errors, []); await ctx.close()
+    ok('fast: duplicate NID is refused by the database, corrected on step 1, and the same draft goes on (server without the early draft)') }
+
+  { // 6g. a preparer with several hubs: the hub used last time on this phone is chosen, so the secure draft can open at step 1
+    const a = await open(browser, `${HOME}/new`, { twoHubs: true, lastHub: 'h2' })
+    await step(a.page, '১').waitFor({ timeout: 15000 })
+    await pickFile(a.page, 'nid_front', 'nid-front.png'); await pickFile(a.page, 'nid_back', 'nid-back.png')
+    await a.page.locator('.nid-scan[data-scan=back][data-result=ok]').waitFor({ timeout: 15000 })
+    await next(a.page)
+    await a.page.waitForURL(new RegExp(`${HOME}/new/${NEW}`)); await step(a.page, '২').waitFor({ timeout: 15000 })
+    assert.deepEqual([a.calls.draft.length, a.calls.draft[0].p_hub], [1, 'h2'], 'the remembered hub opened the draft')
+    assert.deepEqual(a.errors, []); await a.ctx.close()
+    const b = await open(browser, `${HOME}/new`, { twoHubs: true, lastHub: 'h9' })   // a hub this person may no longer use is never chosen
+    await step(b.page, '১').waitFor({ timeout: 15000 })
+    await pickFile(b.page, 'nid_front', 'nid-front.png'); await pickFile(b.page, 'nid_back', 'nid-back.png')
+    await b.page.locator('.nid-scan[data-scan=back][data-result=ok]').waitFor({ timeout: 15000 })
+    await next(b.page); await step(b.page, '২').waitFor({ timeout: 5000 })
+    assert.equal(b.calls.draft.length + b.calls.start.length, 0, 'no hub chosen: the draft waits for step 4, as before')
+    assert.deepEqual(b.errors, []); await b.ctx.close()
+    ok('fast: the last hub is remembered (only when the person may still use it)') }
+
+  { // 6h. two presses on a slow network send one application
+    const paper = t => ({ id: 'd-' + t, doc_type: t, title: null, storage_path: `employee/${NEW}/${t}.png`, file_name: `${t}.png`, mime_type: 'image/png', size_bytes: 68, verified_at: null, archived_at: null, created_at: '2026-12-08T04:30:00Z' })
+    const emp = { id: NEW, employee_code: null, full_name: 'EM358 Double Tap', full_name_bn: null, mobile: '01799000015', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
+      reporting_manager_id: 'e3', emergency_contact_phone: '01899000015', reference_info: 'DEMO Referrer (ID: 1023)', joining_date: '2026-12-09', status: 'applicant', archived_at: null, profile_id: null, created_at: '2026-12-08T04:00:00Z', updated_at: '2026-12-08T04:00:00Z' }
+    const seed = { emp, app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
+      sens: { employee_id: NEW, nid_number: '9912345671', date_of_birth: '2000-01-01', permanent_address: 'DEMO village, DEMO upazila' },
+      values: [{ field_id: 'cf1', value: '01899000015' }, { field_id: 'cf2', value: 'o_pos' }], docs: ['photo', 'nid_front', 'nid_back'].map(paper) }
+    const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { seed, slowSubmit: 1200 })
+    await step(page, '৫').waitFor({ timeout: 15000 })
+    await box(page, 'Basic').fill('9000'); await next(page)
+    await step(page, '৬').waitFor()
+    await box(page, 'কারণ (Reason)').fill('DEMO double tap')
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.nid-actions button')].find(x => /আবেদন জমা দিন/.test(x.textContent)); b.click(); b.click(); b.click() })
+    await step(page, '৭').waitFor({ timeout: 15000 })
+    assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [1, 1, 1], 'three presses: one salary proposal, one request, one application')
+    assert.deepEqual(errors, []); await ctx.close()
+    ok('fast: one press sends; a double tap on a slow network sends once') }
+
+  { // 6i. the request was filed from another phone a moment earlier: the database refuses a second one and the application still goes through
+    const paper = t => ({ id: 'd-' + t, doc_type: t, title: null, storage_path: `employee/${NEW}/${t}.png`, file_name: `${t}.png`, mime_type: 'image/png', size_bytes: 68, verified_at: null, archived_at: null, created_at: '2026-12-08T04:30:00Z' })
+    const emp = { id: NEW, employee_code: null, full_name: 'EM358 Two Phones', full_name_bn: null, mobile: '01799000016', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
+      reporting_manager_id: 'e3', emergency_contact_phone: '01899000016', reference_info: 'DEMO Referrer (ID: 1023)', joining_date: '2026-12-09', status: 'applicant', archived_at: null, profile_id: null, created_at: '2026-12-08T04:00:00Z', updated_at: '2026-12-08T04:00:00Z' }
+    const seed = { emp, app: { id: 'a1', employee_id: NEW, status: 'draft', submitted_at: null, reviewed_at: null, review_note: null, created_at: '2026-12-08T04:00:00Z', created_by: 'u3' },
+      sens: { employee_id: NEW, nid_number: '9912345672', date_of_birth: '2000-01-01', permanent_address: 'DEMO village, DEMO upazila' },
+      values: [{ field_id: 'cf1', value: '01899000016' }, { field_id: 'cf2', value: 'o_pos' }], docs: ['photo', 'nid_front', 'nid_back'].map(paper) }
+    const { ctx, page, calls, errors } = await open(browser, `${HOME}/new/${NEW}`, { seed, raceRequest: true })
+    await step(page, '৫').waitFor({ timeout: 15000 })
+    await box(page, 'Basic').fill('9000'); await next(page)
+    await step(page, '৬').waitFor()
+    await box(page, 'কারণ (Reason)').fill('DEMO two phones')
+    await page.locator('.nid-actions button', { hasText: 'আবেদন জমা দিন' }).click()
+    await step(page, '৭').waitFor({ timeout: 15000 })
+    assert.deepEqual([calls.request.length, calls.submit.length], [1, 1], 'the refused second request is not repeated; the application is sent once')
+    assert.match(await page.locator('main').innerText(), /REQ-000358/, 'the open request is the one shown')
+    assert.deepEqual(errors.filter(e => !/409/.test(e)), []); await ctx.close()
+    ok('one open request per applicant: a refused second request falls back to the open one') }
+
   // ---- 7. #383: the real engine (this site's own files, no CDN, nothing faked) on synthetic card pictures
   const card = name => { const png = name.endsWith('.png'); return { name: `nid-${name}`, mimeType: png ? 'image/png' : 'image/jpeg', buffer: readFileSync(new URL(`./fixtures/nid/${name}`, import.meta.url)) } }
   const give = async (page, side, name, camera = false) => {
@@ -487,15 +687,16 @@ try {
   const WEBVIEW_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UQ1A.240205.004; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36'
 
   { // 7a. Mobile Chrome, smart card photographed on a table: the scan starts by itself, shows progress, fills five boxes; a correction is kept
-    const { ctx, page, calls, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: CHROME_UA } })
+    const { ctx, page, calls, errors, hosts, engine } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: CHROME_UA } })
     await step(page, '১').waitFor({ timeout: 15000 })
-    const engine = []; page.on('response', r => { if (/\/ocr\//.test(r.url())) engine.push(`${r.status()} ${r.url().split('/').pop()}`) })
+    for (let i = 0; i < 150 && !engine.some(x => /traineddata/.test(x)); i++) await page.waitForTimeout(200)
+    assert.ok(engine.some(x => x.endsWith('worker.min.js')) && engine.some(x => /traineddata/.test(x)), `the engine and its models are asked for before any picture is given (${engine.length} files)`)
     await give(page, 'front', 'smart-front.jpg', true)
     await page.locator('.nid-scan[data-scan=front] progress').waitFor({ timeout: 15000 })     // no button pressed: the reading began with the picture
     await shot(page, '11-real-ocr-progress')
     await read(page, 'front')
     const front = await result(page, 'front').innerText()
-    for (const v of ['মোঃ নমুনা রহমান', 'MD NOMUNA RAHMAN', '1234567890', '১৫ মার্চ ১৯৯২']) assert.ok(front.includes(v), `front shows ${v}: ${front}`)
+    for (const v of ['মোঃ নমুনা রহমান', 'MD NOMUNA RAHMAN', '1234567890', '১৫ মার্চ ১৯৯২', 'মোঃ কল্পিত আলী', 'মোছাঃ কল্পিতা বেগম']) assert.ok(front.includes(v), `front shows ${v}: ${front}`)
     assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890')
     assert.deepEqual(engine.filter(x => !x.startsWith('200 ')), [], 'every engine file answered 200')
     for (const f of ['worker.min.js', 'ben.traineddata.gz', 'eng.traineddata.gz']) assert.ok(engine.some(x => x.endsWith(f)), `${f} came from this site`)
@@ -512,7 +713,7 @@ try {
     await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`)); await step(page, '২').waitFor({ timeout: 15000 })
     ownFilesOnly(hosts, 'mobile Chrome'); assert.deepEqual(errors, [])
     await ctx.close()
-    ok('#383 real engine, mobile Chrome, smart NID photo: auto scan, progress, 5 boxes filled, correction kept, own files only') }
+    ok('#383 real engine, mobile Chrome, smart NID photo: auto scan, progress, 7 boxes filled (with father and mother), correction kept, own files only') }
 
   { // 7b. Web (desktop width), old laminated card: a PNG scan of the front, a phone photo of the back; then a PDF says why it is not read
     const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { viewport: { width: 1280, height: 900 } } })
@@ -532,9 +733,9 @@ try {
     ok('#383 real engine, web, laminated NID (PNG + JPEG): 17-digit number, names, date of birth, address; a PDF is explained') }
 
   { // 7c. Android app (WebView): the engine files do not arrive → the page says which part failed; Retry scan reads it; an empty picture offers Retake
-    const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: WEBVIEW_UA } })
+    const { ctx, page, errors, hosts } = await open(browser, `${HOME}/new`, { realOcr: true, ocrDown: true, device: { ...PHONE, userAgent: WEBVIEW_UA } })
     await step(page, '১').waitFor({ timeout: 15000 })
-    await ctx.route('**/ocr/**', r => r.abort('internetdisconnected'))
+    assert.equal(await page.locator('.nid-scan').count(), 0, 'the engine failing to load ahead of the picture shows nothing')
     await give(page, 'front', 'smart-front.jpg', true)
     await read(page, 'front', 'engine')
     assert.match(await result(page, 'front').innerText(), /OCR টুল লোড হয়নি/)
@@ -557,6 +758,63 @@ try {
     ownFilesOnly(hosts, 'Android WebView'); assert.deepEqual(errors, [])
     await ctx.close()
     ok('#383 real engine, Android WebView: engine failure is named, Retry scan and Retake photo both recover') }
+
+  { // 7e. slow internet: the engine's files load while the card is being photographed, so the reading does not start from zero
+    const DELAY = 2500
+    const { ctx, page, errors, engine } = await open(browser, `${HOME}/new`, { realOcr: true, ocrDelay: DELAY, device: { ...PHONE, userAgent: CHROME_UA } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    await page.waitForTimeout(9000)                                   // the person finds the card and takes the picture
+    const before = engine.length
+    const t0 = Date.now()
+    await give(page, 'front', 'smart-front.jpg', true)
+    await read(page, 'front')
+    const ms = Date.now() - t0
+    console.log(`TIME new-id slow engine files (+${DELAY} ms each): ${before} of them were already in before the picture; read ${(ms / 1000).toFixed(1)} s after the picture`)
+    assert.ok(before >= 4, `worker, core and both models arrived during the 9 s before the picture (${before})`)
+    assert.equal(engine.length, before, 'the reading asked for no engine file again: it used the engine that was already loaded')
+    assert.equal(await box(page, 'এনআইডি নম্বর').inputValue(), '1234567890')
+    assert.deepEqual(errors, []); await ctx.close()
+    ok(`slow internet: engine loaded ahead of the picture, card read ${(ms / 1000).toFixed(1)} s after it`) }
+
+  { // 7d. the whole application once on a phone-size screen with the real engine, working while the card is read: how long the page itself
+    //     needs (reading, tidying the pictures, saving). The typing is done by this script, so a person's own typing time is NOT in it.
+    const { ctx, page, db, calls, errors } = await open(browser, `${HOME}/new`, { realOcr: true, device: { ...PHONE, userAgent: CHROME_UA } })
+    await step(page, '১').waitFor({ timeout: 15000 })
+    const t0 = Date.now()
+    await give(page, 'front', 'smart-front.jpg', true)
+    await give(page, 'back', 'smart-back.jpg', true)                                // while the front is being read
+    await next(page); await step(page, '২').waitFor({ timeout: 5000 })
+    await page.locator('.nid-paper[data-doc=photo] input[type=file]:not([capture])').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: PNG }); await keep(page)
+    await page.locator('.nid-paper[data-doc=photo].has').waitFor()
+    await next(page); await step(page, '৩').waitFor()
+    await box(page, /^ফোন নম্বর/).fill('01799000016'); await box(page, 'রক্তের গ্রুপ').selectOption('a_pos')   // no second phone: it is optional
+    await page.locator('.nid-scan, [data-ocr-bg]').first().waitFor({ state: 'detached', timeout: 180000 }).catch(() => {})
+    await page.waitForFunction(() => !document.querySelector('[data-ocr-bg]'), null, { timeout: 180000 })
+    const tRead = Date.now() - t0
+    assert.equal(await box(page, 'নাম (ইংরেজি)').inputValue(), 'MD NOMUNA RAHMAN'); assert.equal(await box(page, 'পিতার নাম').inputValue(), 'মোঃ কল্পিত আলী'); assert.equal(await box(page, 'মাতার নাম').inputValue(), 'মোছাঃ কল্পিতা বেগম')
+    await shot(page, '18-real-ocr-parents-step3')
+    await page.locator('.nid-check input').check()
+    await next(page)
+    await page.waitForURL(new RegExp(`${HOME}/new/${NEW}`)); await step(page, '৪').waitFor({ timeout: 15000 })
+    await box(page, 'পদবি').selectOption('p-rider')
+    await page.waitForFunction(() => [...document.querySelectorAll('.nid-step select')].some(x => x.value === 'e3'), null, { timeout: 10000 })
+    await box(page, 'রেফারেন্সের নাম').fill('DEMO Referrer')
+    await next(page); await step(page, '৫').waitFor({ timeout: 15000 })
+    await box(page, 'Basic').fill('9000')
+    await next(page); await step(page, '৬').waitFor()
+    await box(page, 'কারণ (Reason)').fill('DEMO timing run')
+    await send(page)
+    await step(page, '৭').waitFor({ timeout: 15000 })
+    const ms = Date.now() - t0
+    console.log(`TIME new-id real OCR, both sides read after ${(tRead / 1000).toFixed(1)} s; application sent after ${(ms / 1000).toFixed(1)} s (script typing; 90 s goal)`)
+    assert.ok(ms < 90000, `the page's own time stays under the 90 second goal (${ms} ms)`)
+    assert.deepEqual([db.sens.nid_number, db.sens.date_of_birth, db.sens.father_name, db.sens.mother_name], ['1234567890', '1992-03-15', 'মোঃ কল্পিত আলী', 'মোছাঃ কল্পিতা বেগম'], 'number, date of birth and both parents reached the private draft')
+    assert.match(db.sens.permanent_address, /নমুনা পাড়া.*নাটোর/)
+    assert.deepEqual([db.emp.full_name, db.emp.full_name_bn], ['MD NOMUNA RAHMAN', 'মোঃ নমুনা রহমান'])
+    assert.deepEqual([calls.draft.length, calls.request.length, calls.submit.length], [1, 1, 1])
+    assert.equal(db.emp.emergency_contact_phone ?? null, null, 'sent without a second phone (#393: optional)'); assert.ok(!db.values.some(v => v.field_id === 'cf1' && v.value), 'no second phone is stored')
+    assert.deepEqual(errors, []); await ctx.close()
+    ok(`fast: whole application with the real engine in ${(ms / 1000).toFixed(1)} s of page time (reading ${(tRead / 1000).toFixed(1)} s, done while the person works)`) }
 
   { // 3. an unfinished application opens where the work stopped, with what was typed
     const emp = { id: NEW, employee_code: null, full_name: 'EM358 Half Done', full_name_bn: null, mobile: '01799000005', email: null, hub_id: 'h1', zone_id: 'z1', position_id: 'p-rider', department_id: 'd1',
@@ -592,12 +850,10 @@ try {
     await step(page, '৬').waitFor()
     await box(page, 'কারণ (Reason)').fill('DEMO retry')
     await send(page)
-    await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
     await page.locator('.nid-step .da-error').waitFor({ timeout: 10000 })
     assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [1, 1, 1], 'the first try got as far as sending the application')
     assert.equal(await box(page, 'কারণ (Reason)').inputValue(), 'DEMO retry', 'the form is still open with what was typed')
     await send(page)
-    await page.getByRole('button', { name: /হ্যাঁ, আবেদন জমা দিন/ }).click()
     await step(page, '৭').waitFor({ timeout: 15000 })
     assert.deepEqual([calls.propose.length, calls.request.length, calls.submit.length], [1, 1, 2], 'the retry made no second salary proposal and no second request')
     assert.match(await page.locator('.nid-step').innerText(), /REQ-000358/)

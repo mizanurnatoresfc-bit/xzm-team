@@ -22,6 +22,8 @@ export type IdentityKind = 'nid' | 'birth'
 export type NewIdForm = {
   hub: string; position: string; department: string; joining_date: string; manager: string
   full_name: string; full_name_bn: string; mobile: string; alt_mobile: string; email: string; blood_group: string; date_of_birth: string; permanent_address: string
+  /** Parents' names as printed on the card (optional; kept with the other private details in employee_sensitive). */
+  father_name: string; mother_name: string
   ref_code: string; ref_name: string; ref_id: string; identity: IdentityKind; nid_number: string
   basic: string; conveyance: string; commission: string
   /** Phn bill, Pick & Drop, Return, Weight Bonus, Entry Com. — keyed by PAY_EXTRAS[].key */
@@ -33,6 +35,7 @@ export type NewIdForm = {
 export const blankForm = (today = ''): NewIdForm => ({
   hub: '', position: '', department: '', joining_date: today, manager: '',
   full_name: '', full_name_bn: '', mobile: '', alt_mobile: '', email: '', blood_group: '', date_of_birth: '', permanent_address: '',
+  father_name: '', mother_name: '',
   ref_code: '', ref_name: '', ref_id: '', identity: 'nid', nid_number: '',
   basic: '', conveyance: '', commission: '', extras: {}, reason: '', remarks: '', verified: false,
 })
@@ -42,7 +45,7 @@ export const blankForm = (today = ''): NewIdForm => ({
 /** What never goes to browser storage: identity, date of birth, address, pay, and who the person is (name, phones, email, reference, reason, remarks).
  *  It lives in this page's memory and in the server draft; the device keeps only the choices (hub, post, dates, …). */
 const PRIVATE_KEYS = ['nid_number', 'date_of_birth', 'permanent_address', 'basic', 'conveyance', 'commission', 'extras',
-  'full_name', 'full_name_bn', 'mobile', 'alt_mobile', 'email', 'ref_code', 'ref_name', 'ref_id', 'reason', 'remarks'] as const
+  'full_name', 'full_name_bn', 'father_name', 'mother_name', 'mobile', 'alt_mobile', 'email', 'ref_code', 'ref_name', 'ref_id', 'reason', 'remarks'] as const
 export type SecretPart = Pick<NewIdForm, typeof PRIVATE_KEYS[number]>
 export const secretOf = (f: NewIdForm): SecretPart => Object.fromEntries(PRIVATE_KEYS.map(k => [k, f[k]])) as SecretPart
 export const forDevice = (f: NewIdForm): NewIdForm => ({ ...f, ...Object.fromEntries(PRIVATE_KEYS.map(k => [k, k === 'extras' ? {} : ''])) })
@@ -70,6 +73,8 @@ export const REMARKS_BOX = /^(new id )?remarks?$|^মন্তব্য$/
 
 export const MOBILE = /^01[3-9][0-9]{8}$/
 const digits = (s: string) => s.replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/\D/g, '')
+/** An identity number as the database keeps it: digits only, Bangla digits read as the same number (never dropped). */
+export const idDigits = (s: string) => digits(s)
 export const cleanPhone = (s: string) => { const d = digits(s); return d.startsWith('880') ? d.slice(2) : d.startsWith('88') ? d.slice(2) : d }
 /** '' = not known yet (kept apart from a real zero); a number text = that amount. */
 export function amount(s: string | undefined): number | null {
@@ -90,6 +95,9 @@ export type StepCtx = {
   docs: ReadonlySet<string>
   /** OCR filled at least one box: the preparer must confirm the details were checked against the card. */
   ocr?: boolean
+  /** The card is still being read on this phone: the number it is about to give is not asked for yet, so the photo and the next
+   *  steps can go on meanwhile. It is asked for as soon as the reading ends, and always before sending. */
+  reading?: boolean
   /** Blood group is a profile box of the company. */
   blood: boolean
   /** Youngest age the company takes (hr.min_age_years). */
@@ -113,7 +121,8 @@ export function stepErrors(step: number, f: NewIdForm, c: StepCtx): Errors {
       if (!c.docs.has('nid_back')) e.nid_back = 'এনআইডির পেছনের ছবি দিন'
     }
     const n = digits(f.nid_number)
-    if (f.identity === 'nid' ? ![10, 13, 17].includes(n.length) : n.length !== 17) {
+    if (c.reading && f.identity === 'nid' && !f.nid_number.trim()) { /* the reading in flight may still give it */ }
+    else if (f.identity === 'nid' ? ![10, 13, 17].includes(n.length) : n.length !== 17) {
       e.nid_number = f.identity === 'nid' ? 'এনআইডি নম্বর ১০, ১৩ বা ১৭ অঙ্কের হবে' : 'জন্ম নিবন্ধন নম্বর ১৭ অঙ্কের হবে'
     }
   } else if (step === STEP.photo) {
@@ -150,9 +159,9 @@ export function stepErrors(step: number, f: NewIdForm, c: StepCtx): Errors {
   }
   return e
 }
-/** The first step that still has something wrong, or -1. */
-export function firstBadStep(f: NewIdForm, c: StepCtx): number {
-  for (let i = 0; i <= LAST_FORM_STEP; i++) if (Object.keys(stepErrors(i, f, c)).length) return i
+/** The first step that still has something wrong, or -1. `upto` looks only at the steps before the one the person is on. */
+export function firstBadStep(f: NewIdForm, c: StepCtx, upto: number = LAST_FORM_STEP + 1): number {
+  for (let i = 0; i < Math.min(upto, LAST_FORM_STEP + 1); i++) if (Object.keys(stepErrors(i, f, c)).length) return i
   return -1
 }
 
@@ -168,7 +177,7 @@ export function missingStep(code: string): number {
 
 /** OCR suggestions laid over the form. A box the person typed (or already confirmed) is never overwritten; a box OCR filled before may be
  *  refreshed by a newer reading. Returns the new form and the boxes OCR filled. The raw recognized text never reaches this function. */
-export type OcrBox = 'nid_number' | 'full_name' | 'full_name_bn' | 'date_of_birth' | 'permanent_address'
+export type OcrBox = 'nid_number' | 'full_name' | 'full_name_bn' | 'father_name' | 'mother_name' | 'date_of_birth' | 'permanent_address'
 export function applyOcr(f: NewIdForm, suggestions: Partial<Record<OcrBox, { value: string }>>, filled: ReadonlySet<OcrBox>): { form: NewIdForm; filled: Set<OcrBox> } {
   const out = { ...f }, now = new Set(filled)
   for (const [k, s] of Object.entries(suggestions) as Array<[OcrBox, { value: string } | undefined]>) {
