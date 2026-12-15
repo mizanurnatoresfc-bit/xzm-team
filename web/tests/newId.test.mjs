@@ -252,3 +252,16 @@ test('a draft made on the server is used again after a failed first save; the la
   const hub = wiz.slice(wiz.indexOf('const hubKey'), wiz.indexOf('export function NewIdWizard'))
   assert.ok(/localStorage\.setItem\(hubKey\(me\), hub\)/.test(hub) && !/full_name|mobile|nid/.test(hub), 'only the hub id is remembered on the device')
 })
+
+test('New ID plain Excel heading is white, while other company formats keep their existing style', async () => {
+  const { laidXlsxBlob } = await import('../src/lib/xlsx.ts')
+  const sheet = { name: 'Sheet1', top: [], topRows: 0, heads: ['SL', 'Name'], rows: [[1, 'Synthetic employee']] }
+  const read = async s => new TextDecoder().decode(await laidXlsxBlob([s]).arrayBuffer())
+  const plain = await read({ ...sheet, plainHeader: true })
+  const regular = await read(sheet)
+  assert.ok(plain.includes('<c r="A1" t="inlineStr" s="5">'))
+  assert.ok(regular.includes('<c r="A1" t="inlineStr" s="2">'))
+  assert.ok(plain.includes('<cellXfs count="6">'))
+  assert.ok(plain.includes('<xf numFmtId="0" fontId="2" fillId="0" borderId="1"'))
+  assert.ok(src('lib/companySheet.ts').includes("plainHeader: sheet.action === 'add_new'"))
+})
