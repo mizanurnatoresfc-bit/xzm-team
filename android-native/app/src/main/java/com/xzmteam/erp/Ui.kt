@@ -97,7 +97,7 @@ fun XzmApp(host: MainActivity) {
             Api.clearWebSession()
             user = null
             screen = Screen.Login
-            if (token != null) scope.launch { Api.logout(token) }
+            if (token != null) scope.launch { Instant.forget(host, token); Api.logout(token) }
         }
 
         // A tapped notification opens its page.
@@ -113,7 +113,7 @@ fun XzmApp(host: MainActivity) {
         LaunchedEffect(inSite) {
             if (inSite) {
                 host.askNotifications()
-                session.token?.let { t -> runCatching { Notices.check(host, t) } }
+                session.token?.let { t -> runCatching { Notices.check(host, t) }; runCatching { Instant.start(host, t) } }
             }
         }
         LaunchedEffect(Unit) {
