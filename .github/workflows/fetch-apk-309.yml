@@ -1,0 +1,42 @@
+# One-off: copies the signed APK of "Android APK and site build" run 309 onto this branch, with a signer check
+# against the published build 208, so it can be fetched with git. The APK holds no secrets. Delete this branch after.
+name: Fetch APK 309
+on:
+  push:
+    branches: [claude/fetch-apk-309]
+    paths: ['.github/workflows/fetch-apk-309.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: XZM-TEAM-apk
+          run-id: 52251412554
+          github-token: ${{ github.token }}
+          path: out
+      - name: Compare signer with published build 208
+        run: |
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(dirname "$apksigner")/aapt"
+          curl -fsSL --retry 2 -o live.apk https://xzm-team.pages.dev/download/XZM-TEAM.apk
+          digest() { "$apksigner" verify --print-certs "$1" | awk '/SHA-256 digest:/ {print tolower($NF)}' | sort -u; }
+          a="$(digest live.apk)"; b="$(digest out/XZM-TEAM.apk)"
+          {
+            echo "live: $("$aapt" dump badging live.apk | head -1)"
+            echo "new:  $("$aapt" dump badging out/XZM-TEAM.apk | head -1)"
+            echo "live signer: $a"
+            echo "new signer:  $b"
+            if [ -n "$a" ] && [ "$a" = "$b" ]; then echo "SIGNER MATCH"; else echo "SIGNER DIFFERENT"; fi
+            sha256sum out/XZM-TEAM.apk
+          } | tee out/check.txt
+      - name: Commit the APK to this branch
+        run: |
+          mkdir -p apk309 && cp out/XZM-TEAM.apk out/check.txt apk309/
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add apk309 && git commit -qm "APK of run 309 (signed), with signer check" && git push -q origin HEAD:claude/fetch-apk-309
