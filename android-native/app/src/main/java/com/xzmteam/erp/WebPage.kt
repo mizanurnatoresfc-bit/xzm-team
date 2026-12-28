@@ -25,6 +25,9 @@ import android.widget.Toast
 class SitePage(private val host: MainActivity) {
     var onState: (loading: Boolean, offline: Boolean) -> Unit = { _, _ -> }
 
+    /** The page last asked for by a native screen; the same one again keeps where the person was on it. */
+    var asked: String? = null
+
     val view: WebView = WebView(host).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -42,6 +45,9 @@ class SitePage(private val host: MainActivity) {
     }
 
     fun open(path: String) = view.loadUrl(if (path.startsWith("http")) path else BuildConfig.SITE + path)
+
+    /** After the native screens changed something, the site's copy of a page must not be the old one. */
+    fun forget() { asked = null }
 
     private fun isSite(uri: Uri) = uri.scheme == "https" && (uri.host == "xzmteam.com" || uri.host?.endsWith(".xzmteam.com") == true)
 

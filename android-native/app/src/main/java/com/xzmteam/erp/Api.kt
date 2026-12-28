@@ -11,13 +11,14 @@ import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** What the server said, in Bangla, for the screen. */
-class ApiError(message: String, val status: Int = 0, val code: String? = null) : Exception(message)
+class ApiError(message: String, val status: Int = 0, val code: String? = null, val field: String? = null) : Exception(message)
 
 /**
  * The site's cookies live in the WebView's own store, so a sign-in made here is the same sign-in the site's pages see.
@@ -61,18 +62,49 @@ object Api {
             try {
                 http.newCall(req).execute().use { res ->
                     val text = res.body?.string().orEmpty()
-                    val obj = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
-                    if (!res.isSuccessful) {
-                        val first = obj.optJSONObject("errors")?.let { e -> e.keys().asSequence().firstOrNull()?.let { e.optJSONArray(it)?.optString(0) } }
-                        val msg = first ?: obj.optString("message").ifBlank { message(res.code) }
-                        throw ApiError(msg, res.code, obj.optString("code").ifBlank { null })
-                    }
-                    obj
+                    answer(res.code, res.isSuccessful, text)
                 }
             } catch (e: IOException) {
                 throw ApiError("ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। নেট চালু করে আবার চেষ্টা করুন।")
             }
         }
+
+    private fun answer(code: Int, ok: Boolean, text: String): JSONObject {
+        val obj = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+        if (!ok) {
+            val errors = obj.optJSONObject("errors")
+            val field = errors?.keys()?.asSequence()?.firstOrNull()
+            val first = field?.let { errors.optJSONArray(it)?.optString(0) }
+            val msg = first ?: obj.optString("message").ifBlank { message(code) }.let { if (code in 500..599) message(code) else it }
+            throw ApiError(msg, code, obj.optString("code").ifBlank { null }, field)
+        }
+        return obj
+    }
+
+    /** A form to one of the day's own pages, with a photo if there is one; the page's own words come back. */
+    suspend fun send(method: String, path: String, token: String, fields: Map<String, String>, photo: java.io.File? = null, photoField: String = "slip"): JSONObject =
+        withContext(Dispatchers.IO) {
+            val body = if (photo != null) {
+                okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM).apply {
+                    fields.forEach { (k, v) -> addFormDataPart(k, v) }
+                    addFormDataPart(photoField, "photo.jpg", photo.asRequestBody("image/jpeg".toMediaType()))
+                }.build()
+            } else {
+                FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+            }
+            val req = Request.Builder().url("$site/api/v1$path")
+                .header("Accept", "application/json").header("User-Agent", agent).header("Authorization", "Bearer $token")
+                .method(method, if (method == "DELETE" && fields.isEmpty()) null else body).build()
+            try {
+                http.newCall(req).execute().use { res -> answer(res.code, res.isSuccessful, res.body?.string().orEmpty()) }
+            } catch (e: IOException) {
+                throw ApiError("ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। নেট চালু করে আবার চেষ্টা করুন।")
+            }
+        }
+
+    suspend fun day(token: String, hub: Int?, day: String?): JSONObject =
+        call("GET", "/day" + listOfNotNull(hub?.let { "hub=$it" }, day?.let { "day=$it" }).joinToString("&").let { if (it.isEmpty()) "" else "?$it" }, token = token)
+            .getJSONObject("data")
 
     private fun message(status: Int) = when (status) {
         401 -> "লগইনের মেয়াদ শেষ। আবার লগইন করুন।"

@@ -62,7 +62,8 @@ private sealed interface Screen {
     data object Login : Screen
     data class Password(val forced: Boolean, val current: String = "") : Screen
     data object Home : Screen
-    data class Site(val path: String) : Screen
+    data class Site(val path: String, val back: Screen = Home) : Screen
+    data object Day : Screen
 }
 
 @Composable
@@ -121,12 +122,13 @@ fun XzmApp(host: MainActivity) {
                 Screen.Home -> HomeScreen(
                     user = user,
                     update = update,
-                    onOpen = { screen = Screen.Site(it) },
+                    onOpen = { screen = if (it == "day") Screen.Day else Screen.Site(it) },
                     onPassword = { screen = Screen.Password(false) },
                     onSignOut = ::signOut,
                     onUpdate = { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
                 )
-                is Screen.Site -> SiteScreen(host, s.path, onHome = { screen = if (session.token != null) Screen.Home else Screen.Login })
+                is Screen.Site -> SiteScreen(host, s.path, onHome = { screen = if (session.token == null) Screen.Login else s.back })
+                Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
             }
             update?.takeIf { it.required }?.let {
                 AlertDialog(
@@ -250,6 +252,18 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
                 }
             }
         }
+        val perms = user?.optJSONArray("permissions")
+        if (perms != null && (0 until perms.length()).any { perms.optString(it) == "day_sheet.manage" }) {
+            Card(
+                Modifier.fillMaxWidth().clickable { onOpen("day") },
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0B5A2C)),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("দিনের হিসাব", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("রিপোর্ট, ক্যাশ পেমেন্ট, ব্যাংক জমা আর জমা দেওয়া", color = Color.White.copy(alpha = .85f))
+                }
+            }
+        }
         Card(
             Modifier.fillMaxWidth().clickable { onOpen("/dashboard") },
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
@@ -274,7 +288,7 @@ private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
         page.onState = { l, o -> loading = l; offline = o }
         onDispose { page.onState = { _, _ -> } }
     }
-    LaunchedEffect(path) { if (page.view.url == null) page.open(path) }
+    LaunchedEffect(path) { if (page.asked != path) { page.asked = path; page.open(path) } }
     BackHandler { if (page.view.canGoBack()) page.view.goBack() else onHome() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

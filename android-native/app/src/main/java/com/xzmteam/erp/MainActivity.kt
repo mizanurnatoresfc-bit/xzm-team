@@ -25,10 +25,24 @@ class MainActivity : ComponentActivity() {
         private set
 
     private var filesBack: ValueCallback<Array<Uri>>? = null
+    private var photoBack: ((File?) -> Unit)? = null
     private var photo: File? = null
     private var afterPermission: ((Map<String, Boolean>) -> Unit)? = null
 
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        photoBack?.let { done ->
+            photoBack = null
+            val picked = result.data?.data?.takeIf { result.resultCode == RESULT_OK }
+            val shot = photo?.takeIf { result.resultCode == RESULT_OK && it.length() > 0 }
+            done(
+                when {
+                    picked != null -> runCatching { copy(picked) }.getOrNull()
+                    shot != null -> shot.also { shrink(it) }
+                    else -> null
+                }
+            )
+            return@registerForActivityResult
+        }
         val back = filesBack ?: return@registerForActivityResult
         filesBack = null
         val picked = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
@@ -82,11 +96,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A photo for the app's own screens (a bank slip): from the camera or the gallery, shrunk, as a file to send. */
+    fun pickPhoto(done: (File?) -> Unit) {
+        filesBack?.onReceiveValue(null)
+        filesBack = null
+        photoBack = done
+        val open = { camera: Boolean -> openChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), camera) }
+        if (!has(Manifest.permission.CAMERA)) {
+            afterPermission = { open(it[Manifest.permission.CAMERA] == true) }
+            permissions.launch(arrayOf(Manifest.permission.CAMERA))
+        } else open(true)
+    }
+
+    private fun copy(uri: Uri): File {
+        val dir = File(cacheDir, "camera").apply { mkdirs() }
+        val file = File(dir, "pick-${System.currentTimeMillis()}.jpg")
+        contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        shrink(file)
+        return file
+    }
+
     private fun openChooser(params: WebChromeClient.FileChooserParams, camera: Boolean) {
-        photo = null
-        val content = params.createIntent().apply {
+        openChooser(params.createIntent().apply {
             if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        }
+        }, camera)
+    }
+
+    private fun openChooser(content: Intent, camera: Boolean) {
+        photo = null
         val extra = mutableListOf<Intent>()
         if (camera) {
             val dir = File(cacheDir, "camera").apply { mkdirs() }
@@ -101,6 +138,8 @@ class MainActivity : ComponentActivity() {
         runCatching { chooser.launch(pick) }.onFailure {
             filesBack?.onReceiveValue(null)
             filesBack = null
+            photoBack?.invoke(null)
+            photoBack = null
         }
     }
 
