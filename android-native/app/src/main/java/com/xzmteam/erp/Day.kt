@@ -138,9 +138,9 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
             item { Sums(sums, sent) }
             val missing = data.getJSONArray("missing")
             if (missing.length() > 0 && !sent) item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6))) {
+                Box13(color = LocalLk.current.ask, line = LocalLk.current.askLine) {
                     Column(Modifier.padding(12.dp).fillMaxWidth()) {
-                        (0 until missing.length()).forEach { Text("• " + missing.getString(it), color = Color(0xFF5B4300), fontSize = 14.sp) }
+                        (0 until missing.length()).forEach { Text("• " + missing.getString(it), color = LocalLk.current.warn, fontSize = 14.sp) }
                     }
                 }
             }
@@ -235,44 +235,47 @@ private fun DayPicker(d: JSONObject, onHub: (Int) -> Unit, onDay: (String) -> Un
 
 @Composable
 private fun Note(text: String, good: Boolean, onClose: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClose), colors = CardDefaults.cardColors(containerColor = if (good) Color(0xFFE3F4EA) else Color(0xFFFDE7E7))) {
-        Text(text, Modifier.padding(12.dp), color = if (good) Color(0xFF0B5A2C) else Color(0xFF8A1C1C))
+    val lk = LocalLk.current
+    Box13(onClick = onClose, color = if (good) lk.soft else lk.ask, line = if (good) lk.accent else lk.askLine) {
+        Text(text, Modifier.padding(12.dp), color = if (good) lk.on else lk.bad)
     }
 }
 
 @Composable
 private fun Sums(s: JSONObject, sent: Boolean) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val lk = LocalLk.current
+    Box13 {
+        Column(Modifier.padding(14.dp)) {
             listOf("income" to "রিপোর্টের টাকা", "merchant" to "Cash Payment", "expense" to "খরচ", "bank" to "ব্যাংকে যাবে", "deposit" to "ব্যাংকে জমা").forEach { (k, name) ->
-                Row { Text(name, Modifier.weight(1f)); Text(taka(s.optDouble(k)), fontWeight = FontWeight.Medium) }
+                Row2Line(name, taka(s.optDouble(k)))
             }
-            HorizontalDivider()
+            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = lk.line)
             val due = s.optDouble("due")
-            Row {
-                Text(if (sent) "জমা দেওয়া হয়েছে · বাকি" else "বাকি (Due)", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                Text(taka(due), fontWeight = FontWeight.Bold, color = if (due == 0.0) Color(0xFF0F7A3D) else Color(0xFFB3261E))
-            }
+            Row2Line(if (sent) "জমা দেওয়া হয়েছে · বাকি" else "বাকি (Due)", taka(due), strong = true, color = if (due == 0.0) lk.on else lk.bad)
         }
     }
 }
 
+private val arts = mapOf(
+    "reports" to R.drawable.o_report, "cash" to R.drawable.o_cash, "costs" to R.drawable.o_bills, "staff" to R.drawable.o_mybill,
+    "bank" to R.drawable.o_bank, "hub" to R.drawable.b_office, "sheet" to R.drawable.o_sheet, "panel" to R.drawable.o_upload,
+)
+
+/** One box of the day as the site's "Daily Accounts" draws it: its picture, its name, what it says, and the line under it. */
 @Composable
 private fun Stop(s: JSONObject, next: Boolean, onClick: () -> Unit) {
+    val lk = LocalLk.current
     val done = s.optBoolean("done")
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        border = if (next) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (done) "✓" else "○", color = if (done) Color(0xFF0F7A3D) else Color.Gray, fontSize = 20.sp, modifier = Modifier.width(28.dp))
-            Column(Modifier.weight(1f)) {
-                Text(s.getString("name"), fontWeight = FontWeight.Bold)
-                Text(s.optString("says"), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f))
-                s.optString("wait").takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, color = Color(0xFFB3261E)) }
+    Box13(onClick = onClick, line = if (next) lk.accent else null) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pic(arts[s.getString("key")] ?: R.drawable.o_sheet, 46)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(s.getString("name"), fontWeight = FontWeight.Bold, color = lk.ink)
+                Text(s.optString("says"), fontSize = 13.sp, color = lk.muted)
+                s.optString("wait").takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, color = lk.bad) }
+                Text(s.optString("line"), fontSize = 12.sp, color = if (done) lk.on else lk.muted)
             }
-            Text(s.optString("line"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
+            Text(if (done) "✓" else "›", color = if (done) lk.accent else lk.muted, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

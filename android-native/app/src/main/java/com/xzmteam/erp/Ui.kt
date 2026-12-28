@@ -53,6 +53,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -70,10 +78,7 @@ private sealed interface Screen {
 
 @Composable
 fun XzmApp(host: MainActivity) {
-    val dark = isSystemInDarkTheme()
-    val colors = if (dark) darkColorScheme(primary = Color(0xFF34A86A), background = Color(0xFF0D1512), surface = Color(0xFF15201B))
-    else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surface = Color.White)
-    MaterialTheme(colorScheme = colors) {
+    SiteTheme {
         val session = host.session
         var screen by remember { mutableStateOf<Screen>(if (session.token != null) Screen.Home else Screen.Login) }
         var user by remember { mutableStateOf(session.user) }
@@ -109,6 +114,7 @@ fun XzmApp(host: MainActivity) {
                         screen = if (u.optBoolean("must_change_password")) Screen.Password(true, password) else Screen.Home
                     },
                     onSite = { screen = Screen.Site("/dashboard") },
+                    onForgot = { screen = Screen.Site("/password/forgot", Screen.Login) },
                 )
                 is Screen.Password -> PasswordScreen(
                     forced = s.forced,
@@ -150,10 +156,16 @@ fun perms(user: JSONObject?): Set<String> =
     user?.optJSONArray("permissions")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
 
 @Composable
-private fun Field(label: String, value: String, onChange: (String) -> Unit, secret: Boolean = false, type: KeyboardType = KeyboardType.Text) {
+private fun Field(label: String, value: String, onChange: (String) -> Unit, secret: Boolean = false, type: KeyboardType = KeyboardType.Text, placeholder: Boolean = false) {
     var show by remember { mutableStateOf(false) }
     OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+        value = value, onValueChange = onChange, singleLine = true, shape = RoundedCornerShape(12.dp),
+        label = if (placeholder) null else {
+            { Text(label) }
+        },
+        placeholder = if (placeholder && label.isNotEmpty()) {
+            { Text(label) }
+        } else null,
         modifier = Modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else type),
         visualTransformation = if (secret && !show) PasswordVisualTransformation() else VisualTransformation.None,
@@ -173,40 +185,54 @@ private fun Page(content: @Composable () -> Unit) {
 
 @Composable
 private fun Wide(text: String, busy: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+    Button(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) {
         if (busy) CircularProgressIndicator(Modifier.height(22.dp), color = Color.White, strokeWidth = 2.dp) else Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun LoginScreen(onDone: (String, String, JSONObject) -> Unit, onSite: () -> Unit) {
+private fun LoginScreen(onDone: (String, String, JSONObject) -> Unit, onSite: () -> Unit, onForgot: () -> Unit) {
+    val lk = LocalLk.current
     var login by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Page {
-        Spacer(Modifier.height(24.dp))
-        Text("XZM TEAM", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("আপনার মোবাইল নম্বর বা ইমেইল আর পাসওয়ার্ড দিয়ে লগইন করুন।", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f))
-        Field("মোবাইল / ইমেইল", login, { login = it }, type = KeyboardType.Email)
-        Field("পাসওয়ার্ড", password, { password = it }, secret = true)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Wide("লগইন", busy, enabled = login.isNotBlank() && password.isNotBlank()) {
-            busy = true; error = null
-            scope.launch {
-                runCatching { Api.login(login.trim(), password) }
-                    .onSuccess { result ->
-                        Api.clearWebSession()   // the site's pages follow whoever signs in here, never an earlier person
-                        Api.webLogin(login.trim(), password)
-                        onDone(login.trim(), password, result)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
+        // The login page of the site: the hub's counter, and the card over its foot.
+        Image(painterResource(R.drawable.front_tall), null, Modifier.fillMaxWidth().aspectRatio(1170f / 877f), contentScale = ContentScale.Crop)
+        Box13(Modifier.padding(horizontal = 16.dp).offset(y = (-34).dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Image(painterResource(R.drawable.logo), null, Modifier.size(52.dp))
+                    Column {
+                        Text("XZM TEAM", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = lk.ink)
+                        Text("কর্মীদের লগইন", color = lk.muted)
                     }
-                    .onFailure { error = it.message }
-                busy = false
+                }
+                Text("মোবাইল নম্বর অথবা ইমেইল", fontWeight = FontWeight.Bold, color = lk.ink)
+                Field("01XXXXXXXXX", login, { login = it }, type = KeyboardType.Email, placeholder = true)
+                Text("পাসওয়ার্ড", fontWeight = FontWeight.Bold, color = lk.ink)
+                Field("", password, { password = it }, secret = true, placeholder = true)
+                error?.let { Text(it, color = lk.bad) }
+                MainButton(if (busy) "লগইন হচ্ছে…" else "লগইন  ›", enabled = !busy && login.isNotBlank() && password.isNotBlank()) {
+                    busy = true; error = null
+                    scope.launch {
+                        runCatching { Api.login(login.trim(), password) }
+                            .onSuccess { result ->
+                                Api.clearWebSession()   // the site's pages follow whoever signs in here, never an earlier person
+                                Api.webLogin(login.trim(), password)
+                                onDone(login.trim(), password, result)
+                            }
+                            .onFailure { error = it.message }
+                        busy = false
+                    }
+                }
+                TextButton(onClick = onForgot, modifier = Modifier.fillMaxWidth()) { Text("পাসওয়ার্ড ভুলে গেছেন?", color = lk.deep, fontWeight = FontWeight.Bold) }
             }
         }
-        TextButton(onClick = onSite, modifier = Modifier.fillMaxWidth()) { Text("লগইন ছাড়া সাইটের পাতায় যান") }
-        Text("পাসওয়ার্ড ভুলে গেলে সাইটের লগইন পাতা থেকে নতুন কোড চাইতে পারেন।", fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .6f))
+        TextButton(onClick = onSite, modifier = Modifier.fillMaxWidth().offset(y = (-24).dp)) { Text("লগইন ছাড়া সাইটের পাতায় যান", color = lk.muted) }
+        Text("XZM TEAM ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth().padding(bottom = 16.dp), color = lk.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -240,73 +266,54 @@ private fun PasswordScreen(forced: Boolean, current: String, token: String, onDo
 
 @Composable
 private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit) {
-    Page {
-        Text("XZM TEAM", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(user?.optString("name").orEmpty().ifBlank { "স্বাগতম" }, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                val where = listOfNotNull(
-                    user?.optString("role_label")?.takeIf { it.isNotBlank() },
-                    user?.optJSONObject("hub")?.optString("name") ?: user?.optJSONObject("zone")?.optString("name"),
-                ).joinToString(" · ")
-                if (where.isNotBlank()) Text(where, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f))
-            }
-        }
-        update?.takeIf { it.newer }?.let { u ->
-            Card(Modifier.fillMaxWidth().clickable { onUpdate(u) }, colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6))) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("নতুন সংস্করণ ${u.version} এসেছে। চাপ দিয়ে নামান।", Modifier.weight(1f), color = Color(0xFF5B4300))
+    val lk = LocalLk.current
+    val perms = perms(user)
+    val hub = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() }
+    val zone = user?.optJSONObject("zone")?.optString("name")?.takeIf { it.isNotBlank() }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // partials/home-top: the counter, and the plate with whose place this is.
+        Image(painterResource(R.drawable.front_wide), null, Modifier.fillMaxWidth().aspectRatio(1170f / 608f), contentScale = ContentScale.Crop)
+        Box13(Modifier.padding(horizontal = 14.dp).offset(y = (-34).dp)) {
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp)) { Pic(if (hub != null) R.drawable.b_hub else R.drawable.b_tower) }
+                Column(Modifier.weight(1f).padding(horizontal = 9.dp, vertical = 6.dp)) {
+                    Text(listOfNotNull(user?.optString("name"), user?.optString("role_label")).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 13.5.sp, color = lk.muted, maxLines = 1)
+                    Text(hub ?: zone?.let { "$it জোন" } ?: "XZM TEAM", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = lk.ink, lineHeight = 25.sp)
+                }
+                Box(Modifier.fillMaxHeight().background(lk.deep).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                    Text(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")).let(::bn), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        val perms = perms(user)
-        if ("day_sheet.manage" in perms) {
-            Card(
-                Modifier.fillMaxWidth().clickable { onOpen("day") },
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0B5A2C)),
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("দিনের হিসাব", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("রিপোর্ট, ক্যাশ পেমেন্ট, ব্যাংক জমা আর জমা দেওয়া", color = Color.White.copy(alpha = .85f))
+        Column(Modifier.padding(horizontal = 14.dp).offset(y = (-22).dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            update?.takeIf { it.newer }?.let { u ->
+                Box13(onClick = { onUpdate(u) }, color = lk.ask, line = lk.askLine) {
+                    Text("নতুন সংস্করণ ${u.version} এসেছে। চাপ দিয়ে নামান।", Modifier.padding(14.dp), color = lk.warn, fontWeight = FontWeight.Medium)
                 }
             }
-        }
-        if (user?.optString("role") == "rider") {
-            Card(Modifier.fillMaxWidth().clickable { onOpen("route") }, colors = CardDefaults.cardColors(containerColor = Color(0xFF0B5A2C))) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("আজকের রুট", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("আজকের এলাকা ক্রম ধরে, Google Maps-এ রাস্তা", color = Color.White.copy(alpha = .85f))
-                }
+            val today = buildList {
+                if ("day_sheet.manage" in perms) add(TileItem("দিনের হিসাব", R.drawable.o_report, "Daily Accounts") { onOpen("day") })
+                if (user?.optString("role") == "rider") add(TileItem("আমার রুট", R.drawable.o_mapboard, "আজকের এলাকা") { onOpen("route") })
+                add(TileItem("সব কাজ", R.drawable.o_desk, "সাইটের হোম") { onOpen("/dashboard") })
             }
-        }
-        val people = buildList {
-            if ("employees.view" in perms) add("staff" to "কর্মী")
-            if ("exits.request" in perms || "exits.approve" in perms) add("exits" to "চাকরি ছাড়া")
-            if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add("demands" to "লোক চাই")
-        }
-        if (people.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                people.forEach { (key, name) ->
-                    Card(Modifier.weight(1f).height(64.dp).clickable { onOpen("people:$key") }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(name, fontWeight = FontWeight.Bold) }
-                    }
-                }
+            Tiles("আজকের কাজ", today)
+            val people = buildList {
+                if ("employees.view" in perms) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
+                if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
+                if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
             }
+            if (people.isNotEmpty()) Tiles("কর্মী", people)
+            Tiles("আমার", listOf(
+                TileItem("পাসওয়ার্ড বদলান", R.drawable.o_shield, onClick = onPassword),
+                TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut),
+            ))
+            Text("XZM TEAM ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth(), fontSize = 12.sp, color = lk.muted, textAlign = TextAlign.Center)
         }
-        Card(
-            Modifier.fillMaxWidth().clickable { onOpen("/dashboard") },
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
-        ) {
-            Column(Modifier.padding(20.dp)) {
-                Text("কাজের পাতা খুলুন", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("হিসাব, কর্মী, নিয়োগ আর সব কাজ", color = Color.White.copy(alpha = .85f))
-            }
-        }
-        OutlinedButton(onClick = onPassword, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("পাসওয়ার্ড বদলান") }
-        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().height(48.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("লগআউট") }
-        Text("সংস্করণ ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .5f))
     }
 }
+
+/** Bangla digits, as the site writes numbers. */
+fun bn(s: String) = s.map { if (it in '0'..'9') '০' + (it - '0') else it }.joinToString("")
 
 @Composable
 private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
