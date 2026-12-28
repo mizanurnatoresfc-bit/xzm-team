@@ -102,6 +102,10 @@ object Api {
             }
         }
 
+    suspend fun get(token: String, path: String) = call("GET", path, token = token)
+
+    suspend fun post(token: String, path: String, body: JSONObject = JSONObject()) = call("POST", path, body, token)
+
     suspend fun day(token: String, hub: Int?, day: String?): JSONObject =
         call("GET", "/day" + listOfNotNull(hub?.let { "hub=$it" }, day?.let { "day=$it" }).joinToString("&").let { if (it.isEmpty()) "" else "?$it" }, token = token)
             .getJSONObject("data")

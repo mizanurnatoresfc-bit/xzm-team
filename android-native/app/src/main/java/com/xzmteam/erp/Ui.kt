@@ -64,6 +64,7 @@ private sealed interface Screen {
     data object Home : Screen
     data class Site(val path: String, val back: Screen = Home) : Screen
     data object Day : Screen
+    data class People(val start: String) : Screen
 }
 
 @Composable
@@ -122,12 +123,13 @@ fun XzmApp(host: MainActivity) {
                 Screen.Home -> HomeScreen(
                     user = user,
                     update = update,
-                    onOpen = { screen = if (it == "day") Screen.Day else Screen.Site(it) },
+                    onOpen = { screen = when { it == "day" -> Screen.Day; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> Screen.Site(it) } },
                     onPassword = { screen = Screen.Password(false) },
                     onSignOut = ::signOut,
                     onUpdate = { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
                 )
                 is Screen.Site -> SiteScreen(host, s.path, onHome = { screen = if (session.token == null) Screen.Login else s.back })
+                is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
             }
             update?.takeIf { it.required }?.let {
@@ -141,6 +143,9 @@ fun XzmApp(host: MainActivity) {
         }
     }
 }
+
+fun perms(user: JSONObject?): Set<String> =
+    user?.optJSONArray("permissions")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
 
 @Composable
 private fun Field(label: String, value: String, onChange: (String) -> Unit, secret: Boolean = false, type: KeyboardType = KeyboardType.Text) {
@@ -252,8 +257,8 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
                 }
             }
         }
-        val perms = user?.optJSONArray("permissions")
-        if (perms != null && (0 until perms.length()).any { perms.optString(it) == "day_sheet.manage" }) {
+        val perms = perms(user)
+        if ("day_sheet.manage" in perms) {
             Card(
                 Modifier.fillMaxWidth().clickable { onOpen("day") },
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0B5A2C)),
@@ -261,6 +266,20 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
                 Column(Modifier.padding(20.dp)) {
                     Text("দিনের হিসাব", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text("রিপোর্ট, ক্যাশ পেমেন্ট, ব্যাংক জমা আর জমা দেওয়া", color = Color.White.copy(alpha = .85f))
+                }
+            }
+        }
+        val people = buildList {
+            if ("employees.view" in perms) add("staff" to "কর্মী")
+            if ("exits.request" in perms || "exits.approve" in perms) add("exits" to "চাকরি ছাড়া")
+            if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add("demands" to "লোক চাই")
+        }
+        if (people.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                people.forEach { (key, name) ->
+                    Card(Modifier.weight(1f).height(64.dp).clickable { onOpen("people:$key") }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(name, fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
         }
