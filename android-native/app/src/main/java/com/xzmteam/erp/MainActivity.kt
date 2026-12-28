@@ -1,5 +1,6 @@
 package com.xzmteam.erp
 
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -70,7 +71,7 @@ class MainActivity : ComponentActivity() {
     @Volatile var ready = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val splash = androidx.core.splashscreen.SplashScreen.installSplashScreen(this)
+        val splash = installSplashScreen()
         val started = System.currentTimeMillis()
         splash.setKeepOnScreenCondition { !ready && System.currentTimeMillis() - started < 3000 }
         super.onCreate(savedInstanceState)
