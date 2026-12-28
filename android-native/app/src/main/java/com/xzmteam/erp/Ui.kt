@@ -74,6 +74,7 @@ private sealed interface Screen {
     data object Day : Screen
     data class People(val start: String) : Screen
     data object Route : Screen
+    data object News : Screen
 }
 
 @Composable
@@ -89,12 +90,23 @@ fun XzmApp(host: MainActivity) {
         fun signOut() {
             val token = session.token
             session.clear()
+            Notices.forget(host)
             Api.clearWebSession()
             user = null
             screen = Screen.Login
             if (token != null) scope.launch { Api.logout(token) }
         }
 
+        // A tapped notification opens its page.
+        LaunchedEffect(host.openUrl) {
+            host.openUrl?.let { url -> host.site.forget(); screen = Screen.Site(url, if (session.token != null) Screen.Home else Screen.Login); host.openUrl = null }
+        }
+        LaunchedEffect(screen == Screen.Home) {
+            if (screen == Screen.Home) {
+                host.askNotifications()
+                session.token?.let { t -> runCatching { Notices.check(host, t) } }
+            }
+        }
         LaunchedEffect(Unit) {
             update = Api.update()
             val token = session.token ?: return@LaunchedEffect
@@ -130,7 +142,7 @@ fun XzmApp(host: MainActivity) {
                 Screen.Home -> HomeScreen(
                     user = user,
                     update = update,
-                    onOpen = { screen = when { it == "day" -> Screen.Day; it == "route" -> Screen.Route; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> Screen.Site(it) } },
+                    onOpen = { screen = when { it == "day" -> Screen.Day; it == "route" -> Screen.Route; it == "news" -> Screen.News; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> Screen.Site(it) } },
                     onPassword = { screen = Screen.Password(false) },
                     onSignOut = ::signOut,
                     onUpdate = { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
@@ -138,6 +150,7 @@ fun XzmApp(host: MainActivity) {
                 is Screen.Site -> SiteScreen(host, s.path, onHome = { screen = if (session.token == null) Screen.Login else s.back })
                 is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+                Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
             }
             update?.takeIf { it.required }?.let {
@@ -304,6 +317,7 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
             }
             if (people.isNotEmpty()) Tiles("কর্মী", people)
             Tiles("আমার", listOf(
+                TileItem("খবর", R.drawable.o_megaphone, "নোটিফিকেশন") { onOpen("news") },
                 TileItem("পাসওয়ার্ড বদলান", R.drawable.o_shield, onClick = onPassword),
                 TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut),
             ))

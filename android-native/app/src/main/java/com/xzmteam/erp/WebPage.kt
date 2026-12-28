@@ -20,6 +20,14 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 
+/** navigator.share and links that save a file made in the page (blob:, data:), handed to the app. */
+private const val HELPER = """(function(){if(window.__xzm||!window.XzmApp)return;window.__xzm=1;
+function b64(b){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'')};r.onerror=no;r.readAsDataURL(b)})}
+navigator.canShare=function(){return true};
+navigator.share=function(d){d=d||{};var fs=Array.prototype.slice.call(d.files||[]);return Promise.all(fs.map(function(f){return b64(f).then(function(x){return{name:f.name||'picture.png',type:f.type||'image/png',data:x}})})).then(function(files){XzmApp.share(JSON.stringify({text:d.text||'',title:d.title||'',url:d.url||'',files:files}))})};
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;if(!a)return;var h=a.href||'';if(h.indexOf('blob:')!==0&&h.indexOf('data:')!==0)return;e.preventDefault();fetch(h).then(function(r){return r.blob()}).then(function(b){return b64(b).then(function(x){XzmApp.save(a.getAttribute('download')||'file',b.type||'application/octet-stream',x)})})},true);
+})();"""
+
 /** The pages that are not native yet: the site itself, signed in with the same cookies. */
 @SuppressLint("SetJavaScriptEnabled")
 class SitePage(private val host: MainActivity) {
@@ -39,6 +47,10 @@ class SitePage(private val host: MainActivity) {
         settings.userAgentString = settings.userAgentString + " XZMTeamApp/" + BuildConfig.VERSION_NAME
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+        addJavascriptInterface(Bridge(), "XzmApp")
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, HELPER, setOf("https://xzmteam.com", "https://*.xzmteam.com"))
+        }
         webViewClient = Client()
         webChromeClient = Chrome()
         setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
@@ -67,6 +79,7 @@ class SitePage(private val host: MainActivity) {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onState(true, false)
         override fun onPageFinished(view: WebView, url: String?) {
             CookieManager.getInstance().flush()
+            if (url != null && isSite(Uri.parse(url))) view.evaluateJavascript(HELPER, null)   // older WebViews: after the page
             onState(false, false)
         }
 
@@ -86,6 +99,15 @@ class SitePage(private val host: MainActivity) {
             if (!ours) return callback.invoke(origin, false, false)
             host.askLocation { granted -> callback.invoke(origin, granted, false) }
         }
+    }
+
+    /** What the site's pages ask of the phone that a WebView cannot do itself: the share sheet, and saving files they made. */
+    private inner class Bridge {
+        @android.webkit.JavascriptInterface
+        fun share(json: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.shareFiles(json) }
+
+        @android.webkit.JavascriptInterface
+        fun save(name: String, mime: String, b64: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.saveFile(name, mime, b64) }
     }
 
     private fun download(url: String, agent: String, disposition: String?, mime: String?) {

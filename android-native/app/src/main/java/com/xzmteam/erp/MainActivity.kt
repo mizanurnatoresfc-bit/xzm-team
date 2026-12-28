@@ -12,6 +12,8 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -68,7 +70,68 @@ class MainActivity : ComponentActivity() {
         site = SitePage(this)
         Api.init(this)
         Api.passCheck = ::passCheck
+        Notices.setUp(this)
+        openUrl = intent?.getStringExtra("open")
         setContent { XzmApp(this) }
+    }
+
+    /** A notification that was tapped: the page it is about. */
+    var openUrl by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("open")?.let { openUrl = it }
+    }
+
+    /** Android 13 and later ask once whether the app may show notifications. */
+    fun askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) {
+            afterPermission = { }
+            permissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        }
+    }
+
+    /** The site's "গ্রুপে পাঠান": its pictures and text to the phone's share sheet (WhatsApp and the rest). */
+    fun shareFiles(json: String) {
+        runCatching {
+            val d = org.json.JSONObject(json)
+            val dir = File(cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+            val files = d.optJSONArray("files")
+            val uris = ArrayList<Uri>()
+            for (i in 0 until (files?.length() ?: 0)) {
+                val f = files!!.getJSONObject(i)
+                val name = f.optString("name").replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "picture-$i.png" }
+                val out = File(dir, "${i}-$name")
+                out.writeBytes(android.util.Base64.decode(f.optString("data"), android.util.Base64.DEFAULT))
+                uris += FileProvider.getUriForFile(this, "$packageName.files", out)
+            }
+            val text = listOf(d.optString("text"), d.optString("url")).filter { it.isNotBlank() }.joinToString("\n")
+            val send = if (uris.size > 1) Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            else Intent(Intent.ACTION_SEND).apply { uris.firstOrNull()?.let { putExtra(Intent.EXTRA_STREAM, it) } }
+            send.type = if (uris.isEmpty()) "text/plain" else "image/*"
+            if (text.isNotBlank()) send.putExtra(Intent.EXTRA_TEXT, text)
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, "পাঠান"))
+        }.onFailure { android.widget.Toast.makeText(this, "পাঠানো গেল না।", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    /** A file the page made itself (a picture, a paper): into Downloads. */
+    fun saveFile(name: String, mime: String, b64: String) {
+        runCatching {
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            val clean = name.replace(Regex("[\\/:*?\"<>|]"), "_").ifBlank { "file" }
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, clean)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                }
+                val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
+                contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+            } else {
+                File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), clean).writeBytes(bytes)
+            }
+            android.widget.Toast.makeText(this, "সেভ হয়েছে: $clean (Download)", android.widget.Toast.LENGTH_LONG).show()
+        }.onFailure { android.widget.Toast.makeText(this, "সেভ করা গেল না।", android.widget.Toast.LENGTH_SHORT).show() }
     }
 
     override fun onPause() {
