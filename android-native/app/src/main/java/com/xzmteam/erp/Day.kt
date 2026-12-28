@@ -61,7 +61,7 @@ fun taka(x: Double): String {
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
 /** Which part of the day is open at the foot of the screen. */
-private enum class Part { None, Reports, Cash, Deposit, Send }
+private enum class Part { None, Reports, Cash, Deposit, Send, Staff }
 
 /**
  * "দিনের হিসাব" of one's own hub: the day's sums, what is missing, and the work done most often (reports, cash payments,
@@ -165,6 +165,7 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                     "cash" -> can.optBoolean("write") || can.optBoolean("ask")
                     "bank" -> can.optBoolean("write")
                     "sheet" -> can.optBoolean("send") || sent
+                    "staff" -> can.optBoolean("write") && (data.optJSONArray("people")?.length() ?: 0) > 0
                     else -> false
                 }
                 Stop(s, next = data.optString("next") == key) {
@@ -173,6 +174,7 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                         native && key == "cash" -> part = Part.Cash
                         native && key == "bank" -> part = Part.Deposit
                         native && key == "sheet" -> part = Part.Send
+                        native && key == "staff" -> part = Part.Staff
                         key == "costs" && can.optBoolean("expenses") -> onExpense(hub, day)
                         else -> onSite(s.getString("web"))
                     }
@@ -201,6 +203,9 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                         onGo = { way -> go("POST", "going", mapOf("way" to way, "request_id" to UUID.randomUUID().toString())) },
                         onDone = { id, fields, photo -> go("POST", "trips/$id/done", fields, photo, photoField = "files[]") },
                         onCancel = { id -> go("DELETE", "trips/$id", emptyMap()) })
+                    Part.Staff -> StaffBill(host, data.getJSONArray("people").objects(), busy,
+                        onSend = { fields, photo -> go("POST", "staff", fields + ("kind" to "transport") + ("request_id" to UUID.randomUUID().toString()), photo) { part = Part.None } },
+                        onSite = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "staff" }.getString("web")) })
                     Part.Send -> SendDay(data, busy, onSend = { note -> go("POST", "send", if (note.isBlank()) emptyMap() else mapOf("note" to note)) },
                         onShare = { text -> host.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "গ্রুপে পাঠান")) },
                         onPicture = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "sheet" }.getString("web")) })
@@ -382,3 +387,32 @@ private fun SendDay(d: JSONObject, busy: Boolean, onSend: (String) -> Unit, onSh
         }
     }
 }
+
+/** "স্টাফের বিল": a Transport bill of one of the hub's people, with the slip if there is one. Khoraki stays on the site's page. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun StaffBill(host: MainActivity, people: List<JSONObject>, busy: Boolean, onSend: (Map<String, String>, File?) -> Unit, onSite: () -> Unit) {
+    var who by remember { mutableStateOf<JSONObject?>(null) }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var photo by remember { mutableStateOf<File?>(null) }
+    var open by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("স্টাফের Transport বিল", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        androidx.compose.material3.ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+            OutlinedTextField(who?.let { it.getString("name") + " · " + it.optString("post") } ?: "", {}, readOnly = true, label = { Text("কার বিল") },
+                trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(open) },
+                modifier = Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable))
+            ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                people.forEach { p -> androidx.compose.material3.DropdownMenuItem(text = { Text(p.getString("name") + " · " + p.optString("post")) }, onClick = { who = p; open = false }) }
+            }
+        }
+        OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("টাকা") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("কারণ (কোথা থেকে কোথায়)") }, singleLine = true)
+        OutlinedButton(onClick = { host.pickPhoto { photo = it } }, Modifier.fillMaxWidth()) { Text(if (photo == null) "রসিদের ছবি (থাকলে)" else "ছবি নেওয়া হয়েছে ✓ (বদলাতে চাপুন)") }
+        Button(onClick = { who?.let { onSend(mapOf("employee_id" to "${it.getInt("id")}", "bill_amount" to amount, "bill_note" to note), photo) } },
+            enabled = !busy && who != null && amount.isNotBlank(), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("বিল জমা দিন") }
+        TextButton(onClick = onSite) { Text("খোরাকি আর ড্রাইভার-হেল্পারের বিল (সাইটে)") }
+    }
+}
+
