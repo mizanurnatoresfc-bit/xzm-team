@@ -20,6 +20,8 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only to keep the signed APK on the branch native-apk, for the hosting
     timeout-minutes: 40
     defaults:
       run:
@@ -82,3 +84,19 @@ jobs:
           name: XZM-TEAM-native-apk
           path: XZM-TEAM.apk
           retention-days: 30
+
+      # The signed APK on a branch of its own, so it can be taken to the hosting without the artifact store.
+      # A signed APK is no secret: it is what the staff download. The key itself never leaves the step above.
+      - name: Keep a copy on the branch native-apk
+        if: github.ref == 'refs/heads/native-app'
+        working-directory: ${{ runner.temp }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          rm -rf out && mkdir out && cd out
+          git init -q -b native-apk
+          cp "$GITHUB_WORKSPACE/XZM-TEAM.apk" .
+          printf '{"build":%s,"version":"2.0.%s","sha256":"%s","commit":"%s"}\n' "$XZM_VERSION_CODE" "$XZM_VERSION_CODE" "$(sha256sum XZM-TEAM.apk | cut -d' ' -f1)" "$GITHUB_SHA" > apk.json
+          git add XZM-TEAM.apk apk.json
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Native APK build $XZM_VERSION_CODE"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" native-apk
