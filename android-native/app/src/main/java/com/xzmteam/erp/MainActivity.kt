@@ -66,12 +66,35 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         session = Session(this)
         site = SitePage(this)
+        Api.init(this)
+        Api.passCheck = ::passCheck
         setContent { XzmApp(this) }
     }
 
     override fun onPause() {
         super.onPause()
         android.webkit.CookieManager.getInstance().flush()
+    }
+
+    /** A hidden page of the site, loaded until it has passed the hosting's check (15 seconds at most). */
+    private suspend fun passCheck() {
+        val page = android.webkit.WebView(this)
+        page.settings.javaScriptEnabled = true
+        page.settings.domStorageEnabled = true
+        page.settings.userAgentString = page.settings.userAgentString + " XZMTeamApp/" + BuildConfig.VERSION_NAME
+        kotlinx.coroutines.withTimeoutOrNull(15_000) {
+            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { done ->
+                page.webViewClient = object : android.webkit.WebViewClient() {
+                    override fun onPageFinished(view: android.webkit.WebView, url: String?) {
+                        // The check's own page is titled "One moment, please..."; the site's has its own title.
+                        if (view.title?.contains("moment", true) != true && done.isActive) done.resumeWith(Result.success(Unit))
+                    }
+                }
+                page.loadUrl(BuildConfig.SITE + "/login")
+            }
+        }
+        android.webkit.CookieManager.getInstance().flush()
+        page.destroy()
     }
 
     private fun has(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

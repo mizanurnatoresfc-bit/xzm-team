@@ -40,7 +40,18 @@ private object WebViewCookies : CookieJar {
 object Api {
     private val site = BuildConfig.SITE
     private val json = "application/json; charset=utf-8".toMediaType()
-    private val agent = "XZMTeamApp/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})"
+    /** The phone's own browser name, so the hosting's check that a browser passed also lets these calls through. */
+    private var agent = "XZMTeamApp/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})"
+
+    /** Opens the site once in a hidden page, which passes the hosting's "One moment, please" check and keeps its cookie. */
+    var passCheck: (suspend () -> Unit)? = null
+
+    fun init(context: android.content.Context) {
+        agent = runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault(agent) + " XZMTeamApp/" + BuildConfig.VERSION_NAME
+    }
+
+    /** The hosting answered with its own page instead of the site's JSON. */
+    private fun isCheck(code: Int, type: String?, text: String) = type?.contains("html") == true && (code == 200 || code == 403 || code == 409 || code == 503) && text.trimStart().startsWith("<")
 
     // Slow mobile data: wait long enough for a 2G page, but never hang for ever.
     private val http = OkHttpClient.Builder()
@@ -51,7 +62,7 @@ object Api {
         .build()
     private val noRedirect = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
-    private suspend fun call(method: String, path: String, body: JSONObject? = null, token: String? = null): JSONObject =
+    private suspend fun call(method: String, path: String, body: JSONObject? = null, token: String? = null, again: Boolean = true): JSONObject =
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url("$site/api/v1$path")
                 .header("Accept", "application/json")
@@ -60,10 +71,13 @@ object Api {
                 .method(method, body?.toString()?.toRequestBody(json) ?: if (method == "GET") null else "{}".toRequestBody(json))
                 .build()
             try {
-                http.newCall(req).execute().use { res ->
-                    val text = res.body?.string().orEmpty()
-                    answer(res.code, res.isSuccessful, text)
+                val (code, ok, type, text) = http.newCall(req).execute().use { res -> Quad(res.code, res.isSuccessful, res.header("Content-Type"), res.body?.string().orEmpty()) }
+                if (isCheck(code, type, text)) {
+                    if (!again || passCheck == null) throw ApiError("সাইটের নিরাপত্তা যাচাই চলছে। একটু পরে আবার চেষ্টা করুন।")
+                    withContext(Dispatchers.Main) { passCheck?.invoke() }
+                    return@withContext call(method, path, body, token, false)
                 }
+                answer(code, ok, text)
             } catch (e: IOException) {
                 throw ApiError("ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। নেট চালু করে আবার চেষ্টা করুন।")
             }
@@ -82,7 +96,7 @@ object Api {
     }
 
     /** A form to one of the day's own pages, with a photo if there is one; the page's own words come back. */
-    suspend fun send(method: String, path: String, token: String, fields: Map<String, String>, photo: java.io.File? = null, photoField: String = "slip"): JSONObject =
+    suspend fun send(method: String, path: String, token: String, fields: Map<String, String>, photo: java.io.File? = null, photoField: String = "slip", again: Boolean = true): JSONObject =
         withContext(Dispatchers.IO) {
             val body = if (photo != null) {
                 okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM).apply {
@@ -96,7 +110,13 @@ object Api {
                 .header("Accept", "application/json").header("User-Agent", agent).header("Authorization", "Bearer $token")
                 .method(method, if (method == "DELETE" && fields.isEmpty()) null else body).build()
             try {
-                http.newCall(req).execute().use { res -> answer(res.code, res.isSuccessful, res.body?.string().orEmpty()) }
+                val (code, ok, type, text) = http.newCall(req).execute().use { res -> Quad(res.code, res.isSuccessful, res.header("Content-Type"), res.body?.string().orEmpty()) }
+                if (isCheck(code, type, text)) {
+                    if (!again || passCheck == null) throw ApiError("সাইটের নিরাপত্তা যাচাই চলছে। একটু পরে আবার চেষ্টা করুন।")
+                    withContext(Dispatchers.Main) { passCheck?.invoke() }
+                    return@withContext send(method, path, token, fields, photo, photoField, false)
+                }
+                answer(code, ok, text)
             } catch (e: IOException) {
                 throw ApiError("ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। নেট চালু করে আবার চেষ্টা করুন।")
             }
@@ -134,8 +154,12 @@ object Api {
      */
     suspend fun webLogin(login: String, password: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val page = http.newCall(Request.Builder().url("$site/login").header("User-Agent", agent).build()).execute()
-                .use { it.body?.string().orEmpty() }
+            val get = { http.newCall(Request.Builder().url("$site/login").header("User-Agent", agent).build()).execute().use { it.body?.string().orEmpty() } }
+            var page = get()
+            if (!page.contains("_token") && passCheck != null) {   // the hosting's check stood in front of the page
+                withContext(Dispatchers.Main) { passCheck?.invoke() }
+                page = get()
+            }
             val csrf = Regex("name=\"_token\"\\s+value=\"([^\"]+)\"").find(page)?.groupValues?.get(1)
                 ?: Regex("name=\"csrf-token\"\\s+content=\"([^\"]+)\"").find(page)?.groupValues?.get(1)
                 ?: return@runCatching false
@@ -167,6 +191,8 @@ object Api {
         }.getOrNull()
     }
 }
+
+private data class Quad(val code: Int, val ok: Boolean, val type: String?, val text: String)
 
 data class Update(val build: Int, val version: String, val url: String, val minimum: Int) {
     val newer get() = build > BuildConfig.VERSION_CODE
