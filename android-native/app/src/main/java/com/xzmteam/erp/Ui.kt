@@ -104,6 +104,8 @@ fun XzmApp(host: MainActivity) {
             val token = session.token
             host.stopTrack()
             session.clear()
+            Shortcuts.update(host, null)
+            host.getSharedPreferences("last", android.content.Context.MODE_PRIVATE).edit().clear().apply()
             Notices.forget(host)
             Api.clearWebSession()
             user = null
@@ -133,7 +135,7 @@ fun XzmApp(host: MainActivity) {
             update = Api.update(test = session.user?.optString("role") == "super_admin")
             val token = session.token ?: return@LaunchedEffect
             runCatching { Api.me(token) }
-                .onSuccess { me -> (me.optJSONObject("data") ?: me).let { session.saveUser(it); user = it } }
+                .onSuccess { me -> (me.optJSONObject("data") ?: me).let { session.saveUser(it); user = it; Shortcuts.update(host, it) } }
                 .onFailure { if ((it as? ApiError)?.status == 401 || (it as? ApiError)?.code == "account_blocked") signOut() }
         }
 
@@ -145,6 +147,7 @@ fun XzmApp(host: MainActivity) {
                         val u = result.getJSONObject("user")
                         session.save(result.getString("token"), u)
                         user = u
+                        Shortcuts.update(host, u)
                         host.site.forget()
                         host.startTrack()
                         screen = Screen.Site(HOME)   // a first-login code is changed on the site's own page, as before
@@ -405,6 +408,15 @@ private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
     }
     LaunchedEffect(path) { if (page.asked != path) { page.asked = path; page.open(path) } }
     BackHandler { if (page.view.canGoBack()) page.view.goBack() else onHome() }
+    // Back online: the page comes back by itself.
+    DisposableEffect(offline) {
+        val cm = host.getSystemService(android.net.ConnectivityManager::class.java)
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) { host.runOnUiThread { if (offline) { offline = false; page.view.reload() } } }
+        }
+        if (offline && cm != null) runCatching { cm.registerDefaultNetworkCallback(cb) }
+        onDispose { if (offline && cm != null) runCatching { cm.unregisterNetworkCallback(cb) } }
+    }
     Column(Modifier.fillMaxSize()) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) else Spacer(Modifier.height(2.dp))
         Box(Modifier.weight(1f)) {

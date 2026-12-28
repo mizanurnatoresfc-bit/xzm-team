@@ -101,7 +101,7 @@ class SitePage(private val host: MainActivity) {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onState(true, false)
         override fun onPageFinished(view: WebView, url: String?) {
             CookieManager.getInstance().flush()
-            if (url != null && isSite(Uri.parse(url))) { view.evaluateJavascript(HELPER, null); view.evaluateJavascript(FEEL, null) }   // older WebViews: after the page
+            if (url != null && isSite(Uri.parse(url))) { view.evaluateJavascript(HELPER, null); view.evaluateJavascript(FEEL, null); host.keepPage(url) }   // older WebViews: after the page
             onState(false, false)
         }
 
@@ -146,8 +146,8 @@ class SitePage(private val host: MainActivity) {
     private fun download(url: String, agent: String, disposition: String?, mime: String?) {
         val uri = Uri.parse(url)
         if (!isSite(uri)) return
-        if (url.contains("/download/") && url.endsWith(".apk")) {   // the app's own update goes through the phone's browser, which can install it
-            host.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (url.contains("/download/") && url.endsWith(".apk")) {   // the app's own update: downloaded and installed from inside the app
+            host.installFrom(url)
             return
         }
         val name = URLUtil.guessFileName(url, disposition, mime)

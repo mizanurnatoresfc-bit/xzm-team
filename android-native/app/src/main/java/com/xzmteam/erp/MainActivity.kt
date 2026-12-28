@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         Api.init(this)
         Api.passCheck = ::passCheck
         Notices.setUp(this)
-        openUrl = intent?.getStringExtra("open")
+        openUrl = intent?.let(::pageOf) ?: lastPage()
         setContent { XzmApp(this) }
     }
 
@@ -157,7 +157,41 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra("open")?.let { openUrl = it }
+        pageOf(intent)?.let { openUrl = it }
+    }
+
+    /** The page a notification, an icon shortcut or a xzmteam.com link (from WhatsApp, SMS, mail) asks for. */
+    private fun pageOf(intent: Intent): String? {
+        intent.getStringExtra("open")?.let { return it }
+        val u = intent.data ?: return null
+        if (intent.action != Intent.ACTION_VIEW || u.scheme != "https" || (u.host != "xzmteam.com" && u.host?.endsWith(".xzmteam.com") != true)) return null
+        return (u.encodedPath ?: "/").ifEmpty { "/" } + (u.encodedQuery?.let { "?$it" } ?: "")
+    }
+
+    /** Opening the app again soon after: the page the person was on (within 12 hours, signed in). */
+    private fun lastPage(): String? {
+        if (session.token == null) return null
+        val p = getSharedPreferences("last", MODE_PRIVATE)
+        if (System.currentTimeMillis() - p.getLong("at", 0) > 12 * 3600_000L) return null
+        return p.getString("page", null)?.takeIf { it != HOME }
+    }
+
+    /** An APK link on the site (get-app): the same in-app download and install as the update bar. */
+    fun installFrom(url: String) {
+        if (!Installer.mayInstall(this)) { Installer.askPermission(this); return }
+        android.widget.Toast.makeText(this, "নতুন সংস্করণ নামছে…", android.widget.Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val apk = Installer.download(this@MainActivity, Update(0, "", url, 0)) {}
+            if (apk == null) android.widget.Toast.makeText(this@MainActivity, "নামানো যায়নি। নেট দেখে আবার চেষ্টা করুন।", android.widget.Toast.LENGTH_LONG).show()
+            else Installer.install(this@MainActivity, apk)
+        }
+    }
+
+    fun keepPage(url: String) {
+        val u = Uri.parse(url)
+        val path = u.encodedPath ?: return
+        if (listOf("/login", "/logout", "/password", "/get-app", "/download").any { path.startsWith(it) }) return
+        getSharedPreferences("last", MODE_PRIVATE).edit().putString("page", path + (u.encodedQuery?.let { "?$it" } ?: "")).putLong("at", System.currentTimeMillis()).apply()
     }
 
     /** Android 13 and later ask once whether the app may show notifications. */
