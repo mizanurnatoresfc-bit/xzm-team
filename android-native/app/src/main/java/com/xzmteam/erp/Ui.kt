@@ -120,6 +120,7 @@ fun XzmApp(host: MainActivity) {
             host.onSiteLogout = { signOut() }
             onDispose { host.onSiteLogout = null }
         }
+        LaunchedEffect(screen) { if (screen !is Screen.Site) host.ready = true }
         val inSite = screen is Screen.Site && session.token != null
         LaunchedEffect(inSite) {
             if (inSite) {
@@ -399,7 +400,7 @@ private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
     var offline by remember { mutableStateOf(false) }
     val page = host.site
     DisposableEffect(page) {
-        page.onState = { l, o -> loading = l; offline = o }
+        page.onState = { l, o -> loading = l; offline = o; if (!l) host.ready = true }
         onDispose { page.onState = { _, _ -> } }
     }
     LaunchedEffect(path) { if (page.asked != path) { page.asked = path; page.open(path) } }

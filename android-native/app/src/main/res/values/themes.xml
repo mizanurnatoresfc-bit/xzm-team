@@ -6,5 +6,11 @@
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <!-- The start screen: the logo on the site's own colour while the first page opens. -->
+    <style name="Theme.Xzm.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.Xzm</item>
+    </style>
     <color name="bg">#F4F7F5</color>
 </resources>

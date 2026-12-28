@@ -66,7 +66,13 @@ class MainActivity : ComponentActivity() {
         afterPermission = null
     }
 
+    /** The first page has shown (the start screen stays until then, at most 3 seconds). */
+    @Volatile var ready = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = androidx.core.splashscreen.SplashScreen.installSplashScreen(this)
+        val started = System.currentTimeMillis()
+        splash.setKeepOnScreenCondition { !ready && System.currentTimeMillis() - started < 3000 }
         super.onCreate(savedInstanceState)
         session = Session(this)
         site = SitePage(this)
@@ -75,6 +81,22 @@ class MainActivity : ComponentActivity() {
         Notices.setUp(this)
         openUrl = intent?.getStringExtra("open")
         setContent { XzmApp(this) }
+    }
+
+    /** "rgb(r, g, b)" from the page; null when it cannot be read. */
+    private fun rgb(css: String): Int? = Regex("""rgba?\((\d+),\s*(\d+),\s*(\d+)""").find(css)?.destructured?.let { (r, g, b) ->
+        android.graphics.Color.rgb(r.toInt(), g.toInt(), b.toInt())
+    }
+
+    fun paintBars(top: String, bottom: String) {
+        val t = rgb(top) ?: return
+        val b = rgb(bottom) ?: t
+        @Suppress("DEPRECATION") window.statusBarColor = t
+        @Suppress("DEPRECATION") window.navigationBarColor = b
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = androidx.core.graphics.ColorUtils.calculateLuminance(t) > 0.5
+            isAppearanceLightNavigationBars = androidx.core.graphics.ColorUtils.calculateLuminance(b) > 0.5
+        }
     }
 
     /** A rider's location is being sent now (the mark on the screen shows it). */
