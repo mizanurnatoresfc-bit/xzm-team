@@ -41,7 +41,7 @@ object Api {
     private val site = BuildConfig.SITE
     private val json = "application/json; charset=utf-8".toMediaType()
     /** The phone's own browser name, so the hosting's check that a browser passed also lets these calls through. */
-    private var agent = "XZMTeamApp/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})"
+    var agent = "XZMTeamApp/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})"
 
     /** Opens the site once in a hidden page, which passes the hosting's "One moment, please" check and keeps its cookie. */
     var passCheck: (suspend () -> Unit)? = null
@@ -177,24 +177,23 @@ object Api {
     }
 
     /** The newest APK on the site, and the oldest app the site still serves. Null when the net is down. */
-    suspend fun update(): Update? = withContext(Dispatchers.IO) {
-        runCatching {
-            val apk = http.newCall(Request.Builder().url("$site/download/apk.json").header("User-Agent", agent).build()).execute()
-                .use { JSONObject(it.body!!.string()) }
-            val health = runCatching { call("GET", "/health") }.getOrNull()
-            Update(
-                build = apk.optInt("build"),
-                version = apk.optString("version"),
-                url = site + apk.optString("url", "/download/XZM-TEAM.apk"),
-                minimum = health?.optString("min_android_version")?.toIntOrNull() ?: 0,
-            )
-        }.getOrNull()
+    /** The newest version for this person: the staff one (get-app), and for the owner also the test one. */
+    suspend fun update(test: Boolean = false): Update? = withContext(Dispatchers.IO) {
+        val health = runCatching { call("GET", "/health") }.getOrNull()
+        val minimum = health?.optString("min_android_version")?.toIntOrNull() ?: 0
+        listOfNotNull("/download/apk.json", if (test) "/download/apk-test.json" else null).mapNotNull { path ->
+            runCatching {
+                val apk = http.newCall(Request.Builder().url("$site$path").header("User-Agent", agent).header("Cache-Control", "no-cache").build()).execute()
+                    .use { JSONObject(it.body!!.string()) }
+                Update(apk.optInt("build"), apk.optString("version"), site + apk.optString("url", "/download/XZM-TEAM.apk"), minimum, apk.optString("sha256"), path.contains("test"))
+            }.getOrNull()
+        }.maxByOrNull { it.build }
     }
 }
 
 private data class Quad(val code: Int, val ok: Boolean, val type: String?, val text: String)
 
-data class Update(val build: Int, val version: String, val url: String, val minimum: Int) {
+data class Update(val build: Int, val version: String, val url: String, val minimum: Int, val sha256: String = "", val test: Boolean = false) {
     val newer get() = build > BuildConfig.VERSION_CODE
     val required get() = minimum > BuildConfig.VERSION_CODE
 }

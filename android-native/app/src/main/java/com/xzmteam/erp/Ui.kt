@@ -88,6 +88,17 @@ fun XzmApp(host: MainActivity) {
         var update by remember { mutableStateOf<Update?>(null) }
         var lastLogin by remember { mutableStateOf("") }
         val scope = rememberCoroutineScope()
+        // A new version, downloaded inside the app (percent while it comes, -1 when it failed).
+        var getting by remember { mutableStateOf<Int?>(null) }
+        fun getUpdate(u: Update) {
+            if (getting != null && getting!! >= 0) return
+            if (!Installer.mayInstall(host)) { Installer.askPermission(host); return }
+            getting = 0
+            scope.launch {
+                val apk = Installer.download(host, u) { p -> getting = p }
+                if (apk == null) getting = -1 else { getting = null; Installer.install(host, apk) }
+            }
+        }
 
         fun signOut() {
             val token = session.token
@@ -114,10 +125,11 @@ fun XzmApp(host: MainActivity) {
             if (inSite) {
                 host.askNotifications()
                 session.token?.let { t -> runCatching { Notices.check(host, t) }; runCatching { Instant.start(host, t) } }
+                update = Api.update(test = session.user?.optString("role") == "super_admin") ?: update
             }
         }
         LaunchedEffect(Unit) {
-            update = Api.update()
+            update = Api.update(test = session.user?.optString("role") == "super_admin")
             val token = session.token ?: return@LaunchedEffect
             runCatching { Api.me(token) }
                 .onSuccess { me -> (me.optJSONObject("data") ?: me).let { session.saveUser(it); user = it } }
@@ -156,7 +168,7 @@ fun XzmApp(host: MainActivity) {
                     onOpen = { screen = when { it == "day" -> Screen.Day; it == "route" -> Screen.Route; it == "news" -> Screen.News; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> Screen.Site(it) } },
                     onPassword = { screen = Screen.Password(false) },
                     onSignOut = ::signOut,
-                    onUpdate = { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
+                    onUpdate = { getUpdate(it) },
                 )
                 is Screen.Site -> SiteScreen(host, s.path, onHome = {
                     when {
@@ -188,10 +200,16 @@ fun XzmApp(host: MainActivity) {
                     color = Color.White, fontSize = 12.sp)
             }
             update?.takeIf { it.newer && !it.required && !updateSeen && screen is Screen.Site }?.let { u ->
-                Box13(Modifier.align(Alignment.BottomCenter).padding(12.dp), onClick = { updateSeen = true; host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
+                Box13(Modifier.align(Alignment.BottomCenter).padding(12.dp), onClick = { getUpdate(u) },
                     color = LocalLk.current.ask, line = LocalLk.current.askLine) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("নতুন সংস্করণ ${u.version} এসেছে। চাপ দিয়ে নামান।", Modifier.weight(1f), color = LocalLk.current.warn, fontWeight = FontWeight.Medium)
+                        val g = getting
+                        val say = when {
+                            g == null -> "নতুন সংস্করণ ${u.version}${if (u.test) " (পরীক্ষার)" else ""} এসেছে। চাপ দিয়ে বসান।"
+                            g < 0 -> "নামানো যায়নি। নেট দেখে আবার চাপুন।"
+                            else -> "নামছে… $g%"
+                        }
+                        Text(say, Modifier.weight(1f), color = LocalLk.current.warn, fontWeight = FontWeight.Medium)
                         TextButton(onClick = { updateSeen = true }) { Text("পরে") }
                     }
                 }
@@ -201,7 +219,7 @@ fun XzmApp(host: MainActivity) {
                     onDismissRequest = {},
                     title = { Text("নতুন সংস্করণ লাগবে") },
                     text = { Text("এই অ্যাপটা পুরনো হয়ে গেছে। কাজ চালাতে নতুন সংস্করণ ${it.version} নামিয়ে ইনস্টল করুন।") },
-                    confirmButton = { Button(onClick = { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) }) { Text("নামান") } },
+                    confirmButton = { Button(onClick = { getUpdate(it) }) { Text(getting?.takeIf { g -> g >= 0 }?.let { g -> "নামছে… $g%" } ?: "নামান") } },
                 )
             }
         }
