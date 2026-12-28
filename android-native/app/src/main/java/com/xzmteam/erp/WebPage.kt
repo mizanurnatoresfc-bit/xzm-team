@@ -35,13 +35,16 @@ document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e
  * top and bottom bars standing still, and the phone's status and navigation bars in the colours of the page's own bars.
  */
 private const val FEEL = """(function(){if(window.__xzmFeel)return;window.__xzmFeel=1;var d=document.documentElement;d.classList.add('is-app','in-android');
-var st=document.createElement('style');st.textContent="html.in-android{-webkit-tap-highlight-color:transparent}html.in-android :is(a,button,summary,.btn,.bottomnav,.topbar,label){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.xz-rw{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:0}.xz-rip{position:absolute;border-radius:50%;background:currentColor;opacity:.18;transform:scale(0);animation:xzr .45s ease-out forwards}@keyframes xzr{to{transform:scale(1);opacity:0}}html.in-android :is(button,.btn,.bottomnav a):active{transform:scale(.97);transition:transform .08s}html.in-android [data-install]{display:none!important}@view-transition{navigation:auto}.topbar{view-transition-name:xz-top}.bottomnav{view-transition-name:xz-bot}::view-transition-group(xz-top),::view-transition-group(xz-bot),::view-transition-old(xz-top),::view-transition-new(xz-top),::view-transition-old(xz-bot),::view-transition-new(xz-bot){animation:none}::view-transition-old(root){animation:xzo .16s ease-in both}::view-transition-new(root){animation:xzi .22s ease-out both}@keyframes xzo{to{opacity:0;transform:translateX(-5%)}}@keyframes xzi{from{opacity:0;transform:translateX(5%)}}@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none}}";d.appendChild(st);
+var st=document.createElement('style');st.textContent="html.in-android{-webkit-tap-highlight-color:transparent}html.in-android :is(a,button,summary,.btn,.bottomnav,.topbar,label){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.xz-rw{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:0}.xz-rip{position:absolute;border-radius:50%;background:currentColor;opacity:.18;transform:scale(0);animation:xzr .45s ease-out forwards}@keyframes xzr{to{transform:scale(1);opacity:0}}html.in-android :is(button,.btn,.bottomnav a):active{transform:scale(.97);transition:transform .08s}html.in-android :is([data-install],[data-push]){display:none!important}@view-transition{navigation:auto}.topbar{view-transition-name:xz-top}.bottomnav{view-transition-name:xz-bot}::view-transition-group(xz-top),::view-transition-group(xz-bot),::view-transition-old(xz-top),::view-transition-new(xz-top),::view-transition-old(xz-bot),::view-transition-new(xz-bot){animation:none}::view-transition-old(root){animation:xzo .16s ease-in both}::view-transition-new(root){animation:xzi .22s ease-out both}@keyframes xzo{to{opacity:0;transform:translateX(-5%)}}@keyframes xzi{from{opacity:0;transform:translateX(5%)}}@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none}}";d.appendChild(st);
 document.addEventListener('pointerdown',function(e){var t=e.target&&e.target.closest?e.target.closest('a,button,summary,.btn,[role=button]'):null;if(!t)return;var r=t.getBoundingClientRect();if(r.width>700||r.height>220)return;if(getComputedStyle(t).position==='static')t.style.position='relative';var w=document.createElement('span');w.className='xz-rw';var s=document.createElement('span');s.className='xz-rip';var z=Math.max(r.width,r.height)*2.2;s.style.width=s.style.height=z+'px';s.style.left=(e.clientX-r.left-z/2)+'px';s.style.top=(e.clientY-r.top-z/2)+'px';w.appendChild(s);t.appendChild(w);setTimeout(function(){w.remove()},500)},{passive:true});
 document.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('.bottomnav a,button,.btn,summary,[role=button]'):null;if(t&&window.XzmApp&&XzmApp.tick)XzmApp.tick()},true);
 function bg(el){if(!el)return '';var c=getComputedStyle(el);if(c.display==='none')return '';var v=c.backgroundColor;return /rgba\(.*,\s*0\)$/.test(v)||v==='transparent'?'':v}
 function bars(){try{var b=bg(document.body)||bg(d);XzmApp.bars(bg(document.querySelector('.topbar'))||b,bg(document.querySelector('.bottomnav'))||b)}catch(e){}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bars);else bars();addEventListener('load',bars);
 new MutationObserver(bars).observe(d,{attributes:true,attributeFilter:['data-appearance','data-theme','class']});
+window.print=function(){XzmApp.print(document.title||'XZM TEAM')};
+try{var cb={writeText:function(t){XzmApp.copy(String(t));return Promise.resolve()},readText:function(){return Promise.reject(new Error('no'))}};Object.defineProperty(navigator,'clipboard',{value:cb,configurable:true})}catch(e){}
+document.addEventListener('copy',function(){try{var t=String(getSelection()||'');if(t)XzmApp.copy(t)}catch(e){}});
 })();"""
 
 /** The pages that are not native yet: the site itself, signed in with the same cookies. */
@@ -88,6 +91,7 @@ class SitePage(private val host: MainActivity) {
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
+            if (isSite(uri) && uri.path?.trimEnd('/') == "/get-app") { host.onGetApp(); return true }   // already in the app
             if (isSite(uri)) return false
             // Calls, WhatsApp, maps and every other site open in their own apps, as the Capacitor app did.
             try {
@@ -135,6 +139,14 @@ class SitePage(private val host: MainActivity) {
         /** The status and navigation bars take the colours of the page's own top and bottom bars. */
         @android.webkit.JavascriptInterface
         fun bars(top: String, bottom: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.paintBars(top, bottom) }
+
+        /** The site's "প্রিন্ট / PDF" buttons: Android's own print, where "Save as PDF" is one of the printers. */
+        @android.webkit.JavascriptInterface
+        fun print(title: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.printPage(view, title) }
+
+        /** Copy buttons: the phone's own clipboard. */
+        @android.webkit.JavascriptInterface
+        fun copy(text: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.copyText(text) }
 
         @android.webkit.JavascriptInterface
         fun out() = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.onSiteLogout?.invoke() }

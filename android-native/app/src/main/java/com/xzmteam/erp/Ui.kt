@@ -75,6 +75,7 @@ private sealed interface Screen {
     data class People(val start: String) : Screen
     data object Route : Screen
     data object News : Screen
+    data object Here : Screen
 }
 
 @Composable
@@ -82,7 +83,7 @@ fun XzmApp(host: MainActivity) {
     SiteTheme {
         val session = host.session
         // The website's own pages are the app's screens (owner, 28 Dec 2026: "ওয়েবসাইট এর Ui/Ux app দিবে").
-        var screen by remember { mutableStateOf<Screen>(if (session.token != null) Screen.Site(HOME) else Screen.Login) }
+        var screen by remember { mutableStateOf<Screen>(if (session.token != null) Screen.Home else Screen.Login) }
         var updateSeen by remember { mutableStateOf(false) }
         var user by remember { mutableStateOf(session.user) }
         var update by remember { mutableStateOf<Update?>(null) }
@@ -115,7 +116,7 @@ fun XzmApp(host: MainActivity) {
 
         // A tapped notification opens its page.
         LaunchedEffect(host.openUrl) {
-            host.openUrl?.let { url -> host.site.forget(); screen = Screen.Site(url, if (session.token != null) Screen.Site(HOME) else Screen.Login); host.openUrl = null }
+            host.openUrl?.let { url -> host.site.forget(); screen = nativeFor(url, user) ?: Screen.Site(url, if (session.token != null) Screen.Home else Screen.Login); host.openUrl = null }
         }
         // Signing out on the site's own page signs the app out too.
         DisposableEffect(Unit) {
@@ -123,7 +124,7 @@ fun XzmApp(host: MainActivity) {
             onDispose { host.onSiteLogout = null }
         }
         LaunchedEffect(screen) { if (screen !is Screen.Site) host.ready = true }
-        val inSite = screen is Screen.Site && session.token != null
+        val inSite = session.token != null && screen !is Screen.Login && screen !is Screen.Password
         LaunchedEffect(inSite) {
             if (inSite) {
                 host.askNotifications()
@@ -140,51 +141,58 @@ fun XzmApp(host: MainActivity) {
         }
 
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-            when (val s = screen) {
-                Screen.Login -> LoginScreen(
-                    onDone = { login, password, result ->
-                        lastLogin = login
-                        val u = result.getJSONObject("user")
-                        session.save(result.getString("token"), u)
-                        user = u
-                        Shortcuts.update(host, u)
-                        host.site.forget()
-                        host.startTrack()
-                        screen = Screen.Site(HOME)   // a first-login code is changed on the site's own page, as before
-                    },
-                    onSite = { screen = Screen.Site("/dashboard") },
-                    onForgot = { screen = Screen.Site("/password/forgot", Screen.Login) },
-                )
-                is Screen.Password -> PasswordScreen(
-                    forced = s.forced,
-                    current = s.current,
-                    token = session.token.orEmpty(),
-                    onDone = { new ->
-                        if (lastLogin.isNotBlank()) scope.launch { Api.webLogin(lastLogin, new) }
-                        user?.put("must_change_password", false)?.let { session.saveUser(it) }
-                        screen = Screen.Site(HOME)
-                    },
-                    onBack = { if (s.forced) signOut() else screen = Screen.Site(HOME) },
-                )
-                Screen.Home -> HomeScreen(
-                    user = user,
-                    update = update,
-                    onOpen = { screen = when { it == "day" -> Screen.Day; it == "route" -> Screen.Route; it == "news" -> Screen.News; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> Screen.Site(it) } },
-                    onPassword = { screen = Screen.Password(false) },
-                    onSignOut = ::signOut,
-                    onUpdate = { getUpdate(it) },
-                )
-                is Screen.Site -> SiteScreen(host, s.path, onHome = {
-                    when {
-                        session.token == null -> screen = Screen.Login
-                        s.path == HOME -> host.moveTaskToBack(true)
-                        else -> screen = s.back
+            val native = screen is Screen.Home || screen is Screen.Day || screen is Screen.Route || screen is Screen.News || screen is Screen.Here
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    when (val s = screen) {
+                        Screen.Login -> LoginScreen(
+                            onDone = { login, password, result ->
+                                lastLogin = login
+                                val u = result.getJSONObject("user")
+                                session.save(result.getString("token"), u)
+                                user = u
+                                Shortcuts.update(host, u)
+                                host.site.forget()
+                                host.startTrack()
+                                screen = if (u.optBoolean("must_change_password")) Screen.Site(HOME, Screen.Home) else Screen.Home   // a first-login code is changed on the site's own page, as before
+                            },
+                            onSite = { screen = Screen.Site("/dashboard") },
+                            onForgot = { screen = Screen.Site("/password/forgot", Screen.Login) },
+                        )
+                        is Screen.Password -> PasswordScreen(
+                            forced = s.forced,
+                            current = s.current,
+                            token = session.token.orEmpty(),
+                            onDone = { new ->
+                                if (lastLogin.isNotBlank()) scope.launch { Api.webLogin(lastLogin, new) }
+                                user?.put("must_change_password", false)?.let { session.saveUser(it) }
+                                screen = Screen.Home
+                            },
+                            onBack = { if (s.forced) signOut() else screen = Screen.Home },
+                        )
+                        Screen.Home -> { BackHandler { host.moveTaskToBack(true) }; HomeScreen(
+                            user = user,
+                            update = update,
+                            onOpen = { screen = when { it == "day" -> Screen.Day; it == "route" -> Screen.Route; it == "news" -> Screen.News; it == "here" -> Screen.Here; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> { host.site.forget(); Screen.Site(it, Screen.Home) } } },
+                            onPassword = { screen = Screen.Password(false) },
+                            onSignOut = ::signOut,
+                            onUpdate = { getUpdate(it) },
+                        ) }
+                        is Screen.Site -> SiteScreen(host, s.path, onHome = {
+                            when {
+                                session.token == null -> screen = Screen.Login
+                                s.back is Screen.Login -> screen = Screen.Home
+                                else -> screen = s.back
+                            }
+                        })
+                        Screen.Here -> HereScreen(host, session.token.orEmpty(), user?.optString("role") == "super_admin", onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Here) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+                        is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+                        Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+                        Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+                        Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                     }
-                })
-                is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Site(HOME) }, onSignedOut = ::signOut)
-                Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Site(HOME) }, onSignedOut = ::signOut)
-                Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Site(HOME) }, onSignedOut = ::signOut)
-                Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Site(HOME) }, onSignedOut = ::signOut)
+                }
+                if (native) BottomBar(screen, user) { screen = it }
             }
             // A rider: the app's own notice first, then Android's question; and a mark on the screen while it is sent.
             var askTrack by remember { mutableStateOf(false) }
@@ -198,12 +206,12 @@ fun XzmApp(host: MainActivity) {
                     dismissButton = { TextButton(onClick = { askTrack = false; host.agreeTrack(false) }) { Text("এখন না") } },
                 )
             }
-            if (host.tracking && screen is Screen.Site) {
+            if (host.tracking && inSite) {
                 Text("📍 লোকেশন চালু (কাজের জন্য)", Modifier.align(Alignment.BottomStart).padding(8.dp)
                     .background(LocalLk.current.deep.copy(alpha = .9f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
                     color = Color.White, fontSize = 12.sp)
             }
-            update?.takeIf { it.newer && !it.required && !updateSeen && screen is Screen.Site }?.let { u ->
+            update?.takeIf { it.newer && !it.required && !updateSeen && inSite }?.let { u ->
                 Box13(Modifier.align(Alignment.BottomCenter).padding(12.dp), onClick = { getUpdate(u) },
                     color = LocalLk.current.ask, line = LocalLk.current.askLine) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -375,6 +383,7 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
             val today = buildList {
                 if ("day_sheet.manage" in perms) add(TileItem("দিনের হিসাব", R.drawable.o_report, "Daily Accounts") { onOpen("day") })
                 if (user?.optString("role") == "rider") add(TileItem("আমার রুট", R.drawable.o_mapboard, "আজকের এলাকা") { onOpen("route") })
+                add(TileItem("লোকেশন হাজিরা", R.drawable.o_gate, "হাবে বা রুটে") { onOpen("here") })
                 add(TileItem("সব কাজ", R.drawable.o_desk, "সাইটের হোম") { onOpen("/dashboard") })
             }
             Tiles("আজকের কাজ", today)
@@ -392,6 +401,44 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
             Text("XZM TEAM ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth(), fontSize = 12.sp, color = lk.muted, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** The bottom bar of the app's own screens, like the site's bottom menu: its main places for this person. */
+@Composable
+private fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
+    val lk = LocalLk.current
+    val perms = perms(user)
+    val items = buildList {
+        add(Triple("হোম", androidx.compose.material.icons.Icons.Filled.Home, Screen.Home as Screen))
+        if ("day_sheet.manage" in perms) add(Triple("হিসাব", androidx.compose.material.icons.Icons.Filled.DateRange, Screen.Day))
+        if (user?.optString("role") == "rider") add(Triple("রুট", androidx.compose.material.icons.Icons.Filled.Place, Screen.Route))
+        add(Triple("হাজিরা", androidx.compose.material.icons.Icons.Filled.LocationOn, Screen.Here))
+        add(Triple("খবর", androidx.compose.material.icons.Icons.Filled.Notifications, Screen.News))
+        add(Triple("সব কাজ", androidx.compose.material.icons.Icons.Filled.Menu, Screen.Site(HOME, Screen.Home)))
+    }
+    androidx.compose.material3.NavigationBar(containerColor = lk.card, tonalElevation = 0.dp) {
+        items.forEach { (label, icon, to) ->
+            androidx.compose.material3.NavigationBarItem(
+                selected = now == to,
+                onClick = { if (now != to) go(to) },
+                icon = { androidx.compose.material3.Icon(icon, contentDescription = null) },
+                label = { Text(label, fontSize = 12.sp, maxLines = 1) },
+                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                    selectedIconColor = lk.deep, selectedTextColor = lk.deep, indicatorColor = lk.soft,
+                    unselectedIconColor = lk.muted, unselectedTextColor = lk.muted,
+                ),
+            )
+        }
+    }
+}
+
+/** A site address that has its own screen in the app. */
+private fun nativeFor(url: String, user: JSONObject?): Screen? = when (android.net.Uri.parse(url).path?.trimEnd('/')) {
+    "/dashboard", "" -> Screen.Home
+    "/day-sheet" -> if ("day_sheet.manage" in perms(user)) Screen.Day else null
+    "/here" -> Screen.Here
+    "/my-route" -> if (user?.optString("role") == "rider") Screen.Route else null
+    else -> null
 }
 
 /** Bangla digits, as the site writes numbers. */

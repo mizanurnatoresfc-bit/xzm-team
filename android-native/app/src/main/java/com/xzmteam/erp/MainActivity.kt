@@ -176,6 +176,22 @@ class MainActivity : ComponentActivity() {
         return p.getString("page", null)?.takeIf { it != HOME }
     }
 
+    fun printPage(view: android.webkit.WebView, title: String) {
+        val pm = getSystemService(android.print.PrintManager::class.java) ?: return
+        runCatching { pm.print(title.take(60), view.createPrintDocumentAdapter(title.take(60)), android.print.PrintAttributes.Builder().build()) }
+    }
+
+    fun copyText(text: String) {
+        val cm = getSystemService(android.content.ClipboardManager::class.java) ?: return
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("XZM TEAM", text))
+        if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(this, "কপি হয়েছে", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** The site's get-app page, opened inside the app: say so instead of offering the old app. */
+    var onGetApp: () -> Unit = {
+        android.widget.Toast.makeText(this, "আপনি নতুন অ্যাপেই আছেন (${BuildConfig.VERSION_NAME})। নতুন সংস্করণ এলে অ্যাপের নিচে জানানো হবে।", android.widget.Toast.LENGTH_LONG).show()
+    }
+
     /** An APK link on the site (get-app): the same in-app download and install as the update bar. */
     fun installFrom(url: String) {
         if (!Installer.mayInstall(this)) { Installer.askPermission(this); return }
