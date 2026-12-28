@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
@@ -426,7 +427,7 @@ private fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
     }
     androidx.compose.material3.NavigationBar(containerColor = lk.card, tonalElevation = 0.dp) {
         items.forEach { (label, icon, to) ->
-            androidx.compose.material3.NavigationBarItem(
+            NavigationBarItem(
                 selected = now == to,
                 onClick = { if (now != to) go(to) },
                 icon = { androidx.compose.material3.Icon(icon, contentDescription = null) },
