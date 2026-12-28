@@ -1,4 +1,4 @@
-# One-off: copies the signed APK of "Android APK and site build" run 309 onto this branch, with a signer check
+# One-off (2nd try, -f past .gitignore): copies the signed APK of "Android APK and site build" run 309 onto this branch, with a signer check
 # against the published build 208, so it can be fetched with git. The APK holds no secrets. Delete this branch after.
 name: Fetch APK 309
 on:
@@ -39,4 +39,4 @@ jobs:
         run: |
           mkdir -p apk309 && cp out/XZM-TEAM.apk out/check.txt apk309/
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add apk309 && git commit -qm "APK of run 309 (signed), with signer check" && git push -q origin HEAD:claude/fetch-apk-309
+          git add -f apk309 && git commit -qm "APK of run 309 (signed), with signer check" && git push -q origin HEAD:claude/fetch-apk-309
