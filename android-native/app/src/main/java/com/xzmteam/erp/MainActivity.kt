@@ -14,6 +14,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -73,6 +75,55 @@ class MainActivity : ComponentActivity() {
         Notices.setUp(this)
         openUrl = intent?.getStringExtra("open")
         setContent { XzmApp(this) }
+    }
+
+    /** A rider's location is being sent now (the mark on the screen shows it). */
+    var tracking by androidx.compose.runtime.mutableStateOf(false)
+    private var trackJob: kotlinx.coroutines.Job? = null
+
+    /** The rider said yes in the app's own notice (kept), before Android's own question. */
+    val trackAgreed get() = getSharedPreferences("track", MODE_PRIVATE).getBoolean("yes", false)
+
+    fun agreeTrack(yes: Boolean) {
+        getSharedPreferences("track", MODE_PRIVATE).edit().putBoolean("yes", yes).putBoolean("asked", true).apply()
+        if (yes) {
+            afterPermission = { startTrack() }
+            permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+    }
+
+    val trackAsked get() = getSharedPreferences("track", MODE_PRIVATE).getBoolean("asked", false)
+
+    fun isRider() = session.token != null && session.user?.optString("role") == "rider"
+
+    /** Only while the app is on the screen: once now, then every 5 minutes. */
+    fun startTrack() {
+        if (!isRider() || !trackAgreed || !Track.allowed(this) || trackJob?.isActive == true) { tracking = trackJob?.isActive == true; return }
+        trackJob = lifecycleScope.launch {
+            tracking = true
+            while (true) {
+                val token = session.token ?: break
+                Track.now(this@MainActivity)?.let { l -> runCatching { Track.send(token, l) } }
+                kotlinx.coroutines.delay(Track.EVERY_MS)
+            }
+            tracking = false
+        }
+    }
+
+    fun stopTrack() {
+        trackJob?.cancel()
+        trackJob = null
+        tracking = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        startTrack()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stopTrack()
     }
 
     /** Set by the screens: what the app does when the site's own "লগআউট" is pressed. */

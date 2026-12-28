@@ -91,6 +91,7 @@ fun XzmApp(host: MainActivity) {
 
         fun signOut() {
             val token = session.token
+            host.stopTrack()
             session.clear()
             Notices.forget(host)
             Api.clearWebSession()
@@ -132,6 +133,7 @@ fun XzmApp(host: MainActivity) {
                         session.save(result.getString("token"), u)
                         user = u
                         host.site.forget()
+                        host.startTrack()
                         screen = Screen.Site(HOME)   // a first-login code is changed on the site's own page, as before
                     },
                     onSite = { screen = Screen.Site("/dashboard") },
@@ -167,6 +169,23 @@ fun XzmApp(host: MainActivity) {
                 Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+            }
+            // A rider: the app's own notice first, then Android's question; and a mark on the screen while it is sent.
+            var askTrack by remember { mutableStateOf(false) }
+            LaunchedEffect(inSite) { askTrack = inSite && host.isRider() && !host.trackAsked }
+            if (askTrack) {
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text("কাজের সময় আপনার লোকেশন") },
+                    text = { Text("অ্যাপ খোলা থাকলে প্রতি ৫ মিনিটে আপনার অবস্থান আপনার হাবের ম্যানেজার দেখবেন, শুধু রুটের কাজের জন্য। অ্যাপ বন্ধ বা পেছনে থাকলে পাঠানো হয় না। স্ক্রিনের নিচে চিহ্ন থাকবে।") },
+                    confirmButton = { Button(onClick = { askTrack = false; host.agreeTrack(true) }) { Text("অনুমতি দিন") } },
+                    dismissButton = { TextButton(onClick = { askTrack = false; host.agreeTrack(false) }) { Text("এখন না") } },
+                )
+            }
+            if (host.tracking && screen is Screen.Site) {
+                Text("📍 লোকেশন চালু (কাজের জন্য)", Modifier.align(Alignment.BottomStart).padding(8.dp)
+                    .background(LocalLk.current.deep.copy(alpha = .9f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    color = Color.White, fontSize = 12.sp)
             }
             update?.takeIf { it.newer && !it.required && !updateSeen && screen is Screen.Site }?.let { u ->
                 Box13(Modifier.align(Alignment.BottomCenter).padding(12.dp), onClick = { updateSeen = true; host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
