@@ -17,7 +17,7 @@ import kotlin.coroutines.resume
 
 /**
  * A rider's location at work (owner, 28 Dec 2026): only while the app is open on the screen, once in 5 minutes, after the rider
- * agreed, with a mark on the screen the whole time. Never in the background; the hub's managers see it on "লোকেশন হাজিরা".
+ * agreed, with a mark on the screen the whole time. Never in the background; only the owner sees it on "লোকেশন হাজিরা".
  */
 object Track {
     const val EVERY_MS = 5 * 60 * 1000L

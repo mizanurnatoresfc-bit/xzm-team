@@ -177,7 +177,7 @@ fun XzmApp(host: MainActivity) {
                 AlertDialog(
                     onDismissRequest = {},
                     title = { Text("কাজের সময় আপনার লোকেশন") },
-                    text = { Text("অ্যাপ খোলা থাকলে প্রতি ৫ মিনিটে আপনার অবস্থান আপনার হাবের ম্যানেজার দেখবেন, শুধু রুটের কাজের জন্য। অ্যাপ বন্ধ বা পেছনে থাকলে পাঠানো হয় না। স্ক্রিনের নিচে চিহ্ন থাকবে।") },
+                    text = { Text("অ্যাপ খোলা থাকলে প্রতি ৫ মিনিটে আপনার অবস্থান শুধু মালিক (অ্যাডমিন) দেখবেন, শুধু রুটের কাজের জন্য। অ্যাপ বন্ধ বা পেছনে থাকলে পাঠানো হয় না। স্ক্রিনের নিচে চিহ্ন থাকবে।") },
                     confirmButton = { Button(onClick = { askTrack = false; host.agreeTrack(true) }) { Text("অনুমতি দিন") } },
                     dismissButton = { TextButton(onClick = { askTrack = false; host.agreeTrack(false) }) { Text("এখন না") } },
                 )
