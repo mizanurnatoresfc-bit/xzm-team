@@ -65,6 +65,7 @@ private sealed interface Screen {
     data class Site(val path: String, val back: Screen = Home) : Screen
     data object Day : Screen
     data class People(val start: String) : Screen
+    data object Route : Screen
 }
 
 @Composable
@@ -123,13 +124,14 @@ fun XzmApp(host: MainActivity) {
                 Screen.Home -> HomeScreen(
                     user = user,
                     update = update,
-                    onOpen = { screen = when { it == "day" -> Screen.Day; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> Screen.Site(it) } },
+                    onOpen = { screen = when { it == "day" -> Screen.Day; it == "route" -> Screen.Route; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> Screen.Site(it) } },
                     onPassword = { screen = Screen.Password(false) },
                     onSignOut = ::signOut,
                     onUpdate = { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
                 )
                 is Screen.Site -> SiteScreen(host, s.path, onHome = { screen = if (session.token == null) Screen.Login else s.back })
                 is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+                Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
             }
             update?.takeIf { it.required }?.let {
@@ -266,6 +268,14 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
                 Column(Modifier.padding(20.dp)) {
                     Text("দিনের হিসাব", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text("রিপোর্ট, ক্যাশ পেমেন্ট, ব্যাংক জমা আর জমা দেওয়া", color = Color.White.copy(alpha = .85f))
+                }
+            }
+        }
+        if (user?.optString("role") == "rider") {
+            Card(Modifier.fillMaxWidth().clickable { onOpen("route") }, colors = CardDefaults.cardColors(containerColor = Color(0xFF0B5A2C))) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("আজকের রুট", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("আজকের এলাকা ক্রম ধরে, Google Maps-এ রাস্তা", color = Color.White.copy(alpha = .85f))
                 }
             }
         }
