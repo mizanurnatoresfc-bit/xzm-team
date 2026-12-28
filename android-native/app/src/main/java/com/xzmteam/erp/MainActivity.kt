@@ -91,7 +91,11 @@ class MainActivity : ComponentActivity() {
 
     fun paintBars(top: String, bottom: String) {
         val t = rgb(top) ?: return
-        val b = rgb(bottom) ?: t
+        paintBars(t, rgb(bottom) ?: t)
+    }
+
+    /** The app's own screens: the phone's bars in the page's colours, with icons that can be read on them. */
+    fun paintBars(t: Int, b: Int) {
         @Suppress("DEPRECATION") window.statusBarColor = t
         @Suppress("DEPRECATION") window.navigationBarColor = b
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {

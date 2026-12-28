@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -85,6 +86,7 @@ private sealed interface Screen {
     data object Route : Screen
     data object News : Screen
     data object Here : Screen
+    data class Expense(val hub: Int?, val day: String?) : Screen
 }
 
 @Composable
@@ -151,6 +153,8 @@ fun XzmApp(host: MainActivity) {
 
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
             val native = screen is Screen.Home || screen is Screen.Day || screen is Screen.Route || screen is Screen.News || screen is Screen.Here
+            val lkNow = LocalLk.current
+            LaunchedEffect(screen is Screen.Site, lkNow) { if (screen !is Screen.Site) host.paintBars(lkNow.bg.toArgb(), lkNow.card.toArgb()) }
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     when (val s = screen) {
@@ -198,7 +202,8 @@ fun XzmApp(host: MainActivity) {
                         is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                         Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                         Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
-                        Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+                        Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut, onExpense = { h, d -> screen = Screen.Expense(h, d) })
+                        is Screen.Expense -> ExpenseScreen(host, session.token.orEmpty(), s.hub, s.day, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onBack = { screen = Screen.Day }, onSignedOut = ::signOut)
                     }
                 }
                 if (native) BottomBar(screen, user) { screen = it }

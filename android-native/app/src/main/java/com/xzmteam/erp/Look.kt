@@ -63,7 +63,10 @@ fun SiteTheme(content: @Composable () -> Unit) {
         outline = lk.line, outlineVariant = lk.line, error = lk.bad,
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalLk provides lk) {
-        MaterialTheme(colorScheme = colors, shapes = Shapes(extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(13.dp)), content = content)
+        // Text outside a card takes the page's own ink, so a title stays readable in the phone's dark mode too.
+        MaterialTheme(colorScheme = colors, shapes = Shapes(extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(13.dp))) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides lk.ink, content = content)
+        }
     }
 }
 

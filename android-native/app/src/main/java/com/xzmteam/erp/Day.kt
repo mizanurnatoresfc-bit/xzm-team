@@ -68,7 +68,7 @@ private enum class Part { None, Reports, Cash, Deposit, Send }
  * the bank's deposit with its slip, giving the day in) right here. The rest opens on the site's page, at its own box.
  */
 @Composable
-fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHome: () -> Unit, onSignedOut: () -> Unit) {
+fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHome: () -> Unit, onSignedOut: () -> Unit, onExpense: (Int?, String?) -> Unit = { _, _ -> }) {
     var hub by remember { mutableStateOf<Int?>(null) }
     var day by remember { mutableStateOf<String?>(null) }
     var d by remember { mutableStateOf<JSONObject?>(null) }
@@ -159,6 +159,7 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                         native && key == "cash" -> part = Part.Cash
                         native && key == "bank" -> part = Part.Deposit
                         native && key == "sheet" -> part = Part.Send
+                        key == "costs" && (can.optBoolean("write") || can.optBoolean("ask")) -> onExpense(hub, day)
                         else -> onSite(s.getString("web"))
                     }
                 }
