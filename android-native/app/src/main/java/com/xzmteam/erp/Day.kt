@@ -81,11 +81,19 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
     val scope = rememberCoroutineScope()
     BackHandler { if (part != Part.None) part = Part.None else onHome() }
 
+    var stale by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(hub, day, reload) {
         busy = true
         runCatching { Api.day(token, hub, day) }
-            .onSuccess { d = it; error = null; hub = it.getJSONObject("hub").getInt("id"); day = it.getString("day") }
-            .onFailure { if ((it as? ApiError)?.status == 401) onSignedOut() else error = it.message }
+            .onSuccess { d = it; error = null; stale = null; hub = it.getJSONObject("hub").getInt("id"); day = it.getString("day"); Offline.keep(host, "day:$hub:$day", it); Offline.keep(host, "day:last", it) }
+            .onFailure {
+                if ((it as? ApiError)?.status == 401) onSignedOut()
+                else {
+                    // No network: the accounts last seen on this phone, marked as such; nothing can be written until it is back.
+                    val kept = Offline.get(host, if (hub == null) "day:last" else "day:$hub:$day")
+                    if (kept != null && ((it as? ApiError)?.status ?: 0) == 0) { d = kept.first; stale = kept.second } else error = it.message
+                }
+            }
         busy = false
     }
 
@@ -137,6 +145,12 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
             error?.let { e -> item { Note(e, good = false) { error = null } } }
             item { Sums(sums, sent) }
             val missing = data.getJSONArray("missing")
+            stale?.let { at -> item {
+                Box13(color = LocalLk.current.ask, line = LocalLk.current.askLine, onClick = { reload++ }) {
+                    Text("নেট নেই: এটা এই ফোনে শেষ দেখা হিসাব (" + bn(java.text.SimpleDateFormat("dd/MM hh:mm a", java.util.Locale.US).format(java.util.Date(at))) + ")। নেট এলে চাপ দিন।",
+                        Modifier.padding(12.dp), color = LocalLk.current.warn, fontSize = 14.sp)
+                }
+            } }
             if (missing.length() > 0 && !sent) item {
                 Box13(color = LocalLk.current.ask, line = LocalLk.current.askLine) {
                     Column(Modifier.padding(12.dp).fillMaxWidth()) {

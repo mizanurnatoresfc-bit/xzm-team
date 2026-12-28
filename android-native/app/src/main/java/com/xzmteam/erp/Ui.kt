@@ -117,6 +117,7 @@ fun XzmApp(host: MainActivity) {
             host.stopTrack()
             session.clear()
             Shortcuts.update(host, null)
+            Offline.forget(host)
             host.getSharedPreferences("last", android.content.Context.MODE_PRIVATE).edit().clear().apply()
             Notices.forget(host)
             Api.clearWebSession()
