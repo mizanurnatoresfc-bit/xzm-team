@@ -98,12 +98,12 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
     }
 
     /** Sends a form; on the page's yes the day is read again. */
-    fun go(method: String, path: String, fields: Map<String, String>, photo: File? = null, done: () -> Unit = {}) {
+    fun go(method: String, path: String, fields: Map<String, String>, photo: File? = null, done: () -> Unit = {}, photoField: String = "slip") {
         val h = hub ?: return
         val dd = day ?: return
         busy = true; error = null
         scope.launch {
-            runCatching { Api.send(method, "/day/$path", token, mapOf("hub" to "$h", "day" to dd) + fields, photo) }
+            runCatching { Api.send(method, "/day/$path", token, mapOf("hub" to "$h", "day" to dd) + fields, photo, photoField = photoField) }
                 .onSuccess { notice = it.optString("message"); done(); reload++ }
                 .onFailure { e ->
                     val err = e as? ApiError
@@ -163,7 +163,7 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                 val native = when (key) {
                     "reports" -> can.optBoolean("write")
                     "cash" -> can.optBoolean("write") || can.optBoolean("ask")
-                    "bank" -> can.optBoolean("write") && data.isNull("trip")
+                    "bank" -> can.optBoolean("write")
                     "sheet" -> can.optBoolean("send") || sent
                     else -> false
                 }
@@ -173,7 +173,7 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                         native && key == "cash" -> part = Part.Cash
                         native && key == "bank" -> part = Part.Deposit
                         native && key == "sheet" -> part = Part.Send
-                        key == "costs" && (can.optBoolean("write") || can.optBoolean("ask")) -> onExpense(hub, day)
+                        key == "costs" && can.optBoolean("expenses") -> onExpense(hub, day)
                         else -> onSite(s.getString("web"))
                     }
                 }
@@ -197,11 +197,14 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                     }
                     Part.Deposit -> Deposit(host, data, lines.filter { it.getString("kind") == "deposit" }, busy,
                         onSend = { fields, photo -> go("POST", "deposit", fields + ("request_id" to UUID.randomUUID().toString()), photo) },
-                        onSlip = { id, photo -> go("POST", "lines/$id/slip", emptyMap(), photo) })
+                        onSlip = { id, photo -> go("POST", "lines/$id/slip", emptyMap(), photo) },
+                        onGo = { way -> go("POST", "going", mapOf("way" to way, "request_id" to UUID.randomUUID().toString())) },
+                        onDone = { id, fields, photo -> go("POST", "trips/$id/done", fields, photo, photoField = "files[]") },
+                        onCancel = { id -> go("DELETE", "trips/$id", emptyMap()) })
                     Part.Send -> SendDay(data, busy, onSend = { note -> go("POST", "send", if (note.isBlank()) emptyMap() else mapOf("note" to note)) },
                         onShare = { text -> host.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "গ্রুপে পাঠান")) },
                         onPicture = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "sheet" }.getString("web")) })
-                    Part.None -> Text("কোনো ঘরে চাপ দিলে সেটা এখানে খুলবে। খরচ, খোরাকি আর হাবের বিল এখন সাইটের পাতায় খোলে।", fontSize = 13.sp,
+                    Part.None -> Text("কোনো ঘরে চাপ দিলে সেটা এখানে খুলবে। খরচ অ্যাপের নিজের পাতায়, স্টাফের বিল আর হাবের খরচ সাইটের পাতায় খোলে।", fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = .6f))
                 }
             }
@@ -316,7 +319,8 @@ private fun Lines(title: String, hint: String, lines: List<JSONObject>, write: B
 }
 
 @Composable
-private fun Deposit(host: MainActivity, d: JSONObject, deposits: List<JSONObject>, busy: Boolean, onSend: (Map<String, String>, File?) -> Unit, onSlip: (Int, File) -> Unit) {
+private fun Deposit(host: MainActivity, d: JSONObject, deposits: List<JSONObject>, busy: Boolean, onSend: (Map<String, String>, File?) -> Unit, onSlip: (Int, File) -> Unit,
+    onGo: (String) -> Unit, onDone: (Int, Map<String, String>, File?) -> Unit, onCancel: (Int) -> Unit) {
     var amount by remember { mutableStateOf("") }
     var charge by remember { mutableStateOf("") }
     var photo by remember { mutableStateOf<File?>(null) }
@@ -331,14 +335,30 @@ private fun Deposit(host: MainActivity, d: JSONObject, deposits: List<JSONObject
             }
         }
         if (due > 0) Text("ব্যাংকে যাওয়া বাকি: ${taka(due)}", fontSize = 14.sp)
+        val trip = d.optJSONObject("trip")
+        if (trip == null) {
+            // "ব্যাংকে যাচ্ছি": the fare goes up by the hub's rule; mobile banking has no fare.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onGo("bank") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("🏦 ব্যাংকে যাচ্ছি") }
+                OutlinedButton(onClick = { onGo("mobile") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("📱 মোবাইল ব্যাংকিং") }
+            }
+            Text("অথবা সরাসরি জমা লিখুন:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f))
+        } else {
+            Text(if (trip.optString("way") == "mobile") "মোবাইল ব্যাংকিং চলছে। জমা হলে নিচে লিখুন।" else "ব্যাংকে যাওয়া লেখা আছে। জমা হলে নিচে লিখুন।", fontWeight = FontWeight.Medium)
+        }
         OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("জমার টাকা") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         OutlinedTextField(charge, { charge = it }, Modifier.fillMaxWidth(), label = { Text("ব্যাংকের চার্জ (না থাকলে খালি)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         OutlinedButton(onClick = { host.pickPhoto { photo = it } }, Modifier.fillMaxWidth()) { Text(if (photo == null) "স্লিপের ছবি তুলুন" else "স্লিপের ছবি নেওয়া হয়েছে ✓ (বদলাতে চাপুন)") }
         Button(
-            onClick = { onSend(mapOf("deposit_amount" to amount, "charge" to charge, "paid_on" to d.getString("today")), photo); amount = ""; charge = ""; photo = null },
+            onClick = {
+                val fields = mapOf("deposit_amount" to amount, "charge" to charge, "paid_on" to d.getString("today"))
+                val trip = d.optJSONObject("trip")
+                if (trip != null) onDone(trip.getInt("id"), fields, photo) else onSend(fields, photo)
+                amount = ""; charge = ""; photo = null
+            },
             enabled = !busy && amount.isNotBlank(), modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text("জমা যোগ করুন") }
-        Text("ব্যাংকে যাওয়ার ভাড়া লিখতে চাইলে \"ব্যাংক\" ঘর সাইটের পাতায় খুলুন।", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .6f))
+        ) { Text(if (d.optJSONObject("trip") != null) "ব্যাংক হয়েছে" else "জমা যোগ করুন") }
+        d.optJSONObject("trip")?.let { t -> TextButton(onClick = { onCancel(t.getInt("id")) }, enabled = !busy) { Text("ব্যাংকে যাওয়া বাতিল") } }
     }
 }
 
