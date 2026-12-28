@@ -1,0 +1,6 @@
+live: package: name='com.xzmteam.erp' versionCode='208' versionName='1.208' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+new:  package: name='com.xzmteam.erp' versionCode='309' versionName='1.309' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+live signer: ea70ca59df796db6071005c55024abe8752b86164faa6acd2abc2168f17b895b
+new signer:  ea70ca59df796db6071005c55024abe8752b86164faa6acd2abc2168f17b895b
+SIGNER MATCH
+483c450aa0890107dd255e2fdea5b46f4cc3019d26ae76f08a40357759e87d9a  out/XZM-TEAM.apk
