@@ -98,7 +98,7 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
     }
 
     /** Sends a form; on the page's yes the day is read again. */
-    fun go(method: String, path: String, fields: Map<String, String>, photo: File? = null, done: () -> Unit = {}, photoField: String = "slip") {
+    fun go(method: String, path: String, fields: Map<String, String>, photo: File? = null, photoField: String = "slip", done: () -> Unit = {}) {
         val h = hub ?: return
         val dd = day ?: return
         busy = true; error = null
@@ -109,7 +109,7 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                     val err = e as? ApiError
                     if (err?.field == "this_day") {
                         // Money of an earlier day that never went to the bank: the page asks whose money this is.
-                        ask = (e.message ?: "") to { go(method, path, fields + ("this_day" to "1"), photo, done) }
+                        ask = (e.message ?: "") to { go(method, path, fields + ("this_day" to "1"), photo, photoField, done) }
                     } else error = e.message
                     if (err?.status == 401) onSignedOut()
                 }
