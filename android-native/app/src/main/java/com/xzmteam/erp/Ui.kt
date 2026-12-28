@@ -70,7 +70,7 @@ private sealed interface Screen {
     data object Login : Screen
     data class Password(val forced: Boolean, val current: String = "") : Screen
     data object Home : Screen
-    data class Site(val path: String, val back: Screen = Home) : Screen
+    data class Site(val path: String, val back: Screen = Login) : Screen
     data object Day : Screen
     data class People(val start: String) : Screen
     data object Route : Screen
@@ -81,7 +81,9 @@ private sealed interface Screen {
 fun XzmApp(host: MainActivity) {
     SiteTheme {
         val session = host.session
-        var screen by remember { mutableStateOf<Screen>(if (session.token != null) Screen.Home else Screen.Login) }
+        // The website's own pages are the app's screens (owner, 28 Dec 2026: "ওয়েবসাইট এর Ui/Ux app দিবে").
+        var screen by remember { mutableStateOf<Screen>(if (session.token != null) Screen.Site(HOME) else Screen.Login) }
+        var updateSeen by remember { mutableStateOf(false) }
         var user by remember { mutableStateOf(session.user) }
         var update by remember { mutableStateOf<Update?>(null) }
         var lastLogin by remember { mutableStateOf("") }
@@ -99,10 +101,16 @@ fun XzmApp(host: MainActivity) {
 
         // A tapped notification opens its page.
         LaunchedEffect(host.openUrl) {
-            host.openUrl?.let { url -> host.site.forget(); screen = Screen.Site(url, if (session.token != null) Screen.Home else Screen.Login); host.openUrl = null }
+            host.openUrl?.let { url -> host.site.forget(); screen = Screen.Site(url, if (session.token != null) Screen.Site(HOME) else Screen.Login); host.openUrl = null }
         }
-        LaunchedEffect(screen == Screen.Home) {
-            if (screen == Screen.Home) {
+        // Signing out on the site's own page signs the app out too.
+        DisposableEffect(Unit) {
+            host.onSiteLogout = { signOut() }
+            onDispose { host.onSiteLogout = null }
+        }
+        val inSite = screen is Screen.Site && session.token != null
+        LaunchedEffect(inSite) {
+            if (inSite) {
                 host.askNotifications()
                 session.token?.let { t -> runCatching { Notices.check(host, t) } }
             }
@@ -123,7 +131,8 @@ fun XzmApp(host: MainActivity) {
                         val u = result.getJSONObject("user")
                         session.save(result.getString("token"), u)
                         user = u
-                        screen = if (u.optBoolean("must_change_password")) Screen.Password(true, password) else Screen.Home
+                        host.site.forget()
+                        screen = Screen.Site(HOME)   // a first-login code is changed on the site's own page, as before
                     },
                     onSite = { screen = Screen.Site("/dashboard") },
                     onForgot = { screen = Screen.Site("/password/forgot", Screen.Login) },
@@ -147,11 +156,26 @@ fun XzmApp(host: MainActivity) {
                     onSignOut = ::signOut,
                     onUpdate = { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
                 )
-                is Screen.Site -> SiteScreen(host, s.path, onHome = { screen = if (session.token == null) Screen.Login else s.back })
+                is Screen.Site -> SiteScreen(host, s.path, onHome = {
+                    when {
+                        session.token == null -> screen = Screen.Login
+                        s.path == HOME -> host.moveTaskToBack(true)
+                        else -> screen = s.back
+                    }
+                })
                 is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                 Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+            }
+            update?.takeIf { it.newer && !it.required && !updateSeen && screen is Screen.Site }?.let { u ->
+                Box13(Modifier.align(Alignment.BottomCenter).padding(12.dp), onClick = { updateSeen = true; host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE + "/get-app"))) },
+                    color = LocalLk.current.ask, line = LocalLk.current.askLine) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("নতুন সংস্করণ ${u.version} এসেছে। চাপ দিয়ে নামান।", Modifier.weight(1f), color = LocalLk.current.warn, fontWeight = FontWeight.Medium)
+                        TextButton(onClick = { updateSeen = true }) { Text("পরে") }
+                    }
+                }
             }
             update?.takeIf { it.required }?.let {
                 AlertDialog(
@@ -164,6 +188,9 @@ fun XzmApp(host: MainActivity) {
         }
     }
 }
+
+/** The site's home, the first screen of the app. */
+const val HOME = "/dashboard"
 
 fun perms(user: JSONObject?): Set<String> =
     user?.optJSONArray("permissions")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
@@ -341,11 +368,6 @@ private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
     LaunchedEffect(path) { if (page.asked != path) { page.asked = path; page.open(path) } }
     BackHandler { if (page.view.canGoBack()) page.view.goBack() else onHome() }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onHome) { Text("‹ হোম", fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { page.view.reload() }) { Text("আবার লোড") }
-        }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) else Spacer(Modifier.height(2.dp))
         Box(Modifier.weight(1f)) {
             AndroidView(factory = { (page.view.parent as? android.view.ViewGroup)?.removeView(page.view); page.view }, modifier = Modifier.fillMaxSize())

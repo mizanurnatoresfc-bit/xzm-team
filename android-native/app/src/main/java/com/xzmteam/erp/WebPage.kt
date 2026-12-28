@@ -25,6 +25,7 @@ private const val HELPER = """(function(){if(window.__xzm||!window.XzmApp)return
 function b64(b){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'')};r.onerror=no;r.readAsDataURL(b)})}
 navigator.canShare=function(){return true};
 navigator.share=function(d){d=d||{};var fs=Array.prototype.slice.call(d.files||[]);return Promise.all(fs.map(function(f){return b64(f).then(function(x){return{name:f.name||'picture.png',type:f.type||'image/png',data:x}})})).then(function(files){XzmApp.share(JSON.stringify({text:d.text||'',title:d.title||'',url:d.url||'',files:files}))})};
+document.addEventListener('submit',function(e){var f=e.target;if(f&&f.action&&/\/logout(\?|$)/.test(f.action))XzmApp.out()},true);
 document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;if(!a)return;var h=a.href||'';if(h.indexOf('blob:')!==0&&h.indexOf('data:')!==0)return;e.preventDefault();fetch(h).then(function(r){return r.blob()}).then(function(b){return b64(b).then(function(x){XzmApp.save(a.getAttribute('download')||'file',b.type||'application/octet-stream',x)})})},true);
 })();"""
 
@@ -105,6 +106,9 @@ class SitePage(private val host: MainActivity) {
     private inner class Bridge {
         @android.webkit.JavascriptInterface
         fun share(json: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.shareFiles(json) }
+
+        @android.webkit.JavascriptInterface
+        fun out() = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.onSiteLogout?.invoke() }
 
         @android.webkit.JavascriptInterface
         fun save(name: String, mime: String, b64: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.saveFile(name, mime, b64) }

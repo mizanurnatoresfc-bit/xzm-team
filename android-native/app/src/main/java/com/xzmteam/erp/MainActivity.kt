@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
         setContent { XzmApp(this) }
     }
 
+    /** Set by the screens: what the app does when the site's own "লগআউট" is pressed. */
+    var onSiteLogout: (() -> Unit)? = null
+
     /** A notification that was tapped: the page it is about. */
     var openUrl by androidx.compose.runtime.mutableStateOf<String?>(null)
 
