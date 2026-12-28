@@ -61,6 +61,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -408,13 +416,13 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
 private fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
     val lk = LocalLk.current
     val perms = perms(user)
-    val items = buildList {
-        add(Triple("হোম", androidx.compose.material.icons.Icons.Filled.Home, Screen.Home as Screen))
-        if ("day_sheet.manage" in perms) add(Triple("হিসাব", androidx.compose.material.icons.Icons.Filled.DateRange, Screen.Day))
-        if (user?.optString("role") == "rider") add(Triple("রুট", androidx.compose.material.icons.Icons.Filled.Place, Screen.Route))
-        add(Triple("হাজিরা", androidx.compose.material.icons.Icons.Filled.LocationOn, Screen.Here))
-        add(Triple("খবর", androidx.compose.material.icons.Icons.Filled.Notifications, Screen.News))
-        add(Triple("সব কাজ", androidx.compose.material.icons.Icons.Filled.Menu, Screen.Site(HOME, Screen.Home)))
+    val items = buildList<Triple<String, ImageVector, Screen>> {
+        add(Triple("হোম", Icons.Filled.Home, Screen.Home))
+        if ("day_sheet.manage" in perms) add(Triple("হিসাব", Icons.Filled.DateRange, Screen.Day))
+        if (user?.optString("role") == "rider") add(Triple("রুট", Icons.Filled.Place, Screen.Route))
+        add(Triple("হাজিরা", Icons.Filled.LocationOn, Screen.Here))
+        add(Triple("খবর", Icons.Filled.Notifications, Screen.News))
+        add(Triple("সব কাজ", Icons.Filled.Menu, Screen.Site(HOME, Screen.Home)))
     }
     androidx.compose.material3.NavigationBar(containerColor = lk.card, tonalElevation = 0.dp) {
         items.forEach { (label, icon, to) ->
