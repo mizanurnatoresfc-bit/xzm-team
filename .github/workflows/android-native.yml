@@ -1,0 +1,84 @@
+# The native Android app (android-native/). Builds and signs with the same key as the Capacitor app,
+# so it installs over the copy already on the staff's phones. Never publishes anything by itself.
+name: Android native app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [native-app]
+    paths:
+      - 'android-native/**'
+      - '.github/workflows/android-native.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-native
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android-native
+    env:
+      # The certificate of the published app (build 208 and 309); a public fingerprint, not a secret.
+      LIVE_SIGNER: ea70ca59df796db6071005c55024abe8752b86164faa6acd2abc2168f17b895b
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build
+        run: |
+          export XZM_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          echo "XZM_VERSION_CODE=$XZM_VERSION_CODE" >> "$GITHUB_ENV"
+          gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Sign with the existing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for setting in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!setting}" ]; then echo "::error::Missing signing setting: $setting"; exit 1; fi
+          done
+          umask 077
+          keystore="$(mktemp "$RUNNER_TEMP/xzm-signing.XXXXXX")"
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unset KEYSTORE_BASE64
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          build_tools="$(dirname "$apksigner")"
+          "$build_tools/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/xzm-aligned.apk"
+          apk="$GITHUB_WORKSPACE/XZM-TEAM.apk"
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" "$RUNNER_TEMP/xzm-aligned.apk"
+          "$apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+          signer="$(awk '/certificate SHA-256 digest:/ { print tolower($NF) }' "$RUNNER_TEMP/certs.txt" | sort -u)"
+          if [ "$signer" != "$LIVE_SIGNER" ]; then
+            echo "::error::The APK is not signed with the key of the published app; it would not install over it."
+            exit 1
+          fi
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.xzmteam.erp' versionCode='$XZM_VERSION_CODE'" "$RUNNER_TEMP/badging.txt"
+          ls -l "$apk"
+          sha256sum "$apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XZM-TEAM-native-apk
+          path: XZM-TEAM.apk
+          retention-days: 30
