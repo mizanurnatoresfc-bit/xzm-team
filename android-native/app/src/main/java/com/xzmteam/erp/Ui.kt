@@ -146,9 +146,9 @@ fun XzmApp(host: MainActivity) {
                     onDone = { new ->
                         if (lastLogin.isNotBlank()) scope.launch { Api.webLogin(lastLogin, new) }
                         user?.put("must_change_password", false)?.let { session.saveUser(it) }
-                        screen = Screen.Home
+                        screen = Screen.Site(HOME)
                     },
-                    onBack = { if (s.forced) signOut() else screen = Screen.Home },
+                    onBack = { if (s.forced) signOut() else screen = Screen.Site(HOME) },
                 )
                 Screen.Home -> HomeScreen(
                     user = user,
@@ -165,10 +165,10 @@ fun XzmApp(host: MainActivity) {
                         else -> screen = s.back
                     }
                 })
-                is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
-                Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
-                Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
-                Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
+                is Screen.People -> PeopleScreen(host, session.token.orEmpty(), perms(user), s.start, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onHome = { screen = Screen.Site(HOME) }, onSignedOut = ::signOut)
+                Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Site(HOME) }, onSignedOut = ::signOut)
+                Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Site(HOME) }, onSignedOut = ::signOut)
+                Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Site(HOME) }, onSignedOut = ::signOut)
             }
             // A rider: the app's own notice first, then Android's question; and a mark on the screen while it is sent.
             var askTrack by remember { mutableStateOf(false) }
