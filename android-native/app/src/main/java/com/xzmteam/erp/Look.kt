@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -87,7 +89,9 @@ fun SiteTheme(dark: Boolean? = null, content: @Composable () -> Unit) {
         background = lk.bg, onBackground = lk.ink, surface = lk.card, onSurface = lk.ink, surfaceVariant = lk.alt, onSurfaceVariant = lk.muted,
         outline = lk.line, outlineVariant = lk.line, error = lk.bad,
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalLk provides lk) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val motion = androidx.compose.runtime.remember { motionWanted(ctx) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalLk provides lk, LocalMotion provides motion) {
         // Text outside a card takes the page's own ink, so a title stays readable in the phone's dark mode too.
         MaterialTheme(colorScheme = colors, typography = siteType, shapes = Shapes(extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(13.dp))) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides lk.ink, content = content)
@@ -110,6 +114,64 @@ private val siteType = androidx.compose.material3.Typography().let { t ->
         titleLarge = f(t.titleLarge), titleMedium = f(t.titleMedium), titleSmall = f(t.titleSmall),
         bodyLarge = f(t.bodyLarge), bodyMedium = f(t.bodyMedium), bodySmall = f(t.bodySmall),
         labelLarge = f(t.labelLarge), labelMedium = f(t.labelMedium), labelSmall = f(t.labelSmall))
+}
+
+/**
+ * Movement, as the site's (feel.css, ui3d.css): off when the phone asks for less motion (animations off in its settings) or saves battery,
+ * so cheap phones and saving phones stay still.
+ */
+val LocalMotion = androidx.compose.runtime.staticCompositionLocalOf { true }
+
+fun motionWanted(c: android.content.Context): Boolean {
+    val scale = android.provider.Settings.Global.getFloat(c.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    val saving = (c.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+    return scale > 0f && !saving
+}
+
+/** feel.css feel-rise: a box comes up 10dp from a little smaller as it appears, one after another by its place. */
+@Composable
+fun Modifier.rise(index: Int = 0): Modifier {
+    if (!LocalMotion.current) return this
+    val a = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(35L * index.coerceAtMost(10))
+        a.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 380f))
+    }
+    return this.graphicsLayer { val v = a.value; alpha = v.coerceIn(0f, 1f); translationY = (1f - v) * 10.dp.toPx(); scaleX = 0.95f + 0.05f * v; scaleY = scaleX }
+}
+
+/** feel.css :active: a pressed box gives in a little. */
+@Composable
+fun Modifier.press(source: androidx.compose.foundation.interaction.MutableInteractionSource): Modifier {
+    if (!LocalMotion.current) return this
+    val down by source.collectIsPressedAsState()
+    val s by androidx.compose.animation.core.animateFloatAsState(if (down) 0.96f else 1f, androidx.compose.animation.core.tween(120), label = "press")
+    return this.graphicsLayer { scaleX = s; scaleY = s }
+}
+
+/** Money that counts up to its figure when it appears or changes (the site's data-roll). */
+@Composable
+fun CountTaka(value: Double, style: @Composable (String) -> Unit) {
+    if (!LocalMotion.current) { style(taka(value)); return }
+    val a = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(value) { a.animateTo(value.toFloat(), androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    style(taka(kotlin.math.round(a.value.toDouble())))
+}
+
+/** The site's road world (login, ui3d.css): a van and a motorbike driving to and fro over a picture, clouds passing. */
+@Composable
+fun Driving(modifier: Modifier) {
+    if (!LocalMotion.current) return
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "drive")
+    val van by t.animateFloat(-1f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(7000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "van")
+    val moto by t.animateFloat(1f, -1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(5000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "moto")
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val w = maxWidth
+        Image(painterResource(R.drawable.m_van), null, Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp).size(w * 0.22f)
+            .graphicsLayer { translationX = (w * 0.30f).toPx() + van * (w * 0.09f).toPx(); translationY = -van * 4.dp.toPx() })
+        Image(painterResource(R.drawable.m_moto), null, Modifier.align(Alignment.BottomStart).padding(bottom = 2.dp).size(w * 0.14f)
+            .graphicsLayer { translationX = (w * 0.62f).toPx() + moto * (w * 0.08f).toPx(); translationY = -moto * 3.dp.toPx() })
+    }
 }
 
 /** The person's picture at the right end of the bar, as the site's header has it; set at sign-in from the role. */
@@ -187,7 +249,9 @@ fun Tiles(title: String?, items: List<TileItem>) {
                     (0 until 3).forEach { i ->
                         if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(lk.line))
                         val t = row.getOrNull(i)
-                        Box(Modifier.weight(1f).heightIn(min = 96.dp).then(if (t != null) Modifier.clickable(onClick = t.onClick) else Modifier), contentAlignment = Alignment.Center) {
+                        val src = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        Box(Modifier.weight(1f).heightIn(min = 96.dp).then(if (t != null) Modifier.clickable(interactionSource = src, indication = androidx.compose.material3.ripple(), onClick = t.onClick) else Modifier)
+                            .rise(r * 3 + i).press(src), contentAlignment = Alignment.Center) {
                             if (t != null) {
                                 Column(Modifier.padding(vertical = 9.dp, horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Image(painterResource(t.pic), null, Modifier.size(52.dp))

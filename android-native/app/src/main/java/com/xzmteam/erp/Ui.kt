@@ -169,7 +169,8 @@ fun XzmApp(host: MainActivity) {
             // The status bar as the screen's top: the site's green over the green bar, the page ground over the home's counter picture.
             LaunchedEffect(screen, lkNow) { if (screen !is Screen.Site) host.paintBars((if (screen is Screen.Home || screen is Screen.Login) lkNow.bg else if (lkNow === DarkLk) BarGreenNight else BarGreen).toArgb(), lkNow.card.toArgb()) }
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
+                // Between the app's own screens, the next one comes up as the site's pages do (feel.css); a site page appears as it is.
+                Box(Modifier.weight(1f)) { androidx.compose.runtime.key(if (screen is Screen.Site) "site" else screen) { Box(Modifier.fillMaxSize().then(if (screen is Screen.Site) Modifier else Modifier.rise())) {
                     when (val s = screen) {
                         Screen.Login -> LoginScreen(
                             onDone = { login, password, result ->
@@ -219,7 +220,7 @@ fun XzmApp(host: MainActivity) {
                         Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                         Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut, onExpense = { h, d -> screen = Screen.Expense(h, d) })
                         is Screen.Expense -> ExpenseScreen(host, session.token.orEmpty(), s.hub, s.day, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onBack = { screen = if (s.hub == null && s.day == null) Screen.Home else Screen.Day }, onSignedOut = ::signOut)
-                    }
+                    } } }
                 }
                 // Hidden while the keyboard is up, so a form keeps the whole screen above it.
                 if ((native || (screen is Screen.Site && session.token != null && !host.site.ownMenu)) && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) BottomBar(screen, user) { screen = it }
@@ -322,7 +323,10 @@ private fun LoginScreen(onDone: (String, String, JSONObject) -> Unit, onSite: ()
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
         // The login page of the site: the hub's counter, and the card over its foot.
-        Image(painterResource(R.drawable.front_tall), null, Modifier.fillMaxWidth().aspectRatio(1170f / 877f), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxWidth().aspectRatio(1170f / 877f)) {
+            Image(painterResource(R.drawable.front_tall), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Driving(Modifier.fillMaxSize())
+        }
         Box13(Modifier.padding(horizontal = 16.dp).offset(y = (-34).dp)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -396,7 +400,10 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
     val zone = user?.optJSONObject("zone")?.optString("name")?.takeIf { it.isNotBlank() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // partials/home-top: the counter, and the plate with whose place this is.
-        Image(painterResource(R.drawable.front_wide), null, Modifier.fillMaxWidth().aspectRatio(1170f / 608f), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxWidth().aspectRatio(1170f / 608f)) {
+            Image(painterResource(R.drawable.front_wide), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Driving(Modifier.fillMaxSize().padding(bottom = 30.dp))
+        }
         Box13(Modifier.padding(horizontal = 14.dp).offset(y = (-34).dp)) {
             Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp)) { Pic(if (hub != null) R.drawable.b_hub else R.drawable.b_tower) }
@@ -597,9 +604,9 @@ private fun DayGlance(d: JSONObject, onOpen: () -> Unit) {
             }
             if (all.isNotEmpty()) {
                 val left = all.sumOf { it.optDouble("due") }
-                Text(if (left > 0) taka(left) + " ব্যাংকে যায়নি" else "সব টাকা ব্যাংকে গেছে", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp,
-                    color = if (left > 0) lk.bad else lk.on)
-            } else Text("$says  ${taka(big)}", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.ink)
+                if (left > 0) CountTaka(left) { Text("$it ব্যাংকে যায়নি", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.bad) }
+                else Text("সব টাকা ব্যাংকে গেছে", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.on)
+            } else CountTaka(big) { Text("$says  $it", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.ink) }
         }
     }
 }

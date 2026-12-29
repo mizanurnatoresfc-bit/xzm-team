@@ -470,7 +470,7 @@ internal fun DayBoard(
                 HorizontalDivider(color = lk.line)
                 val (says, big) = bigSum(sums)
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Figure(says, taka(big), Modifier.weight(1.3f).background(lk.deep), big = true, color = Color.White, label = Color.White.copy(alpha = .9f))
+                    Figure(says, taka(big), Modifier.weight(1.3f).background(lk.deep), big = true, color = Color.White, label = Color.White.copy(alpha = .9f), count = big)
                     Box(Modifier.fillMaxHeight().width(1.dp).background(lk.line))
                     Figure("এসেছে", taka(sums.optDouble("income")), Modifier.weight(1f))
                     Box(Modifier.fillMaxHeight().width(1.dp).background(lk.line))
@@ -509,9 +509,9 @@ internal fun DayBoard(
                 }
             }
         }
-        stops.chunked(2).forEach { row ->
+        stops.chunked(2).forEachIndexed { r, row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                row.forEach { s -> StopBox(s, s.getString("key") == next, Modifier.weight(1f).fillMaxHeight()) { onStop(s) } }
+                row.forEachIndexed { i, s -> StopBox(s, s.getString("key") == next, Modifier.weight(1f).fillMaxHeight().rise(r * 2 + i)) { onStop(s) } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -521,10 +521,11 @@ internal fun DayBoard(
 }
 
 @Composable
-private fun Figure(says: String, value: String, modifier: Modifier, big: Boolean = false, color: Color = LocalLk.current.ink, label: Color = LocalLk.current.muted) {
+private fun Figure(says: String, value: String, modifier: Modifier, big: Boolean = false, color: Color = LocalLk.current.ink, label: Color = LocalLk.current.muted, count: Double? = null) {
     Column(modifier.padding(horizontal = 11.dp, vertical = 6.dp)) {
         Text(says, fontSize = 13.sp, color = label, maxLines = 1)
-        Text(value, fontSize = if (big) 22.sp else 16.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        if (count != null) CountTaka(count) { Text(it, fontSize = if (big) 22.sp else 16.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1) }
+        else Text(value, fontSize = if (big) 22.sp else 16.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }
 
@@ -553,9 +554,10 @@ private fun StopBox(s: JSONObject, now: Boolean, modifier: Modifier, onClick: ()
     val ground = Color(if (night) tone[2] else tone[0])
     val ink = Color(if (night) tone[3] else tone[1])
     val shape = RoundedCornerShape(13.dp)
-    Box(modifier.height(152.dp)
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(modifier.press(src).height(152.dp)
         .then(if (now) Modifier.border(3.dp, Color(0xFFFFC93C), shape) else if (wait.isNotBlank()) Modifier.border(2.dp, lk.bad, shape) else Modifier.border(1.dp, lk.line, shape))
-        .background(lk.card, shape).clip(shape).clickable(onClick = onClick)) {
+        .background(lk.card, shape).clip(shape).clickable(interactionSource = src, indication = androidx.compose.material3.ripple(), onClick = onClick)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.align(Alignment.BottomEnd).offset(x = 22.dp, y = 30.dp).size(112.dp).background(ground, RoundedCornerShape(56.dp)))
