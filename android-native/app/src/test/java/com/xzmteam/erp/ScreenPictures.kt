@@ -30,10 +30,10 @@ class ScreenPictures {
     private fun b(key: String, label: String, sub: String, main: Boolean = false) =
         JSONObject().put("key", key).put("label", label).put("sub", sub).put("main", main).put("path", "/x")
 
-    private fun user(role: String, label: String, vararg home: JSONObject) = JSONObject()
+    private fun user(role: String, label: String, vararg home: JSONObject, perms: List<String> = listOf("expenses.submit", "candidates.create")) = JSONObject()
         .put("name", "নমুনা").put("role", role).put("role_label", label)
         .put("hub", JSONObject().put("id", 1).put("name", "নাটোর সদর হাব")).put("zone", JSONObject().put("id", 1).put("name", "নাটোর"))
-        .put("permissions", JSONArray(listOf("expenses.submit", "candidates.create"))).put("home", JSONArray(home.toList()))
+        .put("permissions", JSONArray(perms)).put("home", JSONArray(home.toList()))
 
     private val common = arrayOf(
         b("expense", "খরচ জমা দিন", "১টি খরচ যাচাইয়ের অপেক্ষায়"),
@@ -44,11 +44,13 @@ class ScreenPictures {
         b("my_people", "আমার আনা লোক", "২ জন হাতে আছেন"),
     )
 
-    private fun draw(name: String, u: JSONObject) {
+    private fun draw(name: String, u: JSONObject) { draw("$name-light", u, false); draw("$name-dark", u, true) }
+
+    private fun draw(name: String, u: JSONObject, dark: Boolean) {
         // Drawn into a plain activity and copied off the screen by hand: the home's running clock never lets the test rule go idle.
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
-            SiteTheme {
+            SiteTheme(dark = dark) {
                 Column(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f)) { HomeScreen(u, null, {}, {}, {}, {}) }
                     BottomBar(Screen.Home, u) {}
@@ -75,4 +77,10 @@ class ScreenPictures {
         b("trips", "আজকের ট্রিপ", "নাটোর থেকে নলডাঙ্গা · ২০০ পার্সেল", true),
         b("vehicle_parts", "গাড়ির পার্টস চাই", "পার্টসের আবেদন ও অবস্থা"),
         b("khata", "হাবের খাতা", "আজকের পার্সেল সংখ্যা জমা"), *common))
+
+    @Test fun manager() = draw("4-hub-manager", user("manager", "হাব ম্যানেজার",
+        perms = listOf("day_sheet.manage", "employees.view", "exits.request", "demands.request", "expenses.submit")))
+
+    @Test fun owner() = draw("5-owner", user("super_admin", "সুপার অ্যাডমিন",
+        perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL))
 }

@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
         splash.setKeepOnScreenCondition { !ready && System.currentTimeMillis() - started < 3000 }
         super.onCreate(savedInstanceState)
         session = Session(this)
+        Appearance.load(this)
         site = SitePage(this)
         Api.init(this)
         Api.passCheck = ::passCheck

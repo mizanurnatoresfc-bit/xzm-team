@@ -22,6 +22,7 @@ import android.widget.Toast
 
 /** navigator.share and links that save a file made in the page (blob:, data:), handed to the app. */
 private const val HELPER = """(function(){if(window.__xzm||!window.XzmApp)return;window.__xzm=1;
+try{var K='xzm.appearance.v2';localStorage.setItem(K,XzmApp.look());var si=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){si.apply(this,arguments);if(this===localStorage&&k===K)try{XzmApp.setLook(String(v))}catch(e){}}}catch(e){}
 function b64(b){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'')};r.onerror=no;r.readAsDataURL(b)})}
 navigator.canShare=function(){return true};
 navigator.share=function(d){d=d||{};var fs=Array.prototype.slice.call(d.files||[]);return Promise.all(fs.map(function(f){return b64(f).then(function(x){return{name:f.name||'picture.png',type:f.type||'image/png',data:x}})})).then(function(files){XzmApp.share(JSON.stringify({text:d.text||'',title:d.title||'',url:d.url||'',files:files}))})};
@@ -86,6 +87,9 @@ class SitePage(private val host: MainActivity) {
     /** After the native screens changed something, the site's copy of a page must not be the old one. */
     fun forget() { asked = null }
 
+    /** The app's light or dark pick, told to the site page already open (the site repaints on its own storage event). */
+    fun look(mode: String) = view.evaluateJavascript("try{localStorage.setItem('xzm.appearance.v2','$mode');window.dispatchEvent(new StorageEvent('storage',{key:'xzm.appearance.v2'}))}catch(e){}", null)
+
     private fun isSite(uri: Uri) = uri.scheme == "https" && (uri.host == "xzmteam.com" || uri.host?.endsWith(".xzmteam.com") == true)
 
     private inner class Client : WebViewClient() {
@@ -147,6 +151,13 @@ class SitePage(private val host: MainActivity) {
         /** Copy buttons: the phone's own clipboard. */
         @android.webkit.JavascriptInterface
         fun copy(text: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.copyText(text) }
+
+        /** Light, dark or the phone's: the app's pick, which the site's own switch also changes. */
+        @android.webkit.JavascriptInterface
+        fun look(): String = Appearance.now
+
+        @android.webkit.JavascriptInterface
+        fun setLook(v: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) Appearance.pick(v, host) }
 
         @android.webkit.JavascriptInterface
         fun out() = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.onSiteLogout?.invoke() }

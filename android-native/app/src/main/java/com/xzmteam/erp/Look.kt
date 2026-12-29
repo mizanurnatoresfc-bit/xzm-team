@@ -29,6 +29,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,9 +56,32 @@ val DarkLk = Lk(Color(0xFF00A884), Color(0xFF0B6B52), Color(0xFF12382F), Color(0
 
 val LocalLk = staticCompositionLocalOf { LightLk }
 
+/**
+ * Light or dark, as on the site: light unless the person picks dark or "ফোনের মতো" (the site's key xzm.appearance.v2, same three words).
+ * The pick is the app's and the site pages inside it follow it; a change on the site's own switch comes back here.
+ */
+object Appearance {
+    var mode by androidx.compose.runtime.mutableStateOf("light")
+        private set
+    @Volatile var now = "light"   // for the page bridge, which is not on the main thread
+        private set
+
+    fun load(c: android.content.Context) = pick(c.getSharedPreferences("look", android.content.Context.MODE_PRIVATE).getString("mode", "light") ?: "light", null)
+
+    fun pick(v: String, c: android.content.Context?) {
+        val m = if (v == "dark" || v == "system") v else "light"
+        mode = m; now = m
+        c?.getSharedPreferences("look", android.content.Context.MODE_PRIVATE)?.edit()?.putString("mode", m)?.apply()
+    }
+
+    val label get() = when (mode) { "dark" -> "ডার্ক"; "system" -> "ফোনের মতো"; else -> "লাইট" }
+    fun next(c: android.content.Context) = pick(when (mode) { "light" -> "dark"; "dark" -> "system"; else -> "light" }, c)
+}
+
 @Composable
-fun SiteTheme(content: @Composable () -> Unit) {
-    val lk = if (isSystemInDarkTheme()) DarkLk else LightLk
+fun SiteTheme(dark: Boolean? = null, content: @Composable () -> Unit) {
+    val night = dark ?: when (Appearance.mode) { "dark" -> true; "system" -> isSystemInDarkTheme(); else -> false }
+    val lk = if (night) DarkLk else LightLk
     val colors = (if (lk === DarkLk) darkColorScheme() else lightColorScheme()).copy(
         primary = lk.deep, onPrimary = Color.White, primaryContainer = lk.soft, onPrimaryContainer = lk.on, secondary = lk.accent,
         background = lk.bg, onBackground = lk.ink, surface = lk.card, onSurface = lk.ink, surfaceVariant = lk.alt, onSurfaceVariant = lk.muted,

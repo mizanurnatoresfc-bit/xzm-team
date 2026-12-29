@@ -191,6 +191,7 @@ fun XzmApp(host: MainActivity) {
                             onPassword = { screen = Screen.Password(false) },
                             onSignOut = ::signOut,
                             onUpdate = { getUpdate(it) },
+                            onLook = { Appearance.next(host); host.site.look(Appearance.now) },
                         ) }
                         is Screen.Site -> SiteScreen(host, s.path, onHome = {
                             when {
@@ -369,7 +370,7 @@ private fun PasswordScreen(forced: Boolean, current: String, token: String, onDo
 }
 
 @Composable
-internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit) {
+internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit, onLook: () -> Unit = {}) {
     val lk = LocalLk.current
     val perms = perms(user)
     val hub = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() }
@@ -418,6 +419,7 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
             if (people.isNotEmpty()) Tiles("কর্মী", people)
             Tiles("আমার", listOf(
                 TileItem("খবর", R.drawable.o_megaphone, "নোটিফিকেশন") { onOpen("news") },
+                TileItem("রং: ${Appearance.label}", R.drawable.o_desk, "চাপ দিলে লাইট, ডার্ক বা ফোনের মতো") { onLook() },
                 TileItem("পাসওয়ার্ড বদলান", R.drawable.o_shield, onClick = onPassword),
                 TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut),
             ))
