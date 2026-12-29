@@ -143,6 +143,10 @@ class ScreenPictures {
         perms = listOf("day_sheet.manage", "employees.view", "exits.request", "demands.request", "expenses.submit", "requisitions.create", "vehicles.manage"))
         .put("pages", JSONArray(listOf("dashboard", "day-sheet.index", "day-sheet.approvals", "day-sheet.files", "day-sheet.bank", "expenses.index", "profile", "routes.mine"))))
 
+    /** Panels emptied at the Dec 30 release (owner: "সবার প্যানেল এখন কিছু দেখতে পাবে না"): only the home, as the site tells the app. */
+    @Test fun managerEmpty() = draw("4-hub-manager-empty", user("manager", "হাব ম্যানেজার", perms = listOf("dashboard.view")).put("pages", JSONArray()))
+    @Test fun riderEmpty() = draw("1-rider-empty", user("rider", "রাইডার", perms = listOf("dashboard.view")).put("pages", JSONArray()))
+
     @Test fun owner() = draw("5-owner", user("super_admin", "সুপার অ্যাডমিন",
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL))
 

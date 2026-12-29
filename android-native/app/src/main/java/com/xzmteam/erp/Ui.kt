@@ -158,7 +158,7 @@ fun XzmApp(host: MainActivity) {
         LaunchedEffect(user, screen is Screen.Home) {
             val t = session.token
             if (screen is Screen.Home && t != null && "day_sheet.manage" in perms(user) && opens(user, "day-sheet.index")) homeDay = runCatching { Api.day(t, null, null) }.getOrNull() ?: homeDay
-            if (screen is Screen.Home && t != null && user?.optString("role") == "rider") homeRoute = runCatching { Api.get(t, "/my-route").getJSONObject("data") }.getOrNull() ?: homeRoute
+            if (screen is Screen.Home && t != null && user?.optString("role") == "rider" && opens(user, "routes.mine")) homeRoute = runCatching { Api.get(t, "/my-route").getJSONObject("data") }.getOrNull() ?: homeRoute
         }
         // A site page's link to a place the app draws itself opens that screen (handover.md 6).
         SideEffect { host.site.onNative = { url -> nativeFor(url, user)?.let { host.site.forget(); screen = it; true } ?: false } }
@@ -447,7 +447,14 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
             // A rider, driver or helper: the site's own big buttons first (আজকের ট্রিপ, আমার অটো, তেলের স্লিপ...), the main one on top.
             val mine = user?.optJSONArray("home")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().filter { it.optString("key") != "profile" }
             // The urgent work first: the site's main buttons (today's trip, my auto) as wide boxes on top; the rest below.
-            if (user?.optString("role") == "rider") RouteBox(route) { onOpen("route") }
+            // A panel the owner has not given any work yet (29 Dec: every panel starts empty, work is given one by one).
+            if (user?.optJSONArray("pages")?.length() == 0) Box13(color = lk.ask, line = lk.askLine) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("আপনার প্যানেলে এখনো কোনো কাজ দেওয়া হয়নি", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = lk.warn)
+                    Text("মালিক কাজ দিলে এখানেই দেখাবে। অ্যাপ আবার খুললেই নতুন কাজ আসবে।", fontSize = 14.sp, color = lk.ink)
+                }
+            }
+            if (user?.optString("role") == "rider" && opens(user, "routes.mine")) RouteBox(route) { onOpen("route") }
             mine.filter { it.optBoolean("main") }.forEach { b ->
                 val key = b.optString("key")
                 Box13(onClick = { onOpen(when (key) { "route" -> "route"; "expense" -> "expense"; else -> b.optString("path") }) }, line = lk.accent) {
