@@ -427,24 +427,8 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
     // The owner and a zone: their own home (owner, 29 Dec: "ফিল ভাই না"): the road world, live figures, what waits on them.
     if (user?.optString("role") in setOf("super_admin", "zonal_manager")) { OwnerHome(user, update, day, onOpen, onPassword, onSignOut, onUpdate, onLook, onLookUpdate, lookSays); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // partials/home-top: the counter, and the plate with whose place this is.
-        Box(Modifier.fillMaxWidth().aspectRatio(1170f / 608f)) {
-            Image(painterResource(R.drawable.front_wide), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Driving(Modifier.fillMaxSize().padding(bottom = 30.dp))
-        }
-        Box13(Modifier.padding(horizontal = 14.dp).offset(y = (-34).dp)) {
-            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp)) { Pic(if (hub != null) R.drawable.b_hub else R.drawable.b_tower) }
-                Column(Modifier.weight(1f).padding(horizontal = 9.dp, vertical = 6.dp)) {
-                    Text(listOfNotNull(user?.optString("name"), user?.optString("role_label")).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 13.5.sp, color = lk.muted, maxLines = 1)
-                    Text(hub ?: zone?.let { "$it জোন" } ?: "XZM TEAM", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = lk.ink, lineHeight = 25.sp)
-                }
-                Box(Modifier.fillMaxHeight().background(lk.deep).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
-                    Text(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")).let(::bn), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-        Column(Modifier.padding(horizontal = 14.dp).offset(y = (-22).dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        HomeHero(user)
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             update?.takeIf { it.newer }?.let { u ->
                 Box13(onClick = { onUpdate(u) }, color = lk.ask, line = lk.askLine) {
                     Text("নতুন সংস্করণ ${u.version} এসেছে। চাপ দিয়ে নামান।", Modifier.padding(14.dp), color = lk.warn, fontWeight = FontWeight.Medium)
@@ -467,49 +451,28 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
                 }
             }
             // The day's money at a glance for whoever does the accounts: one hub's sum, or every hub's for the owner and a zone.
-            day?.let { d -> DayGlance(d) { onOpen("day") } }
-            if (mine.any { !it.optBoolean("main") }) Tiles("আমার কাজ", mine.filter { !it.optBoolean("main") }.map { b ->
-                val key = b.optString("key")
-                TileItem(b.optString("label"), homePic(key), b.optString("sub").takeIf { it.isNotBlank() }) {
-                    onOpen(when (key) { "route" -> "route"; "expense" -> "expense"; else -> b.optString("path") })
-                }
-            })
-            val today = buildList {
-                // The day's questions and what waits for the person live on the site's "আজকের কাজ" (handover.md 07:18Z): for every role, first.
+            day?.let { d -> ManagerDay(d, onOpen) }
+            // One box of places, none that the bottom bar has (হিসাব, হাজিরা, খবর, রুট, সব কাজ): the day's questions first, then the person's own.
+            val work = buildList {
                 add(TileItem("আজকের কাজ", R.drawable.o_clock, "অপেক্ষায় থাকা কাজ") { onOpen("/dashboard?today=1") })
-                if ("day_sheet.manage" in perms) add(TileItem("দিনের হিসাব", R.drawable.o_report, "Daily Accounts") { onOpen("day") })
-                if (user?.optString("role") == "rider" && mine.none { it.optString("key") == "route" }) add(TileItem("আমার রুট", R.drawable.o_mapboard, "আজকের এলাকা") { onOpen("route") })
-                add(TileItem("লোকেশন হাজিরা", R.drawable.o_gate, "হাবে বা রুটে") { onOpen("here") })
-                add(TileItem("সব কাজ", R.drawable.o_desk, "সব পাতা") { onOpen(ALL) })
-            }
-            Tiles("আজকের কাজ", today)
-            val people = buildList {
-                if ("employees.view" in perms) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
-                if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
-                if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
-            }
-            if (people.isNotEmpty() && mine.isEmpty()) Tiles("কর্মী", people)
-            // A hub manager's daily places, straight from the home (the owner agreed, 29 Dec).
-            val hubWork = buildList {
-                if ("expenses.submit" in perms && mine.isEmpty()) add(TileItem("খরচ", R.drawable.o_bills, "রসিদসহ") { onOpen("expense") })
+                mine.filter { !it.optBoolean("main") }.forEach { b ->
+                    val key = b.optString("key")
+                    add(TileItem(b.optString("label"), homePic(key), b.optString("sub").takeIf { it.isNotBlank() }) {
+                        onOpen(when (key) { "route" -> "route"; "expense" -> "expense"; else -> b.optString("path") })
+                    })
+                }
+                if (mine.isEmpty()) {
+                    if ("employees.view" in perms) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
+                    if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
+                    if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
+                    if ("expenses.submit" in perms) add(TileItem("খরচ", R.drawable.o_bills, "রসিদসহ") { onOpen("expense") })
+                }
                 if ("requisitions.create" in perms || "requisitions.manage" in perms) add(TileItem("রিকুইজিশন", R.drawable.o_upload, "জিনিস চাই") { onOpen("/requisitions") })
                 if ("vehicles.manage" in perms) add(TileItem("গাড়ি", R.drawable.v_auto, "অটো ও গাড়ি") { onOpen("/autos") })
                 if ("day_sheet.manage" in perms) add(TileItem("খোরাকি", R.drawable.o_mybill, "দলের বিল") { onOpen("/day-sheet#staff") })
             }
-            if (hubWork.isNotEmpty()) Tiles("হাবের কাজ", hubWork)   // a field role has its own "আমার আনা লোক" above, as on the site
-            Tiles("আমার", listOf(
-                TileItem("খবর", R.drawable.o_bell, "নোটিফিকেশন") { onOpen("news") },
-                TileItem("রং: ${Appearance.label}", R.drawable.o_gear, "চাপ দিলে লাইট, ডার্ক বা ফোনের মতো") { onLook() },
-                TileItem("পাসওয়ার্ড বদলান", R.drawable.o_shield, onClick = onPassword),
-                TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut),
-            ))
-            // The installed version, and a look for an update that says what it found.
-            Box13(onClick = onLookUpdate) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME} · আপডেট খুঁজুন", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    lookSays?.let { Text(it, fontSize = 13.sp, color = lk.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
-                }
-            }
+            Tiles("আপনার কাজ", work)
+            HomeFoot(onLook, onPassword, onSignOut, onLookUpdate, lookSays)
         }
     }
 }
@@ -715,17 +678,7 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
     val sent = all.count { it.optBoolean("sent") }
     val left = all.sumOf { it.optDouble("due") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // The sky above the picture holds who this is (left, where the picture is empty) and the day (right).
-        Box(Modifier.fillMaxWidth().aspectRatio(1080f / 690f)) {
-            RoadWorld(Modifier.fillMaxSize())
-            Column(Modifier.fillMaxWidth(0.44f).padding(start = 16.dp, top = 14.dp)) {
-                Text(user?.optString("name").orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lk.ink, maxLines = 1, lineHeight = 24.sp)
-                Text(listOfNotNull(user?.optString("role_label"), user?.optJSONObject("zone")?.optString("name")?.takeIf { it.isNotBlank() }?.let { "$it জোন" }).joinToString(" · "),
-                    fontSize = 14.sp, color = lk.muted, maxLines = 2, lineHeight = 18.sp)
-            }
-            Text(bnToday(), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp).background(lk.deep, RoundedCornerShape(12.dp)).padding(horizontal = 11.dp, vertical = 5.dp),
-                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
+        HomeHero(user)
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             update?.takeIf { it.newer }?.let { u ->
                 Box13(onClick = { onUpdate(u) }, color = lk.ask, line = lk.askLine) {
@@ -778,21 +731,7 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
                 if ("vehicles.manage" in perms) add(TileItem("গাড়ি", R.drawable.v_auto) { onOpen("/autos") })
             }
             Tiles("আপনার কাজ", places)
-            // The settings at the foot, small: colour, password, sign out; then the version and its check.
-            Box13 {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    listOf("রং: ${Appearance.label}" to onLook, "পাসওয়ার্ড" to onPassword, "লগআউট" to onSignOut).forEachIndexed { i, (t, go) ->
-                        if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(lk.line))
-                        Text(t, Modifier.weight(1f).clickable(onClick = go).padding(vertical = 13.dp), color = if (i == 2) lk.bad else lk.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-                    }
-                }
-            }
-            Box13(onClick = onLookUpdate) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME} · আপডেট খুঁজুন", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    lookSays?.let { Text(it, fontSize = 13.sp, color = lk.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
-                }
-            }
+            HomeFoot(onLook, onPassword, onSignOut, onLookUpdate, lookSays)
         }
     }
 }
@@ -801,3 +740,72 @@ private fun bnToday(): String = java.time.LocalDate.now().let { d ->
     bn("${d.dayOfMonth}") + " " + listOf("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")[d.monthValue - 1]
 }
 
+/** The top of every home: the road world, and in its sky who this is (name; role and place) and the day. */
+@Composable
+private fun HomeHero(user: JSONObject?) {
+    val lk = LocalLk.current
+    val place = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() } ?: user?.optJSONObject("zone")?.optString("name")?.takeIf { it.isNotBlank() }?.let { "$it জোন" }
+    Box(Modifier.fillMaxWidth().aspectRatio(1080f / 690f)) {
+        RoadWorld(Modifier.fillMaxSize())
+        Column(Modifier.fillMaxWidth(0.44f).padding(start = 16.dp, top = 14.dp)) {
+            Text(user?.optString("name").orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lk.ink, maxLines = 1, lineHeight = 24.sp)
+            Text(listOfNotNull(user?.optString("role_label")?.takeIf { it.isNotBlank() }, place).joinToString(" · "), fontSize = 14.sp, color = lk.muted, maxLines = 2, lineHeight = 18.sp)
+        }
+        Text(bnToday(), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp).background(lk.deep, RoundedCornerShape(12.dp)).padding(horizontal = 11.dp, vertical = 5.dp),
+            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The foot of every home: colour, password and sign out in one small row; then the version and its check for an update. */
+@Composable
+private fun HomeFoot(onLook: () -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onLookUpdate: () -> Unit, lookSays: String?) {
+    val lk = LocalLk.current
+    Box13 {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            listOf("রং: ${Appearance.label}" to onLook, "পাসওয়ার্ড" to onPassword, "লগআউট" to onSignOut).forEachIndexed { i, (t, go) ->
+                if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(lk.line))
+                Text(t, Modifier.weight(1f).clickable(onClick = go).padding(vertical = 13.dp), color = if (i == 2) lk.bad else lk.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+            }
+        }
+    }
+    Box13(onClick = onLookUpdate) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME} · আপডেট খুঁজুন", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            lookSays?.let { Text(it, fontSize = 13.sp, color = lk.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+        }
+    }
+}
+
+/** A hub manager's day in three figures and what is still to do, from the day's own answer (the same as Daily Accounts). */
+@Composable
+private fun ManagerDay(d: JSONObject, onOpen: (String) -> Unit) {
+    val lk = LocalLk.current
+    val sums = d.optJSONObject("sums") ?: return
+    val stops = d.optJSONArray("stops")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+    val missing = d.optJSONArray("missing")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+    val sent = !d.isNull("sent_at") && d.optString("sent_at").isNotBlank()
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val m = Modifier.weight(1f).fillMaxHeight()
+        CountTaka(sums.optDouble("income")) { LiveFigure(it, "আজ রিপোর্টে এসেছে", m.rise(0), lk.on) }
+        CountTaka(sums.optDouble("bank")) { LiveFigure(it, "ব্যাংকে যাবে", m.rise(1), lk.ink) }
+        LiveFigure(bn("${stops.count { it.optBoolean("done") }}/${stops.size}"), "আজকের হিসাবের ধাপ হয়েছে", m.rise(2), if (sent) lk.on else lk.warn)
+    }
+    Box13(Modifier.rise(3)) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            Text("আপনার অপেক্ষায়", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = lk.ink)
+            if (sent) Text("আজকের হিসাব জমা দেওয়া হয়েছে।", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = lk.on)
+            else if (missing.isEmpty()) Text("সব ধাপ হয়েছে, এখন হিসাব জমা দিন।", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = lk.on)
+            missing.take(3).forEach { m ->
+                HorizontalDivider(color = lk.line)
+                Row(Modifier.fillMaxWidth().clickable { onOpen("day") }.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(m, Modifier.weight(1f), color = lk.warn, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                    Text("›", fontSize = 22.sp, color = lk.muted)
+                }
+            }
+            if (missing.size > 3) {
+                HorizontalDivider(color = lk.line)
+                Text("আরও ${bn("${missing.size - 3}")}টা বাকি, দিনের হিসাবে দেখুন", Modifier.fillMaxWidth().clickable { onOpen("day") }.padding(horizontal = 14.dp, vertical = 12.dp), color = lk.on, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
