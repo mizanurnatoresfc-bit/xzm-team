@@ -138,6 +138,11 @@ class ScreenPictures {
     @Test fun manager() = draw("4-hub-manager", user("manager", "হাব ম্যানেজার",
         perms = listOf("day_sheet.manage", "employees.view", "exits.request", "demands.request", "expenses.submit", "requisitions.create", "vehicles.manage")))
 
+    /** A hub manager with only "হাব একাউন্ট" on (owner, 29 Dec): every permission of the role, but the site says only these pages open. */
+    @Test fun managerAccountOnly() = draw("4-hub-manager-account-only", user("manager", "হাব ম্যানেজার",
+        perms = listOf("day_sheet.manage", "employees.view", "exits.request", "demands.request", "expenses.submit", "requisitions.create", "vehicles.manage"))
+        .put("pages", JSONArray(listOf("dashboard", "day-sheet.index", "day-sheet.approvals", "day-sheet.files", "day-sheet.bank", "expenses.index", "profile", "routes.mine"))))
+
     @Test fun owner() = draw("5-owner", user("super_admin", "সুপার অ্যাডমিন",
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL))
 

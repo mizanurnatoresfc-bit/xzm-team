@@ -113,6 +113,7 @@ fun XzmApp(host: MainActivity) {
         var getting by remember { mutableStateOf<Int?>(null) }
         // "আপডেট খুঁজুন" on the home: says what it found, or why it found nothing (owner, 29 Dec: "আপডেট হয় না").
         var lookSays by remember { mutableStateOf<String?>(null) }
+        var loginSays by remember { mutableStateOf<String?>(null) }
         fun lookNow(quiet: Boolean = false) {
             if (!quiet) lookSays = "খুঁজছি…"
             scope.launch {
@@ -156,7 +157,7 @@ fun XzmApp(host: MainActivity) {
         LaunchedEffect(screen is Screen.Home) { if (screen is Screen.Home && session.token != null) lookNow(quiet = true) }
         LaunchedEffect(user, screen is Screen.Home) {
             val t = session.token
-            if (screen is Screen.Home && t != null && "day_sheet.manage" in perms(user)) homeDay = runCatching { Api.day(t, null, null) }.getOrNull() ?: homeDay
+            if (screen is Screen.Home && t != null && "day_sheet.manage" in perms(user) && opens(user, "day-sheet.index")) homeDay = runCatching { Api.day(t, null, null) }.getOrNull() ?: homeDay
             if (screen is Screen.Home && t != null && user?.optString("role") == "rider") homeRoute = runCatching { Api.get(t, "/my-route").getJSONObject("data") }.getOrNull() ?: homeRoute
         }
         // A site page's link to a place the app draws itself opens that screen (handover.md 6).
@@ -179,12 +180,17 @@ fun XzmApp(host: MainActivity) {
                 update = Api.update(test = session.user?.optString("role") == "super_admin") ?: update
             }
         }
+        // A switched-off account: back to the login page with the site's own words, not a refusal on every screen.
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            Api.blocked = { says -> if (session.token != null) { signOut(); loginSays = says } }
+            onDispose { Api.blocked = null }
+        }
         LaunchedEffect(Unit) {
             update = Api.update(test = session.user?.optString("role") == "super_admin")
             val token = session.token ?: return@LaunchedEffect
             runCatching { Api.me(token) }
                 .onSuccess { me -> (me.optJSONObject("data") ?: me).let { session.saveUser(it); user = it; Shortcuts.update(host, it) } }
-                .onFailure { if ((it as? ApiError)?.status == 401 || (it as? ApiError)?.code == "account_blocked") signOut() }
+                .onFailure { if ((it as? ApiError)?.status == 401) signOut() else if ((it as? ApiError)?.code == "account_blocked") { signOut(); loginSays = it.message } }
         }
 
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
@@ -199,6 +205,7 @@ fun XzmApp(host: MainActivity) {
                         Screen.Login -> LoginScreen(
                             onDone = { login, password, result ->
                                 lastLogin = login
+                                loginSays = null
                                 val u = result.getJSONObject("user")
                                 session.save(result.getString("token"), u)
                                 user = u
@@ -209,6 +216,7 @@ fun XzmApp(host: MainActivity) {
                             },
                             onSite = { screen = Screen.Site("/dashboard") },
                             onForgot = { screen = Screen.Site("/password/forgot", Screen.Login) },
+                            says = loginSays,
                         )
                         is Screen.Password -> PasswordScreen(
                             forced = s.forced,
@@ -342,11 +350,11 @@ private fun Wide(text: String, busy: Boolean = false, enabled: Boolean = true, o
 }
 
 @Composable
-private fun LoginScreen(onDone: (String, String, JSONObject) -> Unit, onSite: () -> Unit, onForgot: () -> Unit) {
+private fun LoginScreen(onDone: (String, String, JSONObject) -> Unit, onSite: () -> Unit, onForgot: () -> Unit, says: String? = null) {
     val lk = LocalLk.current
     var login by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf(says) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
@@ -465,14 +473,14 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
                     })
                 }
                 if (mine.isEmpty()) {
-                    if ("employees.view" in perms) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
-                    if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
-                    if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
-                    if ("expenses.submit" in perms) add(TileItem("খরচ", R.drawable.o_bills, "রসিদসহ") { onOpen("expense") })
+                    if ("employees.view" in perms && opens(user, "employees.index")) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
+                    if (("exits.request" in perms || "exits.approve" in perms) && opens(user, "exits.index")) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
+                    if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") } && opens(user, "demands.index")) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
+                    if ("expenses.submit" in perms && opens(user, "expenses.index")) add(TileItem("খরচ", R.drawable.o_bills, "রসিদসহ") { onOpen("expense") })
                 }
-                if ("requisitions.create" in perms || "requisitions.manage" in perms) add(TileItem("রিকুইজিশন", R.drawable.o_upload, "জিনিস চাই") { onOpen("/requisitions") })
-                if ("vehicles.manage" in perms) add(TileItem("গাড়ি", R.drawable.v_auto, "অটো ও গাড়ি") { onOpen("/autos") })
-                if ("day_sheet.manage" in perms) add(TileItem("খোরাকি", R.drawable.o_mybill, "দলের বিল") { onOpen("/day-sheet#staff") })
+                if (("requisitions.create" in perms || "requisitions.manage" in perms) && opens(user, "requisitions.index")) add(TileItem("রিকুইজিশন", R.drawable.o_upload, "জিনিস চাই") { onOpen("/requisitions") })
+                if ("vehicles.manage" in perms && opens(user, "autos.index")) add(TileItem("গাড়ি", R.drawable.v_auto, "অটো ও গাড়ি") { onOpen("/autos") })
+                if ("day_sheet.manage" in perms && opens(user, "day-sheet.index")) add(TileItem("খোরাকি", R.drawable.o_mybill, "দলের বিল") { onOpen("/day-sheet#staff") })
             }
             Tiles("আপনার কাজ", work)
             HomeFoot(onLook, onPassword, onSignOut, onLookUpdate, lookSays)
@@ -490,9 +498,9 @@ internal fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
     val dark = lk === DarkLk
     val items = buildList<Triple<String, Int, Screen>> {
         add(Triple("হোম", R.drawable.n_b_hub, Screen.Home))
-        if ("day_sheet.manage" in perms) add(Triple("হিসাব", R.drawable.n_o_sheet, Screen.Day))
-        if (user?.optString("role") == "rider") add(Triple("রুট", R.drawable.n_o_mapboard, Screen.Route))
-        add(Triple("হাজিরা", R.drawable.n_o_clock, Screen.Here))
+        if ("day_sheet.manage" in perms && opens(user, "day-sheet.index")) add(Triple("হিসাব", R.drawable.n_o_sheet, Screen.Day))
+        if (user?.optString("role") == "rider" && opens(user, "routes.mine")) add(Triple("রুট", R.drawable.n_o_mapboard, Screen.Route))
+        if (opens(user, "here.index")) add(Triple("হাজিরা", R.drawable.n_o_clock, Screen.Here))
         add(Triple("খবর", R.drawable.n_o_bell, Screen.News))
         add(Triple("সব কাজ", R.drawable.n_o_gear, Screen.Site(ALL, Screen.Home)))
     }
@@ -727,11 +735,11 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
             // Places the bottom bar does not have; filled three to a row.
             val places = buildList {
                 add(TileItem("আজকের কাজ", R.drawable.o_clock) { onOpen("/dashboard?today=1") })
-                if ("employees.view" in perms) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
-                if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
-                if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
-                if ("requisitions.create" in perms || "requisitions.manage" in perms) add(TileItem("রিকুইজিশন", R.drawable.o_upload) { onOpen("/requisitions") })
-                if ("vehicles.manage" in perms) add(TileItem("গাড়ি", R.drawable.v_auto) { onOpen("/autos") })
+                if ("employees.view" in perms && opens(user, "employees.index")) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
+                if (("exits.request" in perms || "exits.approve" in perms) && opens(user, "exits.index")) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
+                if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") } && opens(user, "demands.index")) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
+                if (("requisitions.create" in perms || "requisitions.manage" in perms) && opens(user, "requisitions.index")) add(TileItem("রিকুইজিশন", R.drawable.o_upload) { onOpen("/requisitions") })
+                if ("vehicles.manage" in perms && opens(user, "autos.index")) add(TileItem("গাড়ি", R.drawable.v_auto) { onOpen("/autos") })
             }
             Tiles("আপনার কাজ", places)
             HomeFoot(onLook, onPassword, onSignOut, onLookUpdate, lookSays)
@@ -838,4 +846,11 @@ private fun RouteBox(r: JSONObject?, onClick: () -> Unit) {
         }
     }
 }
+
+/**
+ * Whether the site lets this person open a page now (its config/pages.php key): the permission, less what the owner closed
+ * for the role or the person. A site that does not say yet (older) leaves everything as the permissions have it.
+ */
+internal fun opens(user: JSONObject?, page: String): Boolean =
+    user?.optJSONArray("pages")?.let { a -> (0 until a.length()).any { a.optString(it) == page } } ?: true
 

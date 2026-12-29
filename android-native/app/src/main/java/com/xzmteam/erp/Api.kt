@@ -83,6 +83,9 @@ object Api {
             }
         }
 
+    /** Set by the app: what to do when the site says this account can no longer work. */
+    @Volatile var blocked: ((String) -> Unit)? = null
+
     private fun answer(code: Int, ok: Boolean, text: String): JSONObject {
         val obj = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
         if (!ok) {
@@ -90,7 +93,10 @@ object Api {
             val field = errors?.keys()?.asSequence()?.firstOrNull()
             val first = field?.let { errors.optJSONArray(it)?.optString(0) }
             val msg = first ?: obj.optString("message").ifBlank { message(code) }.let { if (code in 500..599) message(code) else it }
-            throw ApiError(msg, code, obj.optString("code").ifBlank { null }, field)
+            val c = obj.optString("code").ifBlank { null }
+            // The account was switched off (or has no role, zone or hub) while signed in: the whole app signs out and says why.
+            if (c == "account_blocked") blocked?.let { go -> android.os.Handler(android.os.Looper.getMainLooper()).post { go(msg) } }
+            throw ApiError(msg, code, c, field)
         }
         return obj
     }
