@@ -1,7 +1,6 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // The build number comes from the workflow; it must stay above the Capacitor app's (309) so the phone takes it as an update.
@@ -20,6 +19,7 @@ android {
         buildConfigField("String", "SITE", "\"https://xzmteam.com\"")
         resValue("string", "app_name", "XZM TEAM")
         buildConfigField("Boolean", "TEST_APP", "false")
+        buildConfigField("String", "DEMO_SITE", "\"\"")
         manifestPlaceholders["siteHost"] = "xzmteam.com"
         resourceConfigurations += listOf("bn", "en")
     }
@@ -42,6 +42,22 @@ android {
             manifestPlaceholders["siteHost"] = "test.invalid"   // no xzmteam.com link from WhatsApp or SMS opens here: those stay with XZM TEAM
             matchingFallbacks += listOf("release")
         }
+        // Only for the tests on an emulator (xzm-team-laravel: tools/e2e): the same shrunk code against a site on this computer with invented
+        // data, never the real one. Its own package, a throwaway key, and it can not open xzmteam.com at all.
+        create("demo") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            val demo = System.getenv("XZM_DEMO_SITE") ?: "http://localhost:8100"
+            require(Regex("https?://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2)(:\\d+)?").matches(demo)) { "The demo build is for a site on this computer only" }
+            buildConfigField("String", "SITE", "\"$demo\"")
+            buildConfigField("String", "DEMO_SITE", "\"$demo\"")
+            buildConfigField("Boolean", "TEST_APP", "true")
+            resValue("string", "app_name", "XZM DEMO")
+            manifestPlaceholders["siteHost"] = "demo.invalid"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true   // java.time on Android 6 and 7
@@ -50,22 +66,14 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures {
-        compose = true
         buildConfig = true
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    // Pictures of the app's own screens for the owner (ScreenPictures), drawn on the build machine without a phone.
-    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.maxHeapSize = "3g" } }
 }
 
 dependencies {
-    val bom = platform("androidx.compose:compose-bom:2024.12.01")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.3")
-    implementation(bom)
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
@@ -77,10 +85,5 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.fragment:fragment-ktx:1.8.5")   // Firebase brings an old Fragment; permission results need 1.3+
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
-    testImplementation(bom)
-    debugImplementation(bom)
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

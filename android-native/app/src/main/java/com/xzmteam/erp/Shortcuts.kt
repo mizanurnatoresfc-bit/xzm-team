@@ -8,6 +8,10 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import org.json.JSONObject
 
+/** What the person may do, as the site's API says it. */
+fun perms(user: JSONObject?): Set<String> =
+    user?.optJSONArray("permissions")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
+
 /** Long press on the app's icon: the person's own main pages, by what they may open. */
 object Shortcuts {
     fun update(c: Context, user: JSONObject?) {

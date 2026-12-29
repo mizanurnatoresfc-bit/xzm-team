@@ -10,11 +10,18 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.webkit.ValueCallback
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.WebChromeClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +30,10 @@ import androidx.core.content.FileProvider
 import java.io.File
 import kotlin.math.max
 
+/** The site's home, the first page of the app. */
+const val HOME = "/dashboard"
+
+/** One WebView with the site in it, and around it only what is the phone's: no net, updates, and the mark while a rider's location is sent. */
 class MainActivity : ComponentActivity() {
     lateinit var site: SitePage
         private set
@@ -30,24 +41,10 @@ class MainActivity : ComponentActivity() {
         private set
 
     private var filesBack: ValueCallback<Array<Uri>>? = null
-    private var photoBack: ((File?) -> Unit)? = null
     private var photo: File? = null
     private var afterPermission: ((Map<String, Boolean>) -> Unit)? = null
 
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        photoBack?.let { done ->
-            photoBack = null
-            val picked = result.data?.data?.takeIf { result.resultCode == RESULT_OK }
-            val shot = photo?.takeIf { result.resultCode == RESULT_OK && it.length() > 0 }
-            done(
-                when {
-                    picked != null -> runCatching { copy(picked) }.getOrNull()
-                    shot != null -> shot.also { shrink(it) }
-                    else -> null
-                }
-            )
-            return@registerForActivityResult
-        }
         val back = filesBack ?: return@registerForActivityResult
         filesBack = null
         val picked = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
@@ -81,8 +78,179 @@ class MainActivity : ComponentActivity() {
         Api.init(this)
         Api.passCheck = ::passCheck
         Notices.setUp(this)
-        openUrl = intent?.let(::pageOf) ?: lastPage()
-        setContent { XzmApp(this) }
+        // The person was switched off or signed out elsewhere: the site's own page says so, and its next sign-in links the app again.
+        Api.blocked = { signedOut() }
+        build()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = back()
+        })
+        site.open(intent?.let(::pageOf) ?: lastPage() ?: HOME)
+        lifecycleScope.launch {
+            val token = session.token
+            update = Api.update(test = isOwner())
+            if (token != null) refresh(token)
+            showUpdate()
+        }
+    }
+
+    private lateinit var line: ProgressBar
+    private lateinit var offline: LinearLayout
+    private lateinit var news: TextView
+    private lateinit var mark: TextView
+
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+    private fun build() {
+        val root = FrameLayout(this)
+        // Android 15 draws the app under the phone's bars: the page stays between them, and above the keyboard.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout() or androidx.core.view.WindowInsetsCompat.Type.ime())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            androidx.core.view.WindowInsetsCompat.CONSUMED
+        }
+        root.addView(site.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        line = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
+        root.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, dp(3), Gravity.TOP))
+        offline = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE; setPadding(dp(24), dp(24), dp(24), dp(24)); isClickable = true
+            val ink = if (Appearance.night(this@MainActivity)) 0xFFE3E8F4.toInt() else 0xFF0B1A30.toInt()
+            setBackgroundColor(if (Appearance.night(this@MainActivity)) 0xFF0F1628.toInt() else 0xFFF0F4F9.toInt())
+            addView(TextView(context).apply { text = "ইন্টারনেট সংযোগ নেই"; textSize = 20f; setTextColor(ink); setTypeface(typeface, android.graphics.Typeface.BOLD) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(TextView(context).apply { text = "মোবাইল ডেটা বা Wi-Fi চালু করুন। সংযোগ ফিরলে পাতাটা নিজে খুলবে।"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(ink); setPadding(0, dp(12), 0, dp(16)) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(Button(context).apply { text = "আবার চেষ্টা করুন"; textSize = 17f; minHeight = dp(52); setTextColor(android.graphics.Color.WHITE)
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF007A5F.toInt()); cornerRadius = dp(13).toFloat() }; setOnClickListener { again() } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        root.addView(offline, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        news = TextView(this).apply {
+            textSize = 16f; visibility = View.GONE; setTextColor(0xFF8A5600.toInt()); setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFFFFAF0.toInt()); setStroke(dp(1), 0xFFEFC062.toInt()); cornerRadius = dp(13).toFloat() }
+            setOnClickListener { update?.let(::getUpdate) }
+        }
+        // On top: the site's own menu stands at the bottom.
+        root.addView(news, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(12), dp(62), dp(12), 0) })
+        mark = TextView(this).apply {
+            text = "📍 লোকেশন চালু (কাজের জন্য)"; textSize = 12f; visibility = View.GONE; setTextColor(android.graphics.Color.WHITE); setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xE6007A5F.toInt()); cornerRadius = dp(12).toFloat() }
+        }
+        root.addView(mark, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, 0, dp(84)) })
+        setContentView(root)
+        site.onState = { loading, off ->
+            line.visibility = if (loading) View.VISIBLE else View.GONE
+            when {
+                off -> { failed = true; offline.visibility = View.VISIBLE; watchNet() }
+                loading -> failed = false
+                !failed -> offline.visibility = View.GONE
+            }
+            if (!loading) ready = true
+        }
+    }
+
+    /** The page now loading did not come: its "finished" that follows is not a page. */
+    private var failed = false
+    private var netWatch: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun again() {
+        netWatch?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(it) } }
+        netWatch = null
+        site.view.reload()
+    }
+
+    /** Back online: the page comes back by itself. */
+    private fun watchNet() {
+        if (netWatch != null) return
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) = runOnUiThread { if (netWatch != null) again() }
+        }
+        val asked = android.net.NetworkRequest.Builder().addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        if (runCatching { cm.registerNetworkCallback(asked, cb) }.isSuccess) netWatch = cb
+    }
+
+    override fun onDestroy() {
+        Api.blocked = null
+        netWatch?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(it) } }
+        super.onDestroy()
+    }
+
+    /** The phone's back: first what lies open on the page closes (the site's xzmBack), then the page before, and from the home out of the app. */
+    fun back() {
+        site.view.evaluateJavascript("window.xzmBack?xzmBack():false") { r ->
+            if (r == "true") return@evaluateJavascript
+            if (Links.isTop(site.view.url?.let { Uri.parse(it).path }) || !site.view.canGoBack()) moveTaskToBack(true) else site.view.goBack()
+        }
+    }
+
+    private fun isOwner() = session.user?.optString("role") == "super_admin"
+
+    /** The site's page signed somebody in and fetched the app its token (Bridge.link): from here on notifications and a rider's location work. */
+    fun link(json: String) {
+        val d = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
+        val token = d.optString("token").ifBlank { null } ?: return
+        val user = d.optJSONObject("user") ?: return
+        if (session.user?.optString("id") != user.optString("id")) Notices.forget(this)   // somebody else's phone until now
+        session.save(token, user)
+        lifecycleScope.launch { working(token) }
+    }
+
+    /** Opened again with the token of last time: still good? */
+    private suspend fun refresh(token: String) {
+        val me = runCatching { Api.me(token) }.getOrElse { e -> if ((e as? ApiError)?.status == 401) signedOut(); return }
+        session.saveUser(me.optJSONObject("data") ?: me)
+        working(token)
+    }
+
+    private suspend fun working(token: String) {
+        if (isFinishing || isDestroyed) return
+        Shortcuts.update(this, session.user)
+        if (isRider() && !trackAsked) askTrack() else askNotifications()
+        startTrack()
+        runCatching { Notices.check(this, token) }
+        runCatching { Instant.start(this, token) }
+    }
+
+    /** "লগআউট" on the site, or the token is no longer good: what the app kept of the person goes too. The site's own sign-out goes on by itself. */
+    fun signedOut() {
+        val token = session.token ?: return
+        stopTrack()
+        session.clear()
+        Shortcuts.update(this, null)
+        getSharedPreferences("last", MODE_PRIVATE).edit().clear().apply()
+        Notices.forget(this)
+        lifecycleScope.launch { Instant.forget(this@MainActivity, token); Api.logout(token) }
+    }
+
+    /** A rider: the app's own notice first, then Android's question. */
+    private fun askTrack() {
+        android.app.AlertDialog.Builder(this).setTitle("কাজের সময় আপনার লোকেশন").setCancelable(false)
+            .setMessage("অ্যাপ খোলা থাকলে প্রতি ৫ মিনিটে আপনার অবস্থান শুধু মালিক (অ্যাডমিন) দেখবেন, শুধু রুটের কাজের জন্য। অ্যাপ বন্ধ বা পেছনে থাকলে পাঠানো হয় না। স্ক্রিনের নিচে চিহ্ন থাকবে।")
+            .setPositiveButton("অনুমতি দিন") { _, _ -> agreeTrack(true) }.setNegativeButton("এখন না") { _, _ -> agreeTrack(false); askNotifications() }.show()
+    }
+
+    private var update: Update? = null
+    private var getting = false
+
+    private fun showUpdate() {
+        val u = update ?: return
+        if (u.required) {
+            android.app.AlertDialog.Builder(this).setTitle("নতুন সংস্করণ লাগবে").setCancelable(false)
+                .setMessage("এই অ্যাপটা পুরনো হয়ে গেছে। কাজ চালাতে নতুন সংস্করণ ${u.version} নামিয়ে ইনস্টল করুন।").setPositiveButton("নামান", null).show()
+                .getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { getUpdate(u) }   // stays until the new one is in
+        }
+        if (u.newer) { news.text = "নতুন সংস্করণ ${u.version}${if (u.test) " (পরীক্ষার)" else ""} এসেছে। চাপ দিয়ে বসান।"; news.visibility = View.VISIBLE }
+    }
+
+    private fun getUpdate(u: Update) {
+        if (getting) return
+        news.visibility = View.VISIBLE
+        if (!Installer.mayInstall(this)) { news.text = "ফোনের সেটিংসে \"এই উৎস থেকে অ্যাপ বসানো\" চালু করে ফিরে এসে আবার চাপুন।"; Installer.askPermission(this); return }
+        getting = true
+        news.text = "নামছে…"
+        lifecycleScope.launch {
+            val apk = Installer.download(this@MainActivity, u) { p -> runOnUiThread { if (getting) news.text = "নামছে… $p%" } }
+            getting = false
+            if (apk != null) { news.visibility = View.GONE; Installer.install(this@MainActivity, apk) }
+            else news.text = (Installer.why ?: "নামানো যায়নি।") + " আবার চাপুন।"
+        }
     }
 
     /** "rgb(r, g, b)" from the page; null when it cannot be read. */
@@ -105,24 +273,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** A rider's location is being sent now (the mark on the screen shows it). */
-    var tracking by androidx.compose.runtime.mutableStateOf(false)
+    /** A rider's location is being sent now: the mark on the screen shows it. */
+    private var tracking = false
+        set(on) { field = on; mark.visibility = if (on) View.VISIBLE else View.GONE }
     private var trackJob: kotlinx.coroutines.Job? = null
 
     /** The rider said yes in the app's own notice (kept), before Android's own question. */
-    val trackAgreed get() = getSharedPreferences("track", MODE_PRIVATE).getBoolean("yes", false)
+    private val trackAgreed get() = getSharedPreferences("track", MODE_PRIVATE).getBoolean("yes", false)
 
-    fun agreeTrack(yes: Boolean) {
+    private fun agreeTrack(yes: Boolean) {
         getSharedPreferences("track", MODE_PRIVATE).edit().putBoolean("yes", yes).putBoolean("asked", true).apply()
         if (yes) {
-            afterPermission = { startTrack() }
+            afterPermission = { startTrack(); askNotifications() }
             permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
 
-    val trackAsked get() = getSharedPreferences("track", MODE_PRIVATE).getBoolean("asked", false)
+    private val trackAsked get() = getSharedPreferences("track", MODE_PRIVATE).getBoolean("asked", false)
 
-    fun isRider() = session.token != null && session.user?.optString("role") == "rider"
+    private fun isRider() = session.token != null && session.user?.optString("role") == "rider"
 
     /** Only while the app is on the screen: once now, then every 5 minutes. */
     fun startTrack() {
@@ -154,25 +323,16 @@ class MainActivity : ComponentActivity() {
         stopTrack()
     }
 
-    /** Set by the screens: what the app does when the site's own "লগআউট" is pressed. */
-    var onSiteLogout: (() -> Unit)? = null
-
-    /** Whether a site page is the screen now: only then may the page colour the phone's bars (a page loading out of sight must not). */
-    var siteShown = false
-
-    /** A notification that was tapped: the page it is about. */
-    var openUrl by androidx.compose.runtime.mutableStateOf<String?>(null)
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        pageOf(intent)?.let { openUrl = it }
+        pageOf(intent)?.let(site::open)
     }
 
     /** The page a notification, an icon shortcut or a xzmteam.com link (from WhatsApp, SMS, mail) asks for. */
     private fun pageOf(intent: Intent): String? {
         intent.getStringExtra("open")?.let { return it }
         val u = intent.data ?: return null
-        if (intent.action != Intent.ACTION_VIEW || u.scheme != "https" || !ownHost(u.host)) return null
+        if (intent.action != Intent.ACTION_VIEW || u.scheme != "https" || !Links.ownHost(u.host)) return null
         return (u.encodedPath ?: "/").ifEmpty { "/" } + (u.encodedQuery?.let { "?$it" } ?: "")
     }
 
@@ -195,9 +355,13 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(this, "কপি হয়েছে", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** The site's get-app page, opened inside the app: say so instead of offering the old app. */
-    var onGetApp: () -> Unit = {
-        android.widget.Toast.makeText(this, "আপনি নতুন অ্যাপেই আছেন (${BuildConfig.VERSION_NAME})। নতুন সংস্করণ এলে অ্যাপের নিচে জানানো হবে।", android.widget.Toast.LENGTH_LONG).show()
+    /** The site's get-app page, opened inside the app: looks for a newer one here. */
+    fun onGetApp() {
+        lifecycleScope.launch {
+            update = Api.update(test = isOwner()) ?: update
+            if (update?.newer == true) showUpdate()
+            else android.widget.Toast.makeText(this@MainActivity, "আপনি নতুন অ্যাপেই আছেন (${BuildConfig.VERSION_NAME})।", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     /** An APK link on the site (get-app): the same in-app download and install as the update bar. */
@@ -214,7 +378,7 @@ class MainActivity : ComponentActivity() {
     fun keepPage(url: String) {
         val u = Uri.parse(url)
         val path = u.encodedPath ?: return
-        if (listOf("/login", "/logout", "/password", "/get-app", "/download").any { path.startsWith(it) }) return
+        if (!Links.worthKeeping(path)) return
         getSharedPreferences("last", MODE_PRIVATE).edit().putString("page", path + (u.encodedQuery?.let { "?$it" } ?: "")).putLong("at", System.currentTimeMillis()).apply()
     }
 
@@ -243,7 +407,9 @@ class MainActivity : ComponentActivity() {
             val text = listOf(d.optString("text"), d.optString("url")).filter { it.isNotBlank() }.joinToString("\n")
             val send = if (uris.size > 1) Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             else Intent(Intent.ACTION_SEND).apply { uris.firstOrNull()?.let { putExtra(Intent.EXTRA_STREAM, it) } }
-            send.type = if (uris.isEmpty()) "text/plain" else "image/*"
+            // A paper (PDF, Excel) under its own type, so the right apps are offered.
+            val types = (0 until (files?.length() ?: 0)).map { files!!.getJSONObject(it).optString("type") }.distinct()
+            send.type = if (uris.isEmpty()) "text/plain" else types.singleOrNull()?.takeIf { "/" in it } ?: if (types.all { it.startsWith("image/") }) "image/*" else "*/*"
             if (text.isNotBlank()) send.putExtra(Intent.EXTRA_TEXT, text)
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(Intent.createChooser(send, "পাঠান"))
@@ -317,26 +483,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** A photo for the app's own screens (a bank slip): from the camera or the gallery, shrunk, as a file to send. */
-    fun pickPhoto(done: (File?) -> Unit) {
-        filesBack?.onReceiveValue(null)
-        filesBack = null
-        photoBack = done
-        val open = { camera: Boolean -> openChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), camera) }
-        if (!has(Manifest.permission.CAMERA)) {
-            afterPermission = { open(it[Manifest.permission.CAMERA] == true) }
-            permissions.launch(arrayOf(Manifest.permission.CAMERA))
-        } else open(true)
-    }
-
-    private fun copy(uri: Uri): File {
-        val dir = File(cacheDir, "camera").apply { mkdirs() }
-        val file = File(dir, "pick-${System.currentTimeMillis()}.jpg")
-        contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
-        shrink(file)
-        return file
-    }
-
     private fun openChooser(params: WebChromeClient.FileChooserParams, camera: Boolean) {
         openChooser(params.createIntent().apply {
             if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
@@ -359,8 +505,6 @@ class MainActivity : ComponentActivity() {
         runCatching { chooser.launch(pick) }.onFailure {
             filesBack?.onReceiveValue(null)
             filesBack = null
-            photoBack?.invoke(null)
-            photoBack = null
         }
     }
 

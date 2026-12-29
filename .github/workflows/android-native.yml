@@ -1,4 +1,5 @@
-# The native Android app (android-native/). Builds and signs with the same key as the Capacitor app,
+# The Android app (android-native/): the site itself in one app, plus what only the phone can do. Runs only when the app's own part
+# changes; work on the site needs no new app. Builds and signs with the same key as the Capacitor app,
 # so it installs over the copy already on the staff's phones. Never publishes anything by itself.
 name: Android native app
 
@@ -45,7 +46,7 @@ jobs:
         run: |
           export XZM_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           echo "XZM_VERSION_CODE=$XZM_VERSION_CODE" >> "$GITHUB_ENV"
-          gradle assembleRelease assembleStaging --no-daemon --stacktrace
+          gradle testReleaseUnitTest assembleRelease assembleStaging --no-daemon --stacktrace
 
       - name: Sign with the existing key
         env:

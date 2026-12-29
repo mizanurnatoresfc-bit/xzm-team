@@ -60,7 +60,6 @@ object Api {
         .writeTimeout(60, TimeUnit.SECONDS)
         .cookieJar(WebViewCookies)
         .build()
-    private val noRedirect = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
     private suspend fun call(method: String, path: String, body: JSONObject? = null, token: String? = null, again: Boolean = true): JSONObject =
         withContext(Dispatchers.IO) {
@@ -130,12 +129,6 @@ object Api {
 
     suspend fun get(token: String, path: String) = call("GET", path, token = token)
 
-    suspend fun post(token: String, path: String, body: JSONObject = JSONObject()) = call("POST", path, body, token)
-
-    suspend fun day(token: String, hub: Int?, day: String?): JSONObject =
-        call("GET", "/day" + listOfNotNull(hub?.let { "hub=$it" }, day?.let { "day=$it" }).joinToString("&").let { if (it.isEmpty()) "" else "?$it" }, token = token)
-            .getJSONObject("data")
-
     private fun message(status: Int) = when (status) {
         401 -> "লগইনের মেয়াদ শেষ। আবার লগইন করুন।"
         403 -> "এই কাজের অনুমতি নেই।"
@@ -144,63 +137,11 @@ object Api {
         else -> "কিছু একটা ঠিক হয়নি ($status)।"
     }
 
-    suspend fun login(login: String, password: String): JSONObject = call("POST", "/auth/login", JSONObject()
-        .put("login", login).put("password", password).put("device_name", "${Build.MANUFACTURER} ${Build.MODEL}".take(100)))
-
     suspend fun me(token: String) = call("GET", "/auth/me", token = token)
-
-    suspend fun changePassword(token: String, current: String, new: String) = call("POST", "/auth/password", JSONObject()
-        .put("current_password", current).put("password", new).put("password_confirmation", new), token)
 
     suspend fun logout(token: String) = runCatching { call("POST", "/auth/logout", token = token) }
 
-    /**
-     * Signs the site's pages in too, with the same login and password, so nobody signs in twice.
-     * False when the site did not take it; the pages then show their own login, as before.
-     */
-    suspend fun webLogin(login: String, password: String): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val get = { http.newCall(Request.Builder().url("$site/login").header("User-Agent", agent).build()).execute().use { it.body?.string().orEmpty() } }
-            var page = get()
-            if (!page.contains("_token") && passCheck != null) {   // the hosting's check stood in front of the page
-                withContext(Dispatchers.Main) { passCheck?.invoke() }
-                page = get()
-            }
-            val csrf = Regex("name=\"_token\"\\s+value=\"([^\"]+)\"").find(page)?.groupValues?.get(1)
-                ?: Regex("name=\"csrf-token\"\\s+content=\"([^\"]+)\"").find(page)?.groupValues?.get(1)
-                ?: return@runCatching false
-            val form = FormBody.Builder().add("_token", csrf).add("login", login).add("password", password).add("remember", "1").build()
-            noRedirect.newCall(Request.Builder().url("$site/login").header("User-Agent", agent).post(form).build()).execute().use { res ->
-                val to = res.header("Location").orEmpty()
-                res.code in 300..399 && !to.trimEnd('/').endsWith("/login")
-            }
-        }.getOrDefault(false)
-    }
-
-    fun clearWebSession() {
-        CookieManager.getInstance().removeAllCookies(null)
-        CookieManager.getInstance().flush()
-    }
-
-    /** The newest APK on the site, and the oldest app the site still serves. Null when the net is down. */
-    /** The newest version for this person: the staff one (get-app), and for the owner also the test one. */
-    /** A look for an update that says why it found none: no net, the hosting's check page in place of the file, or already the newest. */
-    suspend fun look(test: Boolean): Pair<Update?, String?> = withContext(Dispatchers.IO) {
-        if (BuildConfig.TEST_APP) return@withContext null to "XZM TEST নিজে আপডেট নেয় না: নতুন XZM TEST ফাইল বসাতে হয়।"
-        var why: String? = null
-        val found = listOfNotNull("/download/apk.json", if (test) "/download/apk-test.json" else null).mapNotNull { path ->
-            try {
-                val body = http.newCall(Request.Builder().url("$site$path?t=${System.currentTimeMillis() / 60000}").header("User-Agent", agent).header("Cache-Control", "no-cache").build()).execute()
-                    .use { r -> if (!r.isSuccessful) { why = "সাইট উত্তর দেয়নি (কোড ${r.code})। একটু পরে আবার চাপুন।"; null } else r.body?.string() }
-                    ?: return@mapNotNull null
-                if (body.trimStart().startsWith("<")) { why = "হোস্টিং-এর নিরাপত্তা পাতা ফাইলটা আটকে দিয়েছে। একটু পরে আবার চাপুন, না হলে ব্রাউজার থেকে নামান।"; return@mapNotNull null }
-                val apk = JSONObject(body)
-                Update(apk.optInt("build"), apk.optString("version"), site + apk.optString("url", "/download/XZM-TEAM.apk"), 0, apk.optString("sha256"), path.contains("test"))
-            } catch (e: java.io.IOException) { why = "নেট নেই বা সাইটে পৌঁছানো যায়নি।"; null } catch (e: Exception) { why = "আপডেটের ফাইল পড়া যায়নি।"; null }
-        }.maxByOrNull { it.build }
-        found to (if (found == null) why ?: "আপডেটের খবর পাওয়া যায়নি।" else null)
-    }
-
+    /** The newest version for this person, the staff one (get-app) and for the owner also the test one, and the oldest app the site still serves. Null when the net is down. */
     suspend fun update(test: Boolean = false): Update? = withContext(Dispatchers.IO) {
         if (BuildConfig.TEST_APP) return@withContext null   // XZM TEST: the site's APKs are XZM TEAM's; it is replaced only by a new XZM TEST file
         val health = runCatching { call("GET", "/health") }.getOrNull()
