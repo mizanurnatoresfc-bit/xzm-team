@@ -108,7 +108,7 @@ class ScreenPictures {
         )))
         .put("can", JSONObject().put("write", true)).put("lines", JSONArray())
 
-    private fun owner() = day().put("hubs", JSONArray(listOf(1, 2, 3, 4, 5, 6).map { JSONObject().put("id", it) })).put("all", JSONArray(listOf(
+    private fun ownerDay() = day().put("hubs", JSONArray(listOf(1, 2, 3, 4, 5, 6).map { JSONObject().put("id", it) })).put("all", JSONArray(listOf(
         JSONObject().put("id", 2).put("name", "সিংড়া হাব").put("sent", false).put("due", 84300).put("days", 2),
         JSONObject().put("id", 3).put("name", "বড়াইগ্রাম হাব").put("sent", false).put("due", 0).put("days", 0),
         JSONObject().put("id", 1).put("name", "নাটোর সদর হাব").put("sent", false).put("due", 0).put("days", 0),
@@ -144,5 +144,5 @@ class ScreenPictures {
 
     @Test fun accountsWork() = board("7-accounts-work", true)
 
-    @Test fun accountsOwner() = board("8-accounts-owner", false, ::owner)
+    @Test fun accountsOwner() = board("8-accounts-owner", false, ::ownerDay)
 }
