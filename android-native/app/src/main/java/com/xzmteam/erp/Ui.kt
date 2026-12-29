@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -208,7 +210,7 @@ fun XzmApp(host: MainActivity) {
                     }
                 }
                 // Hidden while the keyboard is up, so a form keeps the whole screen above it.
-                if (native && androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) BottomBar(screen, user) { screen = it }
+                if (native && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) BottomBar(screen, user) { screen = it }
             }
             // A rider: the app's own notice first, then Android's question; and a mark on the screen while it is sent.
             var askTrack by remember { mutableStateOf(false) }
