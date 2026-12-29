@@ -109,7 +109,7 @@ class SitePage(private val host: MainActivity) {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             if (isSite(uri) && uri.path?.trimEnd('/') == "/get-app") { host.onGetApp(); return true }   // already in the app
-            if (isSite(uri) && uri.query == null && uri.fragment == null && uri.path?.trimEnd('/') in setOf("/dashboard", "/here", "/my-route", "/day-sheet") && onNative(uri.toString())) return true
+            if (!request.isRedirect && isSite(uri) && uri.query == null && uri.fragment == null && uri.path?.trimEnd('/') in setOf("/dashboard", "/here", "/my-route", "/day-sheet") && onNative(uri.toString())) return true
             if (isSite(uri)) return false
             // Calls, WhatsApp, maps and every other site open in their own apps, as the Capacitor app did.
             try {

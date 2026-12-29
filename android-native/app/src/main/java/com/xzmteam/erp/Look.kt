@@ -112,6 +112,15 @@ private val siteType = androidx.compose.material3.Typography().let { t ->
         labelLarge = f(t.labelLarge), labelMedium = f(t.labelMedium), labelSmall = f(t.labelSmall))
 }
 
+/** The person's picture at the right end of the bar, as the site's header has it; set at sign-in from the role. */
+object Me {
+    var face by androidx.compose.runtime.mutableStateOf<Int?>(null)
+    fun of(role: String?) = when (role) {
+        "rider" -> R.drawable.f_rider; "driver" -> R.drawable.f_driver; "helper" -> R.drawable.f_helper
+        "data_entry" -> R.drawable.f_desk; "staff" -> R.drawable.f_staff; null, "" -> null; else -> R.drawable.f_manager
+    }
+}
+
 /** The green of the site's top bar (app-shell.css --ds-bar): day and night. */
 val BarGreen = Color(0xFF00A884)
 val BarGreenNight = Color(0xFF0B5135)
@@ -128,6 +137,11 @@ fun SiteBar(title: String, onUp: () -> Unit, action: (@Composable () -> Unit)? =
         Text(title, Modifier.weight(1f).padding(start = 4.dp), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         action?.invoke()
+        Me.face?.let { f ->
+            Box(Modifier.padding(start = 10.dp).size(42.dp).background(Color.White, RoundedCornerShape(21.dp)), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(f), null, Modifier.size(36.dp))
+            }
+        }
     }
 }
 

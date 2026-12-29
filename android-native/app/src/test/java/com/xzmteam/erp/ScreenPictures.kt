@@ -55,7 +55,7 @@ class ScreenPictures {
         activity.setContent {
             SiteTheme(dark = dark) {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    Column(Modifier.weight(1f)) { HomeScreen(u, null, {}, {}, {}, {}) }
+                    Column(Modifier.weight(1f)) { HomeScreen(u, null, {}, {}, {}, {}, day = if ("day_sheet.manage" in perms(u)) (if (u.optString("role") == "manager") day() else ownerDay()) else null) }
                     BottomBar(Screen.Home, u) {}
                 }
             }
@@ -81,8 +81,16 @@ class ScreenPictures {
         b("vehicle_parts", "গাড়ির পার্টস চাই", "পার্টসের আবেদন ও অবস্থা"),
         b("khata", "হাবের খাতা", "আজকের পার্সেল সংখ্যা জমা"), *common))
 
+    @Test fun staff() = draw("9-staff", user("staff", "স্টাফ", *common))
+
+    @Test fun dataEntry() = draw("9-data-entry", user("data_entry", "ডাটা এন্ট্রি",
+        b("khata", "হাবের খাতা", "আজকের হিসাব জমা"), *common))
+
+    @Test fun zonal() = draw("9-zonal", user("zonal_manager", "জোনাল ম্যানেজার",
+        perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "requisitions.manage")).put("hub", JSONObject.NULL))
+
     @Test fun manager() = draw("4-hub-manager", user("manager", "হাব ম্যানেজার",
-        perms = listOf("day_sheet.manage", "employees.view", "exits.request", "demands.request", "expenses.submit")))
+        perms = listOf("day_sheet.manage", "employees.view", "exits.request", "demands.request", "expenses.submit", "requisitions.create", "vehicles.manage")))
 
     @Test fun owner() = draw("5-owner", user("super_admin", "সুপার অ্যাডমিন",
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL))
@@ -152,20 +160,21 @@ class ScreenPictures {
     /** The app's one bottom bar for each role, as it stands under a site page too: drawn alone, to put under the site's pictures. */
     @Test fun bars() {
         val roles = mapOf("admin" to listOf("day_sheet.manage"), "zonal" to listOf("day_sheet.manage"), "manager" to listOf("day_sheet.manage"),
-            "staff" to listOf<String>(), "rider" to listOf<String>(), "driver" to listOf<String>(), "helper" to listOf<String>())
-        for ((name, perms) in roles) for (dark in listOf(false, true)) {
+            "staff" to listOf<String>(), "rider" to listOf<String>(), "driver" to listOf<String>(), "helper" to listOf<String>(), "data" to listOf<String>())
+        for ((name, perms) in roles) for (dark in listOf(false, true)) for ((at, lit) in listOf("home" to Screen.Home, "day" to Screen.Day, "site" to Screen.Site(ALL, Screen.Home))) {
+            if (at == "day" && "day_sheet.manage" !in perms) continue
             val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
             val u = JSONObject().put("role", if (name == "rider") "rider" else name).put("permissions", JSONArray(perms))
             activity.setContent { SiteTheme(dark = dark) { Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 Box(Modifier.weight(1f)) {}
-                BottomBar(Screen.Site(ALL, Screen.Home), u) {}
+                BottomBar(lit, u) {}
             } } }
             repeat(10) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
             val root = activity.window.decorView
             val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
             root.draw(Canvas(pic))
             val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
-            File(out, "bar-$name-${if (dark) "dark" else "light"}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(out, "bar-$name-$at-${if (dark) "dark" else "light"}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 }

@@ -128,6 +128,13 @@ fun XzmApp(host: MainActivity) {
             if (token != null) scope.launch { Instant.forget(host, token); Api.logout(token) }
         }
 
+        // The person's picture on the green bar, and the day's money on the home for whoever does the accounts (read again on each visit home).
+        SideEffect { Me.face = Me.of(user?.optString("role")) }
+        var homeDay by remember { mutableStateOf<JSONObject?>(null) }
+        LaunchedEffect(user, screen is Screen.Home) {
+            val t = session.token
+            if (screen is Screen.Home && t != null && "day_sheet.manage" in perms(user)) homeDay = runCatching { Api.day(t, null, null) }.getOrNull() ?: homeDay
+        }
         // A site page's link to a place the app draws itself opens that screen (handover.md 6).
         SideEffect { host.site.onNative = { url -> nativeFor(url, user)?.let { host.site.forget(); screen = it; true } ?: false } }
         // A tapped notification opens its page.
@@ -197,6 +204,7 @@ fun XzmApp(host: MainActivity) {
                             onSignOut = ::signOut,
                             onUpdate = { getUpdate(it) },
                             onLook = { Appearance.next(host); host.site.look(Appearance.now) },
+                            day = homeDay,
                         ) }
                         is Screen.Site -> SiteScreen(host, s.path, onHome = {
                             when {
@@ -379,7 +387,7 @@ private fun PasswordScreen(forced: Boolean, current: String, token: String, onDo
 }
 
 @Composable
-internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit, onLook: () -> Unit = {}) {
+internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit, onLook: () -> Unit = {}, day: JSONObject? = null) {
     val lk = LocalLk.current
     val perms = perms(user)
     val hub = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() }
@@ -407,17 +415,35 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
             }
             // A rider, driver or helper: the site's own big buttons first (আজকের ট্রিপ, আমার অটো, তেলের স্লিপ...), the main one on top.
             val mine = user?.optJSONArray("home")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().filter { it.optString("key") != "profile" }
-            if (mine.isNotEmpty()) Tiles("আমার কাজ", mine.sortedByDescending { it.optBoolean("main") }.map { b ->
+            // The urgent work first: the site's main buttons (today's trip, my auto) as wide boxes on top; the rest below.
+            mine.filter { it.optBoolean("main") }.forEach { b ->
+                val key = b.optString("key")
+                Box13(onClick = { onOpen(when (key) { "route" -> "route"; "expense" -> "expense"; else -> b.optString("path") }) }, line = lk.accent) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Pic(homePic(key), 56)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(b.optString("label"), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.ink)
+                            Text(b.optString("sub"), fontSize = 14.sp, color = lk.muted)
+                        }
+                        Text("›", fontSize = 26.sp, color = lk.on, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            // The day's money at a glance for whoever does the accounts: one hub's sum, or every hub's for the owner and a zone.
+            day?.let { d -> DayGlance(d) { onOpen("day") } }
+            if (mine.any { !it.optBoolean("main") }) Tiles("আমার কাজ", mine.filter { !it.optBoolean("main") }.map { b ->
                 val key = b.optString("key")
                 TileItem(b.optString("label"), homePic(key), b.optString("sub").takeIf { it.isNotBlank() }) {
                     onOpen(when (key) { "route" -> "route"; "expense" -> "expense"; else -> b.optString("path") })
                 }
             })
             val today = buildList {
+                // The day's questions and what waits for the person live on the site's "আজকের কাজ" (handover.md 07:18Z): for every role, first.
+                add(TileItem("আজকের কাজ", R.drawable.o_clock, "অপেক্ষায় থাকা কাজ") { onOpen("/dashboard?today=1") })
                 if ("day_sheet.manage" in perms) add(TileItem("দিনের হিসাব", R.drawable.o_report, "Daily Accounts") { onOpen("day") })
                 if (user?.optString("role") == "rider" && mine.none { it.optString("key") == "route" }) add(TileItem("আমার রুট", R.drawable.o_mapboard, "আজকের এলাকা") { onOpen("route") })
                 add(TileItem("লোকেশন হাজিরা", R.drawable.o_gate, "হাবে বা রুটে") { onOpen("here") })
-                add(TileItem("সব কাজ", R.drawable.o_desk, "সাইটের হোম") { onOpen("/dashboard") })
+                add(TileItem("সব কাজ", R.drawable.o_desk, "সব পাতা") { onOpen(ALL) })
             }
             Tiles("আজকের কাজ", today)
             val people = buildList {
@@ -425,7 +451,15 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
                 if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
                 if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
             }
-            if (people.isNotEmpty() && mine.isEmpty()) Tiles("কর্মী", people)   // a field role has its own "আমার আনা লোক" above, as on the site
+            if (people.isNotEmpty() && mine.isEmpty()) Tiles("কর্মী", people)
+            // A hub manager's daily places, straight from the home (the owner agreed, 29 Dec).
+            val hubWork = buildList {
+                if ("expenses.submit" in perms && mine.isEmpty()) add(TileItem("খরচ", R.drawable.o_bills, "রসিদসহ") { onOpen("expense") })
+                if ("requisitions.create" in perms || "requisitions.manage" in perms) add(TileItem("রিকুইজিশন", R.drawable.o_upload, "জিনিস চাই") { onOpen("/requisitions") })
+                if ("vehicles.manage" in perms) add(TileItem("গাড়ি", R.drawable.v_auto, "অটো ও গাড়ি") { onOpen("/autos") })
+                if ("day_sheet.manage" in perms) add(TileItem("খোরাকি", R.drawable.o_mybill, "দলের বিল") { onOpen("/day-sheet#staff") })
+            }
+            if (hubWork.isNotEmpty()) Tiles("হাবের কাজ", hubWork)   // a field role has its own "আমার আনা লোক" above, as on the site
             Tiles("আমার", listOf(
                 TileItem("খবর", R.drawable.o_bell, "নোটিফিকেশন") { onOpen("news") },
                 TileItem("রং: ${Appearance.label}", R.drawable.o_gear, "চাপ দিলে লাইট, ডার্ক বা ফোনের মতো") { onLook() },
@@ -457,7 +491,7 @@ internal fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(lk.line))
         Row(Modifier.fillMaxWidth()) {
             items.forEach { (label, pic, to) ->
-                val on = now == to
+                val on = now == to || (now is Screen.Site && to is Screen.Site)   // on a site page "সব কাজ" is lit
                 val tint = if (on) (if (dark) lk.on else lk.deep) else lk.muted
                 Column(
                     Modifier.weight(1f).heightIn(min = 62.dp).clickable { if (!on) go(to) },
@@ -538,5 +572,33 @@ private fun homePic(key: String): Int = when (key) {
     "recruit" -> R.drawable.o_megaphone
     "my_people" -> R.drawable.o_team
     else -> R.drawable.o_desk
+}
+
+/** The day's money on the home: what goes to the bank and how far the day is; for more than one hub, how many gave the day in. */
+@Composable
+private fun DayGlance(d: JSONObject, onOpen: () -> Unit) {
+    val lk = LocalLk.current
+    val sums = d.optJSONObject("sums") ?: return
+    val (says, big) = bigSum(sums)
+    val all = d.optJSONArray("all")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+    val stops = d.optJSONArray("stops")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+    Box13(onClick = onOpen) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pic(R.drawable.o_wallet, 46)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(if (all.isNotEmpty()) "আজ সব হাব" else "আজকের হিসাব", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = lk.ink)
+                    Text(if (all.isNotEmpty()) bn("${all.count { it.optBoolean("sent") }}/${all.size}") + " হাব জমা দিয়েছে"
+                        else bn("${stops.size}টার ${stops.count { it.optBoolean("done") }}টা হয়েছে"), fontSize = 14.sp, color = lk.muted)
+                }
+                Text("›", fontSize = 26.sp, color = lk.on, fontWeight = FontWeight.Bold)
+            }
+            if (all.isNotEmpty()) {
+                val left = all.sumOf { it.optDouble("due") }
+                Text(if (left > 0) taka(left) + " ব্যাংকে যায়নি" else "সব টাকা ব্যাংকে গেছে", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                    color = if (left > 0) lk.bad else lk.on)
+            } else Text("$says  ${taka(big)}", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.ink)
+        }
+    }
 }
 

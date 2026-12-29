@@ -289,7 +289,7 @@ private fun Stop(s: JSONObject, next: Boolean, onClick: () -> Unit) {
     val lk = LocalLk.current
     val done = s.optBoolean("done")
     Box13(onClick = onClick, line = if (next) lk.accent else null) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Pic(arts[s.getString("key")] ?: R.drawable.o_sheet, 46)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(s.getString("name"), fontWeight = FontWeight.Bold, color = lk.ink)
@@ -425,7 +425,7 @@ private fun bnDay(d: String) = runCatching {
 }.getOrDefault(d)
 
 /** The big figure of the head, as the site's DayBoard::sum: what the hub owes the bank today. */
-private fun bigSum(s: JSONObject): Pair<String, Double> {
+internal fun bigSum(s: JSONObject): Pair<String, Double> {
     val income = s.optDouble("income"); val merchant = s.optDouble("merchant"); val deposit = s.optDouble("deposit"); val due = s.optDouble("due")
     return when {
         income == 0.0 && merchant == 0.0 && deposit == 0.0 -> "ব্যাংকে যাবে" to 0.0
@@ -522,7 +522,7 @@ internal fun DayBoard(
 
 @Composable
 private fun Figure(says: String, value: String, modifier: Modifier, big: Boolean = false, color: Color = LocalLk.current.ink, label: Color = LocalLk.current.muted) {
-    Column(modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
+    Column(modifier.padding(horizontal = 11.dp, vertical = 6.dp)) {
         Text(says, fontSize = 13.sp, color = label, maxLines = 1)
         Text(value, fontSize = if (big) 22.sp else 16.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
@@ -561,10 +561,11 @@ private fun StopBox(s: JSONObject, now: Boolean, modifier: Modifier, onClick: ()
                 Box(Modifier.align(Alignment.BottomEnd).offset(x = 22.dp, y = 30.dp).size(112.dp).background(ground, RoundedCornerShape(56.dp)))
                 androidx.compose.foundation.Image(painterResource(arts[s.getString("key")] ?: R.drawable.o_sheet), null,
                     Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 7.dp).size(62.dp))
-                Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp)) {
+                // The words stay above the button: one line each, so a long line never runs under it.
+                Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 9.dp, bottom = 46.dp)) {
                     Text(s.getString("name"), fontWeight = FontWeight.Bold, color = lk.ink, fontSize = 17.sp, maxLines = 1, lineHeight = 20.sp)
-                    Text(s.optString("says"), fontSize = 13.5.sp, color = lk.muted, maxLines = 2, lineHeight = 17.sp)
-                    if (wait.isNotBlank()) Text(wait, fontSize = 13.sp, color = lk.bad, maxLines = 2, lineHeight = 16.sp)
+                    Text(s.optString("says"), fontSize = 13.5.sp, color = lk.muted, maxLines = 1, lineHeight = 17.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (wait.isNotBlank()) Text(wait, fontSize = 13.sp, color = lk.bad, maxLines = 1, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 val label = when { done && wait.isBlank() -> "✓"; now -> s.optString("do").ifBlank { "খুলুন" }; else -> "খুলুন" }
                 Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp).height(32.dp)
