@@ -150,6 +150,8 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
                             else -> {
                                 Text("আজ কী হয়েছে, বেছে নিন:", color = lk.muted, fontSize = 14.sp)
                                 var why by remember { mutableStateOf(false) }
+                                // An answer goes in once, so a tap only picks it; a second "yes" saves it.
+                                var pending by remember { mutableStateOf<Pair<String, String>?>(herePending) }
                                 fun answer(c: String) {
                                     if (busy) return
                                     busy = true; error = null
@@ -162,12 +164,24 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
                                 }
                                 val choices = t.optJSONArray("choices")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
                                 val reasons = t.optJSONObject("reasons")
-                                choices.take(1).forEach { c -> Pick(c.optString("text"), false) { answer(c.optString("choice")) } }   // all alike: no answer is pushed
-                                reasons?.let { r -> Pick(r.optString("text"), false) { why = !why } }
-                                if (why) reasons?.optJSONArray("list")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }?.forEach { c ->
-                                    Pick("কারণ: " + c.optString("text"), false, Modifier.padding(start = 14.dp)) { answer(c.optString("choice")) }
+                                val p = pending
+                                if (p != null) {
+                                    Text("এটাই জমা দেব? একবার জমা দিলে আর বদলানো যায় না।", color = lk.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                    Text(p.second, Modifier.fillMaxWidth().background(lk.soft, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                                        color = lk.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Pick("হ্যাঁ, জমা দিন", true, Modifier.weight(1f)) { pending = null; answer(p.first) }
+                                        Pick("না, আবার বাছব", false, Modifier.weight(1f)) { pending = null }
+                                    }
+                                } else {
+                                    // all alike: no answer looks chosen beforehand
+                                    choices.take(1).forEach { c -> Pick(c.optString("text"), false) { pending = c.optString("choice") to c.optString("text") } }
+                                    reasons?.let { r -> Pick(r.optString("text") + if (why) "  ▴" else "  ▾", false) { why = !why } }
+                                    if (why) reasons?.optJSONArray("list")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }?.forEach { c ->
+                                        Pick("কারণ: " + c.optString("text"), false, Modifier.padding(start = 14.dp)) { pending = c.optString("choice") to (reasons.optString("text") + ": " + c.optString("text")) }
+                                    }
+                                    choices.drop(1).forEach { c -> Pick(c.optString("text"), false) { pending = c.optString("choice") to c.optString("text") } }
                                 }
-                                choices.drop(1).forEach { c -> Pick(c.optString("text"), false) { answer(c.optString("choice")) } }
                             }
                         }
                         verdict?.let { Text("ম্যানেজার: $it", color = lk.on, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
@@ -198,6 +212,9 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
 
 /** For pictures drawn without a phone: the day the attendance screen shows in place of the site's answer. */
 internal var hereSample: org.json.JSONObject? = null
+
+/** For pictures: an answer picked and waiting for its "yes". */
+internal var herePending: Pair<String, String>? = null
 
 /** One of the khata's answers: a tap gives it. */
 @Composable

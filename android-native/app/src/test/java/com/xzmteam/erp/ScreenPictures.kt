@@ -101,8 +101,9 @@ class ScreenPictures {
         .put("reasons", JSONObject().put("text", "এসেছি, অনলাইন হাজিরা দিতে পারি নাই").put("list", JSONArray(listOf(JSONObject().put("choice", "no:login").put("text", "লগইন অ্যাপ্রুভাল নাই")))))
         .put("month", JSONObject().put("present", 21).put("late", 2).put("missing", 1).put("leave", 1).put("absent", 0))
 
-    @Test fun hereStates() = listOf("open" to hereDay(false, false, false), "placed" to hereDay(false, false, true, false), "given" to hereDay(false, false, true), "closed" to hereDay(true, false, false), "off" to hereDay(false, true, false)).forEach { (n, d) ->
+    @Test fun hereStates() = listOf("open" to hereDay(false, false, false), "placed" to hereDay(false, false, true, false), "confirm" to hereDay(false, false, true, false), "given" to hereDay(false, false, true), "closed" to hereDay(true, false, false), "off" to hereDay(false, true, false)).forEach { (n, d) ->
         hereSample = d
+        herePending = if (n == "confirm") "yes" to "SFC অনলাইনে হাজিরা দিয়েছি" else null
         val made = Robolectric.buildActivity(MainActivity::class.java)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent { SiteTheme(dark = false) { androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides false) {
@@ -114,7 +115,7 @@ class ScreenPictures {
         root.draw(Canvas(pic))
         val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
         File(out, "11-here-$n.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        hereSample = null
+        hereSample = null; herePending = null
     }
 
     @Test fun here() = listOf(false, true).forEach { dark ->
