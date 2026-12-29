@@ -644,6 +644,9 @@ private fun DayGlance(d: JSONObject, onOpen: () -> Unit) {
     }
 }
 
+/** For pictures drawn without a phone: where along the road the van stands (0 to 1), in place of moving. */
+internal var stillAt: Float? = null
+
 /**
  * The site's road world (login, ui3d.css), as the top of the owner's home: a sky that runs into the page, two clouds passing, the
  * hub by the road, and a van and a motorbike driving down their lanes of that road, fading in at one end and out at the other.
@@ -651,21 +654,26 @@ private fun DayGlance(d: JSONObject, onOpen: () -> Unit) {
  */
 @Composable
 private fun RoadWorld(modifier: Modifier) {
-    val motion = LocalMotion.current
+    val still = stillAt
+    val motion = LocalMotion.current && still == null
     val lk = LocalLk.current
     val night = lk === DarkLk
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "world")
-    fun loop(ms: Int, label: String) = androidx.compose.animation.core.infiniteRepeatable<Float>(androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.LinearEasing))
-    val van by t.animateFloat(0f, 1f, loop(9000, "van"), label = "van")
-    val moto by t.animateFloat(0.35f, 1.35f, loop(6500, "moto"), label = "moto")
-    val cloud by t.animateFloat(0f, 1f, loop(45000, "cloud"), label = "cloud")
+    var van = 0f; var moto = 0f; var cloud = 0f
+    // Only a moving world runs a clock: a still one (power saver, animations off, pictures) draws once and rests.
+    if (motion) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "world")
+        fun loop(ms: Int) = androidx.compose.animation.core.infiniteRepeatable<Float>(androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.LinearEasing))
+        van = t.animateFloat(0f, 1f, loop(9000), label = "van").value
+        moto = t.animateFloat(0.35f, 1.35f, loop(6500), label = "moto").value
+        cloud = t.animateFloat(0f, 1f, loop(45000), label = "cloud").value
+    }
     Box(modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(lk.bg, if (night) Color(0xFF1E2C4C) else Color(0xFFCDE9FB), lk.bg))).clipToBounds()) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = maxWidth
             val gh = w * (669f / 1080f)
             val top = maxHeight - gh
             listOf(0f to 26.dp, 0.55f to 58.dp).forEach { (at, y) ->
-                val x = (((if (motion) cloud else 0.35f) + at) % 1f) * 1.4f - 0.2f
+                val x = (((if (motion) cloud else (still ?: 0.35f) * 0.3f) + at) % 1f) * 1.4f - 0.2f
                 Box(Modifier.offset(x = w * x, y = y).size(64.dp, 20.dp).background(Color.White.copy(alpha = if (night) .14f else .85f), RoundedCornerShape(10.dp)))
             }
             Image(painterResource(R.drawable.m_road), null, Modifier.fillMaxWidth().height(gh).offset(y = top), contentScale = ContentScale.FillBounds)
@@ -679,8 +687,8 @@ private fun RoadWorld(modifier: Modifier) {
                     .offset(x = w * (x / 1080f) - w * size * 0.5f, y = top + gh * (y / 669f) - w * size * 0.78f)
                     .graphicsLayer { alpha = fade })
             }
-            drive(R.drawable.m_van, if (motion) van else 0.42f, 226f to 228f, 0.23f)
-            drive(R.drawable.m_moto, if (motion) moto else 0.7f, 194f to 290f, 0.15f)
+            drive(R.drawable.m_van, if (motion) van else still ?: 0.42f, 226f to 228f, 0.23f)
+            drive(R.drawable.m_moto, if (motion) moto else still?.let { it + 0.3f } ?: 0.7f, 194f to 290f, 0.15f)
         }
     }
 }

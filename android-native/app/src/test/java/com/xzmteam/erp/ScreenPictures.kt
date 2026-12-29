@@ -54,12 +54,12 @@ class ScreenPictures {
         val made = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = made.get()
         activity.setContent {
-            SiteTheme(dark = dark) {
+            SiteTheme(dark = dark) { androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides false) {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     Column(Modifier.weight(1f)) { HomeScreen(u, null, {}, {}, {}, {}, day = if ("day_sheet.manage" in perms(u)) (if (u.optString("role") == "manager") day() else ownerDay()) else null) }
                     BottomBar(Screen.Home, u) {}
                 }
-            }
+            } }
         }
         repeat(wait) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
         val root = activity.window.decorView
@@ -90,8 +90,8 @@ class ScreenPictures {
         b("khata", "হাবের খাতা", "আজকের হিসাব জমা"), *common))
 
     /** The owner's home a moment apart, to show the van and the bike driving down the road. */
-    @Test fun ownerMoving() = listOf(10, 25, 40, 55).forEachIndexed { i, at -> draw("5-owner-move-${i + 1}", user("super_admin", "সুপার অ্যাডমিন",
-        perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL), false, at) }
+    @Test fun ownerMoving() = listOf(.15f, .38f, .62f, .85f).forEachIndexed { i, at -> stillAt = at; draw("5-owner-move-${i + 1}", user("super_admin", "সুপার অ্যাডমিন",
+        perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL), false, 6); stillAt = null }
 
     @Test fun zonal() = draw("9-zonal", user("zonal_manager", "জোনাল ম্যানেজার",
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "requisitions.manage")).put("hub", JSONObject.NULL))
