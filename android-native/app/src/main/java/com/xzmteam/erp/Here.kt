@@ -45,10 +45,10 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
     var error by remember { mutableStateOf<String?>(null) }
     // The person's own day from the site: until when the sheet takes their word, day off, what they gave. Null until read,
     // or on a site that does not answer it yet: then the screen is as before, the button always open.
-    var today by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var today by remember { mutableStateOf(hereSample) }
     var reads by remember { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(reads) {
-        today = hereSample ?: runCatching { Api.get(token, "/attendance/today").let { it.optJSONObject("data") ?: it } }.getOrNull()
+        if (hereSample == null) today = runCatching { Api.get(token, "/attendance/today").let { it.optJSONObject("data") ?: it } }.getOrNull() ?: today
     }
 
     fun give() {
