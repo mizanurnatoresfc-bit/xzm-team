@@ -54,7 +54,7 @@ object Api {
     private fun isCheck(code: Int, type: String?, text: String) = type?.contains("html") == true && (code == 200 || code == 403 || code == 409 || code == 503) && text.trimStart().startsWith("<")
 
     // Slow mobile data: wait long enough for a 2G page, but never hang for ever.
-    private val http = OkHttpClient.Builder()
+    internal val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(40, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

@@ -267,11 +267,13 @@ fun XzmApp(host: MainActivity) {
                         val say = when {
                             g == null -> "নতুন সংস্করণ ${u.version}${if (u.test) " (পরীক্ষার)" else ""} এসেছে। চাপ দিয়ে বসান।"
                             g == -2 -> "ফোনের সেটিংসে \"এই উৎস থেকে অ্যাপ বসানো\" চালু করে ফিরে এসে আবার চাপুন।"
-                            g < 0 -> "নামানো যায়নি। নেট দেখে আবার চাপুন, না হলে ব্রাউজারে xzmteam.com/download থেকে নামান।"
+                            g < 0 -> Installer.why ?: "নামানো যায়নি। আবার চাপুন, না হলে ব্রাউজারে নামান।"
                             else -> "নামছে… $g%"
                         }
                         Text(say, Modifier.weight(1f), color = LocalLk.current.warn, fontWeight = FontWeight.Medium)
-                        TextButton(onClick = { updateSeen = true }) { Text("পরে") }
+                        // The way out when the app cannot fetch it: the phone's browser passes the hosting's check and keeps going on a slow line.
+                        if (g != null && g < 0) TextButton(onClick = { runCatching { host.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.url))) } }) { Text("ব্রাউজারে নামান") }
+                        else TextButton(onClick = { updateSeen = true }) { Text("পরে") }
                     }
                 }
             }
