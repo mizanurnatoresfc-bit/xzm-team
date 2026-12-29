@@ -458,7 +458,7 @@ internal fun DayBoard(
         Box13 {
             Column {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pic(R.drawable.o_wallet, 56)
+                    Pic(R.drawable.o_wallet, 50)
                     Column(Modifier.weight(1f).padding(start = 8.dp).clickable(onClick = onPick)) {
                         Text("Daily Accounts", fontWeight = FontWeight.Bold, fontSize = 19.sp, color = lk.ink, lineHeight = 22.sp)
                         Text(data.getJSONObject("hub").getString("name") + " ▾", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -524,7 +524,7 @@ internal fun DayBoard(
 private fun Figure(says: String, value: String, modifier: Modifier, big: Boolean = false, color: Color = LocalLk.current.ink, label: Color = LocalLk.current.muted) {
     Column(modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
         Text(says, fontSize = 13.sp, color = label, maxLines = 1)
-        Text(value, fontSize = if (big) 24.sp else 17.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(value, fontSize = if (big) 22.sp else 16.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }
 
@@ -553,14 +553,14 @@ private fun StopBox(s: JSONObject, now: Boolean, modifier: Modifier, onClick: ()
     val ground = Color(if (night) tone[2] else tone[0])
     val ink = Color(if (night) tone[3] else tone[1])
     val shape = RoundedCornerShape(13.dp)
-    Box(modifier.height(172.dp)
+    Box(modifier.height(152.dp)
         .then(if (now) Modifier.border(3.dp, Color(0xFFFFC93C), shape) else if (wait.isNotBlank()) Modifier.border(2.dp, lk.bad, shape) else Modifier.border(1.dp, lk.line, shape))
         .background(lk.card, shape).clip(shape).clickable(onClick = onClick)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                Box(Modifier.align(Alignment.BottomEnd).offset(x = 24.dp, y = 34.dp).size(140.dp).background(ground, RoundedCornerShape(70.dp)))
+                Box(Modifier.align(Alignment.BottomEnd).offset(x = 22.dp, y = 30.dp).size(112.dp).background(ground, RoundedCornerShape(56.dp)))
                 androidx.compose.foundation.Image(painterResource(arts[s.getString("key")] ?: R.drawable.o_sheet), null,
-                    Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 7.dp).size(78.dp))
+                    Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 7.dp).size(62.dp))
                 Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp)) {
                     Text(s.getString("name"), fontWeight = FontWeight.Bold, color = lk.ink, fontSize = 17.sp, maxLines = 1, lineHeight = 20.sp)
                     Text(s.optString("says"), fontSize = 13.5.sp, color = lk.muted, maxLines = 2, lineHeight = 17.sp)

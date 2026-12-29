@@ -124,7 +124,7 @@ val BarGreenNight = Color(0xFF0B5135)
 fun SiteBar(title: String, onUp: () -> Unit, action: (@Composable () -> Unit)? = null) {
     val night = LocalLk.current === DarkLk
     Row(Modifier.fillMaxWidth().height(58.dp).background(if (night) BarGreenNight else BarGreen).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clickable(onClick = onUp), contentAlignment = Alignment.Center) { Text("‹", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+        Box(Modifier.size(44.dp).clickable(onClick = onUp), contentAlignment = Alignment.Center) { Text("←", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
         Text(title, Modifier.weight(1f).padding(start = 4.dp), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         action?.invoke()
