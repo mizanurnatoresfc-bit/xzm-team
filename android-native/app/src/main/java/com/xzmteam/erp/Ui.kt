@@ -475,7 +475,7 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
             })
             val today = buildList {
                 // The day's questions and what waits for the person live on the site's "আজকের কাজ" (handover.md 07:18Z): for every role, first.
-                add(TileItem("আজকের কাজ", R.drawable.o_clock) { onOpen("/dashboard?today=1") })
+                add(TileItem("আজকের কাজ", R.drawable.o_clock, "অপেক্ষায় থাকা কাজ") { onOpen("/dashboard?today=1") })
                 if ("day_sheet.manage" in perms) add(TileItem("দিনের হিসাব", R.drawable.o_report, "Daily Accounts") { onOpen("day") })
                 if (user?.optString("role") == "rider" && mine.none { it.optString("key") == "route" }) add(TileItem("আমার রুট", R.drawable.o_mapboard, "আজকের এলাকা") { onOpen("route") })
                 add(TileItem("লোকেশন হাজিরা", R.drawable.o_gate, "হাবে বা রুটে") { onOpen("here") })
@@ -763,7 +763,7 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
             }
             // Places the bottom bar does not have; filled three to a row.
             val places = buildList {
-                add(TileItem("আজকের কাজ", R.drawable.o_clock, "অপেক্ষায় থাকা কাজ") { onOpen("/dashboard?today=1") })
+                add(TileItem("আজকের কাজ", R.drawable.o_clock) { onOpen("/dashboard?today=1") })
                 if ("employees.view" in perms) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
                 if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
                 if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
@@ -773,8 +773,7 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
                 add(TileItem("পাসওয়ার্ড", R.drawable.o_shield, onClick = onPassword))
                 add(TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut))
             }
-            Tiles("আপনার কাজ", places.take(places.size - places.size % 3))
-            if (places.size % 3 != 0) Tiles(null, places.takeLast(places.size % 3))
+            Tiles("আপনার কাজ", places)
             Box13(onClick = onLookUpdate) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME} · আপডেট খুঁজুন", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)

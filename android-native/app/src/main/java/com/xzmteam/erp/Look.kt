@@ -234,7 +234,7 @@ fun GroupTitle(text: String) {
 
 data class TileItem(val label: String, @DrawableRes val pic: Int, val says: String? = null, val n: Int? = null, val onClick: () -> Unit)
 
-/** The home's picture tiles (partials/shop-tile): a picture of 52, the name under it, thin lines between, three a row. */
+/** The home's picture tiles (partials/shop-tile): a picture of 52, the name under it, thin lines between, three a row, a short last row spread out. */
 @Composable
 fun Tiles(title: String?, items: List<TileItem>) {
     val lk = LocalLk.current
@@ -247,7 +247,8 @@ fun Tiles(title: String?, items: List<TileItem>) {
             items.chunked(3).forEachIndexed { r, row ->
                 if (r > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(lk.line))
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    (0 until 3).forEach { i ->
+                    // A short last row shares the width: no empty cells.
+                    (0 until row.size).forEach { i ->
                         if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(lk.line))
                         val t = row.getOrNull(i)
                         val src = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
