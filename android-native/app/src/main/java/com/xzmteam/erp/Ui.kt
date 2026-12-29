@@ -152,10 +152,12 @@ fun XzmApp(host: MainActivity) {
         // The person's picture on the green bar, and the day's money on the home for whoever does the accounts (read again on each visit home).
         SideEffect { Me.face = Me.of(user?.optString("role")) }
         var homeDay by remember { mutableStateOf<JSONObject?>(null) }
+        var homeRoute by remember { mutableStateOf<JSONObject?>(null) }
         LaunchedEffect(screen is Screen.Home) { if (screen is Screen.Home && session.token != null) lookNow(quiet = true) }
         LaunchedEffect(user, screen is Screen.Home) {
             val t = session.token
             if (screen is Screen.Home && t != null && "day_sheet.manage" in perms(user)) homeDay = runCatching { Api.day(t, null, null) }.getOrNull() ?: homeDay
+            if (screen is Screen.Home && t != null && user?.optString("role") == "rider") homeRoute = runCatching { Api.get(t, "/my-route").getJSONObject("data") }.getOrNull() ?: homeRoute
         }
         // A site page's link to a place the app draws itself opens that screen (handover.md 6).
         SideEffect { host.site.onNative = { url -> nativeFor(url, user)?.let { host.site.forget(); screen = it; true } ?: false } }
@@ -228,7 +230,7 @@ fun XzmApp(host: MainActivity) {
                             onUpdate = { getUpdate(it) },
                             onLook = { Appearance.next(host); host.site.look(Appearance.now) },
                             onLookUpdate = { lookNow() }, lookSays = lookSays,
-                            day = homeDay,
+                            day = homeDay, route = homeRoute,
                         ) }
                         is Screen.Site -> SiteScreen(host, s.path, onHome = {
                             when {
@@ -419,7 +421,7 @@ private fun PasswordScreen(forced: Boolean, current: String, token: String, onDo
 }
 
 @Composable
-internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit, onLook: () -> Unit = {}, day: JSONObject? = null, onLookUpdate: () -> Unit = {}, lookSays: String? = null) {
+internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit, onLook: () -> Unit = {}, day: JSONObject? = null, onLookUpdate: () -> Unit = {}, lookSays: String? = null, route: JSONObject? = null) {
     val lk = LocalLk.current
     val perms = perms(user)
     val hub = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() }
@@ -437,6 +439,7 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
             // A rider, driver or helper: the site's own big buttons first (আজকের ট্রিপ, আমার অটো, তেলের স্লিপ...), the main one on top.
             val mine = user?.optJSONArray("home")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().filter { it.optString("key") != "profile" }
             // The urgent work first: the site's main buttons (today's trip, my auto) as wide boxes on top; the rest below.
+            if (user?.optString("role") == "rider") RouteBox(route) { onOpen("route") }
             mine.filter { it.optBoolean("main") }.forEach { b ->
                 val key = b.optString("key")
                 Box13(onClick = { onOpen(when (key) { "route" -> "route"; "expense" -> "expense"; else -> b.optString("path") }) }, line = lk.accent) {
@@ -455,7 +458,7 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
             // One box of places, none that the bottom bar has (হিসাব, হাজিরা, খবর, রুট, সব কাজ): the day's questions first, then the person's own.
             val work = buildList {
                 add(TileItem("আজকের কাজ", R.drawable.o_clock, "অপেক্ষায় থাকা কাজ") { onOpen("/dashboard?today=1") })
-                mine.filter { !it.optBoolean("main") }.forEach { b ->
+                mine.filter { !it.optBoolean("main") && !(it.optString("key") == "route" && user?.optString("role") == "rider") }.forEach { b ->
                     val key = b.optString("key")
                     add(TileItem(b.optString("label"), homePic(key), b.optString("sub").takeIf { it.isNotBlank() }) {
                         onOpen(when (key) { "route" -> "route"; "expense" -> "expense"; else -> b.optString("path") })
@@ -654,7 +657,7 @@ private fun RoadWorld(modifier: Modifier) {
 
 /** One of the owner's three live figures: a number that counts up, and what it is. */
 @Composable
-private fun LiveFigure(value: String, says: String, modifier: Modifier, tone: Color) {
+internal fun LiveFigure(value: String, says: String, modifier: Modifier, tone: Color) {
     val lk = LocalLk.current
     Box13(modifier) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) {
@@ -812,3 +815,27 @@ private fun ManagerDay(d: JSONObject, onOpen: (String) -> Unit) {
         }
     }
 }
+
+/** A rider's today, as the driver's trip box: the areas in order, the parcels and the way; opens today's route. */
+@Composable
+private fun RouteBox(r: JSONObject?, onClick: () -> Unit) {
+    val lk = LocalLk.current
+    val stops = r?.optJSONArray("stops")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+    Box13(Modifier.rise(0), onClick = onClick, line = lk.accent) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pic(R.drawable.o_mapboard, 56)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("আজকের রুট", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.ink)
+                Text(when {
+                    r == null -> "কোন এলাকা আগে, রাস্তা ও পার্সেল"
+                    stops.isEmpty() -> "আজ এখনো এলাকা দেওয়া হয়নি"
+                    else -> listOfNotNull(bn("${stops.size}") + "টা এলাকা", "পার্সেল " + bn("${r.optInt("parcels")}"),
+                        r.optString("km").takeIf { it.isNotBlank() && it != "null" }?.let { "পথ " + bn(it) }).joinToString(" · ")
+                }, fontSize = 14.sp, color = lk.muted)
+                stops.firstOrNull()?.let { Text("প্রথমে: " + it.optString("name"), fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.Medium, maxLines = 1) }
+            }
+            Text("›", fontSize = 26.sp, color = lk.on, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+

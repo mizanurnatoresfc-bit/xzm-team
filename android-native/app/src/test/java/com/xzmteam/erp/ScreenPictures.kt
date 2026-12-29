@@ -94,6 +94,27 @@ class ScreenPictures {
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL), false, 6); stillAt = null }
 
     /** The attendance screen: the clock card and the round button. */
+    private fun hereDay(closed: Boolean, off: Boolean, marks: Boolean) = JSONObject().put("closes", "11:00").put("closes_says", "১১:০০").put("closed", closed).put("off", off)
+        .put("said", if (marks) "SFC অনলাইনে হাজিরা দিয়েছি" else JSONObject.NULL).put("verdict", JSONObject.NULL).put("sheet", "/app/khata-attendance")
+        .put("marks", JSONArray(if (marks) listOf(JSONObject().put("at", "৯:১২").put("says", "হাবে").put("good", true)) else emptyList()))
+        .put("month", JSONObject().put("present", 21).put("late", 2).put("missing", 1).put("leave", 1).put("absent", 0))
+
+    @Test fun hereStates() = listOf("open" to hereDay(false, false, false), "given" to hereDay(false, false, true), "closed" to hereDay(true, false, false), "off" to hereDay(false, true, false)).forEach { (n, d) ->
+        hereSample = d
+        val made = Robolectric.buildActivity(MainActivity::class.java)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { SiteTheme(dark = false) { androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides false) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { Column(Modifier.weight(1f)) { HereScreen(made.get(), "t", false, {}, {}, {}) } }
+        } } }
+        repeat(6) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
+        val root = activity.window.decorView
+        val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(pic))
+        val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
+        File(out, "11-here-$n.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        hereSample = null
+    }
+
     @Test fun here() = listOf(false, true).forEach { dark ->
         val made = Robolectric.buildActivity(MainActivity::class.java)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
