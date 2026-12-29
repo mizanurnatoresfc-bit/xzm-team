@@ -108,13 +108,22 @@ class ScreenPictures {
         )))
         .put("can", JSONObject().put("write", true)).put("lines", JSONArray())
 
-    private fun board(name: String, sheetOpen: Boolean) {
+    private fun owner() = day().put("hubs", JSONArray(listOf(1, 2, 3, 4, 5, 6).map { JSONObject().put("id", it) })).put("all", JSONArray(listOf(
+        JSONObject().put("id", 2).put("name", "সিংড়া হাব").put("sent", false).put("due", 84300).put("days", 2),
+        JSONObject().put("id", 3).put("name", "বড়াইগ্রাম হাব").put("sent", false).put("due", 0).put("days", 0),
+        JSONObject().put("id", 1).put("name", "নাটোর সদর হাব").put("sent", false).put("due", 0).put("days", 0),
+        JSONObject().put("id", 4).put("name", "গুরুদাসপুর হাব").put("sent", true).put("due", 0).put("days", 0),
+        JSONObject().put("id", 5).put("name", "লালপুর হাব").put("sent", true).put("due", 0).put("days", 0),
+        JSONObject().put("id", 6).put("name", "বাগাতিপাড়া হাব").put("sent", true).put("due", 0).put("days", 0),
+    )))
+
+    private fun board(name: String, sheetOpen: Boolean, data: () -> JSONObject = ::day) {
         for (dark in listOf(false, true)) {
             val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
             activity.setContent {
                 SiteTheme(dark = dark) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                        DayBoard(day(), false, null, null, null, {}, {}, {}, {}, {}, {}, {})
+                        DayBoard(data(), false, null, null, null, {}, {}, {}, {}, {}, {}, {})
                         FromBelow(open = sheetOpen, title = "রিপোর্টের টাকা", onClose = {}) {
                             Lines("রিপোর্টের টাকা", "প্রতি লাইনে রিপোর্ট ID আর টাকা, যেমন: 776611  52,000",
                                 listOf(JSONObject().put("id", 1).put("kind", "report").put("ref", "776611").put("amount", 52000)), true, false, {}, {})
@@ -134,4 +143,6 @@ class ScreenPictures {
     @Test fun accounts() = board("6-accounts", false)
 
     @Test fun accountsWork() = board("7-accounts-work", true)
+
+    @Test fun accountsOwner() = board("8-accounts-owner", false, ::owner)
 }

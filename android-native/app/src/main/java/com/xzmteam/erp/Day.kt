@@ -163,7 +163,8 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                     else -> onSite(s.getString("web"))
                 }
             },
-            onSheet = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "sheet" }.getString("web")) })
+            onSheet = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "sheet" }.getString("web")) },
+            onHub = { hub = it; part = Part.None })
         // The piece of work of one box, in a sheet from below, as the site opens it; the board stays behind it.
         val title = data.getJSONArray("stops").objects().firstOrNull { it.getString("key") == when (part) {
             Part.Reports -> "reports"; Part.Cash -> "cash"; Part.Deposit -> "bank"; Part.Send -> "sheet"; Part.Staff -> "staff"; Part.None -> "" } }?.getString("name")
@@ -429,7 +430,7 @@ private fun bigSum(s: JSONObject): Pair<String, Double> {
 internal fun DayBoard(
     data: JSONObject, busy: Boolean, stale: Long?, notice: String?, error: String?,
     onHome: () -> Unit, onReload: () -> Unit, onPick: () -> Unit, onNotice: () -> Unit, onError: () -> Unit,
-    onStop: (JSONObject) -> Unit, onSheet: () -> Unit,
+    onStop: (JSONObject) -> Unit, onSheet: () -> Unit, onHub: (Int) -> Unit = {},
 ) {
     val lk = LocalLk.current
     val sums = data.getJSONObject("sums")
@@ -478,6 +479,7 @@ internal fun DayBoard(
                 }
             }
         }
+        data.optJSONArray("all")?.objects()?.takeIf { it.isNotEmpty() }?.let { AllHubs(it, data.getJSONObject("hub").getInt("id"), onHub) }
         stale?.let { at ->
             Box13(color = lk.ask, line = lk.askLine, onClick = onReload) {
                 Text("নেট নেই: এই ফোনে শেষ দেখা হিসাব (" + bn(java.text.SimpleDateFormat("dd/MM hh:mm a", java.util.Locale.US).format(java.util.Date(at))) + ")। নেট এলে চাপ দিন।",
@@ -561,3 +563,35 @@ internal fun FromBelow(open: Boolean, title: String, onClose: () -> Unit, conten
         }
     }
 }
+
+/** The owner's or a zone's day at a glance: how many hubs gave the day in, and each hub with what is still in it; a tap opens that hub. */
+@Composable
+private fun AllHubs(all: List<JSONObject>, now: Int, onHub: (Int) -> Unit) {
+    val lk = LocalLk.current
+    var more by remember { mutableStateOf(false) }
+    val sent = all.count { it.optBoolean("sent") }
+    Box13 {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pic(R.drawable.b_hub, 34)
+                Text("আজ সব হাব", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold, color = lk.ink, fontSize = 16.sp)
+                Text(bn("$sent/${all.size}") + " জমা", fontWeight = FontWeight.Bold, color = if (sent == all.size) lk.on else lk.warn, fontSize = 14.sp)
+            }
+            (if (more) all else all.take(5)).forEach { h ->
+                HorizontalDivider(Modifier.padding(top = 7.dp), color = lk.line)
+                Row(Modifier.fillMaxWidth().clickable { onHub(h.getInt("id")) }.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(h.getString("name"), fontWeight = if (h.getInt("id") == now) FontWeight.Bold else FontWeight.Medium, color = lk.ink, fontSize = 14.5.sp, maxLines = 1)
+                        val due = h.optDouble("due")
+                        if (due > 0) Text(taka(due) + " ব্যাংকে যায়নি" + if (h.optInt("days") > 1) " (" + bn("${h.optInt("days")}") + " দিনের)" else "", fontSize = 12.5.sp, color = lk.bad)
+                    }
+                    Text(if (h.optBoolean("sent")) "জমা ✓" else "জমা হয়নি", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        color = if (h.optBoolean("sent")) lk.on else lk.warn,
+                        modifier = Modifier.background(if (h.optBoolean("sent")) lk.soft else lk.ask, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp))
+                }
+            }
+            if (all.size > 5) TextButton(onClick = { more = !more }, Modifier.padding(start = 4.dp)) { Text(if (more) "কম দেখুন" else "সব ${bn("${all.size}")}টা হাব দেখুন", color = lk.on) }
+        }
+    }
+}
+
