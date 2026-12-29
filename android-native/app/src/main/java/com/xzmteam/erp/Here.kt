@@ -96,8 +96,12 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
             val off = today?.optBoolean("off") == true
             val closed = today?.optBoolean("closed") == true
             val marks = today?.optJSONArray("marks")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
-            val until = today?.optString("closes_says")?.takeIf { it.isNotBlank() }
+            val until = today?.optString("closes")?.let(::clockWords)
             val open = !off && !closed
+            // Two parts make the day: the place from the phone, and the person's own word in the khata. Done only with both.
+            val word = today?.let { t -> t.optString("said").takeIf { !t.isNull("said") && it.isNotBlank() } }
+            val placed = said != null || marks.isNotEmpty()
+            val done = if (today == null) placed else placed && word != null
             val motion = LocalMotion.current && said == null && !busy && open
             val ring = if (motion) androidx.compose.animation.core.rememberInfiniteTransition(label = "ring").animateFloat(0f, 1f,
                 androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1800), androidx.compose.animation.core.RepeatMode.Restart), label = "ring").value else 0f
@@ -108,13 +112,15 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
                     .clickable(interactionSource = src, indication = androidx.compose.material3.ripple(bounded = false), enabled = !busy && open) { give() },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Image(painterResource(R.drawable.n_o_clock), null, Modifier.size(56.dp))
-                    Text(when { off -> "আজ ছুটি"; closed -> "সময় শেষ"; busy -> "লোকেশন নিচ্ছি…"; said != null || marks.isNotEmpty() -> "দেওয়া হয়েছে"; else -> "হাজিরা দিন" },
+                    Text(when { off -> "আজ ছুটি"; closed -> "সময় শেষ"; busy -> "লোকেশন নিচ্ছি…"; done -> "দেওয়া হয়েছে"; placed || word != null -> "১টা বাকি"; else -> "হাজিরা দিন" },
                         color = if (open) Color.White else lk.muted, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                 }
             }
             Text(when {
                     off -> "আজ আপনার সাপ্তাহিক ছুটি। হাজিরা দিতে হবে না।"
-                    closed -> "আজকের হাজিরার সময় ${until?.let { "$it-এ " } ?: ""}শেষ হয়েছে। দিতে না পারলে ম্যানেজারকে বলুন।"
+                    done -> "আজকের হাজিরা দেওয়া হয়েছে।"
+                    closed -> "আজকের হাজিরার সময় ${until?.let { "${it}য় " } ?: ""}শেষ হয়েছে। দিতে না পারলে ম্যানেজারকে বলুন।"
+                    placed && word == null -> "লোকেশন জমা হয়েছে। নিচে খাতার প্রশ্নের উত্তর দিন${until?.let { ", $it পর্যন্ত খোলা" } ?: ""}।"
                     until != null -> "আজকের হাজিরা খোলা $until পর্যন্ত।"
                     else -> ""
                 }, Modifier.fillMaxWidth(), color = if (closed) lk.warn else lk.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium,
@@ -131,14 +137,39 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
                     }
                 }
             }
-            // The day's sheet takes the person's own word (online attendance given or not); the manager then decides.
+            // The day's sheet takes the person's own word, in the khata's own question and answers; the manager then decides.
+            // The app never answers for them: each answer is their tap, and the site keeps the khata's rules.
             today?.let { t ->
-                val word = t.optString("said").takeIf { !t.isNull("said") && it.isNotBlank() }
                 val verdict = t.optString("verdict").takeIf { !t.isNull("verdict") && it.isNotBlank() }
-                if (!off) Box13(onClick = if (word == null && open) ({ onSite(t.optString("sheet", "/app/khata-attendance")) }) else null) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("হাজিরা খাতায় আপনার কথা", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = lk.ink)
-                        Text(word ?: if (open) "এখনো জানাননি। চাপ দিয়ে খাতায় জানান।" else "জানানো হয়নি।", color = if (word != null) lk.ink else lk.warn, fontSize = 14.sp)
+                if (!off) Box13(line = if (word == null && open) lk.accent else null) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("হাজিরা খাতা", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = lk.ink)
+                        when {
+                            word != null -> Text(word, color = lk.ink, fontSize = 15.sp)
+                            !open -> Text("জানানো হয়নি।", color = lk.warn, fontSize = 15.sp)
+                            else -> {
+                                Text("আজ কী হয়েছে, বেছে নিন:", color = lk.muted, fontSize = 14.sp)
+                                var why by remember { mutableStateOf(false) }
+                                fun answer(c: String) {
+                                    if (busy) return
+                                    busy = true; error = null
+                                    scope.launch {
+                                        runCatching { Api.send("POST", "/attendance/today", token, mapOf("choice" to c)) }
+                                            .onSuccess { r -> today = r.optJSONObject("data") ?: today; host.site.forget() }
+                                            .onFailure { if ((it as? ApiError)?.status == 401) onSignedOut() else error = it.message ?: "খাতায় জমা হয়নি।" }
+                                        busy = false
+                                    }
+                                }
+                                val choices = t.optJSONArray("choices")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+                                val reasons = t.optJSONObject("reasons")
+                                choices.take(1).forEach { c -> Pick(c.optString("text"), true) { answer(c.optString("choice")) } }
+                                reasons?.let { r -> Pick(r.optString("text"), false) { why = !why } }
+                                if (why) reasons?.optJSONArray("list")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }?.forEach { c ->
+                                    Pick("কারণ: " + c.optString("text"), false, Modifier.padding(start = 14.dp)) { answer(c.optString("choice")) }
+                                }
+                                choices.drop(1).forEach { c -> Pick(c.optString("text"), false) { answer(c.optString("choice")) } }
+                            }
+                        }
                         verdict?.let { Text("ম্যানেজার: $it", color = lk.on, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                     }
                 }
@@ -167,4 +198,20 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
 
 /** For pictures drawn without a phone: the day the attendance screen shows in place of the site's answer. */
 internal var hereSample: org.json.JSONObject? = null
+
+/** One of the khata's answers: a tap gives it. */
+@Composable
+private fun Pick(text: String, main: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val lk = LocalLk.current
+    Text(text, modifier.fillMaxWidth().background(if (main) lk.deep else lk.soft, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 12.dp), color = if (main) Color.White else lk.ink, fontSize = 15.sp, fontWeight = if (main) FontWeight.Bold else FontWeight.Medium)
+}
+
+/** "11:00" as people say it: "সকাল ১১টা", "দুপুর ১২টা ৩০ মিনিট". */
+internal fun clockWords(hhmm: String): String? {
+    val (h, m) = hhmm.split(":").mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { it[0] to it[1] } ?: return null
+    val part = when { h < 12 -> "সকাল"; h < 15 -> "দুপুর"; h < 18 -> "বিকাল"; else -> "সন্ধ্যা" }
+    val twelve = if (h % 12 == 0) 12 else h % 12
+    return "$part ${bn("$twelve")}টা" + if (m > 0) " ${bn("$m")} মিনিট" else ""
+}
 

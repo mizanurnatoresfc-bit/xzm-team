@@ -94,12 +94,14 @@ class ScreenPictures {
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL), false, 6); stillAt = null }
 
     /** The attendance screen: the clock card and the round button. */
-    private fun hereDay(closed: Boolean, off: Boolean, marks: Boolean) = JSONObject().put("closes", "11:00").put("closes_says", "১১:০০").put("closed", closed).put("off", off)
-        .put("said", if (marks) "SFC অনলাইনে হাজিরা দিয়েছি" else JSONObject.NULL).put("verdict", JSONObject.NULL).put("sheet", "/app/khata-attendance")
+    private fun hereDay(closed: Boolean, off: Boolean, marks: Boolean, word: Boolean = marks) = JSONObject().put("closes", "11:00").put("closed", closed).put("off", off)
+        .put("said", if (word) "SFC অনলাইনে হাজিরা দিয়েছি" else JSONObject.NULL).put("verdict", JSONObject.NULL).put("sheet", "/app/khata-attendance")
         .put("marks", JSONArray(if (marks) listOf(JSONObject().put("at", "৯:১২").put("says", "হাবে").put("good", true)) else emptyList()))
+        .put("choices", JSONArray(listOf("yes" to "SFC অনলাইনে হাজিরা দিয়েছি", "absent" to "আসিনি, ছুটি নিইনি", "leave" to "ছুটিতে আছি").map { (c, t) -> JSONObject().put("choice", c).put("text", t) }))
+        .put("reasons", JSONObject().put("text", "এসেছি, অনলাইন হাজিরা দিতে পারি নাই").put("list", JSONArray(listOf(JSONObject().put("choice", "no:login").put("text", "লগইন অ্যাপ্রুভাল নাই")))))
         .put("month", JSONObject().put("present", 21).put("late", 2).put("missing", 1).put("leave", 1).put("absent", 0))
 
-    @Test fun hereStates() = listOf("open" to hereDay(false, false, false), "given" to hereDay(false, false, true), "closed" to hereDay(true, false, false), "off" to hereDay(false, true, false)).forEach { (n, d) ->
+    @Test fun hereStates() = listOf("open" to hereDay(false, false, false), "placed" to hereDay(false, false, true, false), "given" to hereDay(false, false, true), "closed" to hereDay(true, false, false), "off" to hereDay(false, true, false)).forEach { (n, d) ->
         hereSample = d
         val made = Robolectric.buildActivity(MainActivity::class.java)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
