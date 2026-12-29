@@ -2,6 +2,14 @@ package com.xzmteam.erp
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,12 +126,8 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
     }
 
     val data = d
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onHome) { Text("‹ হোম", fontWeight = FontWeight.Bold) }
-            Text("দিনের হিসাব", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            if (busy) CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), strokeWidth = 2.dp) else TextButton(onClick = { reload++ }) { Text("নতুন করে") }
-        }
+    var pick by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
         if (data == null) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -131,34 +135,15 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                     if (error != null) Button(onClick = { reload++ }) { Text("আবার চেষ্টা করুন") }
                 }
             }
-            return@Column
+            return@Box
         }
         val can = data.getJSONObject("can")
-        val sums = data.getJSONObject("sums")
         val lines = data.getJSONArray("lines").objects()
         val sent = !data.isNull("sent_at")
-        LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                DayPicker(data, onHub = { hub = it; part = Part.None }, onDay = { day = it; part = Part.None })
-            }
-            notice?.let { n -> item { Note(n, good = true) { notice = null } } }
-            error?.let { e -> item { Note(e, good = false) { error = null } } }
-            item { Sums(sums, sent) }
-            val missing = data.getJSONArray("missing")
-            stale?.let { at -> item {
-                Box13(color = LocalLk.current.ask, line = LocalLk.current.askLine, onClick = { reload++ }) {
-                    Text("নেট নেই: এটা এই ফোনে শেষ দেখা হিসাব (" + bn(java.text.SimpleDateFormat("dd/MM hh:mm a", java.util.Locale.US).format(java.util.Date(at))) + ")। নেট এলে চাপ দিন।",
-                        Modifier.padding(12.dp), color = LocalLk.current.warn, fontSize = 14.sp)
-                }
-            } }
-            if (missing.length() > 0 && !sent) item {
-                Box13(color = LocalLk.current.ask, line = LocalLk.current.askLine) {
-                    Column(Modifier.padding(12.dp).fillMaxWidth()) {
-                        (0 until missing.length()).forEach { Text("• " + missing.getString(it), color = LocalLk.current.warn, fontSize = 14.sp) }
-                    }
-                }
-            }
-            items(data.getJSONArray("stops").objects()) { s ->
+        DayBoard(data, busy, stale, notice, error,
+            onHome = onHome, onReload = { reload++ }, onPick = { pick = true },
+            onNotice = { notice = null }, onError = { error = null },
+            onStop = { s ->
                 val key = s.getString("key")
                 val native = when (key) {
                     "reports" -> can.optBoolean("write")
@@ -168,19 +153,21 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                     "staff" -> can.optBoolean("write") && (data.optJSONArray("people")?.length() ?: 0) > 0
                     else -> false
                 }
-                Stop(s, next = data.optString("next") == key) {
-                    when {
-                        native && key == "reports" -> part = Part.Reports
-                        native && key == "cash" -> part = Part.Cash
-                        native && key == "bank" -> part = Part.Deposit
-                        native && key == "sheet" -> part = Part.Send
-                        native && key == "staff" -> part = Part.Staff
-                        key == "costs" && can.optBoolean("expenses") -> onExpense(hub, day)
-                        else -> onSite(s.getString("web"))
-                    }
+                when {
+                    native && key == "reports" -> part = Part.Reports
+                    native && key == "cash" -> part = Part.Cash
+                    native && key == "bank" -> part = Part.Deposit
+                    native && key == "sheet" -> part = Part.Send
+                    native && key == "staff" -> part = Part.Staff
+                    key == "costs" && can.optBoolean("expenses") -> onExpense(hub, day)
+                    else -> onSite(s.getString("web"))
                 }
-            }
-            item {
+            },
+            onSheet = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "sheet" }.getString("web")) })
+        // The piece of work of one box, in a sheet from below, as the site opens it; the board stays behind it.
+        val title = data.getJSONArray("stops").objects().firstOrNull { it.getString("key") == when (part) {
+            Part.Reports -> "reports"; Part.Cash -> "cash"; Part.Deposit -> "bank"; Part.Send -> "sheet"; Part.Staff -> "staff"; Part.None -> "" } }?.getString("name")
+        FromBelow(open = part != Part.None, title = title ?: "", onClose = { part = Part.None }) {
                 when (part) {
                     Part.Reports -> Lines("রিপোর্টের টাকা", "প্রতি লাইনে রিপোর্ট ID আর টাকা, যেমন: 776611  52,000", lines.filter { it.getString("kind") == "report" }, can.optBoolean("write"), busy,
                         onAdd = { text -> go("POST", "report", mapOf("report_text" to text)) }, onDrop = { id -> go("DELETE", "lines/$id", emptyMap()) })
@@ -209,10 +196,11 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                     Part.Send -> SendDay(data, busy, onSend = { note -> go("POST", "send", if (note.isBlank()) emptyMap() else mapOf("note" to note)) },
                         onShare = { text -> host.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "গ্রুপে পাঠান")) },
                         onPicture = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "sheet" }.getString("web")) })
-                    Part.None -> Text("কোনো ঘরে চাপ দিলে সেটা এখানে খুলবে। খরচ অ্যাপের নিজের পাতায়, স্টাফের বিল আর হাবের খরচ সাইটের পাতায় খোলে।", fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = .6f))
+                    Part.None -> {}
                 }
-            }
+        }
+        FromBelow(open = pick, title = "হাব ও দিন", onClose = { pick = false }) {
+            DayPicker(data, onHub = { hub = it; part = Part.None; pick = false }, onDay = { day = it; part = Part.None; pick = false })
         }
     }
     ask?.let { (text, yes) ->
@@ -304,7 +292,7 @@ private fun Stop(s: JSONObject, next: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Lines(title: String, hint: String, lines: List<JSONObject>, write: Boolean, busy: Boolean, onAdd: (String) -> Unit, onDrop: ((Int) -> Unit)?) {
+internal fun Lines(title: String, hint: String, lines: List<JSONObject>, write: Boolean, busy: Boolean, onAdd: (String) -> Unit, onDrop: ((Int) -> Unit)?) {
     var text by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -416,3 +404,160 @@ private fun StaffBill(host: MainActivity, people: List<JSONObject>, busy: Boolea
     }
 }
 
+
+private val bnMonths = listOf("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")
+
+/** 2026-12-29 → ২৯ ডিসেম্বর */
+private fun bnDay(d: String) = runCatching { bn(d.substring(8).trimStart('0')) + " " + bnMonths[d.substring(5, 7).toInt() - 1] }.getOrDefault(d)
+
+/** The big figure of the head, as the site's DayBoard::sum: what the hub owes the bank today. */
+private fun bigSum(s: JSONObject): Pair<String, Double> {
+    val income = s.optDouble("income"); val merchant = s.optDouble("merchant"); val deposit = s.optDouble("deposit"); val due = s.optDouble("due")
+    return when {
+        income == 0.0 && merchant == 0.0 && deposit == 0.0 -> "ব্যাংকে যাবে" to 0.0
+        deposit > 0 && due <= 0 -> "ব্যাংকে জমা হয়েছে" to deposit
+        deposit > 0 -> "ব্যাংকে যাওয়া বাকি" to due
+        else -> "ব্যাংকে যাবে" to s.optDouble("bank")
+    }
+}
+
+/**
+ * "Daily Accounts" as the site draws it on a phone (day-sheet/index, hub.css): a head with the wallet, the hub and the day,
+ * three figures and a bar of the eight pieces; then the eight boxes, two to a row. A box opens its work from below.
+ */
+@Composable
+internal fun DayBoard(
+    data: JSONObject, busy: Boolean, stale: Long?, notice: String?, error: String?,
+    onHome: () -> Unit, onReload: () -> Unit, onPick: () -> Unit, onNotice: () -> Unit, onError: () -> Unit,
+    onStop: (JSONObject) -> Unit, onSheet: () -> Unit,
+) {
+    val lk = LocalLk.current
+    val sums = data.getJSONObject("sums")
+    val stops = data.getJSONArray("stops").objects()
+    val next = data.optString("next")
+    val sent = !data.isNull("sent_at")
+    val missing = data.getJSONArray("missing").let { a -> (0 until a.length()).map { a.getString(it) } }
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box13 {
+            Column {
+                Row(Modifier.padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onHome, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text("‹", fontSize = 26.sp, color = lk.ink) }
+                    Pic(R.drawable.o_wallet, 46)
+                    Column(Modifier.weight(1f).padding(start = 8.dp).clickable(onClick = onPick)) {
+                        Text("Daily Accounts", fontWeight = FontWeight.Bold, fontSize = 19.sp, color = lk.ink, lineHeight = 22.sp)
+                        Text(data.getJSONObject("hub").getString("name") + " ▾", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(bnDay(data.getString("day")), fontSize = 13.sp, color = lk.muted)
+                    }
+                    if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = lk.accent)
+                    else OutlinedButton(onClick = onSheet, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, lk.line),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("শিট", color = lk.on, fontWeight = FontWeight.Bold) }
+                }
+                HorizontalDivider(color = lk.line)
+                val (says, big) = bigSum(sums)
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    Figure(says, taka(big), Modifier.weight(1.3f), big = true, color = if (says == "ব্যাংকে জমা হয়েছে") lk.on else lk.ink)
+                    Box(Modifier.fillMaxHeight().width(1.dp).background(lk.line))
+                    Figure("এসেছে", taka(sums.optDouble("income")), Modifier.weight(1f))
+                    Box(Modifier.fillMaxHeight().width(1.dp).background(lk.line))
+                    Figure("বাদ", taka(sums.optDouble("merchant") + sums.optDouble("expense")), Modifier.weight(1f))
+                }
+                HorizontalDivider(color = lk.line)
+                val done = stops.count { it.optBoolean("done") && it.optString("wait").isBlank() }
+                Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    stops.forEach { s ->
+                        val c = when {
+                            s.optString("wait").isNotBlank() -> lk.bad
+                            s.optBoolean("done") -> lk.accent
+                            s.getString("key") == next -> lk.askLine
+                            else -> lk.line
+                        }
+                        Box(Modifier.weight(1f).height(7.dp).background(c, RoundedCornerShape(4.dp)))
+                    }
+                    Text(bn("$done/${stops.size}"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = lk.ink, modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+        }
+        stale?.let { at ->
+            Box13(color = lk.ask, line = lk.askLine, onClick = onReload) {
+                Text("নেট নেই: এই ফোনে শেষ দেখা হিসাব (" + bn(java.text.SimpleDateFormat("dd/MM hh:mm a", java.util.Locale.US).format(java.util.Date(at))) + ")। নেট এলে চাপ দিন।",
+                    Modifier.padding(12.dp), color = lk.warn, fontSize = 14.sp)
+            }
+        }
+        notice?.let { Box13(color = lk.soft, line = lk.accent, onClick = onNotice) { Text(it, Modifier.padding(12.dp), color = lk.on) } }
+        error?.let { Box13(color = lk.ask, line = lk.askLine, onClick = onError) { Text(it, Modifier.padding(12.dp), color = lk.bad) } }
+        if (missing.isNotEmpty() && !sent) {
+            Box13(color = lk.ask, line = lk.askLine, onClick = { open = !open }) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp).fillMaxWidth()) {
+                    Text(bn("${missing.size}") + "টা কাজ বাকি" + if (open) "  ˄" else "  ›", color = lk.warn, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    if (open) missing.forEach { Text("• $it", color = lk.warn, fontSize = 14.sp) }
+                }
+            }
+        }
+        stops.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                row.forEach { s -> StopBox(s, s.getString("key") == next, Modifier.weight(1f).fillMaxHeight()) { onStop(s) } }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun Figure(says: String, value: String, modifier: Modifier, big: Boolean = false, color: Color = LocalLk.current.ink) {
+    val lk = LocalLk.current
+    Column(modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
+        Text(says, fontSize = 12.5.sp, color = lk.muted, maxLines = 1)
+        Text(value, fontSize = if (big) 22.sp else 16.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+    }
+}
+
+/** One of the eight boxes: picture, name, what it says, and the line at its foot; the piece to do now has the green edge. */
+@Composable
+private fun StopBox(s: JSONObject, now: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val lk = LocalLk.current
+    val done = s.optBoolean("done")
+    val wait = s.optString("wait")
+    Box13(modifier, onClick = onClick, line = if (now) lk.accent else if (wait.isNotBlank()) lk.bad else null) {
+        Column(Modifier.padding(horizontal = 11.dp, vertical = 9.dp).fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.Top) {
+                Pic(arts[s.getString("key")] ?: R.drawable.o_sheet, 40)
+                Spacer(Modifier.weight(1f))
+                if (done && wait.isBlank()) Box(Modifier.size(24.dp).background(lk.accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                } else if (now) Text("এখন", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    modifier = Modifier.background(lk.deep, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+            Text(s.getString("name"), fontWeight = FontWeight.Bold, color = lk.ink, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
+            Text(s.optString("says"), fontSize = 12.5.sp, color = lk.muted, maxLines = 2, lineHeight = 16.sp)
+            if (wait.isNotBlank()) Text(wait, fontSize = 12.5.sp, color = lk.bad, maxLines = 2, lineHeight = 16.sp)
+            Spacer(Modifier.weight(1f))
+            Text(s.optString("line"), fontSize = 12.sp, color = if (done) lk.on else lk.muted, maxLines = 1, fontWeight = if (done) FontWeight.SemiBold else FontWeight.Normal)
+        }
+    }
+}
+
+/** A sheet from below over a dimmed page, rounded on top, as the site's work boxes (hub.css .hd-box); a tap outside closes it. */
+@Composable
+internal fun FromBelow(open: Boolean, title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+    val lk = LocalLk.current
+    androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose))
+    }
+    androidx.compose.animation.AnimatedVisibility(open, Modifier.fillMaxSize(),
+        enter = androidx.compose.animation.slideInVertically { it }, exit = androidx.compose.animation.slideOutVertically { it }) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).background(lk.bg, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
+                .imePadding().padding(horizontal = 16.dp)) {
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 9.dp).width(40.dp).height(5.dp).background(lk.line, RoundedCornerShape(3.dp)))
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.ink)
+                    TextButton(onClick = onClose) { Text("✕", fontSize = 20.sp, color = lk.muted) }
+                }
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) { content() }
+            }
+        }
+    }
+}

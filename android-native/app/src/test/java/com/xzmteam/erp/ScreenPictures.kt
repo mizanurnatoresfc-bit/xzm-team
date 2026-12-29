@@ -2,6 +2,7 @@ package com.xzmteam.erp
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -85,4 +86,52 @@ class ScreenPictures {
 
     @Test fun owner() = draw("5-owner", user("super_admin", "সুপার অ্যাডমিন",
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL))
+
+    private fun stop(key: String, name: String, says: String, line: String, done: Boolean = false, wait: String = "") =
+        JSONObject().put("key", key).put("name", name).put("says", says).put("line", line).put("done", done).put("wait", wait).put("web", "/x")
+
+    /** A hub's day half way: reports and cash written, the costs waiting for a yes, the bank next. */
+    private fun day() = JSONObject()
+        .put("hub", JSONObject().put("id", 1).put("name", "নাটোর সদর হাব")).put("day", "2026-12-29").put("first_day", "2026-12-01")
+        .put("hubs", JSONArray()).put("days", JSONArray()).put("next", "bank").put("sent_at", JSONObject.NULL)
+        .put("sums", JSONObject().put("income", 152400).put("merchant", 3500).put("expense", 1860).put("bank", 147040).put("deposit", 0).put("due", 147040))
+        .put("missing", JSONArray(listOf("ব্যাংকে জমা আর স্লিপ", "টপ শিট জমা")))
+        .put("stops", JSONArray(listOf(
+            stop("reports", "রিপোর্টের টাকা", "৳১,৫২,৪০০", "৩টা রিপোর্ট", done = true),
+            stop("cash", "Cash Payment", "২টা, ৳৩,৫০০", "লেখা হয়েছে", done = true),
+            stop("costs", "খরচ", "৳১,৮৬০", "১টা মানার অপেক্ষায়", wait = "ম্যানেজারের হ্যাঁ বাকি"),
+            stop("staff", "স্টাফের বিল", "৳৬০", "১ জনের বিল", done = true),
+            stop("bank", "ব্যাংক", "৳১,৪৭,০৪০ যাবে", "এখনো যাওয়া হয়নি"),
+            stop("hub", "আমার হাবের খরচ", "এই মাসে বাকি নেই", "সব জমা", done = true),
+            stop("sheet", "টপ শিট ও গ্রুপ", "সব শেষে জমা দিন", "বাকি"),
+            stop("panel", "Steadfast", "খরচ ২টা তোলা বাকি", "০/২"),
+        )))
+        .put("can", JSONObject().put("write", true)).put("lines", JSONArray())
+
+    private fun board(name: String, sheetOpen: Boolean) {
+        for (dark in listOf(false, true)) {
+            val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+            activity.setContent {
+                SiteTheme(dark = dark) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        DayBoard(day(), false, null, null, null, {}, {}, {}, {}, {}, {}, {})
+                        FromBelow(open = sheetOpen, title = "রিপোর্টের টাকা", onClose = {}) {
+                            Lines("রিপোর্টের টাকা", "প্রতি লাইনে রিপোর্ট ID আর টাকা, যেমন: 776611  52,000",
+                                listOf(JSONObject().put("id", 1).put("kind", "report").put("ref", "776611").put("amount", 52000)), true, false, {}, {})
+                        }
+                    }
+                }
+            }
+            repeat(20) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
+            val root = activity.window.decorView
+            val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(pic))
+            val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
+            File(out, "$name-${if (dark) "dark" else "light"}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun accounts() = board("6-accounts", false)
+
+    @Test fun accountsWork() = board("7-accounts-work", true)
 }
