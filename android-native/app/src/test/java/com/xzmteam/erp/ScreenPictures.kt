@@ -51,7 +51,8 @@ class ScreenPictures {
 
     private fun draw(name: String, u: JSONObject, dark: Boolean, wait: Int = 20) {
         // Drawn into a plain activity and copied off the screen by hand: the home's running clock never lets the test rule go idle.
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val made = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = made.get()
         activity.setContent {
             SiteTheme(dark = dark) {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -66,6 +67,8 @@ class ScreenPictures {
         root.draw(Canvas(pic))
         val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
         File(out, "$name.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        pic.recycle()
+        made.pause().stop().destroy()
     }
 
     @Test fun rider() = draw("1-rider", user("rider", "রাইডার", b("route", "আমার রুট", "কোন এলাকা আগে, রাস্তা ও পার্সেল"), *common))

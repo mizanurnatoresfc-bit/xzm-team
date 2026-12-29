@@ -55,7 +55,7 @@ android {
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // Pictures of the app's own screens for the owner (ScreenPictures), drawn on the build machine without a phone.
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.maxHeapSize = "3g" } }
 }
 
 dependencies {
