@@ -59,6 +59,17 @@ private val origins = if (BuildConfig.DEMO_SITE.isEmpty()) setOf("https://xzmtea
 class SitePage(private val host: MainActivity) {
     var onState: (loading: Boolean, offline: Boolean) -> Unit = { _, _ -> }
 
+    /** The site's address answered without a certificate the phone trusts: the phone's date is wrong, or a public Wi-Fi stands between. Such a page is never opened. */
+    var unsafe = false; private set
+    private var wanted: String? = null
+
+    /** The page that did not come, once more. */
+    fun again() {
+        unsafe = false
+        val url = wanted ?: view.url
+        if (url != null && Links.isSite(url)) view.loadUrl(url) else open(HOME)
+    }
+
     /** A page of the site stands in the main frame now: only then does the bridge answer. Read from the bridge's own thread. */
     @Volatile private var ours = false
 
@@ -114,14 +125,20 @@ class SitePage(private val host: MainActivity) {
         override fun onPageFinished(view: WebView, url: String?) {
             CookieManager.getInstance().flush()
             if (url != null && Links.isSite(url)) { view.evaluateJavascript(HELPER, null); view.evaluateJavascript(FEEL, null); host.keepPage(url) }   // older WebViews: after the page
-            onState(false, false)
+            if (!unsafe) wanted = null
+            onState(false, unsafe)
         }
 
         /** An old phone out of memory drops the page's own process: a new page then, not a crash of the app. */
         override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { host.recreate(); return true }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) onState(false, true)
+            if (request.isForMainFrame) { if (request.method == "GET") wanted = request.url.toString(); onState(false, true) }
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+            handler.cancel()   // never past it; without a word the page would only stay white
+            if (Links.isSite(error.url)) { unsafe = true; wanted = error.url.takeIf { it.substringAfterLast('/').none { c -> c == '.' } } ?: wanted; onState(false, true) }
         }
     }
 

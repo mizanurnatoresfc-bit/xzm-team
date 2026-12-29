@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var line: ProgressBar
     private lateinit var offline: LinearLayout
+    private lateinit var offTitle: TextView
+    private lateinit var offText: TextView
     private lateinit var news: TextView
     private lateinit var mark: TextView
 
@@ -115,8 +117,10 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE; setPadding(dp(24), dp(24), dp(24), dp(24)); isClickable = true
             val ink = if (Appearance.night(this@MainActivity)) 0xFFE3E8F4.toInt() else 0xFF0B1A30.toInt()
             setBackgroundColor(if (Appearance.night(this@MainActivity)) 0xFF0F1628.toInt() else 0xFFF0F4F9.toInt())
-            addView(TextView(context).apply { text = "ইন্টারনেট সংযোগ নেই"; textSize = 20f; setTextColor(ink); setTypeface(typeface, android.graphics.Typeface.BOLD) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            addView(TextView(context).apply { text = "মোবাইল ডেটা বা Wi-Fi চালু করুন। সংযোগ ফিরলে পাতাটা নিজে খুলবে।"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(ink); setPadding(0, dp(12), 0, dp(16)) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            offTitle = TextView(context).apply { textSize = 20f; setTextColor(ink); gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD) }
+            offText = TextView(context).apply { textSize = 16f; gravity = Gravity.CENTER; setTextColor(ink); setPadding(0, dp(12), 0, dp(16)) }
+            addView(offTitle, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(offText, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(Button(context).apply { text = "আবার চেষ্টা করুন"; textSize = 17f; minHeight = dp(52); setTextColor(android.graphics.Color.WHITE)
                 background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF007A5F.toInt()); cornerRadius = dp(13).toFloat() }; setOnClickListener { again() } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -137,7 +141,13 @@ class MainActivity : ComponentActivity() {
         site.onState = { loading, off ->
             line.visibility = if (loading) View.VISIBLE else View.GONE
             when {
-                off -> { failed = true; offline.visibility = View.VISIBLE; watchNet() }
+                off -> {
+                    failed = true
+                    offTitle.text = if (site.unsafe) "নিরাপদ সংযোগ হয়নি" else "ইন্টারনেট সংযোগ নেই"
+                    offText.text = if (site.unsafe) "ফোনের তারিখ আর সময় ঠিক আছে কি না দেখুন। পাবলিক Wi-Fi-তে থাকলে মোবাইল ডেটা দিয়ে চেষ্টা করুন।" else "মোবাইল ডেটা বা Wi-Fi চালু করুন। সংযোগ ফিরলে পাতাটা নিজে খুলবে।"
+                    offline.visibility = View.VISIBLE
+                    watchNet()
+                }
                 loading -> failed = false
                 !failed -> offline.visibility = View.GONE
             }
@@ -152,15 +162,21 @@ class MainActivity : ComponentActivity() {
     private fun again() {
         netWatch?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(it) } }
         netWatch = null
-        site.view.reload()
+        site.again()
     }
 
     /** Back online: the page comes back by itself. */
     private fun watchNet() {
         if (netWatch != null) return
         val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val since = android.os.SystemClock.elapsedRealtime()
         val cb = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) = runOnUiThread { if (netWatch != null) again() }
+            // Said at once when the phone has a net already and it is the site that did not answer: then not again and again without a pause.
+            override fun onAvailable(network: android.net.Network) {
+                val self = this
+                val wait = if (android.os.SystemClock.elapsedRealtime() - since < 2000) 15_000L else 0L
+                site.view.postDelayed({ if (netWatch === self && !isDestroyed) again() }, wait)
+            }
         }
         val asked = android.net.NetworkRequest.Builder().addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
         if (runCatching { cm.registerNetworkCallback(asked, cb) }.isSuccess) netWatch = cb
