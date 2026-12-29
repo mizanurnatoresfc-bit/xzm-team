@@ -40,6 +40,8 @@ android {
         buildConfig = true
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    // Pictures of the app's own screens for the owner (ScreenPictures), drawn on the build machine without a phone.
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -61,4 +63,10 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.fragment:fragment-ktx:1.8.5")   // Firebase brings an old Fragment; permission results need 1.3+
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    testImplementation(bom)
+    debugImplementation(bom)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

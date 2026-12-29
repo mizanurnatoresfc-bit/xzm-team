@@ -1,0 +1,74 @@
+package com.xzmteam.erp
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Pictures of the app's own home for a rider, a driver and a helper, with the buttons the site gives each
+ * (the site's own example words). Drawn on the build machine; the workflow keeps them for the owner. Not a test of behaviour.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = android.app.Application::class, qualifiers = "w400dp-h1100dp-xxhdpi")
+class ScreenPictures {
+    @get:Rule val compose = createComposeRule()
+
+    private fun b(key: String, label: String, sub: String, main: Boolean = false) =
+        JSONObject().put("key", key).put("label", label).put("sub", sub).put("main", main).put("path", "/x")
+
+    private fun user(role: String, label: String, vararg home: JSONObject) = JSONObject()
+        .put("name", "নমুনা").put("role", role).put("role_label", label)
+        .put("hub", JSONObject().put("id", 1).put("name", "নাটোর সদর হাব")).put("zone", JSONObject().put("id", 1).put("name", "নাটোর"))
+        .put("permissions", JSONArray(listOf("expenses.submit", "candidates.create"))).put("home", JSONArray(home.toList()))
+
+    private val common = arrayOf(
+        b("expense", "খরচ জমা দিন", "১টি খরচ যাচাইয়ের অপেক্ষায়"),
+        b("fuel", "তেল / চার্জের স্লিপ", "গাড়ির তেল বা অটোর চার্জ, স্লিপের ছবিসহ"),
+        b("bills", "আমার নামে বিল", "কত টাকা উঠেছে, ভুল হলে জানান"),
+        b("attendance_month", "আমার হাজিরা", "এ মাসে কোন দিন কী, ব্যাখ্যা"),
+        b("recruit", "চাকরির বিজ্ঞপ্তি", "কোন হাবে কোন কাজে লোক লাগবে"),
+        b("my_people", "আমার আনা লোক", "২ জন হাতে আছেন"),
+    )
+
+    private fun draw(name: String, u: JSONObject) {
+        compose.setContent {
+            SiteTheme {
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f)) { HomeScreen(u, null, {}, {}, {}, {}) }
+                    BottomBar(Screen.Home, u) {}
+                }
+            }
+        }
+        compose.waitForIdle()
+        val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
+        File(out, "$name.png").outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun rider() = draw("1-rider", user("rider", "রাইডার", b("route", "আমার রুট", "কোন এলাকা আগে, রাস্তা ও পার্সেল"), *common))
+
+    @Test fun driver() = draw("2-driver", user("driver", "ড্রাইভার",
+        b("auto", "আমার অটো · Sfc-Nat-01", "নষ্ট হলে জানান, বিল দিন, ব্যাটারি চান", true),
+        b("trips", "আজকের ট্রিপ", "নাটোর থেকে নলডাঙ্গা · ২০০ পার্সেল", true),
+        b("vehicle_parts", "গাড়ির পার্টস চাই", "পার্টসের আবেদন ও অবস্থা"),
+        b("khata", "হাবের খাতা", "আজকের পার্সেল সংখ্যা জমা"), *common))
+
+    @Test fun helper() = draw("3-helper", user("helper", "হেল্পার",
+        b("trips", "আজকের ট্রিপ", "নাটোর থেকে নলডাঙ্গা · ২০০ পার্সেল", true),
+        b("vehicle_parts", "গাড়ির পার্টস চাই", "পার্টসের আবেদন ও অবস্থা"),
+        b("khata", "হাবের খাতা", "আজকের পার্সেল সংখ্যা জমা"), *common))
+}

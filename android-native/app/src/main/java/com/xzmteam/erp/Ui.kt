@@ -76,7 +76,7 @@ import org.json.JSONObject
 
 private val Green = Color(0xFF0F7A3D)
 
-private sealed interface Screen {
+internal sealed interface Screen {
     data object Login : Screen
     data class Password(val forced: Boolean, val current: String = "") : Screen
     data object Home : Screen
@@ -187,7 +187,7 @@ fun XzmApp(host: MainActivity) {
                         Screen.Home -> { BackHandler { host.moveTaskToBack(true) }; HomeScreen(
                             user = user,
                             update = update,
-                            onOpen = { screen = when { it == "day" -> Screen.Day; it == "route" -> Screen.Route; it == "news" -> Screen.News; it == "here" -> Screen.Here; it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> { host.site.forget(); Screen.Site(it, Screen.Home) } } },
+                            onOpen = { screen = when { it == "day" -> Screen.Day; it == "route" -> Screen.Route; it == "news" -> Screen.News; it == "here" -> Screen.Here; it == "expense" -> Screen.Expense(null, null); it.startsWith("people:") -> Screen.People(it.removePrefix("people:")); else -> { host.site.forget(); Screen.Site(it, Screen.Home) } } },
                             onPassword = { screen = Screen.Password(false) },
                             onSignOut = ::signOut,
                             onUpdate = { getUpdate(it) },
@@ -204,7 +204,7 @@ fun XzmApp(host: MainActivity) {
                         Screen.Route -> RouteScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Route) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                         Screen.News -> NewsScreen(session.token.orEmpty(), onOpen = { host.site.forget(); screen = Screen.Site(it, Screen.News) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut)
                         Screen.Day -> DayScreen(host, session.token.orEmpty(), onSite = { host.site.forget(); screen = Screen.Site(it, Screen.Day) }, onHome = { screen = Screen.Home }, onSignedOut = ::signOut, onExpense = { h, d -> screen = Screen.Expense(h, d) })
-                        is Screen.Expense -> ExpenseScreen(host, session.token.orEmpty(), s.hub, s.day, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onBack = { screen = Screen.Day }, onSignedOut = ::signOut)
+                        is Screen.Expense -> ExpenseScreen(host, session.token.orEmpty(), s.hub, s.day, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onBack = { screen = if (s.hub == null && s.day == null) Screen.Home else Screen.Day }, onSignedOut = ::signOut)
                     }
                 }
                 if (native) BottomBar(screen, user) { screen = it }
@@ -369,7 +369,7 @@ private fun PasswordScreen(forced: Boolean, current: String, token: String, onDo
 }
 
 @Composable
-private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit) {
+internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit) {
     val lk = LocalLk.current
     val perms = perms(user)
     val hub = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() }
@@ -395,9 +395,17 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
                     Text("নতুন সংস্করণ ${u.version} এসেছে। চাপ দিয়ে নামান।", Modifier.padding(14.dp), color = lk.warn, fontWeight = FontWeight.Medium)
                 }
             }
+            // A rider, driver or helper: the site's own big buttons first (আজকের ট্রিপ, আমার অটো, তেলের স্লিপ...), the main one on top.
+            val mine = user?.optJSONArray("home")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().filter { it.optString("key") != "profile" }
+            if (mine.isNotEmpty()) Tiles("আমার কাজ", mine.sortedByDescending { it.optBoolean("main") }.map { b ->
+                val key = b.optString("key")
+                TileItem(b.optString("label"), homePic(key), b.optString("sub").takeIf { it.isNotBlank() }) {
+                    onOpen(when (key) { "route" -> "route"; "expense" -> "expense"; else -> b.optString("path") })
+                }
+            })
             val today = buildList {
                 if ("day_sheet.manage" in perms) add(TileItem("দিনের হিসাব", R.drawable.o_report, "Daily Accounts") { onOpen("day") })
-                if (user?.optString("role") == "rider") add(TileItem("আমার রুট", R.drawable.o_mapboard, "আজকের এলাকা") { onOpen("route") })
+                if (user?.optString("role") == "rider" && mine.none { it.optString("key") == "route" }) add(TileItem("আমার রুট", R.drawable.o_mapboard, "আজকের এলাকা") { onOpen("route") })
                 add(TileItem("লোকেশন হাজিরা", R.drawable.o_gate, "হাবে বা রুটে") { onOpen("here") })
                 add(TileItem("সব কাজ", R.drawable.o_desk, "সাইটের হোম") { onOpen("/dashboard") })
             }
@@ -420,7 +428,7 @@ private fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> U
 
 /** The bottom bar of the app's own screens, like the site's bottom menu: its main places for this person. */
 @Composable
-private fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
+internal fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
     val lk = LocalLk.current
     val perms = perms(user)
     val items = buildList<Triple<String, ImageVector, Screen>> {
@@ -496,3 +504,19 @@ private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
         }
     }
 }
+
+/** The picture of one of the field home's buttons, from the app's own set. */
+private fun homePic(key: String): Int = when (key) {
+    "route", "trips" -> R.drawable.o_mapboard
+    "auto" -> R.drawable.p_rider
+    "vehicle_parts" -> R.drawable.o_upload
+    "expense" -> R.drawable.o_bills
+    "fuel" -> R.drawable.o_cash
+    "khata" -> R.drawable.o_sheet
+    "bills" -> R.drawable.o_mybill
+    "attendance_month" -> R.drawable.o_report
+    "recruit" -> R.drawable.o_megaphone
+    "my_people" -> R.drawable.o_team
+    else -> R.drawable.o_desk
+}
+
