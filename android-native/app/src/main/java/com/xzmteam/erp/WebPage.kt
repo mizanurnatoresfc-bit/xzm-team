@@ -19,9 +19,12 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 /** navigator.share and links that save a file made in the page (blob:, data:), handed to the app. */
 private const val HELPER = """(function(){if(window.__xzm||!window.XzmApp)return;window.__xzm=1;
+function xm(){var n=document.querySelector('nav.bottomnav');try{XzmApp.menu(!!n&&getComputedStyle(n).display!=='none')}catch(e){}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',xm);else xm();
 try{var K='xzm.appearance.v2';localStorage.setItem(K,XzmApp.look());var si=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){si.apply(this,arguments);if(this===localStorage&&k===K)try{XzmApp.setLook(String(v))}catch(e){}}}catch(e){}
 function b64(b){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'')};r.onerror=no;r.readAsDataURL(b)})}
 navigator.canShare=function(){return true};
@@ -58,6 +61,9 @@ class SitePage(private val host: MainActivity) {
 
     /** The site's up arrow on a page with nothing behind it (XzmApp.back): what the phone's back does there. */
     var onBack: () -> Unit = {}
+
+    /** Whether the open site page still draws its own bottom menu (a site before the XzmShell change): then the app draws none over it. */
+    var ownMenu by androidx.compose.runtime.mutableStateOf(true)
 
     /** The page last asked for by a native screen; the same one again keeps where the person was on it. */
     var asked: String? = null
@@ -153,9 +159,12 @@ class SitePage(private val host: MainActivity) {
         fun bars(top: String, bottom: String) = host.runOnUiThread {
             if (view.url?.let { isSite(Uri.parse(it)) } == true) {
                 val night = Appearance.now == "dark" || (Appearance.now == "system" && (host.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
-                host.paintBars(top, if (night) "#18213A" else "#FFFFFF")
+                host.paintBars(top, if (ownMenu) bottom else if (night) "#18213A" else "#FFFFFF")
             }
         }
+
+        @android.webkit.JavascriptInterface
+        fun menu(has: Boolean) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) ownMenu = has }
 
         @android.webkit.JavascriptInterface
         fun back() = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) onBack() }

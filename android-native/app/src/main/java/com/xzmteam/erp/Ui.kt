@@ -213,7 +213,7 @@ fun XzmApp(host: MainActivity) {
                     }
                 }
                 // Hidden while the keyboard is up, so a form keeps the whole screen above it.
-                if ((native || (screen is Screen.Site && session.token != null)) && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) BottomBar(screen, user) { screen = it }
+                if ((native || (screen is Screen.Site && session.token != null && !host.site.ownMenu)) && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) BottomBar(screen, user) { screen = it }
             }
             // A rider: the app's own notice first, then Android's question; and a mark on the screen while it is sent.
             var askTrack by remember { mutableStateOf(false) }
