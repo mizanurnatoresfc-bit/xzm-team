@@ -48,6 +48,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -183,7 +188,7 @@ fun XzmApp(host: MainActivity) {
             val native = screen is Screen.Home || screen is Screen.Day || screen is Screen.Route || screen is Screen.News || screen is Screen.Here
             val lkNow = LocalLk.current
             // The status bar as the screen's top: the site's green over the green bar, the page ground over the home's counter picture.
-            LaunchedEffect(screen, lkNow) { if (screen !is Screen.Site) host.paintBars((if (screen is Screen.Home || screen is Screen.Login) lkNow.bg else if (lkNow === DarkLk) BarGreenNight else BarGreen).toArgb(), lkNow.card.toArgb()) }
+            LaunchedEffect(screen, lkNow) { host.siteShown = screen is Screen.Site; if (screen !is Screen.Site) host.paintBars((if (screen is Screen.Home || screen is Screen.Login) lkNow.bg else if (lkNow === DarkLk) BarGreenNight else BarGreen).toArgb(), lkNow.card.toArgb()) }
             Column(Modifier.fillMaxSize()) {
                 // Between the app's own screens, the next one comes up as the site's pages do (feel.css); a site page appears as it is.
                 Box(Modifier.weight(1f)) { androidx.compose.runtime.key(if (screen is Screen.Site) "site" else screen) { Box(Modifier.fillMaxSize().then(if (screen is Screen.Site) Modifier else Modifier.rise())) {
@@ -418,6 +423,8 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
     val perms = perms(user)
     val hub = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() }
     val zone = user?.optJSONObject("zone")?.optString("name")?.takeIf { it.isNotBlank() }
+    // The owner and a zone: their own home (owner, 29 Dec: "ফিল ভাই না"): the road world, live figures, what waits on them.
+    if (user?.optString("role") in setOf("super_admin", "zonal_manager")) { OwnerHome(user, update, day, onOpen, onPassword, onSignOut, onUpdate, onLook, onLookUpdate, lookSays); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // partials/home-top: the counter, and the plate with whose place this is.
         Box(Modifier.fillMaxWidth().aspectRatio(1170f / 608f)) {
@@ -631,9 +638,152 @@ private fun DayGlance(d: JSONObject, onOpen: () -> Unit) {
             if (all.isNotEmpty()) {
                 val left = all.sumOf { it.optDouble("due") }
                 if (left > 0) CountTaka(left) { Text("$it ব্যাংকে যায়নি", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.bad) }
-                else Text("সব টাকা ব্যাংকে গেছে", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.on)
+                else Text("জমা দেওয়া সব টাকা ব্যাংকে গেছে", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.on)
             } else CountTaka(big) { Text("$says  $it", Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = lk.ink) }
         }
     }
+}
+
+/**
+ * The site's road world (login, ui3d.css), as the top of the owner's home: a sky that runs into the page, two clouds passing, the
+ * hub by the road, and a van and a motorbike driving down their lanes of that road, fading in at one end and out at the other.
+ * Without movement (power saver, animations off) they stand still in the middle of the road.
+ */
+@Composable
+private fun RoadWorld(modifier: Modifier) {
+    val motion = LocalMotion.current
+    val lk = LocalLk.current
+    val night = lk === DarkLk
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "world")
+    fun loop(ms: Int, label: String) = androidx.compose.animation.core.infiniteRepeatable<Float>(androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.LinearEasing))
+    val van by t.animateFloat(0f, 1f, loop(9000, "van"), label = "van")
+    val moto by t.animateFloat(0.35f, 1.35f, loop(6500, "moto"), label = "moto")
+    val cloud by t.animateFloat(0f, 1f, loop(45000, "cloud"), label = "cloud")
+    Box(modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(lk.bg, if (night) Color(0xFF1E2C4C) else Color(0xFFCDE9FB), lk.bg))).clipToBounds()) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val w = maxWidth
+            val gh = w * (669f / 1080f)
+            val top = maxHeight - gh
+            listOf(0f to 26.dp, 0.55f to 58.dp).forEach { (at, y) ->
+                val x = (((if (motion) cloud else 0.35f) + at) % 1f) * 1.4f - 0.2f
+                Box(Modifier.offset(x = w * x, y = y).size(64.dp, 20.dp).background(Color.White.copy(alpha = if (night) .14f else .85f), RoundedCornerShape(10.dp)))
+            }
+            Image(painterResource(R.drawable.m_road), null, Modifier.fillMaxWidth().height(gh).offset(y = top), contentScale = ContentScale.FillBounds)
+            // The middle of each lane, in the picture's pixels (1080 by 669): the van's lane by the hub, the bike's nearer to us.
+            @Composable fun drive(pic: Int, at: Float, from: Pair<Float, Float>, size: Float) {
+                val k = at % 1f
+                val x = from.first + 520f * (0.08f + 0.84f * k)
+                val y = from.second + 260f * (0.08f + 0.84f * k)
+                val fade = ((minOf(k, 1f - k)) / 0.12f).coerceIn(0f, 1f)
+                Image(painterResource(pic), null, Modifier.size(w * size)
+                    .offset(x = w * (x / 1080f) - w * size * 0.5f, y = top + gh * (y / 669f) - w * size * 0.78f)
+                    .graphicsLayer { alpha = fade })
+            }
+            drive(R.drawable.m_van, if (motion) van else 0.42f, 226f to 228f, 0.23f)
+            drive(R.drawable.m_moto, if (motion) moto else 0.7f, 194f to 290f, 0.15f)
+        }
+    }
+}
+
+/** One of the owner's three live figures: a number that counts up, and what it is. */
+@Composable
+private fun LiveFigure(value: String, says: String, modifier: Modifier, tone: Color) {
+    val lk = LocalLk.current
+    Box13(modifier) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) {
+            Text(value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = tone, maxLines = 1)
+            Text(says, fontSize = 13.sp, color = lk.muted, maxLines = 2, lineHeight = 16.sp)
+        }
+    }
+}
+
+/**
+ * The owner's and a zone's home: who they are and the day on top of the road world; three figures that count up (hubs given in, hubs
+ * still to give in, money not yet in the bank); then what waits on them, hub by hub, each opening that hub; then their places, none
+ * that the bottom bar already has, and no empty cell.
+ */
+@Composable
+private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit,
+                      onUpdate: (Update) -> Unit, onLook: () -> Unit, onLookUpdate: () -> Unit, lookSays: String?) {
+    val lk = LocalLk.current
+    val perms = perms(user)
+    val all = day?.optJSONArray("all")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+    val sent = all.count { it.optBoolean("sent") }
+    val left = all.sumOf { it.optDouble("due") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // The sky above the picture holds who this is (left, where the picture is empty) and the day (right).
+        Box(Modifier.fillMaxWidth().aspectRatio(1080f / 790f)) {
+            RoadWorld(Modifier.fillMaxSize())
+            Column(Modifier.fillMaxWidth(0.44f).padding(start = 16.dp, top = 14.dp)) {
+                Text(user?.optString("name").orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lk.ink, maxLines = 1, lineHeight = 24.sp)
+                Text(listOfNotNull(user?.optString("role_label"), user?.optJSONObject("zone")?.optString("name")?.takeIf { it.isNotBlank() }?.let { "$it জোন" }).joinToString(" · "),
+                    fontSize = 14.sp, color = lk.muted, maxLines = 2, lineHeight = 18.sp)
+            }
+            Text(bnToday(), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp).background(lk.deep, RoundedCornerShape(12.dp)).padding(horizontal = 11.dp, vertical = 5.dp),
+                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            update?.takeIf { it.newer }?.let { u ->
+                Box13(onClick = { onUpdate(u) }, color = lk.ask, line = lk.askLine) {
+                    Text("নতুন সংস্করণ ${u.version} এসেছে। চাপ দিয়ে নামান।", Modifier.padding(14.dp), color = lk.warn, fontWeight = FontWeight.Medium)
+                }
+            }
+            if (day == null) Box13 { Text("আজকের হিসাব আনছি…", Modifier.padding(14.dp), color = lk.muted) }
+            else {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val m = Modifier.weight(1f).fillMaxHeight()
+                    CountTaka(sent.toDouble()) { LiveFigure(bn(it.removePrefix("৳")) + "/" + bn("${all.size}"), "হাব আজ জমা দিয়েছে", m.rise(0), lk.on) }
+                    CountTaka((all.size - sent).toDouble()) { LiveFigure(bn(it.removePrefix("৳")), "হাব জমা দেয়নি", m.rise(1), if (all.size - sent > 0) lk.warn else lk.on) }
+                    CountTaka(left) { LiveFigure(it, "জমা দেওয়া টাকা, ব্যাংকে যায়নি", m.rise(2), if (left > 0) lk.bad else lk.on) }
+                }
+                // What waits on the owner, hub by hub: money still in a hub first, then hubs that have not given the day in.
+                val waits = all.filter { it.optDouble("due") > 0 || !it.optBoolean("sent") }.sortedByDescending { it.optDouble("due") }
+                Box13(Modifier.rise(3)) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Text("আপনার অপেক্ষায়", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = lk.ink)
+                        if (waits.isEmpty()) Text("সব হাব আজ জমা দিয়েছে, আর জমা দেওয়া সব টাকা ব্যাংকে গেছে।", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = lk.on)
+                        waits.take(6).forEach { h ->
+                            HorizontalDivider(color = lk.line)
+                            Row(Modifier.fillMaxWidth().clickable { onOpen("/day-sheet?hub=${h.getInt("id")}") }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Pic(R.drawable.b_hub, 34)
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(h.getString("name"), fontWeight = FontWeight.SemiBold, color = lk.ink, fontSize = 15.sp, maxLines = 1)
+                                    Text(listOfNotNull(if (!h.optBoolean("sent")) "আজকের হিসাব জমা হয়নি" else null,
+                                        h.optDouble("due").takeIf { it > 0 }?.let { taka(it) + " ব্যাংকে যায়নি" + if (h.optInt("days") > 1) " (" + bn("${h.optInt("days")}") + " দিনের)" else "" }).joinToString(" · "),
+                                        fontSize = 13.sp, color = if (h.optDouble("due") > 0) lk.bad else lk.warn, maxLines = 2)
+                                }
+                                Text("›", fontSize = 22.sp, color = lk.muted)
+                            }
+                        }
+                        if (waits.size > 6) TextButton(onClick = { onOpen("day") }) { Text("আরও ${bn("${waits.size - 6}")}টা হাব দেখুন", color = lk.on) }
+                    }
+                }
+            }
+            // Places the bottom bar does not have; filled three to a row.
+            val places = buildList {
+                add(TileItem("আজকের কাজ", R.drawable.o_clock, "অপেক্ষায় থাকা কাজ") { onOpen("/dashboard?today=1") })
+                if ("employees.view" in perms) add(TileItem("কর্মী", R.drawable.o_team) { onOpen("people:staff") })
+                if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
+                if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
+                if ("requisitions.create" in perms || "requisitions.manage" in perms) add(TileItem("রিকুইজিশন", R.drawable.o_upload) { onOpen("/requisitions") })
+                if ("vehicles.manage" in perms) add(TileItem("গাড়ি", R.drawable.v_auto) { onOpen("/autos") })
+                add(TileItem("রং: ${Appearance.label}", R.drawable.o_gear) { onLook() })
+                add(TileItem("পাসওয়ার্ড", R.drawable.o_shield, onClick = onPassword))
+                add(TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut))
+            }
+            Tiles("আপনার কাজ", places.take(places.size - places.size % 3))
+            if (places.size % 3 != 0) Tiles(null, places.takeLast(places.size % 3))
+            Box13(onClick = onLookUpdate) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME} · আপডেট খুঁজুন", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    lookSays?.let { Text(it, fontSize = 13.sp, color = lk.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+                }
+            }
+        }
+    }
+}
+
+private fun bnToday(): String = java.time.LocalDate.now().let { d ->
+    bn("${d.dayOfMonth}") + " " + listOf("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")[d.monthValue - 1]
 }
 

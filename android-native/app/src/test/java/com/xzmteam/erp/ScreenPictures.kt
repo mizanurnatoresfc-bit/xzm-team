@@ -49,7 +49,7 @@ class ScreenPictures {
 
     private fun draw(name: String, u: JSONObject) { draw("$name-light", u, false); draw("$name-dark", u, true) }
 
-    private fun draw(name: String, u: JSONObject, dark: Boolean) {
+    private fun draw(name: String, u: JSONObject, dark: Boolean, wait: Int = 20) {
         // Drawn into a plain activity and copied off the screen by hand: the home's running clock never lets the test rule go idle.
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
@@ -60,7 +60,7 @@ class ScreenPictures {
                 }
             }
         }
-        repeat(20) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
+        repeat(wait) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
         val root = activity.window.decorView
         val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(pic))
@@ -85,6 +85,10 @@ class ScreenPictures {
 
     @Test fun dataEntry() = draw("9-data-entry", user("data_entry", "ডাটা এন্ট্রি",
         b("khata", "হাবের খাতা", "আজকের হিসাব জমা"), *common))
+
+    /** The owner's home a moment apart, to show the van and the bike driving down the road. */
+    @Test fun ownerMoving() = listOf(10, 25, 40, 55).forEachIndexed { i, at -> draw("5-owner-move-${i + 1}", user("super_admin", "সুপার অ্যাডমিন",
+        perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL), false, at) }
 
     @Test fun zonal() = draw("9-zonal", user("zonal_manager", "জোনাল ম্যানেজার",
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "requisitions.manage")).put("hub", JSONObject.NULL))

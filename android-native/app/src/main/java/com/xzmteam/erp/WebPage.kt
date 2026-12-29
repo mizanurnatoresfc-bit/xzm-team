@@ -162,7 +162,7 @@ class SitePage(private val host: MainActivity) {
         /** The status bar takes the page's top bar's colour; the navigation bar the app's own bottom bar's, which stands under every site page. */
         @android.webkit.JavascriptInterface
         fun bars(top: String, bottom: String) = host.runOnUiThread {
-            if (view.url?.let { isSite(Uri.parse(it)) } == true) {
+            if (host.siteShown && view.url?.let { isSite(Uri.parse(it)) } == true) {
                 val night = Appearance.now == "dark" || (Appearance.now == "system" && (host.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
                 host.paintBars(top, if (ownMenu) bottom else if (night) "#18213A" else "#FFFFFF")
             }

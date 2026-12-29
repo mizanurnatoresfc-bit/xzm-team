@@ -157,6 +157,9 @@ class MainActivity : ComponentActivity() {
     /** Set by the screens: what the app does when the site's own "লগআউট" is pressed. */
     var onSiteLogout: (() -> Unit)? = null
 
+    /** Whether a site page is the screen now: only then may the page colour the phone's bars (a page loading out of sight must not). */
+    var siteShown = false
+
     /** A notification that was tapped: the page it is about. */
     var openUrl by androidx.compose.runtime.mutableStateOf<String?>(null)
 
