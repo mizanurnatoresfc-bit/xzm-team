@@ -454,15 +454,15 @@ internal fun DayBoard(
     var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
     SiteBar("Daily Accounts", onHome) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White) else BarPill("আরও", onMore) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box13 {
             Column {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pic(R.drawable.o_wallet, 50)
                     Column(Modifier.weight(1f).padding(start = 8.dp).clickable(onClick = onPick)) {
-                        Text("Daily Accounts", fontWeight = FontWeight.Bold, fontSize = 19.sp, color = lk.ink, lineHeight = 22.sp)
-                        Text(data.getJSONObject("hub").getString("name") + " ▾", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(bnDay(data.getString("day")), fontSize = 13.sp, color = lk.muted)
+                        // The bar already says "Daily Accounts": the card names the hub, as the home's sky names the person.
+                        Text(data.getJSONObject("hub").getString("name") + " ▾", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = lk.ink, lineHeight = 24.sp, maxLines = 1)
+                        Text(bnDay(data.getString("day")), fontSize = 14.sp, color = lk.muted)
                     }
                     OutlinedButton(onClick = onSheet, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, lk.deep),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) { Text("শিট", color = lk.deep, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
