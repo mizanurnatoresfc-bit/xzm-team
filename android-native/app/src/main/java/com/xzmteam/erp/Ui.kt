@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,14 +63,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -416,10 +415,10 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
                 if ("exits.request" in perms || "exits.approve" in perms) add(TileItem("চাকরি ছাড়া", R.drawable.p_staff) { onOpen("people:exits") })
                 if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
             }
-            if (people.isNotEmpty()) Tiles("কর্মী", people)
+            if (people.isNotEmpty() && mine.isEmpty()) Tiles("কর্মী", people)   // a field role has its own "আমার আনা লোক" above, as on the site
             Tiles("আমার", listOf(
-                TileItem("খবর", R.drawable.o_megaphone, "নোটিফিকেশন") { onOpen("news") },
-                TileItem("রং: ${Appearance.label}", R.drawable.o_desk, "চাপ দিলে লাইট, ডার্ক বা ফোনের মতো") { onLook() },
+                TileItem("খবর", R.drawable.o_bell, "নোটিফিকেশন") { onOpen("news") },
+                TileItem("রং: ${Appearance.label}", R.drawable.o_gear, "চাপ দিলে লাইট, ডার্ক বা ফোনের মতো") { onLook() },
                 TileItem("পাসওয়ার্ড বদলান", R.drawable.o_shield, onClick = onPassword),
                 TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut),
             ))
@@ -431,28 +430,34 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
 /** The bottom bar of the app's own screens, like the site's bottom menu: its main places for this person. */
 @Composable
 internal fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
+    // As the site's bottom menu (look.css, shop.css): the card colour, a thin line on top, the site's small pictures,
+    // and the open place in the deep green with a 4dp bar along its top, square, no pill.
     val lk = LocalLk.current
     val perms = perms(user)
-    val items = buildList<Triple<String, ImageVector, Screen>> {
-        add(Triple("হোম", Icons.Filled.Home, Screen.Home))
-        if ("day_sheet.manage" in perms) add(Triple("হিসাব", Icons.Filled.DateRange, Screen.Day))
-        if (user?.optString("role") == "rider") add(Triple("রুট", Icons.Filled.Place, Screen.Route))
-        add(Triple("হাজিরা", Icons.Filled.LocationOn, Screen.Here))
-        add(Triple("খবর", Icons.Filled.Notifications, Screen.News))
-        add(Triple("সব কাজ", Icons.Filled.Menu, Screen.Site(HOME, Screen.Home)))
+    val dark = lk === DarkLk
+    val items = buildList<Triple<String, Int, Screen>> {
+        add(Triple("হোম", R.drawable.n_b_hub, Screen.Home))
+        if ("day_sheet.manage" in perms) add(Triple("হিসাব", R.drawable.n_o_sheet, Screen.Day))
+        if (user?.optString("role") == "rider") add(Triple("রুট", R.drawable.n_o_mapboard, Screen.Route))
+        add(Triple("হাজিরা", R.drawable.n_o_clock, Screen.Here))
+        add(Triple("খবর", R.drawable.n_o_bell, Screen.News))
+        add(Triple("সব কাজ", R.drawable.n_o_gear, Screen.Site(HOME, Screen.Home)))
     }
-    androidx.compose.material3.NavigationBar(containerColor = lk.card, tonalElevation = 0.dp) {
-        items.forEach { (label, icon, to) ->
-            NavigationBarItem(
-                selected = now == to,
-                onClick = { if (now != to) go(to) },
-                icon = { androidx.compose.material3.Icon(icon, contentDescription = null) },
-                label = { Text(label, fontSize = 12.sp, maxLines = 1) },
-                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                    selectedIconColor = lk.deep, selectedTextColor = lk.deep, indicatorColor = lk.soft,
-                    unselectedIconColor = lk.muted, unselectedTextColor = lk.muted,
-                ),
-            )
+    Column(Modifier.fillMaxWidth().background(lk.card)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(lk.line))
+        Row(Modifier.fillMaxWidth()) {
+            items.forEach { (label, pic, to) ->
+                val on = now == to
+                val tint = if (on) (if (dark) lk.on else lk.deep) else lk.muted
+                Column(
+                    Modifier.weight(1f).heightIn(min = 62.dp).clickable { if (!on) go(to) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.fillMaxWidth().height(4.dp).background(if (on) lk.accent else Color.Transparent))
+                    androidx.compose.foundation.Image(painterResource(pic), null, Modifier.padding(top = 5.dp).size(30.dp))
+                    Text(label, fontSize = 13.sp, maxLines = 1, color = tint, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(bottom = 5.dp))
+                }
+            }
         }
     }
 }
@@ -509,14 +514,15 @@ private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
 
 /** The picture of one of the field home's buttons, from the app's own set. */
 private fun homePic(key: String): Int = when (key) {
-    "route", "trips" -> R.drawable.o_mapboard
-    "auto" -> R.drawable.p_rider
-    "vehicle_parts" -> R.drawable.o_upload
+    "route" -> R.drawable.o_mapboard
+    "trips" -> R.drawable.v_van
+    "auto" -> R.drawable.v_auto
+    "vehicle_parts" -> R.drawable.o_tools
     "expense" -> R.drawable.o_bills
-    "fuel" -> R.drawable.o_cash
+    "fuel" -> R.drawable.o_fuel
     "khata" -> R.drawable.o_sheet
     "bills" -> R.drawable.o_mybill
-    "attendance_month" -> R.drawable.o_report
+    "attendance_month" -> R.drawable.o_clock
     "recruit" -> R.drawable.o_megaphone
     "my_people" -> R.drawable.o_team
     else -> R.drawable.o_desk
