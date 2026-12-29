@@ -207,7 +207,8 @@ fun XzmApp(host: MainActivity) {
                         is Screen.Expense -> ExpenseScreen(host, session.token.orEmpty(), s.hub, s.day, onSite = { host.site.forget(); screen = Screen.Site(it, s) }, onBack = { screen = if (s.hub == null && s.day == null) Screen.Home else Screen.Day }, onSignedOut = ::signOut)
                     }
                 }
-                if (native) BottomBar(screen, user) { screen = it }
+                // Hidden while the keyboard is up, so a form keeps the whole screen above it.
+                if (native && androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) BottomBar(screen, user) { screen = it }
             }
             // A rider: the app's own notice first, then Android's question; and a mark on the screen while it is sent.
             var askTrack by remember { mutableStateOf(false) }

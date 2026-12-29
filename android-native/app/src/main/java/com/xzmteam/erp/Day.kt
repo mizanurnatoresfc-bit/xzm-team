@@ -61,9 +61,14 @@ import java.util.UUID
 private val bnDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
 
 /** "৳৫২,৫০০.৫০" as the site writes it. */
+/** Money as the site writes it (App\Support\Bn::taka): lakh grouping, "৳১,৪৭,০৪০", paisa only when there are some. */
 fun taka(x: Double): String {
-    val s = DecimalFormat("#,##0.##").format(kotlin.math.abs(x))
-    return (if (x < 0) "-" else "") + "৳" + s.map { if (it in '0'..'9') bnDigits[it - '0'] else it }.joinToString("")
+    val a = kotlin.math.abs(x)
+    val paisa = kotlin.math.round(a * 100).toLong()
+    val whole = (paisa / 100).toString()
+    val grouped = if (whole.length <= 3) whole else whole.dropLast(3).reversed().chunked(2).joinToString(",").reversed() + "," + whole.takeLast(3)
+    val s = grouped + if (paisa % 100 != 0L) "." + (paisa % 100).toString().padStart(2, '0') else ""
+    return (if (x < 0 && paisa > 0) "-" else "") + "৳" + s.map { if (it in '0'..'9') bnDigits[it - '0'] else it }.joinToString("")
 }
 
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
@@ -475,7 +480,7 @@ internal fun DayBoard(
                         }
                         Box(Modifier.weight(1f).height(7.dp).background(c, RoundedCornerShape(4.dp)))
                     }
-                    Text(bn("$done/${stops.size}"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = lk.ink, modifier = Modifier.padding(start = 4.dp))
+                    Text(bn("${stops.size}টার ${done}টা হয়েছে"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = lk.ink, modifier = Modifier.padding(start = 4.dp))
                 }
             }
         }
@@ -491,7 +496,7 @@ internal fun DayBoard(
         if (missing.isNotEmpty() && !sent) {
             Box13(color = lk.ask, line = lk.askLine, onClick = { open = !open }) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp).fillMaxWidth()) {
-                    Text(bn("${missing.size}") + "টা কাজ বাকি" + if (open) "  ˄" else "  ›", color = lk.warn, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("হিসাব জমার আগে " + bn("${missing.size}") + "টা বাকি" + if (open) "  ˄" else "  ›", color = lk.warn, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     if (open) missing.forEach { Text("• $it", color = lk.warn, fontSize = 14.sp) }
                 }
             }
