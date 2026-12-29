@@ -40,6 +40,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +130,8 @@ fun XzmApp(host: MainActivity) {
 
         // A tapped notification opens its page.
         LaunchedEffect(host.openUrl) {
+            // A site page's link to a place the app draws itself opens that screen (handover.md 6).
+            SideEffect { host.site.onNative = { url -> nativeFor(url, user)?.let { host.site.forget(); screen = it; true } ?: false } }
             host.openUrl?.let { url -> host.site.forget(); screen = nativeFor(url, user) ?: Screen.Site(url, if (session.token != null) Screen.Home else Screen.Login); host.openUrl = null }
         }
         // Signing out on the site's own page signs the app out too.
@@ -210,7 +213,7 @@ fun XzmApp(host: MainActivity) {
                     }
                 }
                 // Hidden while the keyboard is up, so a form keeps the whole screen above it.
-                if (native && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) BottomBar(screen, user) { screen = it }
+                if ((native || (screen is Screen.Site && session.token != null)) && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) BottomBar(screen, user) { screen = it }
             }
             // A rider: the app's own notice first, then Android's question; and a mark on the screen while it is sent.
             var askTrack by remember { mutableStateOf(false) }
@@ -258,6 +261,9 @@ fun XzmApp(host: MainActivity) {
 
 /** The site's home, the first screen of the app. */
 const val HOME = "/dashboard"
+
+/** The site's page of every place, without the counter picture of the app's own home (handover.md). */
+const val ALL = "/dashboard?all=1"
 
 fun perms(user: JSONObject?): Set<String> =
     user?.optJSONArray("permissions")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
@@ -444,7 +450,7 @@ internal fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
         if (user?.optString("role") == "rider") add(Triple("রুট", R.drawable.n_o_mapboard, Screen.Route))
         add(Triple("হাজিরা", R.drawable.n_o_clock, Screen.Here))
         add(Triple("খবর", R.drawable.n_o_bell, Screen.News))
-        add(Triple("সব কাজ", R.drawable.n_o_gear, Screen.Site(HOME, Screen.Home)))
+        add(Triple("সব কাজ", R.drawable.n_o_gear, Screen.Site(ALL, Screen.Home)))
     }
     Column(Modifier.fillMaxWidth().background(lk.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(lk.line))
@@ -467,7 +473,7 @@ internal fun BottomBar(now: Screen, user: JSONObject?, go: (Screen) -> Unit) {
 
 /** A site address that has its own screen in the app. */
 private fun nativeFor(url: String, user: JSONObject?): Screen? = when (android.net.Uri.parse(url).path?.trimEnd('/')) {
-    "/dashboard", "" -> Screen.Home
+    "/dashboard", "" -> if (android.net.Uri.parse(url).getQueryParameter("all") != null) null else Screen.Home   // ?all=1: the site's page of every place
     "/day-sheet" -> if ("day_sheet.manage" in perms(user)) Screen.Day else null
     "/here" -> Screen.Here
     "/my-route" -> if (user?.optString("role") == "rider") Screen.Route else null
@@ -488,6 +494,7 @@ private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
     }
     LaunchedEffect(path) { if (page.asked != path) { page.asked = path; page.open(path) } }
     BackHandler { if (page.view.canGoBack()) page.view.goBack() else onHome() }
+    DisposableEffect(page) { page.onBack = { if (page.view.canGoBack()) page.view.goBack() else onHome() }; onDispose { page.onBack = {} } }
     // Back online: the page comes back by itself.
     DisposableEffect(offline) {
         val cm = host.getSystemService(android.net.ConnectivityManager::class.java)

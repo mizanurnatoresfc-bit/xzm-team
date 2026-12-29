@@ -53,6 +53,12 @@ document.addEventListener('copy',function(){try{var t=String(getSelection()||'')
 class SitePage(private val host: MainActivity) {
     var onState: (loading: Boolean, offline: Boolean) -> Unit = { _, _ -> }
 
+    /** A link to a page the app has its own screen for (exactly /dashboard, /here, /my-route or /day-sheet, no query or #part): true when the app opened it. */
+    var onNative: (String) -> Boolean = { false }
+
+    /** The site's up arrow on a page with nothing behind it (XzmApp.back): what the phone's back does there. */
+    var onBack: () -> Unit = {}
+
     /** The page last asked for by a native screen; the same one again keeps where the person was on it. */
     var asked: String? = null
 
@@ -64,7 +70,8 @@ class SitePage(private val host: MainActivity) {
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.mediaPlaybackRequiresUserGesture = true
         settings.allowFileAccess = false
-        settings.userAgentString = settings.userAgentString + " XZMTeamApp/" + BuildConfig.VERSION_NAME
+        // XzmShell/1: this build draws its own bottom bar over site pages, so the site leaves its own menu out (handover.md, 29 Dec).
+        settings.userAgentString = settings.userAgentString + " XZMTeamApp/" + BuildConfig.VERSION_NAME + " XzmShell/1"
         settings.setSupportZoom(false)
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
@@ -96,6 +103,7 @@ class SitePage(private val host: MainActivity) {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             if (isSite(uri) && uri.path?.trimEnd('/') == "/get-app") { host.onGetApp(); return true }   // already in the app
+            if (isSite(uri) && uri.query == null && uri.fragment == null && uri.path?.trimEnd('/') in setOf("/dashboard", "/here", "/my-route", "/day-sheet") && onNative(uri.toString())) return true
             if (isSite(uri)) return false
             // Calls, WhatsApp, maps and every other site open in their own apps, as the Capacitor app did.
             try {
@@ -140,9 +148,17 @@ class SitePage(private val host: MainActivity) {
         @android.webkit.JavascriptInterface
         fun tick() = host.runOnUiThread { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
 
-        /** The status and navigation bars take the colours of the page's own top and bottom bars. */
+        /** The status bar takes the page's top bar's colour; the navigation bar the app's own bottom bar's, which stands under every site page. */
         @android.webkit.JavascriptInterface
-        fun bars(top: String, bottom: String) = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) host.paintBars(top, bottom) }
+        fun bars(top: String, bottom: String) = host.runOnUiThread {
+            if (view.url?.let { isSite(Uri.parse(it)) } == true) {
+                val night = Appearance.now == "dark" || (Appearance.now == "system" && (host.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+                host.paintBars(top, if (night) "#18213A" else "#FFFFFF")
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun back() = host.runOnUiThread { if (view.url?.let { isSite(Uri.parse(it)) } == true) onBack() }
 
         /** The site's "প্রিন্ট / PDF" buttons: Android's own print, where "Save as PDF" is one of the printers. */
         @android.webkit.JavascriptInterface
