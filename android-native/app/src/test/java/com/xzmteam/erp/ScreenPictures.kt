@@ -4,13 +4,14 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import org.robolectric.Robolectric
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,8 +27,6 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w400dp-h1100dp-xxhdpi")
 class ScreenPictures {
-    @get:Rule val compose = createComposeRule()
-
     private fun b(key: String, label: String, sub: String, main: Boolean = false) =
         JSONObject().put("key", key).put("label", label).put("sub", sub).put("main", main).put("path", "/x")
 
@@ -46,8 +45,9 @@ class ScreenPictures {
     )
 
     private fun draw(name: String, u: JSONObject) {
-        compose.mainClock.autoAdvance = false   // the home has a running clock; never idle by itself
-        compose.setContent {
+        // Drawn into a plain activity and copied off the screen by hand: the home's running clock never lets the test rule go idle.
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
             SiteTheme {
                 Column(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f)) { HomeScreen(u, null, {}, {}, {}, {}) }
@@ -55,9 +55,12 @@ class ScreenPictures {
                 }
             }
         }
-        compose.mainClock.advanceTimeBy(1500)
+        repeat(20) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
+        val root = activity.window.decorView
+        val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(pic))
         val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
-        File(out, "$name.png").outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(out, "$name.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test fun rider() = draw("1-rider", user("rider", "রাইডার", b("route", "আমার রুট", "কোন এলাকা আগে, রাস্তা ও পার্সেল"), *common))
