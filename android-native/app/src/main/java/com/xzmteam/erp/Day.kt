@@ -295,7 +295,7 @@ private fun Stop(s: JSONObject, next: Boolean, onClick: () -> Unit) {
 internal fun Lines(title: String, hint: String, lines: List<JSONObject>, write: Boolean, busy: Boolean, onAdd: (String) -> Unit, onDrop: ((Int) -> Unit)?) {
     var text by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        // The sheet from below carries the name ($title); the lines start at once.
         lines.forEach { l ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(l.optString("ref"), Modifier.weight(1f))
