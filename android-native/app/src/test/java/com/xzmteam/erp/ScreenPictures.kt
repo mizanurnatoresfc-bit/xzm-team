@@ -46,6 +46,7 @@ class ScreenPictures {
     )
 
     private fun draw(name: String, u: JSONObject) {
+        compose.mainClock.autoAdvance = false   // the home has a running clock; never idle by itself
         compose.setContent {
             SiteTheme {
                 Column(Modifier.fillMaxSize()) {
@@ -54,7 +55,7 @@ class ScreenPictures {
                 }
             }
         }
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1500)
         val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
         File(out, "$name.png").outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
