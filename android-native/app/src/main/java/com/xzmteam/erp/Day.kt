@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -169,6 +173,7 @@ fun DayScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onHom
                 }
             },
             onSheet = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "sheet" }.getString("web")) },
+            onMore = { onSite(data.getJSONArray("stops").objects().first { it.getString("key") == "sheet" }.getString("web").substringBefore('#')) },
             onHub = { hub = it; part = Part.None })
         // The piece of work of one box, in a sheet from below, as the site opens it; the board stays behind it.
         val title = data.getJSONArray("stops").objects().firstOrNull { it.getString("key") == when (part) {
@@ -414,7 +419,10 @@ private fun StaffBill(host: MainActivity, people: List<JSONObject>, busy: Boolea
 private val bnMonths = listOf("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")
 
 /** 2026-12-29 → ২৯ ডিসেম্বর */
-private fun bnDay(d: String) = runCatching { bn(d.substring(8).trimStart('0')) + " " + bnMonths[d.substring(5, 7).toInt() - 1] }.getOrDefault(d)
+private fun bnDay(d: String) = runCatching {
+    val w = listOf("সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার", "রবিবার")[java.time.LocalDate.parse(d).dayOfWeek.value - 1]
+    w + ", " + bn(d.substring(8).trimStart('0')) + " " + bnMonths[d.substring(5, 7).toInt() - 1]
+}.getOrDefault(d)
 
 /** The big figure of the head, as the site's DayBoard::sum: what the hub owes the bank today. */
 private fun bigSum(s: JSONObject): Pair<String, Double> {
@@ -435,7 +443,7 @@ private fun bigSum(s: JSONObject): Pair<String, Double> {
 internal fun DayBoard(
     data: JSONObject, busy: Boolean, stale: Long?, notice: String?, error: String?,
     onHome: () -> Unit, onReload: () -> Unit, onPick: () -> Unit, onNotice: () -> Unit, onError: () -> Unit,
-    onStop: (JSONObject) -> Unit, onSheet: () -> Unit, onHub: (Int) -> Unit = {},
+    onStop: (JSONObject) -> Unit, onSheet: () -> Unit, onHub: (Int) -> Unit = {}, onMore: () -> Unit = onSheet,
 ) {
     val lk = LocalLk.current
     val sums = data.getJSONObject("sums")
@@ -445,22 +453,24 @@ internal fun DayBoard(
     val missing = data.getJSONArray("missing").let { a -> (0 until a.length()).map { a.getString(it) } }
     var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-    SiteBar("Daily Accounts", onHome) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White) else BarPill("শিট", onSheet) }
+    SiteBar("Daily Accounts", onHome) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White) else BarPill("আরও", onMore) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box13 {
             Column {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pic(R.drawable.o_wallet, 46)
+                    Pic(R.drawable.o_wallet, 56)
                     Column(Modifier.weight(1f).padding(start = 8.dp).clickable(onClick = onPick)) {
                         Text("Daily Accounts", fontWeight = FontWeight.Bold, fontSize = 19.sp, color = lk.ink, lineHeight = 22.sp)
                         Text(data.getJSONObject("hub").getString("name") + " ▾", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(bnDay(data.getString("day")), fontSize = 13.sp, color = lk.muted)
                     }
+                    OutlinedButton(onClick = onSheet, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, lk.deep),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) { Text("শিট", color = lk.deep, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 }
                 HorizontalDivider(color = lk.line)
                 val (says, big) = bigSum(sums)
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Figure(says, taka(big), Modifier.weight(1.3f), big = true, color = if (says == "ব্যাংকে জমা হয়েছে") lk.on else lk.ink)
+                    Figure(says, taka(big), Modifier.weight(1.3f).background(lk.deep), big = true, color = Color.White, label = Color.White.copy(alpha = .9f))
                     Box(Modifier.fillMaxHeight().width(1.dp).background(lk.line))
                     Figure("এসেছে", taka(sums.optDouble("income")), Modifier.weight(1f))
                     Box(Modifier.fillMaxHeight().width(1.dp).background(lk.line))
@@ -511,35 +521,64 @@ internal fun DayBoard(
 }
 
 @Composable
-private fun Figure(says: String, value: String, modifier: Modifier, big: Boolean = false, color: Color = LocalLk.current.ink) {
-    val lk = LocalLk.current
+private fun Figure(says: String, value: String, modifier: Modifier, big: Boolean = false, color: Color = LocalLk.current.ink, label: Color = LocalLk.current.muted) {
     Column(modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
-        Text(says, fontSize = 12.5.sp, color = lk.muted, maxLines = 1)
-        Text(value, fontSize = if (big) 22.sp else 16.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(says, fontSize = 13.sp, color = label, maxLines = 1)
+        Text(value, fontSize = if (big) 24.sp else 17.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }
 
-/** One of the eight boxes: picture, name, what it says, and the line at its foot; the piece to do now has the green edge. */
+/** The site's tones of the eight boxes (hub.css .to-*): light ground, ink; night ground, night ink. */
+private val tones = mapOf(
+    "green" to listOf(0xFFD6F2E0, 0xFF0B7D4C, 0xFF1C4A35, 0xFF5FD39A), "violet" to listOf(0xFFE8E1FD, 0xFF6B40D8, 0xFF3A2F66, 0xFFB9A2FF),
+    "orange" to listOf(0xFFFFE6D1, 0xFFC44A0B, 0xFF4F3020, 0xFFFFB27A), "pink" to listOf(0xFFFDDEEB, 0xFFC5296F, 0xFF4C2236, 0xFFFF9CC6),
+    "blue" to listOf(0xFFDBE9FE, 0xFF1A66D6, 0xFF1D3A63, 0xFF8BB8FF), "teal" to listOf(0xFFD2F1EF, 0xFF0B7A75, 0xFF173F3D, 0xFF6ADBD3),
+    "yellow" to listOf(0xFFFFF0BF, 0xFF8F5F00, 0xFF4A3B12, 0xFFFFD36A),
+)
+
+/** Which tone each box has on the site (App\Support\DayBoard), for a site that does not send it. */
+private val toneOf = mapOf("reports" to "green", "cash" to "violet", "costs" to "orange", "staff" to "pink", "bank" to "blue", "hub" to "teal", "sheet" to "green", "panel" to "yellow")
+
+/**
+ * One of the eight boxes as the site draws it (hub.css .hd-stop): the name and what it says at the top, the picture on a round of
+ * its tone at the bottom right, the button in its tone at the bottom left, and under a line how far it is. The one to do now has the gold ring.
+ */
 @Composable
 private fun StopBox(s: JSONObject, now: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val lk = LocalLk.current
+    val night = lk === DarkLk
     val done = s.optBoolean("done")
     val wait = s.optString("wait")
-    Box13(modifier, onClick = onClick, line = if (now) lk.accent else if (wait.isNotBlank()) lk.bad else null) {
-        Column(Modifier.padding(horizontal = 11.dp, vertical = 9.dp).fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.Top) {
-                Pic(arts[s.getString("key")] ?: R.drawable.o_sheet, 40)
-                Spacer(Modifier.weight(1f))
-                if (done && wait.isBlank()) Box(Modifier.size(24.dp).background(lk.accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                } else if (now) Text("এখন", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                    modifier = Modifier.background(lk.deep, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+    val tone = tones[s.optString("tone").ifBlank { toneOf[s.getString("key")] ?: "green" }] ?: tones.getValue("green")
+    val ground = Color(if (night) tone[2] else tone[0])
+    val ink = Color(if (night) tone[3] else tone[1])
+    val shape = RoundedCornerShape(13.dp)
+    Box(modifier.height(172.dp)
+        .then(if (now) Modifier.border(3.dp, Color(0xFFFFC93C), shape) else if (wait.isNotBlank()) Modifier.border(2.dp, lk.bad, shape) else Modifier.border(1.dp, lk.line, shape))
+        .background(lk.card, shape).clip(shape).clickable(onClick = onClick)) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.align(Alignment.BottomEnd).offset(x = 24.dp, y = 34.dp).size(140.dp).background(ground, RoundedCornerShape(70.dp)))
+                androidx.compose.foundation.Image(painterResource(arts[s.getString("key")] ?: R.drawable.o_sheet), null,
+                    Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 7.dp).size(78.dp))
+                Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp)) {
+                    Text(s.getString("name"), fontWeight = FontWeight.Bold, color = lk.ink, fontSize = 17.sp, maxLines = 1, lineHeight = 20.sp)
+                    Text(s.optString("says"), fontSize = 13.5.sp, color = lk.muted, maxLines = 2, lineHeight = 17.sp)
+                    if (wait.isNotBlank()) Text(wait, fontSize = 13.sp, color = lk.bad, maxLines = 2, lineHeight = 16.sp)
+                }
+                val label = when { done && wait.isBlank() -> "✓"; now -> s.optString("do").ifBlank { "খুলুন" }; else -> "খুলুন" }
+                Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp).height(32.dp)
+                    .background(if (done && wait.isBlank()) (if (night) Color(0xFF1B4733) else Color(0xFFD6F2E0)) else if (now) Color(0xFFFFC93C) else ground, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+                    Text(label, fontSize = 14.5.sp, fontWeight = FontWeight.Bold,
+                        color = if (done && wait.isBlank()) (if (night) Color(0xFF7FE0B0) else Color(0xFF0B6B41)) else if (now) Color(0xFF3D2A00) else ink)
+                }
             }
-            Text(s.getString("name"), fontWeight = FontWeight.Bold, color = lk.ink, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
-            Text(s.optString("says"), fontSize = 12.5.sp, color = lk.muted, maxLines = 2, lineHeight = 16.sp)
-            if (wait.isNotBlank()) Text(wait, fontSize = 12.5.sp, color = lk.bad, maxLines = 2, lineHeight = 16.sp)
-            Spacer(Modifier.weight(1f))
-            Text(s.optString("line"), fontSize = 12.sp, color = if (done) lk.on else lk.muted, maxLines = 1, fontWeight = if (done) FontWeight.SemiBold else FontWeight.Normal)
+            HorizontalDivider(color = lk.line)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(6.dp).background(if (done) lk.accent else lk.line, RoundedCornerShape(3.dp)))
+                Text(s.optString("line"), fontSize = 13.sp, color = if (done) lk.on else lk.muted, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
         }
     }
 }

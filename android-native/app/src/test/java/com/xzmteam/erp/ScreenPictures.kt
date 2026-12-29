@@ -148,4 +148,24 @@ class ScreenPictures {
     @Test fun accountsWork() = board("7-accounts-work", true)
 
     @Test fun accountsOwner() = board("8-accounts-owner", false, ::ownerDay)
+
+    /** The app's one bottom bar for each role, as it stands under a site page too: drawn alone, to put under the site's pictures. */
+    @Test fun bars() {
+        val roles = mapOf("admin" to listOf("day_sheet.manage"), "zonal" to listOf("day_sheet.manage"), "manager" to listOf("day_sheet.manage"),
+            "staff" to listOf<String>(), "rider" to listOf<String>(), "driver" to listOf<String>(), "helper" to listOf<String>())
+        for ((name, perms) in roles) for (dark in listOf(false, true)) {
+            val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+            val u = JSONObject().put("role", if (name == "rider") "rider" else name).put("permissions", JSONArray(perms))
+            activity.setContent { SiteTheme(dark = dark) { Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Box(Modifier.weight(1f)) {}
+                BottomBar(Screen.Site(ALL, Screen.Home), u) {}
+            } } }
+            repeat(10) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
+            val root = activity.window.decorView
+            val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(pic))
+            val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
+            File(out, "bar-$name-${if (dark) "dark" else "light"}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
 }
