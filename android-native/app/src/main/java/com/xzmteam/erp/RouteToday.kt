@@ -51,11 +51,7 @@ fun RouteScreen(host: MainActivity, token: String, onSite: (String) -> Unit, onH
     }
     fun maps(url: String) = runCatching { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onHome) { Text("‹ হোম", fontWeight = FontWeight.Bold) }
-            Text("আজকের রুট", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            TextButton(onClick = { reload++ }) { Text("নতুন করে") }
-        }
+        SiteBar("আজকের রুট", onHome) { BarPill("নতুন করে") { reload++ } }
         val d = r
         if (d == null) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {

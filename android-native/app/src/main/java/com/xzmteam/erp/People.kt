@@ -78,8 +78,8 @@ fun PeopleScreen(host: MainActivity, token: String, perms: Set<String>, start: S
     BackHandler(onBack = onHome)
     val fail: (Throwable) -> Unit = { e -> if ((e as? ApiError)?.status == 401) onSignedOut() else message = (e.message ?: "") to false }
     Column(Modifier.fillMaxSize()) {
+        SiteBar("কর্মী", onHome)
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onHome) { Text("‹ হোম", fontWeight = FontWeight.Bold) }
             tabs.forEach { t ->
                 TextButton(onClick = { tab = t; message = null }) {
                     Text(t.label, fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal, color = if (t == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground)

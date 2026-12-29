@@ -89,9 +89,53 @@ fun SiteTheme(dark: Boolean? = null, content: @Composable () -> Unit) {
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalLk provides lk) {
         // Text outside a card takes the page's own ink, so a title stays readable in the phone's dark mode too.
-        MaterialTheme(colorScheme = colors, shapes = Shapes(extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(13.dp))) {
+        MaterialTheme(colorScheme = colors, typography = siteType, shapes = Shapes(extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(13.dp))) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides lk.ink, content = content)
         }
+    }
+}
+
+/** The site's font, Anek Bangla (SIL OFL 1.1, res/font): Bangla and Latin in one, as public/fonts on the site. */
+val Anek = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(R.font.anek_bangla_regular, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(R.font.anek_bangla_medium, FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(R.font.anek_bangla_semibold, FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(R.font.anek_bangla_bold, FontWeight.Bold),
+)
+
+private val siteType = androidx.compose.material3.Typography().let { t ->
+    fun f(x: androidx.compose.ui.text.TextStyle) = x.copy(fontFamily = Anek)
+    t.copy(displayLarge = f(t.displayLarge), displayMedium = f(t.displayMedium), displaySmall = f(t.displaySmall),
+        headlineLarge = f(t.headlineLarge), headlineMedium = f(t.headlineMedium), headlineSmall = f(t.headlineSmall),
+        titleLarge = f(t.titleLarge), titleMedium = f(t.titleMedium), titleSmall = f(t.titleSmall),
+        bodyLarge = f(t.bodyLarge), bodyMedium = f(t.bodyMedium), bodySmall = f(t.bodySmall),
+        labelLarge = f(t.labelLarge), labelMedium = f(t.labelMedium), labelSmall = f(t.labelSmall))
+}
+
+/** The green of the site's top bar (app-shell.css --ds-bar): day and night. */
+val BarGreen = Color(0xFF00A884)
+val BarGreenNight = Color(0xFF0B5135)
+
+/**
+ * The site's top bar on the app's own screens, to the site's measures (design-system.md): 58 high, the green, 14 at the sides,
+ * a white up arrow 44 by 44, the screen's name in white 19 bold on one line, then the screen's own button if it has one.
+ */
+@Composable
+fun SiteBar(title: String, onUp: () -> Unit, action: (@Composable () -> Unit)? = null) {
+    val night = LocalLk.current === DarkLk
+    Row(Modifier.fillMaxWidth().height(58.dp).background(if (night) BarGreenNight else BarGreen).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clickable(onClick = onUp), contentAlignment = Alignment.Center) { Text("‹", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+        Text(title, Modifier.weight(1f).padding(start = 4.dp), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        action?.invoke()
+    }
+}
+
+/** The white pill of the bar, as the site's own button there: radius 24, 40 high, 14 bold green. */
+@Composable
+fun BarPill(text: String, onClick: () -> Unit) {
+    Box(Modifier.height(40.dp).background(Color.White, RoundedCornerShape(24.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = Color(0xFF0B5F3B), fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -38,10 +38,7 @@ fun NewsScreen(token: String, onOpen: (String) -> Unit, onHome: () -> Unit, onSi
             .onSuccess { list = it }.onFailure { if ((it as? ApiError)?.status == 401) onSignedOut() else error = it.message }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onHome) { Text("‹ হোম", fontWeight = FontWeight.Bold) }
-            Text("খবর", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        }
+        SiteBar("খবর", onHome)
         LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val l = list
             when {

@@ -444,20 +444,18 @@ internal fun DayBoard(
     val sent = !data.isNull("sent_at")
     val missing = data.getJSONArray("missing").let { a -> (0 until a.length()).map { a.getString(it) } }
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize()) {
+    SiteBar("Daily Accounts", onHome) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White) else BarPill("শিট", onSheet) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box13 {
             Column {
-                Row(Modifier.padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onHome, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text("‹", fontSize = 26.sp, color = lk.ink) }
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pic(R.drawable.o_wallet, 46)
                     Column(Modifier.weight(1f).padding(start = 8.dp).clickable(onClick = onPick)) {
                         Text("Daily Accounts", fontWeight = FontWeight.Bold, fontSize = 19.sp, color = lk.ink, lineHeight = 22.sp)
                         Text(data.getJSONObject("hub").getString("name") + " ▾", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(bnDay(data.getString("day")), fontSize = 13.sp, color = lk.muted)
                     }
-                    if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = lk.accent)
-                    else OutlinedButton(onClick = onSheet, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, lk.line),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("শিট", color = lk.on, fontWeight = FontWeight.Bold) }
                 }
                 HorizontalDivider(color = lk.line)
                 val (says, big) = bigSum(sums)
@@ -508,6 +506,7 @@ internal fun DayBoard(
             }
         }
         Spacer(Modifier.height(4.dp))
+    }
     }
 }
 

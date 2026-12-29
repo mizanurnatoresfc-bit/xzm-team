@@ -56,10 +56,7 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onHome) { Text("‹ হোম", fontWeight = FontWeight.Bold) }
-            Text("লোকেশন হাজিরা", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        }
+        SiteBar("লোকেশন হাজিরা", onHome)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box13 {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -159,7 +159,8 @@ fun XzmApp(host: MainActivity) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
             val native = screen is Screen.Home || screen is Screen.Day || screen is Screen.Route || screen is Screen.News || screen is Screen.Here
             val lkNow = LocalLk.current
-            LaunchedEffect(screen is Screen.Site, lkNow) { if (screen !is Screen.Site) host.paintBars(lkNow.bg.toArgb(), lkNow.card.toArgb()) }
+            // The status bar as the screen's top: the site's green over the green bar, the page ground over the home's counter picture.
+            LaunchedEffect(screen, lkNow) { if (screen !is Screen.Site) host.paintBars((if (screen is Screen.Home || screen is Screen.Login) lkNow.bg else if (lkNow === DarkLk) BarGreenNight else BarGreen).toArgb(), lkNow.card.toArgb()) }
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     when (val s = screen) {
@@ -493,7 +494,8 @@ private fun SiteScreen(host: MainActivity, path: String, onHome: () -> Unit) {
         onDispose { page.onState = { _, _ -> } }
     }
     LaunchedEffect(path) { if (page.asked != path) { page.asked = path; page.open(path) } }
-    BackHandler { if (page.view.canGoBack()) page.view.goBack() else onHome() }
+    // The phone's back: first an open sheet or the account menu on the page closes (the site's xzmBack), then the page before.
+    BackHandler { page.view.evaluateJavascript("window.xzmBack?xzmBack():false") { r -> if (r != "true") { if (page.view.canGoBack()) page.view.goBack() else onHome() } } }
     DisposableEffect(page) { page.onBack = { if (page.view.canGoBack()) page.view.goBack() else onHome() }; onDispose { page.onBack = {} } }
     // Back online: the page comes back by itself.
     DisposableEffect(offline) {

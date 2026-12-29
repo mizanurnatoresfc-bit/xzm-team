@@ -99,10 +99,7 @@ fun ExpenseScreen(host: MainActivity, token: String, hubId: Int?, day: String?, 
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ পেছনে", fontWeight = FontWeight.Bold) }
-            Text("খরচ জমা দিন", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        }
+        SiteBar("খরচ জমা দিন", onBack)
         val f = form
         if (f == null) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
