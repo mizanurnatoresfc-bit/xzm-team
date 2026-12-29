@@ -114,8 +114,8 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
             }
             Text(when {
                     off -> "আজ আপনার সাপ্তাহিক ছুটি। হাজিরা দিতে হবে না।"
-                    closed -> "আজকের হাজিরার সময় ${until ?: ""}টায় শেষ হয়েছে। দিতে না পারলে ম্যানেজারকে বলুন।"
-                    until != null -> "আজকের হাজিরা খোলা ${until}টা পর্যন্ত।"
+                    closed -> "আজকের হাজিরার সময় ${until?.let { "$it-এ " } ?: ""}শেষ হয়েছে। দিতে না পারলে ম্যানেজারকে বলুন।"
+                    until != null -> "আজকের হাজিরা খোলা $until পর্যন্ত।"
                     else -> ""
                 }, Modifier.fillMaxWidth(), color = if (closed) lk.warn else lk.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
