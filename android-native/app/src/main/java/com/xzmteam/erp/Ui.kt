@@ -475,7 +475,7 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
             })
             val today = buildList {
                 // The day's questions and what waits for the person live on the site's "আজকের কাজ" (handover.md 07:18Z): for every role, first.
-                add(TileItem("আজকের কাজ", R.drawable.o_clock, "অপেক্ষায় থাকা কাজ") { onOpen("/dashboard?today=1") })
+                add(TileItem("আজকের কাজ", R.drawable.o_clock) { onOpen("/dashboard?today=1") })
                 if ("day_sheet.manage" in perms) add(TileItem("দিনের হিসাব", R.drawable.o_report, "Daily Accounts") { onOpen("day") })
                 if (user?.optString("role") == "rider" && mine.none { it.optString("key") == "route" }) add(TileItem("আমার রুট", R.drawable.o_mapboard, "আজকের এলাকা") { onOpen("route") })
                 add(TileItem("লোকেশন হাজিরা", R.drawable.o_gate, "হাবে বা রুটে") { onOpen("here") })
@@ -658,24 +658,19 @@ private fun RoadWorld(modifier: Modifier) {
     val motion = LocalMotion.current && still == null
     val lk = LocalLk.current
     val night = lk === DarkLk
-    var van = 0f; var moto = 0f; var cloud = 0f
+    var van = 0f; var moto = 0f
     // Only a moving world runs a clock: a still one (power saver, animations off, pictures) draws once and rests.
     if (motion) {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "world")
         fun loop(ms: Int) = androidx.compose.animation.core.infiniteRepeatable<Float>(androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.LinearEasing))
         van = t.animateFloat(0f, 1f, loop(9000), label = "van").value
-        moto = t.animateFloat(0.35f, 1.35f, loop(6500), label = "moto").value
-        cloud = t.animateFloat(0f, 1f, loop(45000), label = "cloud").value
+        moto = t.animateFloat(0.5f, 1.5f, loop(6500), label = "moto").value
     }
-    Box(modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(lk.bg, if (night) Color(0xFF1E2C4C) else Color(0xFFCDE9FB), lk.bg))).clipToBounds()) {
+    Box(modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(lk.bg, if (night) Color(0xFF1E2C4C) else Color(0xFFCDE9FB), lk.bg, lk.bg))).clipToBounds()) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = maxWidth
             val gh = w * (669f / 1080f)
             val top = maxHeight - gh
-            listOf(0f to 26.dp, 0.55f to 58.dp).forEach { (at, y) ->
-                val x = (((if (motion) cloud else (still ?: 0.35f) * 0.3f) + at) % 1f) * 1.4f - 0.2f
-                Box(Modifier.offset(x = w * x, y = y).size(64.dp, 20.dp).background(Color.White.copy(alpha = if (night) .14f else .85f), RoundedCornerShape(10.dp)))
-            }
             Image(painterResource(R.drawable.m_road), null, Modifier.fillMaxWidth().height(gh).offset(y = top), contentScale = ContentScale.FillBounds)
             // The middle of each lane, in the picture's pixels (1080 by 669): the van's lane by the hub, the bike's nearer to us.
             @Composable fun drive(pic: Int, at: Float, from: Pair<Float, Float>, size: Float) {
@@ -687,8 +682,8 @@ private fun RoadWorld(modifier: Modifier) {
                     .offset(x = w * (x / 1080f) - w * size * 0.5f, y = top + gh * (y / 669f) - w * size * 0.78f)
                     .graphicsLayer { alpha = fade })
             }
-            drive(R.drawable.m_van, if (motion) van else still ?: 0.42f, 226f to 228f, 0.23f)
-            drive(R.drawable.m_moto, if (motion) moto else still?.let { it + 0.3f } ?: 0.7f, 194f to 290f, 0.15f)
+            drive(R.drawable.m_van, if (motion) van else still ?: 0.3f, 236f to 222f, 0.19f)
+            drive(R.drawable.m_moto, if (motion) moto else still?.let { it + 0.45f } ?: 0.78f, 190f to 296f, 0.14f)
         }
     }
 }
@@ -720,7 +715,7 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
     val left = all.sumOf { it.optDouble("due") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // The sky above the picture holds who this is (left, where the picture is empty) and the day (right).
-        Box(Modifier.fillMaxWidth().aspectRatio(1080f / 790f)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1080f / 735f)) {
             RoadWorld(Modifier.fillMaxSize())
             Column(Modifier.fillMaxWidth(0.44f).padding(start = 16.dp, top = 14.dp)) {
                 Text(user?.optString("name").orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lk.ink, maxLines = 1, lineHeight = 24.sp)
@@ -756,9 +751,8 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
                                 Pic(R.drawable.b_hub, 34)
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(h.getString("name"), fontWeight = FontWeight.SemiBold, color = lk.ink, fontSize = 15.sp, maxLines = 1)
-                                    Text(listOfNotNull(if (!h.optBoolean("sent")) "আজকের হিসাব জমা হয়নি" else null,
-                                        h.optDouble("due").takeIf { it > 0 }?.let { taka(it) + " ব্যাংকে যায়নি" + if (h.optInt("days") > 1) " (" + bn("${h.optInt("days")}") + " দিনের)" else "" }).joinToString(" · "),
-                                        fontSize = 13.sp, color = if (h.optDouble("due") > 0) lk.bad else lk.warn, maxLines = 2)
+                                    if (!h.optBoolean("sent")) Text("আজকের হিসাব জমা হয়নি", fontSize = 13.sp, color = lk.warn, maxLines = 1)
+                                    h.optDouble("due").takeIf { it > 0 }?.let { Text(taka(it) + " ব্যাংকে যায়নি" + if (h.optInt("days") > 1) ", " + bn("${h.optInt("days")}") + " দিনের" else "", fontSize = 13.sp, color = lk.bad, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                                 }
                                 Text("›", fontSize = 22.sp, color = lk.muted)
                             }
