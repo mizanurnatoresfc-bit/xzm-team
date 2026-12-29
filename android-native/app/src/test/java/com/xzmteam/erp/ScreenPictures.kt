@@ -93,6 +93,21 @@ class ScreenPictures {
     @Test fun ownerMoving() = listOf(.15f, .38f, .62f, .85f).forEachIndexed { i, at -> stillAt = at; draw("5-owner-move-${i + 1}", user("super_admin", "সুপার অ্যাডমিন",
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "expenses.submit")).put("hub", JSONObject.NULL).put("zone", JSONObject.NULL), false, 6); stillAt = null }
 
+    /** The attendance screen: the clock card and the round button. */
+    @Test fun here() = listOf(false, true).forEach { dark ->
+        val made = Robolectric.buildActivity(MainActivity::class.java)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { SiteTheme(dark = dark) { androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides false) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { Column(Modifier.weight(1f)) { HereScreen(made.get(), "t", false, {}, {}, {}) } }
+        } } }
+        repeat(6) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS) }
+        val root = activity.window.decorView
+        val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(pic))
+        val out = File(System.getProperty("pictures.dir") ?: "build/pictures").apply { mkdirs() }
+        File(out, "10-here-${if (dark) "dark" else "light"}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun zonal() = draw("9-zonal", user("zonal_manager", "জোনাল ম্যানেজার",
         perms = listOf("day_sheet.manage", "employees.view", "exits.approve", "demands.manage", "requisitions.manage")).put("hub", JSONObject.NULL))
 

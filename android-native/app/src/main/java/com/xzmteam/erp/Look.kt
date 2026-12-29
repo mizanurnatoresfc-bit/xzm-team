@@ -244,7 +244,9 @@ fun Tiles(title: String?, items: List<TileItem>) {
                 Text(title, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), color = lk.muted, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Box(Modifier.fillMaxWidth().height(1.dp).background(lk.line))
             }
-            items.chunked(3).forEachIndexed { r, row ->
+            // Three a row; one left over makes the last two rows two each (4 is 2 and 2, 7 is 3, 2 and 2).
+            val rows = if (items.size % 3 == 1 && items.size >= 4) items.dropLast(4).chunked(3) + items.takeLast(4).chunked(2) else items.chunked(3)
+            rows.forEachIndexed { r, row ->
                 if (r > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(lk.line))
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     // A short last row shares the width: no empty cells.

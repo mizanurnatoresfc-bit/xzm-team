@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Which pictures, a test name pattern such as owner* (empty: all)'
+        description: 'Which pictures, test name patterns split by spaces, such as owner* here (empty: all)'
         required: false
         default: ''
   push:
@@ -41,7 +41,10 @@ jobs:
       - name: Draw
         env:
           ONLY: ${{ inputs.only }}
-        run: gradle testDebugUnitTest --tests "com.xzmteam.erp.ScreenPictures${ONLY:+.$ONLY}" --no-daemon --stacktrace
+        run: |
+          set -f
+          args=""; for t in ${ONLY:-}; do args="$args --tests com.xzmteam.erp.ScreenPictures.$t"; done
+          gradle testDebugUnitTest ${args:---tests com.xzmteam.erp.ScreenPictures} --no-daemon --stacktrace
       - name: Keep on the branch native-pictures
         working-directory: android-native/app/build/pictures
         run: |
