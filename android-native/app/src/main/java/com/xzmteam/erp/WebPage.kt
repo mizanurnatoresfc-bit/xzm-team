@@ -53,11 +53,10 @@ document.addEventListener('copy',function(){try{var t=String(getSelection()||'')
 
 /** The pages that are not native yet: the site itself, signed in with the same cookies. */
 @SuppressLint("SetJavaScriptEnabled")
-/** The app's own site: xzmteam.com and its subdomains for XZM TEAM (not the staging one); only test.xzmteam.com for XZM TEST. */
-fun ownHost(h: String?): Boolean = if (Uri.parse(BuildConfig.SITE).host == "test.xzmteam.com") h == "test.xzmteam.com"
-    else h == "xzmteam.com" || (h?.endsWith(".xzmteam.com") == true && h != "test.xzmteam.com")
+/** The app's own site: xzmteam.com and its subdomains. */
+fun ownHost(h: String?): Boolean = h == "xzmteam.com" || h?.endsWith(".xzmteam.com") == true
 
-private val origins = if (Uri.parse(BuildConfig.SITE).host == "test.xzmteam.com") setOf("https://test.xzmteam.com") else setOf("https://xzmteam.com", "https://*.xzmteam.com")
+private val origins = setOf("https://xzmteam.com", "https://*.xzmteam.com")
 
 class SitePage(private val host: MainActivity) {
     var onState: (loading: Boolean, offline: Boolean) -> Unit = { _, _ -> }

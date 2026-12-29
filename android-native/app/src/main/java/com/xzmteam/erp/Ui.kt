@@ -354,6 +354,8 @@ private fun LoginScreen(onDone: (String, String, JSONObject) -> Unit, onSite: ()
             }
         }
         TextButton(onClick = onSite, modifier = Modifier.fillMaxWidth().offset(y = (-24).dp)) { Text("লগইন ছাড়া সাইটের পাতায় যান", color = lk.muted) }
+        if (BuildConfig.TEST_APP) Text("এটা পরীক্ষার অ্যাপ (XZM TEST), কিন্তু আসল সাইটের সাথে চলে: এখানে যা জমা দেবেন, তা আসল হিসাবে যাবে।",
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-18).dp), color = lk.warn, fontSize = 13.sp, textAlign = TextAlign.Center)
         Text("XZM TEAM ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth().padding(bottom = 16.dp), color = lk.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
     }
 }

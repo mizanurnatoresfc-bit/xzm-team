@@ -19,6 +19,7 @@ android {
         versionName = "2.0.$buildNumber"
         buildConfigField("String", "SITE", "\"https://xzmteam.com\"")
         resValue("string", "app_name", "XZM TEAM")
+        buildConfigField("Boolean", "TEST_APP", "false")
         manifestPlaceholders["siteHost"] = "xzmteam.com"
         resourceConfigurations += listOf("bn", "en")
     }
@@ -30,15 +31,15 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Signed afterwards by the workflow with the existing key (apksigner), never here.
         }
-        // "XZM TEST": the same app for the staging site test.xzmteam.com only, beside the real one on a phone (own package, own sign-ins,
-        // own updates from the staging site); owner, 29 Dec 2026. It takes no xzmteam.com links and never replaces XZM TEAM.
+        // "XZM TEST": the same app beside the real one on a phone (own package, own sign-ins), on the live site (owner, 29 Dec 2026:
+        // "আমার লাইভ সাইট এ করো"). It takes no xzmteam.com links from other apps, offers no updates, and never replaces XZM TEAM.
         create("staging") {
             initWith(getByName("release"))
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
-            buildConfigField("String", "SITE", "\"https://test.xzmteam.com\"")
+            buildConfigField("Boolean", "TEST_APP", "true")
             resValue("string", "app_name", "XZM TEST")
-            manifestPlaceholders["siteHost"] = "test.xzmteam.com"
+            manifestPlaceholders["siteHost"] = "test.invalid"   // no xzmteam.com link from WhatsApp or SMS opens here: those stay with XZM TEAM
             matchingFallbacks += listOf("release")
         }
     }

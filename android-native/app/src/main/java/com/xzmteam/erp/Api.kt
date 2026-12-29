@@ -179,6 +179,7 @@ object Api {
     /** The newest APK on the site, and the oldest app the site still serves. Null when the net is down. */
     /** The newest version for this person: the staff one (get-app), and for the owner also the test one. */
     suspend fun update(test: Boolean = false): Update? = withContext(Dispatchers.IO) {
+        if (BuildConfig.TEST_APP) return@withContext null   // XZM TEST: the site's APKs are XZM TEAM's; it is replaced only by a new XZM TEST file
         val health = runCatching { call("GET", "/health") }.getOrNull()
         val minimum = health?.optString("min_android_version")?.toIntOrNull() ?: 0
         listOfNotNull("/download/apk.json", if (test) "/download/apk-test.json" else null).mapNotNull { path ->
