@@ -53,6 +53,12 @@ document.addEventListener('copy',function(){try{var t=String(getSelection()||'')
 
 /** The pages that are not native yet: the site itself, signed in with the same cookies. */
 @SuppressLint("SetJavaScriptEnabled")
+/** The app's own site: xzmteam.com and its subdomains for XZM TEAM (not the staging one); only test.xzmteam.com for XZM TEST. */
+fun ownHost(h: String?): Boolean = if (Uri.parse(BuildConfig.SITE).host == "test.xzmteam.com") h == "test.xzmteam.com"
+    else h == "xzmteam.com" || (h?.endsWith(".xzmteam.com") == true && h != "test.xzmteam.com")
+
+private val origins = if (Uri.parse(BuildConfig.SITE).host == "test.xzmteam.com") setOf("https://test.xzmteam.com") else setOf("https://xzmteam.com", "https://*.xzmteam.com")
+
 class SitePage(private val host: MainActivity) {
     var onState: (loading: Boolean, offline: Boolean) -> Unit = { _, _ -> }
 
@@ -87,8 +93,8 @@ class SitePage(private val host: MainActivity) {
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
         addJavascriptInterface(Bridge(), "XzmApp")
         if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, HELPER, setOf("https://xzmteam.com", "https://*.xzmteam.com"))
-            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, FEEL, setOf("https://xzmteam.com", "https://*.xzmteam.com"))
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, HELPER, origins)
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, FEEL, origins)
         }
         webViewClient = Client()
         webChromeClient = Chrome()
@@ -103,7 +109,7 @@ class SitePage(private val host: MainActivity) {
     /** The app's light or dark pick, told to the site page already open (the site repaints on its own storage event). */
     fun look(mode: String) = view.evaluateJavascript("try{localStorage.setItem('xzm.appearance.v2','$mode');window.dispatchEvent(new StorageEvent('storage',{key:'xzm.appearance.v2'}))}catch(e){}", null)
 
-    private fun isSite(uri: Uri) = uri.scheme == "https" && (uri.host == "xzmteam.com" || uri.host?.endsWith(".xzmteam.com") == true)
+    private fun isSite(uri: Uri) = uri.scheme == "https" && ownHost(uri.host)
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

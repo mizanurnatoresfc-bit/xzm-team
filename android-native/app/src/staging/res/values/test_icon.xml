@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- XZM TEST: an orange ground, so it never passes for XZM TEAM on a phone. -->
+    <color name="test_icon_ground">#E8590C</color>
+</resources>

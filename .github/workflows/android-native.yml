@@ -45,7 +45,7 @@ jobs:
         run: |
           export XZM_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           echo "XZM_VERSION_CODE=$XZM_VERSION_CODE" >> "$GITHUB_ENV"
-          gradle assembleRelease --no-daemon --stacktrace
+          gradle assembleRelease assembleStaging --no-daemon --stacktrace
 
       - name: Sign with the existing key
         env:
@@ -78,6 +78,15 @@ jobs:
           grep -F "package: name='com.xzmteam.erp' versionCode='$XZM_VERSION_CODE'" "$RUNNER_TEMP/badging.txt"
           ls -l "$apk"
           sha256sum "$apk"
+          # XZM TEST (com.xzmteam.erp.test, the staging site only): signed with the same key, checked the same way.
+          "$build_tools/zipalign" -P 16 -f 4 app/build/outputs/apk/staging/app-staging-unsigned.apk "$RUNNER_TEMP/xzm-test-aligned.apk"
+          test_apk="$GITHUB_WORKSPACE/XZM-TEST.apk"
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$test_apk" "$RUNNER_TEMP/xzm-test-aligned.apk"
+          "$build_tools/aapt" dump badging "$test_apk" > "$RUNNER_TEMP/badging-test.txt"
+          grep -F "package: name='com.xzmteam.erp.test' versionCode='$XZM_VERSION_CODE'" "$RUNNER_TEMP/badging-test.txt"
+          grep -F "application-label:'XZM TEST'" "$RUNNER_TEMP/badging-test.txt"
+          sha256sum "$test_apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -95,8 +104,8 @@ jobs:
         run: |
           rm -rf out && mkdir out && cd out
           git init -q -b native-apk
-          cp "$GITHUB_WORKSPACE/XZM-TEAM.apk" .
+          cp "$GITHUB_WORKSPACE/XZM-TEAM.apk" "$GITHUB_WORKSPACE/XZM-TEST.apk" .
           printf '{"build":%s,"version":"2.0.%s","sha256":"%s","commit":"%s"}\n' "$XZM_VERSION_CODE" "$XZM_VERSION_CODE" "$(sha256sum XZM-TEAM.apk | cut -d' ' -f1)" "$GITHUB_SHA" > apk.json
-          git add XZM-TEAM.apk apk.json
+          git add XZM-TEAM.apk XZM-TEST.apk apk.json
           git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Native APK build $XZM_VERSION_CODE"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" native-apk

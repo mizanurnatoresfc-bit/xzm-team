@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
     private fun pageOf(intent: Intent): String? {
         intent.getStringExtra("open")?.let { return it }
         val u = intent.data ?: return null
-        if (intent.action != Intent.ACTION_VIEW || u.scheme != "https" || (u.host != "xzmteam.com" && u.host?.endsWith(".xzmteam.com") != true)) return null
+        if (intent.action != Intent.ACTION_VIEW || u.scheme != "https" || !ownHost(u.host)) return null
         return (u.encodedPath ?: "/").ifEmpty { "/" } + (u.encodedQuery?.let { "?$it" } ?: "")
     }
 

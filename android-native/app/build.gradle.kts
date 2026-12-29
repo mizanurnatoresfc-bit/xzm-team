@@ -18,6 +18,8 @@ android {
         versionCode = buildNumber
         versionName = "2.0.$buildNumber"
         buildConfigField("String", "SITE", "\"https://xzmteam.com\"")
+        resValue("string", "app_name", "XZM TEAM")
+        manifestPlaceholders["siteHost"] = "xzmteam.com"
         resourceConfigurations += listOf("bn", "en")
     }
 
@@ -27,6 +29,17 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Signed afterwards by the workflow with the existing key (apksigner), never here.
+        }
+        // "XZM TEST": the same app for the staging site test.xzmteam.com only, beside the real one on a phone (own package, own sign-ins,
+        // own updates from the staging site); owner, 29 Dec 2026. It takes no xzmteam.com links and never replaces XZM TEAM.
+        create("staging") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            buildConfigField("String", "SITE", "\"https://test.xzmteam.com\"")
+            resValue("string", "app_name", "XZM TEST")
+            manifestPlaceholders["siteHost"] = "test.xzmteam.com"
+            matchingFallbacks += listOf("release")
         }
     }
     compileOptions {
