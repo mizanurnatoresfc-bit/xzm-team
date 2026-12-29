@@ -747,9 +747,12 @@ private fun HomeHero(user: JSONObject?) {
     val place = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() } ?: user?.optJSONObject("zone")?.optString("name")?.takeIf { it.isNotBlank() }?.let { "$it জোন" }
     Box(Modifier.fillMaxWidth().aspectRatio(1080f / 690f)) {
         RoadWorld(Modifier.fillMaxSize())
-        Column(Modifier.fillMaxWidth(0.44f).padding(start = 16.dp, top = 14.dp)) {
-            Text(user?.optString("name").orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lk.ink, maxLines = 1, lineHeight = 24.sp)
-            Text(listOfNotNull(user?.optString("role_label")?.takeIf { it.isNotBlank() }, place).joinToString(" · "), fontSize = 14.sp, color = lk.muted, maxLines = 2, lineHeight = 18.sp)
+        // Kept to the empty sky left of the hub's roof: one line each, cut short rather than running into the picture.
+        Column(Modifier.fillMaxWidth(0.40f).padding(start = 16.dp, top = 14.dp)) {
+            val cut = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            Text(user?.optString("name").orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lk.ink, maxLines = 1, overflow = cut, lineHeight = 24.sp)
+            user?.optString("role_label")?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 14.sp, color = lk.muted, maxLines = 1, overflow = cut, lineHeight = 18.sp) }
+            place?.let { Text(it, fontSize = 13.sp, color = lk.on, fontWeight = FontWeight.Medium, maxLines = 1, overflow = cut, lineHeight = 17.sp) }
         }
         Text(bnToday(), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp).background(lk.deep, RoundedCornerShape(12.dp)).padding(horizontal = 11.dp, vertical = 5.dp),
             color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -786,9 +789,9 @@ private fun ManagerDay(d: JSONObject, onOpen: (String) -> Unit) {
     val sent = !d.isNull("sent_at") && d.optString("sent_at").isNotBlank()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val m = Modifier.weight(1f).fillMaxHeight()
-        CountTaka(sums.optDouble("income")) { LiveFigure(it, "আজ রিপোর্টে এসেছে", m.rise(0), lk.on) }
-        CountTaka(sums.optDouble("bank")) { LiveFigure(it, "ব্যাংকে যাবে", m.rise(1), lk.ink) }
-        LiveFigure(bn("${stops.count { it.optBoolean("done") }}/${stops.size}"), "আজকের হিসাবের ধাপ হয়েছে", m.rise(2), if (sent) lk.on else lk.warn)
+        // Two figures, room enough for lakh: what goes to the bank today, and how far the day's account has come.
+        CountTaka(sums.optDouble("bank")) { LiveFigure(it, "আজ ব্যাংকে যাবে", Modifier.weight(1.5f).fillMaxHeight().rise(0), lk.on) }
+        LiveFigure(bn("${stops.count { it.optBoolean("done") }}/${stops.size}"), "হিসাবের ধাপ হয়েছে", m.rise(1), if (sent) lk.on else lk.warn)
     }
     Box13(Modifier.rise(3)) {
         Column(Modifier.padding(vertical = 6.dp)) {
