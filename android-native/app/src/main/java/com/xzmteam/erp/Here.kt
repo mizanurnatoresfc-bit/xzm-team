@@ -162,7 +162,7 @@ fun HereScreen(host: MainActivity, token: String, owner: Boolean, onSite: (Strin
                                 }
                                 val choices = t.optJSONArray("choices")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
                                 val reasons = t.optJSONObject("reasons")
-                                choices.take(1).forEach { c -> Pick(c.optString("text"), true) { answer(c.optString("choice")) } }
+                                choices.take(1).forEach { c -> Pick(c.optString("text"), false) { answer(c.optString("choice")) } }   // all alike: no answer is pushed
                                 reasons?.let { r -> Pick(r.optString("text"), false) { why = !why } }
                                 if (why) reasons?.optJSONArray("list")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }?.forEach { c ->
                                     Pick("কারণ: " + c.optString("text"), false, Modifier.padding(start = 14.dp)) { answer(c.optString("choice")) }
