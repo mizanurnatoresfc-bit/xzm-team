@@ -128,10 +128,10 @@ fun XzmApp(host: MainActivity) {
             if (token != null) scope.launch { Instant.forget(host, token); Api.logout(token) }
         }
 
+        // A site page's link to a place the app draws itself opens that screen (handover.md 6).
+        SideEffect { host.site.onNative = { url -> nativeFor(url, user)?.let { host.site.forget(); screen = it; true } ?: false } }
         // A tapped notification opens its page.
         LaunchedEffect(host.openUrl) {
-            // A site page's link to a place the app draws itself opens that screen (handover.md 6).
-            SideEffect { host.site.onNative = { url -> nativeFor(url, user)?.let { host.site.forget(); screen = it; true } ?: false } }
             host.openUrl?.let { url -> host.site.forget(); screen = nativeFor(url, user) ?: Screen.Site(url, if (session.token != null) Screen.Home else Screen.Login); host.openUrl = null }
         }
         // Signing out on the site's own page signs the app out too.
