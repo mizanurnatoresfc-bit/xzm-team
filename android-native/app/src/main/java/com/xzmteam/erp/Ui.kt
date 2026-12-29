@@ -670,7 +670,7 @@ private fun RoadWorld(modifier: Modifier) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = maxWidth
             val gh = w * (669f / 1080f)
-            val top = maxHeight - gh
+            val top = maxHeight - gh * 0.92f  // the picture's foot below the grass's tip is empty: let it hang off
             Image(painterResource(R.drawable.m_road), null, Modifier.fillMaxWidth().height(gh).offset(y = top), contentScale = ContentScale.FillBounds)
             // The middle of each lane, in the picture's pixels (1080 by 669): the van's lane by the hub, the bike's nearer to us.
             @Composable fun drive(pic: Int, at: Float, from: Pair<Float, Float>, size: Float) {
@@ -715,7 +715,7 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
     val left = all.sumOf { it.optDouble("due") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // The sky above the picture holds who this is (left, where the picture is empty) and the day (right).
-        Box(Modifier.fillMaxWidth().aspectRatio(1080f / 735f)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1080f / 690f)) {
             RoadWorld(Modifier.fillMaxSize())
             Column(Modifier.fillMaxWidth(0.44f).padding(start = 16.dp, top = 14.dp)) {
                 Text(user?.optString("name").orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lk.ink, maxLines = 1, lineHeight = 24.sp)
@@ -745,7 +745,7 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
                     Column(Modifier.padding(vertical = 6.dp)) {
                         Text("আপনার অপেক্ষায়", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = lk.ink)
                         if (waits.isEmpty()) Text("সব হাব আজ জমা দিয়েছে, আর জমা দেওয়া সব টাকা ব্যাংকে গেছে।", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = lk.on)
-                        waits.take(6).forEach { h ->
+                        waits.take(3).forEach { h ->
                             HorizontalDivider(color = lk.line)
                             Row(Modifier.fillMaxWidth().clickable { onOpen("/day-sheet?hub=${h.getInt("id")}") }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Pic(R.drawable.b_hub, 34)
@@ -757,7 +757,13 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
                                 Text("›", fontSize = 22.sp, color = lk.muted)
                             }
                         }
-                        if (waits.size > 6) TextButton(onClick = { onOpen("day") }) { Text("আরও ${bn("${waits.size - 6}")}টা হাব দেখুন", color = lk.on) }
+                        if (waits.size > 3) {
+                            HorizontalDivider(color = lk.line)
+                            Row(Modifier.fillMaxWidth().clickable { onOpen("day") }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("আরও ${bn("${waits.size - 3}")}টা হাব বাকি, সব দেখুন", Modifier.weight(1f), color = lk.on, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text("›", fontSize = 22.sp, color = lk.on)
+                            }
+                        }
                     }
                 }
             }
@@ -769,11 +775,17 @@ private fun OwnerHome(user: JSONObject?, update: Update?, day: JSONObject?, onOp
                 if (perms.any { it in setOf("demands.request", "demands.manage", "candidates.create") }) add(TileItem("লোক চাই", R.drawable.o_megaphone) { onOpen("people:demands") })
                 if ("requisitions.create" in perms || "requisitions.manage" in perms) add(TileItem("রিকুইজিশন", R.drawable.o_upload) { onOpen("/requisitions") })
                 if ("vehicles.manage" in perms) add(TileItem("গাড়ি", R.drawable.v_auto) { onOpen("/autos") })
-                add(TileItem("রং: ${Appearance.label}", R.drawable.o_gear) { onLook() })
-                add(TileItem("পাসওয়ার্ড", R.drawable.o_shield, onClick = onPassword))
-                add(TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut))
             }
             Tiles("আপনার কাজ", places)
+            // The settings at the foot, small: colour, password, sign out; then the version and its check.
+            Box13 {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    listOf("রং: ${Appearance.label}" to onLook, "পাসওয়ার্ড" to onPassword, "লগআউট" to onSignOut).forEachIndexed { i, (t, go) ->
+                        if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(lk.line))
+                        Text(t, Modifier.weight(1f).clickable(onClick = go).padding(vertical = 13.dp), color = if (i == 2) lk.bad else lk.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                    }
+                }
+            }
             Box13(onClick = onLookUpdate) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME} · আপডেট খুঁজুন", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
