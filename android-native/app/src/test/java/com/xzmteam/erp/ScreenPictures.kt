@@ -1,7 +1,9 @@
 package com.xzmteam.erp
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import android.graphics.Canvas
@@ -51,7 +53,7 @@ class ScreenPictures {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             SiteTheme(dark = dark) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     Column(Modifier.weight(1f)) { HomeScreen(u, null, {}, {}, {}, {}) }
                     BottomBar(Screen.Home, u) {}
                 }
