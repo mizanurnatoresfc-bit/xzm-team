@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -104,9 +105,23 @@ fun XzmApp(host: MainActivity) {
         val scope = rememberCoroutineScope()
         // A new version, downloaded inside the app (percent while it comes, -1 when it failed).
         var getting by remember { mutableStateOf<Int?>(null) }
+        // "আপডেট খুঁজুন" on the home: says what it found, or why it found nothing (owner, 29 Dec: "আপডেট হয় না").
+        var lookSays by remember { mutableStateOf<String?>(null) }
+        fun lookNow(quiet: Boolean = false) {
+            if (!quiet) lookSays = "খুঁজছি…"
+            scope.launch {
+                val (u, why) = Api.look(test = user?.optString("role") == "super_admin" || session.user?.optString("role") == "super_admin")
+                if (u != null) update = u
+                if (!quiet) lookSays = when {
+                    u?.newer == true -> { updateSeen = false; "নতুন সংস্করণ ${u.version} পাওয়া গেছে, নিচে চাপ দিয়ে বসান।" }
+                    why != null -> why
+                    else -> "এটাই সবচেয়ে নতুন সংস্করণ।"
+                }
+            }
+        }
         fun getUpdate(u: Update) {
             if (getting != null && getting!! >= 0) return
-            if (!Installer.mayInstall(host)) { Installer.askPermission(host); return }
+            if (!Installer.mayInstall(host)) { getting = -2; Installer.askPermission(host); return }
             getting = 0
             scope.launch {
                 val apk = Installer.download(host, u) { p -> getting = p }
@@ -131,6 +146,7 @@ fun XzmApp(host: MainActivity) {
         // The person's picture on the green bar, and the day's money on the home for whoever does the accounts (read again on each visit home).
         SideEffect { Me.face = Me.of(user?.optString("role")) }
         var homeDay by remember { mutableStateOf<JSONObject?>(null) }
+        LaunchedEffect(screen is Screen.Home) { if (screen is Screen.Home && session.token != null) lookNow(quiet = true) }
         LaunchedEffect(user, screen is Screen.Home) {
             val t = session.token
             if (screen is Screen.Home && t != null && "day_sheet.manage" in perms(user)) homeDay = runCatching { Api.day(t, null, null) }.getOrNull() ?: homeDay
@@ -205,6 +221,7 @@ fun XzmApp(host: MainActivity) {
                             onSignOut = ::signOut,
                             onUpdate = { getUpdate(it) },
                             onLook = { Appearance.next(host); host.site.look(Appearance.now) },
+                            onLookUpdate = { lookNow() }, lookSays = lookSays,
                             day = homeDay,
                         ) }
                         is Screen.Site -> SiteScreen(host, s.path, onHome = {
@@ -249,7 +266,8 @@ fun XzmApp(host: MainActivity) {
                         val g = getting
                         val say = when {
                             g == null -> "নতুন সংস্করণ ${u.version}${if (u.test) " (পরীক্ষার)" else ""} এসেছে। চাপ দিয়ে বসান।"
-                            g < 0 -> "নামানো যায়নি। নেট দেখে আবার চাপুন।"
+                            g == -2 -> "ফোনের সেটিংসে \"এই উৎস থেকে অ্যাপ বসানো\" চালু করে ফিরে এসে আবার চাপুন।"
+                            g < 0 -> "নামানো যায়নি। নেট দেখে আবার চাপুন, না হলে ব্রাউজারে xzmteam.com/download থেকে নামান।"
                             else -> "নামছে… $g%"
                         }
                         Text(say, Modifier.weight(1f), color = LocalLk.current.warn, fontWeight = FontWeight.Medium)
@@ -393,7 +411,7 @@ private fun PasswordScreen(forced: Boolean, current: String, token: String, onDo
 }
 
 @Composable
-internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit, onLook: () -> Unit = {}, day: JSONObject? = null) {
+internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit, onUpdate: (Update) -> Unit, onLook: () -> Unit = {}, day: JSONObject? = null, onLookUpdate: () -> Unit = {}, lookSays: String? = null) {
     val lk = LocalLk.current
     val perms = perms(user)
     val hub = user?.optJSONObject("hub")?.optString("name")?.takeIf { it.isNotBlank() }
@@ -475,7 +493,13 @@ internal fun HomeScreen(user: JSONObject?, update: Update?, onOpen: (String) -> 
                 TileItem("পাসওয়ার্ড বদলান", R.drawable.o_shield, onClick = onPassword),
                 TileItem("লগআউট", R.drawable.o_gate, onClick = onSignOut),
             ))
-            Text("XZM TEAM ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth(), fontSize = 12.sp, color = lk.muted, textAlign = TextAlign.Center)
+            // The installed version, and a look for an update that says what it found.
+            Box13(onClick = onLookUpdate) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME} · আপডেট খুঁজুন", fontSize = 14.sp, color = lk.on, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    lookSays?.let { Text(it, fontSize = 13.sp, color = lk.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+                }
+            }
         }
     }
 }

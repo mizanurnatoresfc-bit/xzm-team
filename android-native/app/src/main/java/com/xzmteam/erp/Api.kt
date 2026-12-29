@@ -178,6 +178,23 @@ object Api {
 
     /** The newest APK on the site, and the oldest app the site still serves. Null when the net is down. */
     /** The newest version for this person: the staff one (get-app), and for the owner also the test one. */
+    /** A look for an update that says why it found none: no net, the hosting's check page in place of the file, or already the newest. */
+    suspend fun look(test: Boolean): Pair<Update?, String?> = withContext(Dispatchers.IO) {
+        if (BuildConfig.TEST_APP) return@withContext null to "XZM TEST নিজে আপডেট নেয় না: নতুন XZM TEST ফাইল বসাতে হয়।"
+        var why: String? = null
+        val found = listOfNotNull("/download/apk.json", if (test) "/download/apk-test.json" else null).mapNotNull { path ->
+            try {
+                val body = http.newCall(Request.Builder().url("$site$path?t=${System.currentTimeMillis() / 60000}").header("User-Agent", agent).header("Cache-Control", "no-cache").build()).execute()
+                    .use { r -> if (!r.isSuccessful) { why = "সাইট উত্তর দেয়নি (কোড ${r.code})। একটু পরে আবার চাপুন।"; null } else r.body?.string() }
+                    ?: return@mapNotNull null
+                if (body.trimStart().startsWith("<")) { why = "হোস্টিং-এর নিরাপত্তা পাতা ফাইলটা আটকে দিয়েছে। একটু পরে আবার চাপুন, না হলে ব্রাউজার থেকে নামান।"; return@mapNotNull null }
+                val apk = JSONObject(body)
+                Update(apk.optInt("build"), apk.optString("version"), site + apk.optString("url", "/download/XZM-TEAM.apk"), 0, apk.optString("sha256"), path.contains("test"))
+            } catch (e: java.io.IOException) { why = "নেট নেই বা সাইটে পৌঁছানো যায়নি।"; null } catch (e: Exception) { why = "আপডেটের ফাইল পড়া যায়নি।"; null }
+        }.maxByOrNull { it.build }
+        found to (if (found == null) why ?: "আপডেটের খবর পাওয়া যায়নি।" else null)
+    }
+
     suspend fun update(test: Boolean = false): Update? = withContext(Dispatchers.IO) {
         if (BuildConfig.TEST_APP) return@withContext null   // XZM TEST: the site's APKs are XZM TEAM's; it is replaced only by a new XZM TEST file
         val health = runCatching { call("GET", "/health") }.getOrNull()
