@@ -42,26 +42,31 @@ class MainActivity : ComponentActivity() {
 
     private var filesBack: ValueCallback<Array<Uri>>? = null
     private var photo: File? = null
-    private var afterPermission: ((Map<String, Boolean>) -> Unit)? = null
+
+    /** Android asks one thing at a time: a second question while the first is on the screen is refused unseen. So the others wait their turn. */
+    private val questions: Turns<Array<String>, Map<String, Boolean>> = Turns { permissions.launch(it) }
 
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val back = filesBack ?: return@registerForActivityResult
         filesBack = null
-        val picked = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-            ?: result.data?.clipData?.let { clip -> Array(clip.itemCount) { clip.getItemAt(it).uri } }
+        // Several pictures at once stand in clipData; some galleries put the first one in data too, and then only that one would be sent.
+        val several = result.data?.clipData?.takeIf { result.resultCode == RESULT_OK && (it.itemCount > 1 || result.data?.data == null) }?.let { clip -> (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } }
+        val picked = several?.ifEmpty { null } ?: WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)?.toList()
         val shot = photo?.takeIf { result.resultCode == RESULT_OK && it.length() > 0 }
-        back.onReceiveValue(
-            when {
-                !picked.isNullOrEmpty() -> picked
-                shot != null -> arrayOf(shrink(shot))
-                else -> null
+        lifecycleScope.launch {   // not on the screen's own thread: a big picture takes a second or two on a cheap phone
+            val files = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                when {
+                    !picked.isNullOrEmpty() -> picked.map { runCatching { Photos.light(this@MainActivity, it) }.getOrNull() ?: it }
+                    shot != null -> listOf(shrink(shot))
+                    else -> null
+                }
             }
-        )
+            back.onReceiveValue(files?.toTypedArray())
+        }
     }
 
-    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        afterPermission?.invoke(granted)
-        afterPermission = null
+    private val permissions: androidx.activity.result.ActivityResultLauncher<Array<String>> = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        questions.answered(granted)
     }
 
     /** The first page has shown (the start screen stays until then, at most 3 seconds). */
@@ -210,7 +215,7 @@ class MainActivity : ComponentActivity() {
 
     /** Opened again with the token of last time: still good? */
     private suspend fun refresh(token: String) {
-        val me = runCatching { Api.me(token) }.getOrElse { e -> if ((e as? ApiError)?.status == 401) signedOut(); return }
+        val me = runCatching { Api.me(token) }.getOrElse { e -> if ((e as? ApiError)?.status == 401 && session.token == token) signedOut(); return }   // the page may have linked a new one in the meantime
         session.saveUser(me.optJSONObject("data") ?: me)
         working(token)
     }
@@ -300,8 +305,7 @@ class MainActivity : ComponentActivity() {
     private fun agreeTrack(yes: Boolean) {
         getSharedPreferences("track", MODE_PRIVATE).edit().putBoolean("yes", yes).putBoolean("asked", true).apply()
         if (yes) {
-            afterPermission = { startTrack(); askNotifications() }
-            permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            questions.ask(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) { startTrack(); askNotifications() }
         }
     }
 
@@ -401,8 +405,7 @@ class MainActivity : ComponentActivity() {
     /** Android 13 and later ask once whether the app may show notifications. */
     fun askNotifications() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) {
-            afterPermission = { }
-            permissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            questions.ask(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { }
         }
     }
 
@@ -479,11 +482,14 @@ class MainActivity : ComponentActivity() {
 
     private fun has(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
+    private var askedExact = false
+
     fun askLocation(done: (Boolean) -> Unit) {
         val wanted = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (wanted.any(::has)) return done(true)
-        afterPermission = { g -> done(g.values.any { it }) }
-        permissions.launch(wanted)
+        // "Approximate" only (Android 12 and later): 2 km wide and without the Wi-Fi's name, so attendance at the hub can not be told. Asked once more for the exact one.
+        if (has(Manifest.permission.ACCESS_FINE_LOCATION) || (askedExact && wanted.any(::has))) return done(true)
+        if (wanted.any(::has)) askedExact = true
+        questions.ask(wanted) { done(wanted.any(::has)) }
     }
 
     /** A photo or a file for the site's own upload box: the camera, the gallery or the phone's files. */
@@ -492,8 +498,7 @@ class MainActivity : ComponentActivity() {
         filesBack = callback
         val images = params.acceptTypes.all { it.isBlank() || it.startsWith("image") }
         if (images && !has(Manifest.permission.CAMERA)) {
-            afterPermission = { openChooser(params, camera = it[Manifest.permission.CAMERA] == true) }
-            permissions.launch(arrayOf(Manifest.permission.CAMERA))
+            questions.ask(arrayOf(Manifest.permission.CAMERA)) { openChooser(params, camera = has(Manifest.permission.CAMERA)) }
         } else {
             openChooser(params, camera = images)
         }

@@ -30,6 +30,7 @@ object Installer {
         why = null
         val dir = File(c.cacheDir, "update").apply { mkdirs(); listFiles()?.filter { !it.name.endsWith("-${u.build}.part") }?.forEach { it.delete() } }
         val part = File(dir, "XZM-TEAM-${u.build}.part")
+        if (u.sha256.isEmpty()) part.delete()   // nothing to check it by: half of an older file is never gone on with
         val client = Api.http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
         var passed = false
         repeat(4) { attempt ->

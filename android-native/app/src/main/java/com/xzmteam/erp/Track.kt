@@ -35,7 +35,8 @@ object Track {
             lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
             else -> return null
         }
-        val fresh = withTimeoutOrNull(30_000) {
+        // Some makers' phones refuse with an error when only the approximate location is allowed: no location then, not a crash of the app.
+        val fresh = runCatching { withTimeoutOrNull(30_000) {
             suspendCancellableCoroutine { c: CancellableContinuation<Location?> ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     lm.getCurrentLocation(provider, null, context.mainExecutor) { if (c.isActive) c.resume(it) }
@@ -50,7 +51,7 @@ object Track {
                     c.invokeOnCancellation { lm.removeUpdates(listener) }
                 }
             }
-        }
+        } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; null }
         return fresh ?: runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
     }
 

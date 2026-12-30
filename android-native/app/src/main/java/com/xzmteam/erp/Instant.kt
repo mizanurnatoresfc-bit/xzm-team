@@ -55,15 +55,20 @@ object Instant {
         prefs(c).edit().putString("options", o.toString()).apply()
         if (!init(c, o)) return
         val phone = runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull() ?: return
-        if (prefs(c).getString("sent", null) == "$phone:$token") return
+        val p = prefs(c)
+        // Said again once a week: the site forgets a phone that Google once said was gone.
+        if (p.getString("sent", null) == "$phone:$token" && System.currentTimeMillis() - p.getLong("sent_at", 0) < 7 * 86_400_000L) return
         runCatching { Api.send("POST", "/push-token", token, mapOf("token" to phone)) }.onSuccess {
-            prefs(c).edit().putString("sent", "$phone:$token").apply()
+            p.edit().putString("sent", "$phone:$token").putLong("sent_at", System.currentTimeMillis()).apply()
         }
     }
 
+    /** The phone's own part of "phone:token". Google's has a colon in itself, the site's token has none. */
+    fun sentPhone(sent: String?): String? = sent?.substringBeforeLast(':')
+
     /** At sign-out: the site stops telling this phone. */
     suspend fun forget(c: Context, token: String) {
-        val phone = prefs(c).getString("sent", null)?.substringBefore(':')
+        val phone = sentPhone(prefs(c).getString("sent", null))
         prefs(c).edit().remove("sent").apply()
         if (phone != null) runCatching { Api.send("DELETE", "/push-token", token, mapOf("token" to phone)) }
     }

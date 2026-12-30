@@ -69,7 +69,9 @@ class NoticeWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val token = Session(applicationContext).token ?: return Result.success()
         Api.init(applicationContext)
-        runCatching { Notices.check(applicationContext, token) }
-        return Result.success()
+        val e = runCatching { Notices.check(applicationContext, token) }.exceptionOrNull() ?: return Result.success()
+        // No net or a busy server: tried again soon, so a notice that Firebase announced does not wait for the next quarter of an hour. A refusal is final.
+        val status = (e as? ApiError)?.status ?: return Result.success()
+        return if ((status == 0 || status >= 500) && runAttemptCount < 4) Result.retry() else Result.success()
     }
 }
