@@ -1,0 +1,46 @@
+name: Owner key backup
+# Once, at the owner's request: the app's signing key and its passwords as one file locked with the owner's own password
+# (secret OWNER_BACKUP_PASSWORD), so a copy is outside GitHub. Nothing of it is printed. The branch and the file are deleted afterwards.
+on:
+  push:
+    branches: [claude/owner-key-backup]
+permissions: {}
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Lock the key with the owner's password
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          OWNER: ${{ secrets.OWNER_BACKUP_PASSWORD }}
+          LIVE_SIGNER: ea70ca59df796db6071005c55024abe8752b86164faa6acd2abc2168f17b895b   # public: the certificate of the published app
+        run: |
+          set -euo pipefail; umask 077
+          stop() { echo "::error::$1"; exit 1; }
+          for s in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do [ -n "${!s}" ] || stop "Missing: $s"; done
+          [ -n "$OWNER" ] || stop "NO_PASSWORD: the secret OWNER_BACKUP_PASSWORD is not there"
+          [ "${#OWNER}" -ge 20 ] && [ "$(printf '%s' "$OWNER" | fold -w1 | sort -u | wc -l)" -ge 8 ] || stop "WEAK_PASSWORD: OWNER_BACKUP_PASSWORD needs 20 or more characters, not the same few again and again"
+          [ "$OWNER" != "$KEYSTORE_PASSWORD" ] && [ "$OWNER" != "$KEY_PASSWORD" ] || stop "SAME_PASSWORD: take a password that is used nowhere else"
+          in=$(mktemp -d); out="$RUNNER_TEMP/locked"; mkdir -p "$out"; trap 'rm -rf "$in"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$in/xzm-team.jks"
+          # The key is the published app's, and both passwords open it: a made-up file is signed with it and checked.
+          echo test > "$in/t.txt"; (cd "$in" && jar cf t.jar t.txt && rm t.txt)
+          jarsigner -keystore "$in/xzm-team.jks" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD "$in/t.jar" "$KEY_ALIAS" > /dev/null 2>&1 || stop "The passwords do not open the key"
+          got=$(keytool -exportcert -keystore "$in/xzm-team.jks" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" 2>/dev/null | sha256sum | cut -d' ' -f1); rm "$in/t.jar"
+          [ "$got" = "$LIVE_SIGNER" ] || stop "This is not the key of the published app"
+          printf 'XZM TEAM Android signing key (com.xzmteam.erp)\r\n\r\nFile: xzm-team.jks\r\nKey alias: %s\r\nKeystore password: %s\r\nKey password: %s\r\nCertificate SHA-256: %s\r\n' "$KEY_ALIAS" "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$got" > "$in/passwords.txt"
+          (cd "$in" && 7z a -t7z -mhe=on -p"$OWNER" "$out/xzm-team-key-backup.7z" xzm-team.jks passwords.txt) > /dev/null 2>&1 || stop "Locking failed"
+          back=$(mktemp -d); 7z x -p"$OWNER" -o"$back" "$out/xzm-team-key-backup.7z" > /dev/null 2>&1 || stop "The locked file does not open"
+          cmp -s "$in/xzm-team.jks" "$back/xzm-team.jks" && cmp -s "$in/passwords.txt" "$back/passwords.txt" || stop "The locked file is not the same inside"; rm -rf "$back"
+          if 7z t -pwrong "$out/xzm-team-key-backup.7z" > /dev/null 2>&1; then stop "It opens with a wrong password"; fi
+          echo "LOCKED: the published app's key, both passwords work, the file opens with the owner's password and with no other"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xzm-team-key-backup
+          path: ${{ runner.temp }}/locked/xzm-team-key-backup.7z
+          retention-days: 1
+          if-no-files-found: error
