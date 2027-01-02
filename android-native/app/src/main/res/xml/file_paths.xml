@@ -3,4 +3,6 @@
     <cache-path name="camera" path="camera/" />
     <cache-path name="share" path="share/" />
     <cache-path name="update" path="update/" />
+    <!-- Android 9 and older: what the site gave to keep, opened from the app -->
+    <external-files-path name="saved" path="Download/" />
 </paths>

@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
-import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -24,8 +23,9 @@ import android.widget.Toast
 private const val HELPER = """(function(){if(window.__xzm||!window.XzmApp)return;window.__xzm=1;
 try{var K='xzm.appearance.v2';localStorage.setItem(K,XzmApp.look());var si=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){si.apply(this,arguments);if(this===localStorage&&k===K)try{XzmApp.setLook(String(v))}catch(e){}}}catch(e){}
 function b64(b){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'')};r.onerror=no;r.readAsDataURL(b)})}
-navigator.canShare=function(){return true};
-navigator.share=function(d){d=d||{};var fs=Array.prototype.slice.call(d.files||[]);return Promise.all(fs.map(function(f){return b64(f).then(function(x){return{name:f.name||'picture.png',type:f.type||'image/png',data:x}})})).then(function(files){XzmApp.share(JSON.stringify({text:d.text||'',title:d.title||'',url:d.url||'',files:files}))})};
+var sn=0,sw={};navigator.canShare=function(){return true};
+navigator.share=function(d){d=d||{};var fs=Array.prototype.slice.call(d.files||[]);return Promise.all(fs.map(function(f){return b64(f).then(function(x){return{name:f.name||'picture.png',type:f.type||'image/png',data:x}})})).then(function(files){return new Promise(function(ok,no){var id=String(++sn);sw[id]=[ok,no];XzmApp.share(id,JSON.stringify({text:d.text||'',title:d.title||'',url:d.url||'',files:files}))})})};
+window.__xzmShared=function(id,how){var w=sw[id];if(!w)return;delete sw[id];if(how==='done')w[0]();else w[1](new DOMException(how,how==='cancel'?'AbortError':'NotAllowedError'))};
 document.addEventListener('submit',function(e){var f=e.target;if(f&&f.action&&/\/logout(\?|$)/.test(f.action))XzmApp.out()},true);
 document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;if(!a)return;var h=a.href||'';if(h.indexOf('blob:')!==0&&h.indexOf('data:')!==0)return;e.preventDefault();fetch(h).then(function(r){return r.blob()}).then(function(b){return b64(b).then(function(x){XzmApp.save(a.getAttribute('download')||'file',b.type||'application/octet-stream',x)})})},true);
 })();"""
@@ -82,8 +82,8 @@ class SitePage(private val host: MainActivity) {
         settings.mediaPlaybackRequiresUserGesture = true
         settings.allowFileAccess = false
         settings.userAgentString = settings.userAgentString + " XZMTeamApp/" + BuildConfig.VERSION_NAME   // the site gives the app its token by this mark
-        settings.setSupportZoom(false)
-        settings.builtInZoomControls = false
+        settings.setSupportZoom(true)   // two fingers: small print and papers can be read
+        settings.builtInZoomControls = true
         settings.displayZoomControls = false
         overScrollMode = android.view.View.OVER_SCROLL_NEVER   // the site pulls down to refresh itself
         isHapticFeedbackEnabled = true
@@ -98,6 +98,12 @@ class SitePage(private val host: MainActivity) {
         webChromeClient = Chrome()
         setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
     }
+
+    /** The page now asked for is the new beginning: what was before it is not behind it any more (the phone's back, MainActivity.back). */
+    private var fresh = false
+    /** Not while a new beginning is still on its way: a quick second back would lead to the page just left. */
+    fun canGoBack() = !fresh && view.canGoBack()
+    fun start(page: String) { fresh = true; open(page) }
 
     /** A page of the site, by its path or its whole address; anything else opens the home (a notification or another app may ask for anything). */
     fun open(page: String) {
@@ -122,6 +128,9 @@ class SitePage(private val host: MainActivity) {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { ours = Links.isSite(url); onState(true, false) }
+        /** The new page stands: what was before it goes now, not when its last picture has come (a slow net). */
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { if (fresh) view.post { fresh = false; view.clearHistory() } }
+
         override fun onPageFinished(view: WebView, url: String?) {
             CookieManager.getInstance().flush()
             if (url != null && Links.isSite(url)) { view.evaluateJavascript(HELPER, null); view.evaluateJavascript(FEEL, null); host.keepPage(url) }   // older WebViews: after the page
@@ -159,7 +168,23 @@ class SitePage(private val host: MainActivity) {
         private fun page(go: () -> Unit) = host.runOnUiThread { if (Links.isSite(view.url)) go() }
 
         @android.webkit.JavascriptInterface
-        fun share(json: String) = page { host.shareFiles(json) }
+        fun share(id: String, json: String) = page { host.shareFiles(id, json) }
+
+        /** What the page holds while the camera or the gallery is open ("" : nothing any more). See [Held]. */
+        @android.webkit.JavascriptInterface
+        fun hold(json: String) { if (ours) host.held.keep(json) }
+
+        /** What this page held when Android closed the app behind the camera, once. */
+        @android.webkit.JavascriptInterface
+        fun held(page: String): String = if (ours) host.held.give(page) else ""
+
+        /** The picture taken meanwhile: [{name, type, data}], once. "[]" while it is not ready; the app calls xzmPhoto() then. */
+        @android.webkit.JavascriptInterface
+        fun heldPhoto(): String = if (ours) host.heldPhoto() else "[]"
+
+        /** The day's accounts as the page shows them, to read without a net ("" : none). */
+        @android.webkit.JavascriptInterface
+        fun keepDay(json: String) { if (ours) LastDay.keep(host, json) }
 
         /** A short tap buzz, the phone's own (it follows the phone's touch-vibration setting). */
         @android.webkit.JavascriptInterface
@@ -212,7 +237,7 @@ class SitePage(private val host: MainActivity) {
             host.installFrom(url)
             return
         }
-        val name = URLUtil.guessFileName(url, disposition, mime)
+        val name = FileNames.of(disposition, url, android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime?.substringBefore(';')?.trim()))
         val req = DownloadManager.Request(uri)
             .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
             .addRequestHeader("User-Agent", agent)
@@ -224,7 +249,7 @@ class SitePage(private val host: MainActivity) {
                 if (android.os.Build.VERSION.SDK_INT >= 29) setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
                 else setDestinationInExternalFilesDir(host, Environment.DIRECTORY_DOWNLOADS, name)
             }
-        (host.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-        Toast.makeText(host, "নামানো হচ্ছে: $name", Toast.LENGTH_SHORT).show()
+        runCatching { (host.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req) }
+            .onSuccess { host.downloading(it, name) }.onFailure { host.say("নামানো যায়নি: $name। আবার চেষ্টা করুন।") }
     }
 }

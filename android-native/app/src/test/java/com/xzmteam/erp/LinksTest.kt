@@ -28,6 +28,15 @@ class LinksTest {
         assertTrue(Links.worthKeeping("/here"))
     }
 
+    @Test fun `back from a page a notification opened goes up, not out of the app`() {
+        assertEquals(Links.Back.UP, Links.back("/expenses/7", false, BuildConfig.SITE + "/expenses"))
+        assertEquals(Links.Back.HOME, Links.back("/expenses/7", false, null))
+        assertEquals(Links.Back.HOME, Links.back("/expenses/7", false, "https://evil.test/"))
+        assertEquals(Links.Back.HOME, Links.back("/expenses/", false, BuildConfig.SITE + "/expenses"))   // its own place is not above it
+        assertEquals(Links.Back.HISTORY, Links.back("/expenses/7", true, BuildConfig.SITE + "/expenses"))
+        assertEquals(Links.Back.LEAVE, Links.back("/dashboard", true, null))
+    }
+
     @Test fun `a router's address, not the one Android hides it with`() {
         assertEquals("a4:2b:b0:11:22:33", Wifi.real("A4:2B:B0:11:22:33"))
         listOf("02:00:00:00:00:00", "00:00:00:00:00:00", "any", null).forEach { assertNull(Wifi.real(it)) }

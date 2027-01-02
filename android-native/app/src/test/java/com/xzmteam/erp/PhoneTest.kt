@@ -33,5 +33,15 @@ class PhoneTest {
         assertFalse(Photos.tooMuch("image/jpeg", 900_000))
         assertFalse(Photos.tooMuch("application/pdf", 9_000_000))
         assertFalse(Photos.tooMuch(null, 9_000_000))
+        assertTrue(Photos.tooMuch("image/jpeg", 2_200_000))   // over what the hosting takes in one file
+    }
+
+    @Test fun aPictureIsMadeSmallerUntilItIsUnderTheLimit() {
+        val tried = mutableListOf<Pair<Int, Int>>()
+        Photos.squeeze { side, quality -> tried += side to quality; if (side > 1200) 3_000_000 else 900_000 }
+        assertEquals(1200, tried.last().first)
+        tried.clear()
+        Photos.squeeze(1600) { side, quality -> tried += side to quality; 300_000 }
+        assertEquals(listOf(1600 to 80), tried)
     }
 }

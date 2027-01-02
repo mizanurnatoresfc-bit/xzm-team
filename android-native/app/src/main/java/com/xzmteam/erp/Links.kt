@@ -19,6 +19,21 @@ object Links {
     /** The last page comes back when the app is opened again, but none of these. */
     fun worthKeeping(path: String) = listOf("/login", "/logout", "/password", "/get-app", "/download").none { path.startsWith(it) }
 
+    enum class Back { LEAVE, HISTORY, UP, HOME }
+
+    /**
+     * The phone's back from a page of the site. One that a notification or a link opened has nothing behind it: then the page above it
+     * ([up], the arrow in its own top bar), else the home, and only from there out of the app.
+     */
+    fun back(path: String?, canGoBack: Boolean, up: String?): Back = when {
+        isTop(path) -> Back.LEAVE
+        canGoBack -> Back.HISTORY
+        isSite(up) && !samePlace(up, path) -> Back.UP
+        else -> Back.HOME
+    }
+
+    private fun samePlace(url: String?, path: String?) = (parse(url)?.path ?: "").trimEnd('/') == (path ?: "").trimEnd('/')
+
     /** Where the phone's back button leaves the app: nothing of the site stands above these. */
     fun isTop(path: String?) = (path ?: "/").trimEnd('/') in setOf("", "/dashboard", "/login")
 }
